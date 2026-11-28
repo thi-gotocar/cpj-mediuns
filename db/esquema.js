@@ -6990,4 +6990,206 @@ export const MIGRACOES = [
                 where p ->> 'autor' like 'a:%' and al.saida is null and al.id = substr(p ->> 'autor', 3)::uuid) x
         limit 1), '{}'::jsonb)
    $$`,
+  // ---------- v195: PDFs à venda na aba Compras (o e-book vira o primeiro de uma lista; o popup vira destaque por PDF) ----------
+  // Cada PDF tem título, descrição, valor (o servidor cobra daqui; quem muda é o root), capa, o arquivo (meta do envio, como
+  // era sistema.ebook_pdf), Visível e Destaque no popup. As compras e os pedaços do arquivo passam a ser por PDF.
+  `create table if not exists ebook_produtos (
+     id         uuid primary key default gen_random_uuid(),
+     titulo     text not null,
+     descricao  text not null default '',
+     valor      numeric(10,2) not null check (valor > 0),
+     cobranca   text not null default '',
+     capa       text,
+     pdf        jsonb,
+     visivel    boolean not null default false,
+     popup      boolean not null default false,
+     ordem      int not null default 0,
+     criado_em  timestamptz not null default now()
+   )`,
+  `alter table ebook_compras add column if not exists produto_id uuid references ebook_produtos(id) on delete cascade`,
+  `alter table ebook_partes add column if not exists produto_id uuid references ebook_produtos(id) on delete cascade`,
+  // O e-book que já existia vira o primeiro PDF (só se o PDF foi enviado ou houve compra), com as compras e o arquivo dele.
+  `insert into ebook_produtos (id, titulo, descricao, valor, cobranca, pdf, visivel, popup)
+   select '00000000-0000-4000-8000-0000000eb001', 'A Linha da Esquerda na Umbanda',
+          E'Guia visual e prático, feito pela Casa do Pai João, para quem está começando.\n- Exus, Pombagiras e as falanges\n- Pontos riscados, velas e firmezas\n- Ervas, banhos, tronqueira e padê',
+          19, 'ebook Linha Esquerda', (select valor::jsonb from sistema where chave = 'ebook_pdf'),
+          exists (select 1 from sistema where chave = 'ebook_pdf'),
+          coalesce((select valor = 'true' from sistema where chave = 'ebook_popup'), false) and exists (select 1 from sistema where chave = 'ebook_pdf')
+    where exists (select 1 from sistema where chave = 'ebook_pdf') or exists (select 1 from ebook_compras)
+   on conflict (id) do nothing`,
+  `update ebook_compras set produto_id = '00000000-0000-4000-8000-0000000eb001' where produto_id is null`,
+  `update ebook_partes set produto_id = '00000000-0000-4000-8000-0000000eb001' where produto_id is null and exists (select 1 from ebook_produtos where id = '00000000-0000-4000-8000-0000000eb001')`,
+  `drop index if exists ebook_compras_chave`,
+  `create unique index if not exists ebook_compras_chave_produto on ebook_compras (chave, produto_id) where status <> 'cancelada'`,
+  // Abertura do app: o PDF em destaque (o primeiro com popup, visível, com arquivo e que a pessoa ainda não pagou) e se ela comprou algum.
+  `create or replace function ebook_me(p jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'destaque', (select x.id from ebook_produtos x where x.popup and x.visivel and x.pdf is not null
+                      and not exists (select 1 from ebook_compras c where c.produto_id = x.id and c.chave = p ->> 'chave' and c.status = 'paga')
+                    order by x.ordem, x.criado_em limit 1),
+       'comprou', exists (select 1 from ebook_compras where chave = p ->> 'chave' and status <> 'cancelada'))
+   $$`,
+  `create or replace function ebook_produto_json(x ebook_produtos, admin boolean)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object('id', x.id, 'titulo', x.titulo, 'descricao', x.descricao, 'valor', x.valor, 'capa', x.capa,
+       'paginas', (x.pdf ->> 'paginas')::int, 'temPdf', x.pdf is not null, 'visivel', x.visivel, 'popup', x.popup)
+       || case when admin then jsonb_build_object('cobranca', x.cobranca, 'pdf', x.pdf - 'versao') else '{}'::jsonb end
+   $$`,
+  // p = { chave } — os PDFs à venda (visíveis e com arquivo) e os que a pessoa comprou (mesmo se saíram da venda), com a compra.
+  `create or replace function ebook_tela(p jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'contato', ebook_contato(p ->> 'chave'),
+       'cliente', exists (select 1 from asaas_clientes where chave = p ->> 'chave' and conta = 'A'),
+       'cpf', exists (select 1 from pessoas_cpf where left(p ->> 'chave', 2) = 'p:' and pessoa_id::text = substr(p ->> 'chave', 3))
+           or exists (select 1 from alunos_cpf where left(p ->> 'chave', 2) = 'a:' and aluno_id::text = substr(p ->> 'chave', 3)),
+       'produtos', coalesce((select jsonb_agg(ebook_produto_json(x, false) || jsonb_build_object('compra', ebook_json(c, true)) order by x.ordem, x.criado_em)
+          from ebook_produtos x left join ebook_compras c on c.produto_id = x.id and c.chave = p ->> 'chave' and c.status <> 'cancelada'
+         where (x.visivel and x.pdf is not null) or c.id is not null), '[]'::jsonb))
+   $$`,
+  // p = { chave, produtoId, nome, email } — cria a compra ou atualiza a que aguarda. Só PDF à venda.
+  `create or replace function ebook_dados(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v ebook_compras%rowtype;
+   begin
+     select * into v from ebook_compras where chave = p ->> 'chave' and produto_id = (p ->> 'produtoId')::uuid and status <> 'cancelada' for update;
+     if not found then
+       if not exists (select 1 from ebook_produtos where id = (p ->> 'produtoId')::uuid and visivel and pdf is not null) then
+         raise exception using errcode = 'SM404', message = 'Este PDF não está à venda.';
+       end if;
+       insert into ebook_compras (chave, produto_id, nome, email) values (p ->> 'chave', (p ->> 'produtoId')::uuid, p ->> 'nome', p ->> 'email') returning * into v;
+     elsif v.status = 'paga' then
+       raise exception 'Você já comprou este PDF. Ele está na aba Compras.';
+     else
+       update ebook_compras set nome = p ->> 'nome', email = p ->> 'email' where id = v.id;
+     end if;
+     return jsonb_build_object('id', v.id);
+   end;
+   $$`,
+  // p = { chave, produtoId, nome } — prende a cobrança antes de chamar o ASAAS; o valor e a descrição vêm do PDF no banco.
+  `create or replace function ebook_cobranca_reservar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v ebook_compras%rowtype;
+     x ebook_produtos%rowtype;
+     v_id uuid;
+   begin
+     if (select count(*) from asaas_cobrancas where chave = p ->> 'chave' and criado_em > now() - interval '1 hour') >= 20 then
+       raise exception 'Muitos links de pagamento em pouco tempo. Tente de novo mais tarde.';
+     end if;
+     select * into v from ebook_compras where chave = p ->> 'chave' and produto_id = (p ->> 'produtoId')::uuid and status <> 'cancelada' for update;
+     if not found then raise exception 'Preencha os seus dados para gerar o link.'; end if;
+     if v.status = 'paga' then raise exception 'Você já comprou este PDF. Ele está na aba Compras.'; end if;
+     if exists (select 1 from asaas_cobrancas where ebook_id = v.id and status in ('criando', 'pendente', 'paga')) then
+       return jsonb_build_object('existe', true);
+     end if;
+     select * into x from ebook_produtos where id = v.produto_id;
+     insert into asaas_cobrancas (chave, nome, pedido, valor, conta, ebook_id)
+     values (p ->> 'chave', p ->> 'nome', 0, x.valor, 'A', v.id) returning id into v_id;
+     return jsonb_build_object('id', v_id, 'valor', x.valor, 'descricao', coalesce(nullif(x.cobranca, ''), left('PDF ' || x.titulo, 100)));
+   end;
+   $$`,
+  `create or replace function ebook_cancelar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v ebook_compras%rowtype;
+   begin
+     select * into v from ebook_compras where chave = p ->> 'chave' and produto_id = (p ->> 'produtoId')::uuid and status = 'aguardando' for update;
+     if not found then raise exception 'Não há pedido deste PDF aguardando pagamento.'; end if;
+     if exists (select 1 from asaas_cobrancas where ebook_id = v.id and status = 'criando') then
+       raise exception 'O link ainda está sendo gerado. Tente de novo em instantes.';
+     end if;
+     update ebook_compras set status = 'cancelada' where id = v.id;
+     return jsonb_build_object('pendentes', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'asaasId', asaas_id))
+       from asaas_cobrancas where ebook_id = v.id and status = 'pendente'), '[]'::jsonb));
+   end;
+   $$`,
+  `create or replace function ebook_download(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v ebook_compras%rowtype;
+   begin
+     select * into v from ebook_compras where chave = p ->> 'chave' and produto_id = (p ->> 'produtoId')::uuid and status = 'paga' for update;
+     if not found then raise exception using errcode = 'SM404', message = 'Compra deste PDF não encontrada ou ainda não paga.'; end if;
+     if v.downloads >= v.liberados then
+       raise exception using errcode = 'SM409', message = 'O download deste PDF já foi feito. Se não conseguiu baixar, fale com a casa.';
+     end if;
+     if coalesce((p ->> 'consumir')::boolean, false) then
+       update ebook_compras set downloads = downloads + 1, baixado_em = now() where id = v.id;
+     end if;
+     return jsonb_build_object('id', v.id, 'nome', v.nome, 'email', v.email, 'pagoEm', v.pago_em,
+       'titulo', (select titulo from ebook_produtos where id = v.produto_id),
+       'pdf', (select pdf from ebook_produtos where id = v.produto_id));
+   end;
+   $$`,
+  // ---------- Admin (root) ----------
+  `create or replace function ebook_admin(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object('produtos', coalesce((select jsonb_agg(ebook_produto_json(x, true) || jsonb_build_object('compras',
+         coalesce((select jsonb_agg(ebook_json(c, false) order by c.criado_em desc) from ebook_compras c
+            where c.id in (select id from ebook_compras where produto_id = x.id and (status <> 'cancelada' or criado_em > now() - interval '30 days')
+                           order by criado_em desc limit 300)), '[]'::jsonb)) order by x.ordem, x.criado_em) from ebook_produtos x), '[]'::jsonb))
+   $$`,
+  // p = { id?, titulo, descricao, valor, visivel, popup, capa? ('' apaga) } — sem id cria. Sem arquivo não fica visível.
+  `create or replace function ebook_produto_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_id uuid := nullif(p ->> 'id', '')::uuid;
+   begin
+     if v_id is null then
+       insert into ebook_produtos (titulo, descricao, valor, ordem) values (p ->> 'titulo', p ->> 'descricao', (p ->> 'valor')::numeric,
+         coalesce((select max(ordem) + 1 from ebook_produtos), 0)) returning id into v_id;
+     else
+       update ebook_produtos set titulo = p ->> 'titulo', descricao = p ->> 'descricao', valor = (p ->> 'valor')::numeric where id = v_id;
+       if not found then raise exception using errcode = 'SM404', message = 'PDF não encontrado.'; end if;
+     end if;
+     if p ? 'capa' then update ebook_produtos set capa = nullif(p ->> 'capa', '') where id = v_id; end if;
+     update ebook_produtos set visivel = coalesce((p ->> 'visivel')::boolean, false) and pdf is not null,
+                               popup = coalesce((p ->> 'popup')::boolean, false) and pdf is not null where id = v_id;
+     return ebook_admin() || jsonb_build_object('id', v_id);
+   end;
+   $$`,
+  // Excluir só PDF sem compra (paga ou aguardando); com compra, tire da venda (Visível).
+  `create or replace function ebook_produto_excluir(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if exists (select 1 from ebook_compras where produto_id = (p ->> 'id')::uuid and status <> 'cancelada') then
+       raise exception 'Este PDF já tem compras: desligue o Visível para tirar da venda.';
+     end if;
+     delete from asaas_cobrancas where ebook_id in (select id from ebook_compras where produto_id = (p ->> 'id')::uuid) and status <> 'paga';
+     delete from ebook_produtos where id = (p ->> 'id')::uuid;
+     return ebook_admin();
+   end;
+   $$`,
+  `create or replace function ebook_liberar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     update ebook_compras set liberados = downloads + 1 where id = (p ->> 'id')::uuid and status = 'paga';
+     if not found then raise exception using errcode = 'SM404', message = 'Compra paga não encontrada.'; end if;
+     return ebook_admin();
+   end;
+   $$`,
+  // Upload em pedaços, por PDF: cada pedaço de uma versão nova; apaga as versões velhas deste PDF que não estão em uso.
+  `create or replace function ebook_pdf_enviar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if not exists (select 1 from ebook_produtos where id = (p ->> 'produtoId')::uuid) then
+       raise exception using errcode = 'SM404', message = 'PDF não encontrado.';
+     end if;
+     insert into ebook_partes (versao, parte, dados, produto_id) values (p ->> 'versao', (p ->> 'parte')::int, p ->> 'dados', (p ->> 'produtoId')::uuid)
+     on conflict (versao, parte) do update set dados = excluded.dados, produto_id = excluded.produto_id;
+     delete from ebook_partes where produto_id = (p ->> 'produtoId')::uuid and versao <> p ->> 'versao'
+       and versao <> coalesce((select pdf ->> 'versao' from ebook_produtos where id = (p ->> 'produtoId')::uuid), '');
+     return jsonb_build_object('ok', true);
+   end;
+   $$`,
+  `create or replace function ebook_pdf_usar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if (select count(*) from ebook_partes where versao = p -> 'meta' ->> 'versao' and produto_id = (p ->> 'produtoId')::uuid) <> (p -> 'meta' ->> 'partes')::int then
+       raise exception 'O envio do PDF ficou incompleto. Envie de novo.';
+     end if;
+     update ebook_produtos set pdf = p -> 'meta' where id = (p ->> 'produtoId')::uuid;
+     delete from ebook_partes where produto_id = (p ->> 'produtoId')::uuid and versao <> p -> 'meta' ->> 'versao';
+     return ebook_admin();
+   end;
+   $$`,
 ];

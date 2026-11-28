@@ -1,27 +1,37 @@
-// E-book "A Linha da Esquerda na Umbanda": popup de venda, cobrança no ASAAS (conta A) e download com marca d'água.
-//   GET  /api/oferendas?lista=ebook[&conferir=1]   a compra de quem está logado; conferir=1 pergunta ao ASAAS se o link pendente já foi pago
-//   GET  /api/oferendas?lista=ebookAdmin           Admin root: popup, PDF guardado e as compras
-//   POST /api/oferendas { acao: 'ebook', op, ... }
-//     todos: pagar { nome, email, cpf? } · cancelar (antes de pagar) · baixar → o PDF (application/pdf), uma vez
-//     root:  popup { visivel } · liberar { id } (mais um download) · pdfParte { versao, parte, dados (base64) } · pdfUsar { versao, partes, nome }
-// Comprar e baixar seguem a regra da aba Compras: quem entra pelo nome (corrente e alunos) precisa ter senha.
+// PDFs à venda na aba Compras (o e-book foi o primeiro): cobrança no ASAAS (conta A) e download com marca d'água.
+//   GET  /api/oferendas?lista=ebook[&conferir=1]   os PDFs à venda e as compras de quem está logado; conferir=1 pergunta ao ASAAS
+//   GET  /api/oferendas?lista=ebookAdmin           root: todos os PDFs (arquivo, Visível, Destaque) e as compras de cada um
+//   POST /api/oferendas { acao: 'ebook', op, produtoId, ... }
+//     todos: pagar { produtoId, nome, email, cpf? } · cancelar { produtoId } (antes de pagar) · baixar { produtoId } → o PDF, uma vez
+//     root:  salvar { id?, titulo, descricao, valor, visivel, popup, capa? } · excluir { id } · liberar { id } (mais um download)
+//            pdfParte { produtoId, versao, parte, dados (base64) } · pdfUsar { produtoId, versao, partes, nome }
+// Comprar segue a aba Compras: precisa ver a aba (perfil e "Aba visível para todos"), salvo o PDF em destaque no popup
+// (para todos, como o e-book); quem entra pelo nome precisa ter senha.
+// Baixar o que já comprou vale mesmo com a aba fechada (precisa só da senha).
 import { HttpError, validarId } from './http.js';
 import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
 import { chavePessoa } from '../../shared/ervas.js';
-import { EBOOK, EBOOK_PARTE, EBOOK_MAX, emailValidoEbook, textosMarca } from '../../shared/ebook.js';
+import { EBOOK_PARTE, EBOOK_MAX, PDF_TITULO_MAX, PDF_DESCRICAO_MAX, PDF_VALOR_MAX, PDF_CAPA_MAX, emailValidoEbook, textosMarca, arquivoPdf } from '../../shared/ebook.js';
 import { configurado as asaasConfigurado, cobrarAvulso, conferirPagamento, cancelarNoAsaas, conferirReservas } from './asaas.js';
 import { semSenha } from './guias.js';
 import { marcarPdf, paginasPdf, ErroPdf } from './ebookPdf.js';
 
 const ehRoot = (eu) => pode(eu, 'usuarios:gerenciar');
 function exigirSenha(eu) {
-  if (semSenha(eu) && !ehRoot(eu)) throw new HttpError(403, 'Crie a sua senha para comprar e baixar o e-book.');
+  if (semSenha(eu) && !ehRoot(eu)) throw new HttpError(403, 'Crie a sua senha para comprar e baixar os PDFs.');
+}
+// O PDF em destaque no popup (que aparece para todos) se compra ali mesmo, como o e-book; os outros, pela aba Compras.
+async function exigirCompras(eu, produtoId) {
+  if (ehRoot(eu) || pode(eu, 'guias:gerenciar')) return;
+  if (pode(eu, 'guias:pedir') && (await db.rpc('guias_publicada'))) return;
+  if ((await db.rpc('ebook_me', { chave: chavePessoa(eu) }))?.destaque === produtoId) return;
+  throw new HttpError(403, 'A aba Compras não está disponível no momento.');
 }
 
 async function tela(eu) {
   const t = await db.rpc('ebook_tela', { chave: chavePessoa(eu) });
-  return { ...t, valor: EBOOK.valor, titulo: EBOOK.titulo, pagamento: asaasConfigurado(), semSenha: semSenha(eu) && !ehRoot(eu) };
+  return { ...t, pagamento: asaasConfigurado(), semSenha: semSenha(eu) && !ehRoot(eu) };
 }
 
 export async function respostaEbook(eu, query) {
@@ -43,51 +53,70 @@ function texto(v, oque, min = 3, max = 120) {
 
 async function pagar(eu, b) {
   exigirSenha(eu);
+  const produtoId = validarId(b.produtoId, 'PDF');
+  await exigirCompras(eu, produtoId);
   if (!asaasConfigurado()) throw new HttpError(503, 'O pagamento ainda não está configurado. Fale com a casa.');
   const chave = chavePessoa(eu);
   const nome = texto(b.nome, 'o nome completo');
   const email = String(b.email ?? '').trim().toLowerCase();
   if (!emailValidoEbook(email) || email.length > 120) throw new HttpError(400, 'Informe um e-mail válido.');
-  await db.rpc('ebook_dados', { chave, nome, email });
+  await db.rpc('ebook_dados', { chave, produtoId, nome, email });
   await conferirReservas(chave, true);
-  const r = await db.rpc('ebook_cobranca_reservar', { chave, nome: eu.nome, valor: EBOOK.valor });
-  if (!r.existe) await cobrarAvulso(eu, chave, r, EBOOK.descricao, b);
+  const r = await db.rpc('ebook_cobranca_reservar', { chave, produtoId, nome: eu.nome });
+  if (!r.existe) await cobrarAvulso(eu, chave, r, r.descricao, b);
   return tela(eu);
 }
 
 // O PDF guardado (pedaços em base64, lidos ao mesmo tempo).
 async function pdfOriginal(meta) {
-  if (!meta?.versao) throw new HttpError(503, 'O e-book ainda não foi enviado. Fale com a casa.');
+  if (!meta?.versao) throw new HttpError(503, 'O arquivo deste PDF ainda não foi enviado. Fale com a casa.');
   const partes = await Promise.all(Array.from({ length: meta.partes }, (_, parte) => db.rpc('ebook_pdf_parte', { versao: meta.versao, parte })));
-  if (partes.some((x) => typeof x !== 'string')) throw new HttpError(503, 'O arquivo do e-book está incompleto. Fale com a casa.');
+  if (partes.some((x) => typeof x !== 'string')) throw new HttpError(503, 'O arquivo deste PDF está incompleto. Fale com a casa.');
   return Buffer.concat(partes.map((x) => Buffer.from(x, 'base64')));
 }
 const dataBR = (iso) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(iso ? new Date(iso) : new Date());
 
 // Monta o PDF com a marca antes de contar o download: se algo falhar aqui, a pessoa não perde a vez.
-async function baixar(eu, res) {
+async function baixar(eu, b, res) {
   exigirSenha(eu);
   if (eu.verComo) throw new HttpError(403, 'No "Ver como" o download não é feito.');
   const chave = chavePessoa(eu);
-  const c = await db.rpc('ebook_download', { chave });
+  const produtoId = validarId(b.produtoId, 'PDF');
+  const c = await db.rpc('ebook_download', { chave, produtoId });
   const t = textosMarca({ nome: c.nome, email: c.email, id: c.id, data: dataBR(c.pagoEm) });
-  const pdf = marcarPdf(await pdfOriginal(c.pdf), { ...t, info: { Title: EBOOK.titulo, Subject: t.rodape, Keywords: `compra ${c.id}` } });
-  await db.rpc('ebook_download', { chave, consumir: true });
+  const pdf = marcarPdf(await pdfOriginal(c.pdf), { ...t, info: { Title: c.titulo, Subject: t.rodape, Keywords: `compra ${c.id}` } });
+  await db.rpc('ebook_download', { chave, produtoId, consumir: true });
   res.statusCode = 200;
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Length', String(pdf.length));
-  res.setHeader('Content-Disposition', `attachment; filename="${EBOOK.arquivo}"`);
+  res.setHeader('Content-Disposition', `attachment; filename="${arquivoPdf(c.titulo)}"`);
   res.end(pdf);
 }
 
-// ---------- Admin root ----------
+// ---------- root ----------
 export async function respostaEbookAdmin(eu) {
   if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root.');
   return db.rpc('ebook_admin');
 }
 
+function dadosProduto(b) {
+  const titulo = texto(b.titulo, 'o título', 2, PDF_TITULO_MAX);
+  const descricao = String(b.descricao ?? '').replace(/\r/g, '').trim();
+  if (descricao.length > PDF_DESCRICAO_MAX) throw new HttpError(400, `A descrição pode ter até ${PDF_DESCRICAO_MAX} letras.`);
+  const valor = Math.round(Number(String(b.valor ?? '').replace(',', '.')) * 100) / 100;
+  if (!Number.isFinite(valor) || valor < 1 || valor > PDF_VALOR_MAX) throw new HttpError(400, 'Informe o valor (de R$ 1,00 a R$ 10.000,00).');
+  const d = { titulo, descricao, valor, visivel: b.visivel === true, popup: b.popup === true };
+  if ('capa' in b) {
+    const capa = String(b.capa ?? '');
+    if (capa && (capa.length > PDF_CAPA_MAX || !/^[A-Za-z0-9+/]+=*$/.test(capa))) throw new HttpError(400, 'Capa inválida.');
+    d.capa = capa;
+  }
+  return d;
+}
+
 const VERSAO = /^[0-9a-z]{8,32}$/;
 async function pdfUsar(b) {
+  const produtoId = validarId(b.produtoId, 'PDF');
   const versao = String(b.versao || '');
   const partes = Number(b.partes);
   if (!VERSAO.test(versao) || !Number.isInteger(partes) || partes < 1 || partes > Math.ceil(EBOOK_MAX / EBOOK_PARTE)) throw new HttpError(400, 'Envio inválido.');
@@ -103,8 +132,8 @@ async function pdfUsar(b) {
   } catch (e) {
     throw new HttpError(400, e instanceof ErroPdf ? e.message : 'Não consegui ler este PDF.');
   }
-  const nome = String(b.nome || EBOOK.arquivo).slice(0, 120);
-  return db.rpc('ebook_pdf_usar', { meta: { versao, partes, nome, tamanho: pdf.length, paginas, enviadoEm: new Date().toISOString() } });
+  const nome = String(b.nome || 'arquivo.pdf').slice(0, 120);
+  return db.rpc('ebook_pdf_usar', { produtoId, meta: { versao, partes, nome, tamanho: pdf.length, paginas, enviadoEm: new Date().toISOString() } });
 }
 
 export async function acaoEbook(eu, b, res) {
@@ -113,23 +142,25 @@ export async function acaoEbook(eu, b, res) {
     case 'pagar': return pagar(eu, b);
     case 'cancelar': {
       exigirSenha(eu);
-      const r = await db.rpc('ebook_cancelar', { chave });
+      const r = await db.rpc('ebook_cancelar', { chave, produtoId: validarId(b.produtoId, 'PDF') });
       for (const p of r.pendentes) await cancelarNoAsaas(p);
       return tela(eu);
     }
-    case 'baixar': return baixar(eu, res);
+    case 'baixar': return baixar(eu, b, res);
   }
   if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root pode fazer isso.');
   switch (b.op) {
-    case 'popup': return db.rpc('ebook_popup_salvar', { visivel: b.visivel === true });
+    case 'salvar': return db.rpc('ebook_produto_salvar', { ...(b.id ? { id: validarId(b.id, 'PDF') } : {}), ...dadosProduto(b) });
+    case 'excluir': return db.rpc('ebook_produto_excluir', { id: validarId(b.id, 'PDF') });
     case 'liberar': return db.rpc('ebook_liberar', { id: validarId(b.id, 'Compra') });
     case 'pdfParte': {
+      const produtoId = validarId(b.produtoId, 'PDF');
       const versao = String(b.versao || '');
       const parte = Number(b.parte);
       const dados = String(b.dados || '');
       if (!VERSAO.test(versao) || !Number.isInteger(parte) || parte < 0 || parte >= Math.ceil(EBOOK_MAX / EBOOK_PARTE)) throw new HttpError(400, 'Envio inválido.');
       if (!dados || dados.length > Math.ceil(EBOOK_PARTE / 3) * 4 + 4 || !/^[A-Za-z0-9+/]+=*$/.test(dados)) throw new HttpError(400, 'Pedaço do PDF inválido.');
-      return db.rpc('ebook_pdf_enviar', { versao, parte, dados });
+      return db.rpc('ebook_pdf_enviar', { produtoId, versao, parte, dados });
     }
     case 'pdfUsar': return pdfUsar(b);
   }

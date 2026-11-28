@@ -3,7 +3,7 @@
 // Com o Pix ligado pelo root (aba ASAAS), a pessoa paga o que pediu; só o webhook do ASAAS marca como pago.
 
 import { estado, pode, visaoAtiva, carregarGuias, acaoGuias, avisar, veGuiasCompras } from '../estado.js';
-import { cardCompras as cardEbook } from './ebook.js';
+import { cardCompras as cardPdfs, cardAdmin as cardPdfsAdmin } from './ebook.js';
 import { esc, toast } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
 import { VALORES_DOACAO } from '/shared/fila.js';
@@ -495,17 +495,17 @@ function renderSemSenha() {
 
 export function render() {
   const me = estado.me || {};
-  // E-book comprado: o bloco "Seu e-book" vem primeiro; quem não tem as compras de guias vê só ele.
-  const ebook = me.ebook?.compra ? cardEbook() : '';
-  if (!veGuiasCompras()) return `<section class="panel gi-tela">${ebook}</section>`;
+  // Quem não tem as compras de guias (aba fechada) e comprou um PDF vê só os PDFs comprados, para baixar.
+  if (!veGuiasCompras()) return `<section class="panel gi-tela">${me.ebook?.comprou ? cardPdfs({ soComprados: true }) : ''}</section>`;
   if ((me.corrente || me.grupo === 'alunos') && !me.temSenha && visaoAtiva() !== 'root') return renderSemSenha();
   if (estado.guias === null) { carregarGuias(); return '<div class="loading">Carregando as compras…</div>'; }
   const G = estado.guias;
-  let h = `<section class="panel gi-tela${ui.ocupado ? ' gi-ocupado' : ''}" aria-busy="${!!ui.ocupado}">${ebook}`;
+  let h = `<section class="panel gi-tela${ui.ocupado ? ' gi-ocupado' : ''}" aria-busy="${!!ui.ocupado}">`;
   if (admin() && pode('usuarios:gerenciar')) h += cardTopo(G);
   // Primeiro o que falta pagar (se houver), depois o que dá para comprar; os pedidos feitos ficam no fim, como histórico.
-  h += cardPagar(G) + cardItens(G) + cardMeus(G);
-  if (admin()) h += cardGrupos(G) + cardPainel(G) + (pode('usuarios:gerenciar') ? cardFeitos(G) : '');
+  // Os PDFs à venda vêm depois dos itens, como mais um bloco de compra; o cadastro deles (só o root) depois dos grupos.
+  h += cardPagar(G) + cardItens(G) + cardPdfs() + cardMeus(G);
+  if (admin()) h += cardGrupos(G) + cardPdfsAdmin() + cardPainel(G) + (pode('usuarios:gerenciar') ? cardFeitos(G) : '');
   setTimeout(restaurarCarrosseis, 0);
   return h + janelaPedir() + janelaPagar() + telaFoto() + '</section>';
 }

@@ -177,14 +177,14 @@ async function dadosDoMe(u, extras = null) {
     u.grupo && u.grupo !== 'alunos' ? false : extras && 'diarioPublicada' in extras ? extras.diarioPublicada : db.rpc('diario_publicada').catch(() => false),
     // Aba Oráculo: visível para todos quando quem administra liga (a curimba nunca tem). Na abertura já vem pronto.
     u.grupo && u.grupo !== 'alunos' ? false : extras && 'oraculoPublicado' in extras ? extras.oraculoPublicado : db.rpc('oraculo_publicado').catch(() => false),
-    // Popup do e-book (ligado no Admin root) e a compra da pessoa: para todos. Na abertura da corrente já vem pronto.
+    // PDFs (aba Compras): o PDF em destaque no popup e se a pessoa comprou algum. Na abertura da corrente já vem pronto.
     extras?.ebook || db.rpc('ebook_me', { chave: chavePessoa(u) }).catch(() => null),
   ]);
   // Sem nenhuma sub-aba visível, a aba Oferendas some para quem não administra.
   // Aba Vídeos publicada: aparece também para quem não tem a aba no perfil.
   return { ...publico(u), corrente: u.papel === 'corrente', ...(u.papel === 'corrente' || u.grupo === 'alunos' ? { temSenha: !!u.temSenha } : {}),
     videosPublicada: !!videosPublicada, ervasPublicada: !!ervasPublicada, guiasPublicada: !!guiasPublicada, amaciPublicada: !!amaciPublicada, transparenciaPublicada: !!transparenciaPublicada, diarioPublicada: !!diarioPublicada, oraculoPublicado: !!oraculoPublicado, oferendasPublica: temAbaPublica(abasOferendas), ...iemanja,
-    ebook: { popup: !!ebook?.popup && !!ebook?.pdf, compra: ebook?.compra || null } };
+    ebook: { destaque: ebook?.destaque || null, comprou: !!ebook?.comprou } };
 }
 
 // Lista que não pode impedir o app de abrir: se falhar, a chave não vem e a tela usa o que já tem.

@@ -14,7 +14,7 @@
 //              GET ?lista=doacoes e POST { acao: 'guias', op: 'doar' } — a doação do bloco da fila na Geral, para qualquer logado.
 //              GET ?lista=guiaFoto&id=<item>&v=<versão> — a foto do item (JPEG, sem sessão, com cache longo).
 //              GET ?lista=pedidos — sub-aba Pedidos (só quem administra as Compras); o andamento muda em POST { acao: 'guias', op: 'andamento' }.
-// E-book (veja api/_lib/ebook.js): GET ?lista=ebook e ?lista=ebookAdmin (root); POST { acao: 'ebook', op, ... } (baixar devolve o PDF).
+// PDFs à venda (veja api/_lib/ebook.js): GET ?lista=ebook e ?lista=ebookAdmin (root); POST { acao: 'ebook', op, ... } (baixar devolve o PDF).
 // Sub-aba Eventos (veja api/_lib/convites.js): GET ?lista=convites e POST { acao: 'convites', op, ... }.
 // Oráculo (veja api/_lib/oraculo.js): GET ?lista=oraculo e POST { acao: 'oraculo', op, ... }; qualquer pessoa logada.
 // ASAAS (veja api/_lib/asaas.js): webhook sem sessão, com token, em POST ?webhook=asaas; aba ASAAS (root e quem tem a aba no perfil) em GET ?lista=asaas e POST { acao: 'asaas', op, ... }.

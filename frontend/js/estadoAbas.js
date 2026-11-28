@@ -394,8 +394,8 @@ export async function acaoErvas(acao, dados = {}) {
 // Aba: quem administra sempre vê; as pessoas com a aba no perfil, quando o admin liga "Visível para todos".
 // Alunos e curimba também pedem (shared/permissoes.js PERMISSOES_GRUPO), só com a aba visível para todos.
 export const veGuiasCompras = () => pode('guias:gerenciar') || (pode('guias:pedir') && !!estado.me?.guiasPublicada);
-// Quem comprou o e-book vê a aba Compras (com o e-book), mesmo sem as compras de guias.
-export const veGuias = () => veGuiasCompras() || !!estado.me?.ebook?.compra;
+// Quem comprou um PDF vê a aba Compras (com os PDFs comprados, para baixar), mesmo sem as compras de guias.
+export const veGuias = () => veGuiasCompras() || !!estado.me?.ebook?.comprou;
 // conferir: o "Já paguei, atualizar" (o servidor ignora; o modo demonstração simula ali o aviso de pagamento do ASAAS).
 export async function carregarGuias(conferir = false) {
   try { estado.guias = await api('GET', '/oferendas?lista=guias' + (conferir ? '&conferir=1' : '')); } catch (e) { toast(e.message); estado.guias = estado.guias || { grupos: [], pedidos: [], meus: [], aberto: null }; }
@@ -604,10 +604,14 @@ export async function acaoOraculo(op, dados = {}) {
   } catch (e) { toast(e.message); return null; } finally { avisar(); }
 }
 
-// ---------- E-book (popup, aba Compras e Admin root) ----------
-// estado.ebook: a compra de quem está logado (GET ?lista=ebook); estado.ebookAdmin: o bloco do Admin root.
+// ---------- PDFs à venda (aba Compras e popup de destaque) ----------
+// estado.ebook: os PDFs à venda e as compras de quem está logado (GET ?lista=ebook); estado.ebookAdmin: o cadastro do root.
 function ebookNoMe() {
-  if (estado.ebook?.contato && estado.me) estado.me = { ...estado.me, ebook: { ...(estado.me.ebook || {}), compra: estado.ebook.compra?.status || null } };
+  const E = estado.ebook;
+  if (!E?.contato || !estado.me) return;
+  const d = estado.me.ebook?.destaque;
+  const pago = d && E.produtos.find((p) => p.id === d)?.compra?.status === 'paga';
+  estado.me = { ...estado.me, ebook: { destaque: pago ? null : d || null, comprou: E.produtos.some((p) => p.compra) } };
 }
 export async function carregarEbook(conferir = false) {
   try { estado.ebook = await api('GET', '/oferendas?lista=ebook' + (conferir ? '&conferir=1' : '')); } catch (e) {
@@ -624,13 +628,13 @@ export async function acaoEbook(op, dados = {}) {
   } catch (e) { toast(e.message); return null; } finally { avisar(); }
 }
 // O PDF com a marca d'água (o download conta 1). → Blob, ou lança o erro do servidor.
-export async function baixarEbook() {
+export async function baixarEbook(produtoId) {
   let r;
   try {
     r = await fetch('/api/oferendas', { method: 'POST', headers: { Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ acao: 'ebook', op: 'baixar' }) });
+      body: JSON.stringify({ acao: 'ebook', op: 'baixar', produtoId }) });
   } catch { throw new Error('Sem conexão. Verifique a internet e tente de novo.'); }
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || 'Não foi possível baixar o e-book.');
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || 'Não foi possível baixar o PDF.');
   return r.blob();
 }
 export async function carregarEbookAdmin() {
@@ -640,9 +644,11 @@ export async function carregarEbookAdmin() {
 export async function acaoEbookAdmin(op, dados = {}) {
   try {
     const r = await api('POST', '/oferendas', { acao: 'ebook', op, ...dados });
-    if (r?.compras) {
+    if (r?.produtos) {
       estado.ebookAdmin = r;
-      if (estado.me) estado.me = { ...estado.me, ebook: { ...(estado.me.ebook || {}), popup: !!r.popup && !!r.pdf } };
+      estado.ebook = null;   // a lista à venda muda junto
+      const d = r.produtos.find((p) => p.popup && p.visivel && p.pdf);
+      if (estado.me) estado.me = { ...estado.me, ebook: { ...(estado.me.ebook || {}), destaque: d?.id || null } };
     }
     return r;
   } catch (e) { toast(e.message); return null; } finally { avisar(); }

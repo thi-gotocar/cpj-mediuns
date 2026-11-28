@@ -1,11 +1,12 @@
-// E-book "A Linha da Esquerda na Umbanda": o popup de venda (para todos, quando o root liga no Admin root), o bloco
-// "Seu e-book" da aba Compras e o bloco do Admin root (ligar o popup, enviar o PDF e liberar mais um download).
-// Não é aba: o main.js desenha o popup por cima da tela, e Compras e Admin root embutem os blocos (data-tela="ebook").
+// PDFs à venda (o e-book "A Linha da Esquerda na Umbanda" foi o primeiro): o bloco 📚 PDFs da aba Compras (comprar e
+// baixar), a janela de compra, o popup de destaque (o mesmo do e-book) e o cadastro do root (na aba Compras).
+// Não é aba: o main.js desenha o popup por cima da tela e a aba Compras embute os blocos (data-tela="ebook").
 
 import { estado, pode, carregarEbook, acaoEbook, baixarEbook, carregarEbookAdmin, acaoEbookAdmin, avisar } from '../estado.js';
 import { esc, toast, baixar } from '../util.js';
 import { emDemo } from '../auth.js';
-import { EBOOK, EBOOK_PARTE, EBOOK_MAX, emailValidoEbook } from '/shared/ebook.js';
+import { abrirImagem, reduzirJpeg, base64 } from '../foto.js';
+import { EBOOK_PARTE, EBOOK_MAX, PDF_TITULO_MAX, PDF_DESCRICAO_MAX, emailValidoEbook, arquivoPdf } from '/shared/ebook.js';
 
 if (!document.querySelector('link[data-ebook]')) {
   const l = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/css/ebook.css' });
@@ -17,11 +18,23 @@ const moeda = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', curr
 const dataHora = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
 const pendente = (c) => c?.cobrancas?.find((b) => b.status === 'pendente' || b.status === 'criando');
 const podeBaixar = (c) => c?.status === 'paga' && c.downloads < c.liberados;
+const capaUrl = (b64) => 'data:image/jpeg;base64,' + b64;
+const paginas = (p) => (p.paginas ? `${p.paginas} página${p.paginas === 1 ? '' : 's'}` : 'PDF');
+const produto = (id) => estado.ebook?.produtos?.find((p) => p.id === id);
 
-// fechado: o X do popup (volta na próxima abertura do app). comprando: a pessoa tocou em Comprar (o popup segue até o download).
-const ui = { fechado: false, comprando: false, enviando: false, baixando: false, confirmar: false, arquivo: null, envio: null };
+// Descrição: a primeira parte é o texto; as linhas que começam com "- " viram tópicos.
+function partesDescricao(d) {
+  const linhas = String(d || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  return { texto: linhas.filter((l) => !l.startsWith('- ')).join(' '), topicos: linhas.filter((l) => l.startsWith('- ')).map((l) => l.slice(2)) };
+}
 
-// ---------- conferência do pagamento (a cada 10 s, com o popup ou a aba à vista, por até 10 min) ----------
+// fechado: o × do popup (volta na próxima abertura). comprando: o PDF do popup em que a pessoa tocou em Comprar (o popup
+// segue até o download). janela: o PDF com a janela de compra aberta. confirmar: id do PDF
+// com o "download é uma vez só" à vista. mais: PDFs com a descrição inteira aberta. edit: o PDF em edição (root).
+const ui = { fechado: false, comprando: null, janela: null, enviando: false, baixando: false, confirmar: null, mais: new Set(), ultimo: {},
+  admAberto: false, edit: null, capa: undefined, envio: null, excluir: null };
+
+// ---------- conferência do pagamento (a cada 10 s, com o Pix à vista, por até 10 min) ----------
 let conferindo = null;
 function conferir(ligar) {
   if (!ligar) { if (conferindo) { clearInterval(conferindo.t); conferindo = null; } return; }
@@ -34,7 +47,7 @@ function conferir(ligar) {
 }
 
 // ---------- pedaços ----------
-function pix(b) {
+function pix(p, b) {
   return `<div class="eb-pix">
     ${b.pixImagem ? `<img class="eb-qr" src="data:image/png;base64,${b.pixImagem}" alt="QR Code do Pix" width="180" height="180">` : ''}
     ${b.pixPayload ? `<label class="eb-campo">Pix copia e cola<input readonly value="${esc(b.pixPayload)}" id="eb-pix-cod"></label>
@@ -42,125 +55,182 @@ function pix(b) {
     ${b.link ? `<a class="eb-sec" href="${esc(b.link)}" target="_blank" rel="noopener">Abrir o link de pagamento</a>` : '<p class="eb-dica">O link está sendo gerado. Toque em Já paguei em instantes.</p>'}
     <p class="eb-espera"><span class="eb-vela" aria-hidden="true"></span>Aguardando a confirmação do pagamento${conferindo ? '…' : '.'}</p>
     <button class="eb-link" type="button" data-act="ebconferir">Já paguei, conferir agora</button>
+    <button class="eb-link" type="button" data-act="ebcancelar" data-id="${p.id}">Cancelar este pedido</button>
   </div>`;
 }
 
-function formDados(E) {
-  const c = E.compra || {};
+function formDados(E, p) {
+  const c = p.compra || {};
   const ct = E.contato || {};
-  if (E.semSenha) return `<p class="eb-aviso">Para comprar, crie a sua senha no botão <b>🔒 Criar senha</b>, no topo da tela. Ela protege o seu e-book.</p>`;
-  if (!E.pdf) return '<p class="eb-aviso">O e-book ainda não está disponível. Tente mais tarde.</p>';
-  return `<form class="eb-form" id="f-ebook" data-rascunho data-id="ebook" autocomplete="off">
+  if (E.semSenha) return '<p class="eb-aviso">Para comprar, crie a sua senha no botão <b>🔒 Criar senha</b>, no topo da tela. Ela protege o seu PDF.</p>';
+  return `<form class="eb-form" id="f-ebook" data-rascunho data-id="${p.id}" autocomplete="off">
     <p class="eb-dica">Confira os seus dados. O nome e o e-mail vão impressos no PDF.</p>
-    <label class="eb-campo">Nome completo<input name="nome" required maxlength="120" value="${esc(c.nome || ct.nome || '')}"></label>
-    <label class="eb-campo">E-mail<input name="email" type="email" required maxlength="120" inputmode="email" value="${esc(c.email || ct.email || '')}"></label>
-    ${E.cliente || E.cpf ? '' : '<label class="eb-campo">CPF (pedido pelo pagamento)<input name="cpf" required inputmode="numeric" maxlength="14" placeholder="000.000.000-00"></label>'}
-    <button class="eb-cta" type="button" data-act="ebpagar" ${E.pagamento && !ui.enviando ? '' : 'disabled'}>${ui.enviando ? 'Gerando o link…' : `Gerar link de pagamento · ${moeda(E.valor)}`}</button>
+    <label class="eb-campo">Nome completo<input name="nome" id="eb-nome" required maxlength="120" value="${esc(c.nome || ct.nome || '')}"></label>
+    <label class="eb-campo">E-mail<input name="email" id="eb-email" type="email" required maxlength="120" inputmode="email" value="${esc(c.email || ct.email || '')}"></label>
+    ${E.cliente || E.cpf ? '' : '<label class="eb-campo">CPF (pedido pelo pagamento)<input name="cpf" id="eb-cpf" required inputmode="numeric" maxlength="14" placeholder="000.000.000-00"></label>'}
+    <button class="eb-cta" type="button" data-act="ebpagar" data-id="${p.id}" ${E.pagamento && !ui.enviando ? '' : 'disabled'}>${ui.enviando ? 'Gerando o link…' : `Gerar link de pagamento · ${moeda(p.valor)}`}</button>
     ${E.pagamento ? '' : '<p class="eb-aviso">O pagamento ainda não está ligado. Fale com a casa.</p>'}
   </form>`;
 }
 
-function botaoBaixar(c, onde) {
+function botaoBaixar(p) {
+  const c = p.compra;
   if (!podeBaixar(c)) {
     return `<p class="eb-aviso">Download feito em ${esc(dataHora(c.baixadoEm))}. Se não conseguiu salvar o arquivo, fale com a casa para liberar de novo.</p>
-      ${ui.ultimo ? '<button class="eb-sec" type="button" data-act="ebdenovo">Salvar o arquivo de novo</button>' : ''}`;
+      ${ui.ultimo[p.id] ? `<button class="eb-sec" type="button" data-act="ebdenovo" data-id="${p.id}">Salvar o arquivo de novo</button>` : ''}`;
   }
-  if (ui.confirmar === onde) {
+  if (ui.confirmar === p.id) {
     return `<p class="eb-aviso">O download é <b>uma vez só</b>. Faça com boa internet e guarde o arquivo no aparelho.</p>
       <div class="eb-linha"><button class="eb-sec" type="button" data-act="ebnaobaixar">Agora não</button>
-      <button class="eb-cta" type="button" data-act="ebbaixar" ${ui.baixando ? 'disabled' : ''}>${ui.baixando ? 'Preparando o PDF…' : 'Baixar agora'}</button></div>`;
+      <button class="eb-cta" type="button" data-act="ebbaixar" data-id="${p.id}" ${ui.baixando ? 'disabled' : ''}>${ui.baixando ? 'Preparando o PDF…' : 'Baixar agora'}</button></div>`;
   }
-  return `<button class="eb-cta" type="button" data-act="ebquerbaixar" data-onde="${onde}">Baixar o e-book (PDF)</button>`;
+  return `<button class="eb-cta" type="button" data-act="ebquerbaixar" data-id="${p.id}">Baixar o PDF</button>`;
 }
 
-// ---------- popup ----------
-const ITENS = ['Exus, Pombagiras e as falanges', 'Pontos riscados, velas e firmezas', 'Ervas, banhos, tronqueira e padê'];
-function anuncio(compra) {
-  const rotulo = compra === 'aguardando' ? 'Continuar o pagamento' : `Comprar · ${moeda(EBOOK.valor)}`;
+const capa = (p, cls = 'eb-capa') => `<span class="${cls}">${p.capa ? `<img src="${capaUrl(p.capa)}" alt="">` : '<span aria-hidden="true">📕</span>'}</span>`;
+
+// ---------- janela de compra ----------
+function etapaCompra(E, p, popup = false) {
+  const c = p.compra;
+  const b = pendente(c);
+  conferir(!!b && c?.status === 'aguardando');
+  if (c?.status === 'paga') return `<p class="eb-ok">Pagamento confirmado!</p><p class="eb-dica">${popup ? 'O seu e-book também fica na aba <b>Compras</b>.' : 'O PDF fica na aba <b>Compras</b>, no bloco 📚 PDFs.'}</p>${botaoBaixar(p)}`;
+  if (b) return `<p class="eb-resumo">${esc(p.titulo)} · <b>${moeda(b.valor)}</b></p>${pix(p, b)}`;
+  return formDados(E, p);
+}
+function janela(E) {
+  const p = ui.janela && produto(ui.janela);
+  if (!p) return '';
+  return `<div class="modal-fundo eb-fundo" data-tela="ebook" role="dialog" aria-modal="true" aria-labelledby="eb-tit">
+    <div class="eb-pop eb-comprando"><button class="eb-x" type="button" data-act="ebjanelafechar" aria-label="Fechar">×</button>
+      <div class="eb-corpo"><h2 class="eb-tit eb-tit-p" id="eb-tit">${esc(p.titulo)}</h2>${etapaCompra(E, p)}</div></div></div>`;
+}
+
+// ---------- popup de destaque (o mesmo do e-book: anúncio e, no Comprar, a compra e o download ali mesmo) ----------
+// Título em duas linhas como no e-book: o trecho final a partir do último " na " vai embaixo, em itálico.
+function tituloPopup(t) {
+  const k = t.lastIndexOf(' na ');
+  return k > 0 ? `${esc(t.slice(0, k))}<span>${esc(t.slice(k + 1))}</span>` : esc(t);
+}
+function anuncio(p) {
+  const { texto, topicos } = partesDescricao(p.descricao);
+  const rotulo = p.compra?.status === 'aguardando' ? 'Continuar o pagamento' : `Comprar · ${moeda(p.valor)}`;
   return `<div class="eb-anuncio">
     <img class="eb-logo" src="/icon-192.png" alt="Casa do Pai João" width="72" height="72">
     <p class="eb-pre">E-book · Guia de estudos</p>
-    <h2 class="eb-tit" id="eb-tit">A Linha da Esquerda<span>na Umbanda</span></h2>
-    <p class="eb-sub">Guia visual e prático, feito pela Casa do Pai João, para quem está começando.</p>
-    <ul class="eb-itens">${ITENS.map((i) => `<li>${i}</li>`).join('')}</ul>
-    <p class="eb-preco"><b>${moeda(EBOOK.valor)}</b> · PDF de 24 páginas</p>
-    <button class="eb-cta" type="button" data-act="ebcomprar">${rotulo}</button>
+    <h2 class="eb-tit" id="eb-tit">${tituloPopup(p.titulo)}</h2>
+    ${texto ? `<p class="eb-sub">${esc(texto)}</p>` : ''}
+    ${topicos.length ? `<ul class="eb-itens">${topicos.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+    <p class="eb-preco"><b>${moeda(p.valor)}</b>${p.paginas ? ` · PDF de ${p.paginas} página${p.paginas === 1 ? '' : 's'}` : ''}</p>
+    <button class="eb-cta" type="button" data-act="ebcomprar" data-id="${p.id}">${rotulo}</button>
   </div>`;
 }
-
-function etapaCompra() {
-  const E = estado.ebook;
-  if (!E) { carregarEbook(); return '<p class="eb-dica">Carregando…</p>'; }
-  if (E.erro) return `<p class="eb-aviso">${esc(E.erro)}</p><button class="eb-sec" type="button" data-act="ebrecarregar">Tentar de novo</button>`;
-  const c = E.compra;
-  const b = pendente(c);
-  conferir(!!b && c?.status === 'aguardando');
-  if (c?.status === 'paga') {
-    return `<p class="eb-ok">Pagamento confirmado!</p><p class="eb-dica">O seu e-book também fica na aba <b>Compras</b>.</p>${botaoBaixar(c, 'popup')}`;
-  }
-  if (b) {
-    return `<p class="eb-resumo">${esc(EBOOK.titulo)} · <b>${moeda(b.valor)}</b></p>${pix(b)}
-      <button class="eb-link" type="button" data-act="ebcancelar">Cancelar este pedido</button>`;
-  }
-  return formDados(E);
-}
-
-// Popup por cima da tela (o main.js chama a cada desenho). '' quando não aparece.
 export function renderPopup() {
-  const me = estado.me || {};
-  if (ui.fechado || !me.ebook?.popup || estado.verComo) return '';
-  if (me.ebook.compra === 'paga' && !ui.comprando) return '';   // quem já comprou não vê a propaganda
-  return `<div class="modal-fundo eb-fundo" data-tela="ebook" role="dialog" aria-modal="true" aria-labelledby="eb-tit">
-    <div class="eb-pop${ui.comprando ? ' eb-comprando' : ''}">
-      <button class="eb-x" type="button" data-act="ebfechar" aria-label="Fechar">×</button>
-      ${ui.comprando ? `<div class="eb-corpo"><h2 class="eb-tit eb-tit-p" id="eb-tit">A Linha da Esquerda<span>na Umbanda</span></h2>${etapaCompra()}</div>` : anuncio(me.ebook.compra)}
-    </div></div>`;
-}
-
-// ---------- aba Compras: "Seu e-book" ----------
-export function cardCompras() {
+  const id = ui.comprando || estado.me?.ebook?.destaque;
+  if (ui.fechado || !id || estado.verComo) return '';
   const E = estado.ebook;
-  if (!E) { carregarEbook(); return '<div class="card"><p class="muted" style="margin:0">Carregando o e-book…</p></div>'; }
-  const c = E.compra;
-  if (!c) return '';
-  const b = pendente(c);
-  if (c.status === 'aguardando') conferir(!!b);
-  const situacao = c.status === 'paga' ? '<span class="badge new">Pago</span>' : '<span class="badge eb-esp">Aguardando pagamento</span>';
-  return `<div class="card eb-card" data-tela="ebook">
-    <div class="grp-h"><h2><span aria-hidden="true">📕</span> Seu e-book</h2>${situacao}</div>
-    <p style="margin:0"><b>${esc(EBOOK.titulo)}</b> · ${moeda(EBOOK.valor)}</p>
-    <p class="muted" style="margin:0;font-size:.85rem">Comprado em ${esc(dataHora(c.criadoEm))}${c.pagoEm ? ` · pago em ${esc(dataHora(c.pagoEm))}` : ''} · em nome de ${esc(c.nome)} (${esc(c.email)})</p>
-    ${c.status === 'paga' ? botaoBaixar(c, 'compras') : b ? `${pix(b)}<button class="eb-link" type="button" data-act="ebcancelar">Cancelar este pedido</button>` : '<button class="eb-cta" type="button" data-act="ebcontinuar">Gerar o link de pagamento</button>'}
-  </div>`;
+  if (!E) { carregarEbook(); return ''; }
+  const p = produto(id);
+  if (!p) return '';
+  if (p.compra?.status === 'paga' && !ui.comprando) return '';   // quem já comprou não vê a propaganda
+  const corpo = ui.comprando
+    ? `<div class="eb-corpo"><h2 class="eb-tit eb-tit-p" id="eb-tit">${tituloPopup(p.titulo)}</h2>${E.erro ? `<p class="eb-aviso">${esc(E.erro)}</p>` : etapaCompra(E, p, true)}</div>`
+    : anuncio(p);
+  return `<div class="modal-fundo eb-fundo" data-tela="ebook" role="dialog" aria-modal="true" aria-labelledby="eb-tit">
+    <div class="eb-pop${ui.comprando ? ' eb-comprando' : ''}"><button class="eb-x" type="button" data-act="ebfechar" aria-label="Fechar">×</button>${corpo}</div></div>`;
 }
 
-// ---------- Admin root ----------
-export function cardAdmin(aberto, cab) {
-  // O cabeçalho (minimizar) é do Admin root; só o corpo vai para este módulo (data-tela).
-  if (!aberto) return `<div class="card">${cab}</div>`;
-  const A = estado.ebookAdmin;
-  if (!A) { carregarEbookAdmin(); return `<div class="card">${cab}<p class="muted">Carregando…</p></div>`; }
-  if (A.erro) return `<div class="card">${cab}<p class="erro">${esc(A.erro)}</p></div>`;
-  const pdf = A.pdf;
-  const pagas = A.compras.filter((c) => c.status === 'paga');
+// ---------- aba Compras: 📚 PDFs ----------
+// soComprados: quem não vê as compras de guias (aba fechada) vê só os PDFs que já comprou, para baixar.
+function itemPdf(p) {
+  const c = p.compra;
+  const { texto, topicos } = partesDescricao(p.descricao);
+  const longo = texto.length > 110 || topicos.length > 0;
+  const aberto = ui.mais.has(p.id);
+  const desc = texto || topicos.length ? `<p class="eb-i-desc${longo && !aberto ? ' eb-i-curta' : ''}">${esc(texto)}</p>
+      ${aberto && topicos.length ? `<ul class="eb-i-top">${topicos.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      ${longo ? `<button class="eb-i-mais" type="button" data-act="ebmais" data-id="${p.id}" aria-expanded="${aberto}">${aberto ? 'Ver menos' : 'Ver mais'}</button>` : ''}` : '';
+  const selo = c?.status === 'paga' ? '<span class="badge new">Comprado</span>' : c?.status === 'aguardando' ? '<span class="badge eb-esp">Aguardando pagamento</span>' : '';
+  const acao = c?.status === 'paga' ? botaoBaixar(p)
+    : c?.status === 'aguardando' ? `<button class="eb-cta" type="button" data-act="ebabrir" data-id="${p.id}">${pendente(c) ? 'Continuar o pagamento' : 'Gerar o link de pagamento'}</button>`
+    : `<button class="eb-cta" type="button" data-act="ebabrir" data-id="${p.id}">Comprar · ${moeda(p.valor)}</button>`;
+  const quando = c?.status === 'paga' ? `<p class="eb-i-q">Pago em ${esc(dataHora(c.pagoEm))} · em nome de ${esc(c.nome)}</p>` : '';
+  return `<div class="eb-item" id="eb-p-${p.id}">${capa(p)}
+    <div class="eb-i-info"><b class="eb-i-tit">${esc(p.titulo)}</b>${selo}<span class="eb-i-meta">${paginas(p)} · ${moeda(p.valor)}</span></div>
+    <div class="eb-i-corpo">${desc}${quando}${acao}</div></div>`;
+}
+
+export function cardCompras({ soComprados = false } = {}) {
+  const E = estado.ebook;
+  if (!E) { carregarEbook(); return ''; }
+  if (E.erro) return '';
+  const lista = (E.produtos || []).filter((p) => !soComprados || p.compra);
+  if (!lista.length) return janela(E);
+  if (lista.some((p) => p.compra?.status === 'aguardando' && pendente(p.compra))) conferir(true);
+  return `<div class="card eb-card" data-tela="ebook" id="eb-pdfs">
+    <div class="grp-h"><h2><span aria-hidden="true">📚</span> PDFs</h2><span class="count">${lista.length}</span></div>
+    <div class="eb-lista">${lista.map(itemPdf).join('')}</div></div>${janela(E)}`;
+}
+
+// ---------- cadastro (root, na aba Compras) ----------
+function formPdf(A) {
+  const P = ui.edit;
+  const atual = P.id ? A.produtos.find((x) => x.id === P.id) : null;
+  const capaAgora = ui.capa !== undefined ? ui.capa : atual?.capa || '';
+  const pdf = atual?.pdf;
+  const pagas = (atual?.compras || []).filter((c) => c.status === 'paga');
+  const sw = (act, on, rot, dis) => `<label class="of-sw"><input type="checkbox" role="switch" data-act="${act}" ${on ? 'checked' : ''} ${dis ? 'disabled' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>${rot}</b></label>`;
   const linha = (c) => `<li class="eb-adm-linha"><span><b>${esc(c.nome || '—')}</b> <small class="muted">${esc(c.email)}</small><br>
       <small class="muted">${c.status === 'paga' ? `Pago ${esc(dataHora(c.pagoEm))} · downloads ${c.downloads}/${c.liberados}` : c.status === 'aguardando' ? 'Aguardando pagamento' : 'Cancelado'} · ${esc(dataHora(c.criadoEm))}</small></span>
-      ${c.status === 'paga' && c.downloads >= c.liberados ? `<button class="btn small" data-act="ebliberar" data-id="${c.id}">Liberar download</button>` : ''}</li>`;
-  return `<div class="card">${cab}<div class="eb-adm" data-tela="ebook">
-    <label class="row" style="gap:8px;align-items:center"><input type="checkbox" data-act="ebpopup" ${A.popup ? 'checked' : ''} ${pdf ? '' : 'disabled'}>
-      <span><b>Popup visível para todos</b><br><small class="muted">${pdf ? 'Aparece ao abrir o app, com o X para fechar. Quem já comprou não vê.' : 'Envie o PDF antes de ligar.'}</small></span></label>
-    <div class="eb-adm-pdf">
-      <p style="margin:0">${pdf ? `PDF: <b>${esc(pdf.nome)}</b> · ${pdf.paginas} páginas · ${(pdf.tamanho / 1048576).toFixed(1)} MB · enviado ${esc(dataHora(pdf.enviadoEm))}` : '<b>Nenhum PDF enviado.</b>'}</p>
-      <p class="muted" style="margin:0;font-size:.85rem">O PDF fica guardado no banco (o código do app é público). Cada download sai com o nome e o e-mail de quem comprou em todas as páginas.</p>
-      <label class="btn small eb-arquivo">${ui.envio ? esc(ui.envio) : pdf ? 'Trocar o PDF' : 'Enviar o PDF'}<input type="file" accept="application/pdf,.pdf" data-act="ebpdf" hidden ${ui.envio ? 'disabled' : ''}></label>
-    </div>
-    <h3 class="eb-adm-h">Compras <span class="count">${pagas.length} paga${pagas.length === 1 ? '' : 's'} · ${moeda(pagas.length * EBOOK.valor)}</span></h3>
-    ${A.compras.length ? `<ul class="eb-adm-lista">${A.compras.map(linha).join('')}</ul>` : '<p class="muted" style="margin:0">Nenhuma compra ainda.</p>'}
+      ${c.status === 'paga' && c.downloads >= c.liberados ? `<button class="btn small" type="button" data-act="ebliberar" data-id="${c.id}">Liberar download</button>` : ''}</li>`;
+  return `<form class="eb-adm-form" id="f-pdf" data-rascunho data-id="${P.id || 'novo'}" autocomplete="off">
+    <h3 class="eb-adm-h">${P.id ? 'Editar PDF' : 'Cadastrar PDF'}</h3>
+    <label class="field">Título<input type="text" id="pdf-titulo" name="titulo" required maxlength="${PDF_TITULO_MAX}" value="${esc(atual?.titulo || '')}"></label>
+    <label class="field">Descrição<textarea id="pdf-descricao" name="descricao" rows="4" maxlength="${PDF_DESCRICAO_MAX}">${esc(atual?.descricao || '')}</textarea>
+      <small class="muted">Linhas que começam com "- " viram tópicos.</small></label>
+    <label class="field">Valor (R$)<input type="text" id="pdf-valor" name="valor" required inputmode="decimal" maxlength="9" value="${atual ? String(atual.valor).replace('.', ',') : ''}" placeholder="19,00"></label>
+    <div class="eb-adm-capa">${capaAgora ? `<img src="${capaUrl(capaAgora)}" alt="Capa">` : '<span class="eb-capa"><span aria-hidden="true">📕</span></span>'}
+      <span class="eb-adm-capa-b"><label class="btn small">${capaAgora ? 'Trocar a capa' : 'Escolher a capa'}<input type="file" accept="image/*" data-act="ebcapa" hidden></label>
+      ${capaAgora ? '<button class="btn small" type="button" data-act="ebcapatirar">Tirar</button>' : ''}</span></div>
+    <div class="eb-adm-pdf">${P.id ? `<p style="margin:0">${pdf ? `Arquivo: <b>${esc(pdf.nome)}</b> · ${paginas({ paginas: pdf.paginas })} · ${(pdf.tamanho / 1048576).toFixed(1)} MB · ${esc(dataHora(pdf.enviadoEm))}` : '<b>Nenhum arquivo enviado.</b>'}</p>
+      <label class="btn small eb-arquivo">${ui.envio ? esc(ui.envio) : pdf ? 'Trocar o arquivo PDF' : 'Enviar o arquivo PDF'}<input type="file" accept="application/pdf,.pdf" data-act="ebpdf" hidden ${ui.envio ? 'disabled' : ''}></label>
+      <small class="muted">Até 4 MB. Cada download sai com o nome e o e-mail de quem comprou em todas as páginas.</small>` : '<small class="muted">Salve para enviar o arquivo PDF.</small>'}</div>
+    ${sw('ebvis', P.visivel, 'Visível (à venda)', !pdf)}
+    ${sw('ebpop', P.popup, 'Destaque no popup (ao abrir o app)', !pdf)}
+    ${pdf ? '' : '<small class="muted">Visível e Destaque ligam depois de enviar o arquivo.</small>'}
+    <div class="row" style="gap:8px;justify-content:flex-end;flex-wrap:wrap">
+      ${P.id && !(atual?.compras || []).some((c) => c.status !== 'cancelada') ? (ui.excluir === P.id
+        ? `<button class="btn small danger" type="button" data-act="ebexcluirok">Confirmar exclusão</button>`
+        : '<button class="btn small" type="button" data-act="ebexcluir">Excluir</button>') : ''}
+      <button class="btn" type="button" data-act="ebeditcancel">Fechar</button>
+      <button class="btn primary" type="button" data-act="ebsalvar" ${ui.enviando ? 'disabled' : ''}>${ui.enviando ? 'Salvando…' : 'Salvar'}</button></div>
+    ${P.id ? `<h3 class="eb-adm-h">Compras <span class="count">${pagas.length} paga${pagas.length === 1 ? '' : 's'} · ${moeda(pagas.reduce((s, c) => s + Number(c.cobrancas?.find((b) => b.status === 'paga')?.valor || 0), 0))}</span></h3>
+      ${atual?.compras?.length ? `<ul class="eb-adm-lista">${atual.compras.map(linha).join('')}</ul>` : '<p class="muted" style="margin:0">Nenhuma compra ainda.</p>'}` : ''}
+  </form>`;
+}
+
+export function cardAdmin() {
+  if (!pode('usuarios:gerenciar')) return '';
+  const cab = `<button class="grp-h dobra" type="button" data-act="ebadm" aria-expanded="${ui.admAberto}"><h2>📚 PDFs à venda</h2>
+    <span class="count">${estado.ebookAdmin?.produtos ? estado.ebookAdmin.produtos.length : ''} <span class="seta" aria-hidden="true">${ui.admAberto ? '▾' : '▸'}</span></span></button>`;
+  if (!ui.admAberto) return `<div class="card adm" data-tela="ebook">${cab}</div>`;
+  const A = estado.ebookAdmin;
+  if (!A) { carregarEbookAdmin(); return `<div class="card adm" data-tela="ebook">${cab}<p class="muted">Carregando…</p></div>`; }
+  if (A.erro) return `<div class="card adm" data-tela="ebook">${cab}<p class="erro">${esc(A.erro)}</p></div>`;
+  const linha = (p) => {
+    const pagas = p.compras.filter((c) => c.status === 'paga').length;
+    const tags = [p.visivel ? 'Visível' : 'Oculto', p.popup ? 'Destaque' : '', p.pdf ? paginas(p) : 'sem arquivo', `${pagas} paga${pagas === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+    return `<li class="eb-adm-p${p.visivel ? '' : ' oculto'}">${capa(p, 'eb-capa eb-capa-p')}<span class="eb-adm-p-t"><b>${esc(p.titulo)}</b><small class="muted">${moeda(p.valor)} · ${tags}</small></span>
+      <button class="btn small" type="button" data-act="ebeditar" data-id="${p.id}" aria-label="Editar ${esc(p.titulo)}">✎</button></li>`;
+  };
+  return `<div class="card adm" data-tela="ebook">${cab}<div class="eb-adm">
+    ${A.produtos.length ? `<ul class="eb-adm-lista">${A.produtos.map((p) => (ui.edit?.id === p.id ? `<li>${formPdf(A)}</li>` : linha(p))).join('')}</ul>` : '<p class="muted" style="margin:0">Nenhum PDF cadastrado.</p>'}
+    ${ui.edit && !ui.edit.id ? formPdf(A) : '<button class="btn small" type="button" data-act="ebnovo">＋ Cadastrar PDF</button>'}
   </div></div>`;
 }
 
 // Envia o PDF em pedaços (cada pedido fica bem abaixo do limite de 4,5 MB da Vercel) e, no fim, pede para usar.
-async function enviarPdf(arquivo) {
+async function enviarPdf(produtoId, arquivo) {
   if (!arquivo) return;
   if (emDemo()) { toast('Modo demonstração: esta ação não é salva.'); return; }
   if (arquivo.size > EBOOK_MAX) { toast('O PDF passa de 4 MB.'); return; }
@@ -172,12 +242,12 @@ async function enviarPdf(arquivo) {
     for (let parte = 0; parte < partes; parte++) {
       ui.envio = `Enviando ${parte + 1} de ${partes}…`;
       avisar();
-      const ok = await acaoEbookAdmin('pdfParte', { versao, parte, dados: b64(buf.subarray(parte * EBOOK_PARTE, (parte + 1) * EBOOK_PARTE)) });
+      const ok = await acaoEbookAdmin('pdfParte', { produtoId, versao, parte, dados: b64(buf.subarray(parte * EBOOK_PARTE, (parte + 1) * EBOOK_PARTE)) });
       if (!ok) return;
     }
     ui.envio = 'Conferindo o PDF…';
     avisar();
-    if (await acaoEbookAdmin('pdfUsar', { versao, partes, nome: arquivo.name })) toast('PDF guardado.');
+    if (await acaoEbookAdmin('pdfUsar', { produtoId, versao, partes, nome: arquivo.name })) toast('Arquivo guardado.');
   } finally { ui.envio = null; avisar(); }
 }
 
@@ -190,20 +260,21 @@ async function enviando(fn) {
 }
 
 export const cliques = {
-  ebfechar: () => { ui.fechado = true; ui.confirmar = false; conferir(false); avisar(); },
-  ebcomprar: () => { ui.comprando = true; if (!estado.ebook || estado.ebook.erro) estado.ebook = null; avisar(); },
-  ebcontinuar: () => { ui.fechado = false; ui.comprando = true; estado.me = { ...estado.me, ebook: { ...estado.me.ebook, popup: true } }; avisar(); },
-  ebrecarregar: () => { estado.ebook = null; avisar(); },
+  ebfechar: () => { ui.fechado = true; ui.comprando = null; ui.confirmar = null; conferir(false); avisar(); },
+  ebcomprar: (el) => { ui.comprando = el.dataset.id; if (estado.ebook?.erro) estado.ebook = null; avisar(); },
+  ebabrir: (el) => { ui.janela = el.dataset.id; ui.confirmar = null; avisar(); },
+  ebjanelafechar: () => { ui.janela = null; ui.confirmar = null; conferir(false); avisar(); },
+  ebmais: (el) => { const id = el.dataset.id; if (ui.mais.has(id)) ui.mais.delete(id); else ui.mais.add(id); avisar(); },
   ebpagar: (el) => {
     const f = el.closest('form');
     if (!f.reportValidity()) return;
     const v = Object.fromEntries(new FormData(f));
     if (!emailValidoEbook(v.email)) { toast('Informe um e-mail válido.'); return; }
     return enviando(async () => {
-      if (await acaoEbook('pagar', { nome: v.nome, email: v.email, cpf: v.cpf })) { f.reset(); toast('Link gerado. Aguardando o pagamento.'); }
+      if (await acaoEbook('pagar', { produtoId: el.dataset.id, nome: v.nome, email: v.email, cpf: v.cpf })) { f.reset(); toast('Link gerado. Aguardando o pagamento.'); }
     });
   },
-  ebcancelar: () => enviando(async () => { if (await acaoEbook('cancelar')) toast('Pedido cancelado.'); }),
+  ebcancelar: (el) => enviando(async () => { if (await acaoEbook('cancelar', { produtoId: el.dataset.id })) { ui.janela = null; toast('Pedido cancelado.'); } }),
   ebconferir: async () => { toast('Conferindo o pagamento…'); await carregarEbook(true); },
   ebcopiar: () => {
     const input = document.getElementById('eb-pix-cod');
@@ -211,34 +282,74 @@ export const cliques = {
     const fb = () => { input.select(); document.execCommand('copy'); toast('Código Pix copiado.'); };
     if (navigator.clipboard) navigator.clipboard.writeText(input.value).then(() => toast('Código Pix copiado.'), fb); else fb();
   },
-  ebquerbaixar: (el) => { ui.confirmar = el.dataset.onde; avisar(); },
-  ebnaobaixar: () => { ui.confirmar = false; avisar(); },
-  ebbaixar: async () => {
+  ebquerbaixar: (el) => { ui.confirmar = el.dataset.id; avisar(); },
+  ebnaobaixar: () => { ui.confirmar = null; avisar(); },
+  ebbaixar: async (el) => {
+    const id = el.dataset.id;
     if (ui.baixando) return;
     if (emDemo()) { toast('Modo demonstração: sem download.'); return; }
     ui.baixando = true;
     avisar();
     try {
-      const blob = await baixarEbook();
+      const blob = await baixarEbook(id);
       // Guarda o arquivo enquanto o app estiver aberto: se o aparelho não salvou, dá para salvar de novo sem gastar outro download.
-      ui.ultimo = blob;
-      baixar(blob, EBOOK.arquivo);
-      toast('E-book baixado. Guarde o arquivo no aparelho.');
+      ui.ultimo[id] = blob;
+      baixar(blob, arquivoPdf(produto(id)?.titulo));
+      toast('PDF baixado. Guarde o arquivo no aparelho.');
     } catch (e) { toast(e.message); } finally {
       ui.baixando = false;
-      ui.confirmar = false;
+      ui.confirmar = null;
       await carregarEbook();
     }
   },
-  ebdenovo: () => { if (ui.ultimo) baixar(ui.ultimo, EBOOK.arquivo); },
+  ebdenovo: (el) => { const b = ui.ultimo[el.dataset.id]; if (b) baixar(b, arquivoPdf(produto(el.dataset.id)?.titulo)); },
+  // root
+  ebadm: () => { ui.admAberto = !ui.admAberto; avisar(); },
+  ebnovo: () => { ui.edit = { id: null, visivel: false, popup: false }; ui.capa = undefined; ui.excluir = null; avisar(); },
+  ebeditar: (el) => {
+    const p = estado.ebookAdmin?.produtos?.find((x) => x.id === el.dataset.id);
+    ui.edit = p ? { id: p.id, visivel: p.visivel, popup: p.popup } : null;
+    ui.capa = undefined;
+    ui.excluir = null;
+    avisar();
+  },
+  ebeditcancel: () => { ui.edit = null; ui.capa = undefined; ui.excluir = null; avisar(); },
+  ebcapatirar: () => { ui.capa = ''; avisar(); },
+  ebsalvar: (el) => {
+    const f = el.closest('form');
+    if (!f.reportValidity()) return;
+    const v = Object.fromEntries(new FormData(f));
+    const dados = { titulo: v.titulo, descricao: v.descricao, valor: v.valor, visivel: !!ui.edit.visivel, popup: !!ui.edit.popup, ...(ui.edit.id ? { id: ui.edit.id } : {}), ...(ui.capa !== undefined ? { capa: ui.capa } : {}) };
+    return enviando(async () => {
+      const r = await acaoEbookAdmin('salvar', dados);
+      if (!r) return;
+      f.reset();
+      ui.capa = undefined;
+      // PDF novo: o formulário continua aberto, para enviar o arquivo.
+      const p = r.produtos.find((x) => x.id === r.id);
+      ui.edit = p && !ui.edit.id ? { id: p.id, visivel: p.visivel, popup: p.popup } : null;
+      toast(ui.edit ? 'PDF cadastrado. Agora envie o arquivo.' : 'PDF salvo.');
+    });
+  },
+  ebexcluir: () => { ui.excluir = ui.edit?.id || null; avisar(); },
+  ebexcluirok: () => enviando(async () => {
+    if (await acaoEbookAdmin('excluir', { id: ui.excluir })) { ui.edit = null; ui.excluir = null; toast('PDF excluído.'); }
+  }),
   ebliberar: async (el) => { if (await acaoEbookAdmin('liberar', { id: el.dataset.id })) toast('Mais um download liberado.'); },
 };
 
 export const mudancas = {
-  ebpopup: async (el) => {
-    if (!pode('usuarios:gerenciar')) return;
-    if (!(await acaoEbookAdmin('popup', { visivel: el.checked }))) el.checked = !el.checked;
-    else toast(el.checked ? 'Popup ligado: aparece para todos ao abrir o app.' : 'Popup desligado.');
+  ebvis: (el) => { if (ui.edit) ui.edit.visivel = el.checked; },
+  ebpop: (el) => { if (ui.edit) ui.edit.popup = el.checked; },
+  ebpdf: (el) => { const f = el.files?.[0]; el.value = ''; if (ui.edit?.id) enviarPdf(ui.edit.id, f); },
+  ebcapa: async (el) => {
+    const f = el.files?.[0];
+    el.value = '';
+    if (!f) return;
+    try {
+      const { blob } = await reduzirJpeg(await abrirImagem(f), { lado: 600, max: 120000 });
+      ui.capa = await base64(blob);
+    } catch { toast('Não consegui usar esta imagem.'); }
+    avisar();
   },
-  ebpdf: (el) => { const f = el.files?.[0]; el.value = ''; enviarPdf(f); },
 };

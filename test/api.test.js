@@ -4029,7 +4029,7 @@ test('v190: Tarefas da corrente — lista fixa em blocos, o feito é por gira; o
   }
 });
 
-test('e-book: root liga o popup e envia o PDF; compra pelo ASAAS e download único com marca d\'água', async () => {
+test('PDFs (v195): root cadastra o PDF e envia o arquivo; compra pelo ASAAS e download único com marca d\'água', async () => {
   // PDF mínimo de 1 página (o real não vai no repositório, que é público).
   const objs = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Count 1/Kids[3 0 R]>>',
     '<</Type/Page/Parent 2 0 R/MediaBox[0 0 420 595]/Contents 4 0 R/Resources<<>>>>', '<</Length 0>>\nstream\n\nendstream'];
@@ -4063,48 +4063,71 @@ test('e-book: root liga o popup e envia o PDF; compra pelo ASAAS e download úni
   const env = Object.fromEntries(nomes.map((k) => [k, process.env[k]]));
   Object.assign(process.env, { ASAAS_API_KEY: 'chave-teste', ASAAS_WEBHOOK_TOKEN: 'token-teste', ASAAS_API_URL: 'http://asaas.teste/v3' });
   const eb = (tok, b) => api('POST', '/api/oferendas', tok, { acao: 'ebook', ...b });
-  const baixar = (tok) => fetchReal(base + '/api/oferendas', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'ebook', op: 'baixar' }) });
+  const baixar = (tok, produtoId) => fetchReal(base + '/api/oferendas', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'ebook', op: 'baixar', produtoId }) });
   try {
-    // Só o root mexe no popup e no PDF.
-    assert.equal((await eb(USER, { op: 'popup', visivel: true })).status, 403);
+    // Só o root cadastra PDFs e envia o arquivo.
+    assert.equal((await eb(USER, { op: 'salvar', titulo: 'Teste', valor: 10 })).status, 403);
     assert.equal((await api('GET', '/api/oferendas?lista=ebookAdmin', USER)).status, 403);
-    assert.equal((await eb(USER, { op: 'pdfParte', versao: 'teste0001', parte: 0, dados: b64.slice(0, meio) })).status, 403);
+    assert.equal((await eb(ADMIN, { op: 'salvar', titulo: 'Guia de Teste', valor: 0 })).status, 400, 'valor obrigatório');
+    let r = await eb(ADMIN, { op: 'salvar', titulo: 'Guia de Teste', descricao: 'Texto\n- Tópico', valor: '19,90', visivel: true, popup: true });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    const pid = r.json.id;
+    let p = r.json.produtos.find((x) => x.id === pid);
+    assert.deepEqual([p.titulo, p.valor, p.visivel, p.popup], ['Guia de Teste', 19.9, false, false], 'sem arquivo não fica visível nem em destaque');
+    assert.equal((await eb(USER, { op: 'pdfParte', produtoId: pid, versao: 'teste0001', parte: 0, dados: b64.slice(0, meio) })).status, 403);
     // Upload em 2 pedaços; incompleto é recusado.
-    assert.equal((await eb(ADMIN, { op: 'pdfParte', versao: 'teste0001', parte: 0, dados: b64.slice(0, meio) })).status, 200);
-    assert.equal((await eb(ADMIN, { op: 'pdfUsar', versao: 'teste0001', partes: 2 })).status, 400);
-    assert.equal((await eb(ADMIN, { op: 'pdfParte', versao: 'teste0001', parte: 1, dados: b64.slice(meio) })).status, 200);
-    let r = await eb(ADMIN, { op: 'pdfUsar', versao: 'teste0001', partes: 2, nome: 'ebook.pdf' });
+    assert.equal((await eb(ADMIN, { op: 'pdfParte', produtoId: pid, versao: 'teste0001', parte: 0, dados: b64.slice(0, meio) })).status, 200);
+    assert.equal((await eb(ADMIN, { op: 'pdfUsar', produtoId: pid, versao: 'teste0001', partes: 2 })).status, 400);
+    assert.equal((await eb(ADMIN, { op: 'pdfParte', produtoId: pid, versao: 'teste0001', parte: 1, dados: b64.slice(meio) })).status, 200);
+    r = await eb(ADMIN, { op: 'pdfUsar', produtoId: pid, versao: 'teste0001', partes: 2, nome: 'guia.pdf' });
     assert.equal(r.status, 200, JSON.stringify(r.json));
-    assert.deepEqual([r.json.pdf.paginas, r.json.pdf.nome, r.json.pdf.versao], [1, 'ebook.pdf', undefined]);
-    r = await eb(ADMIN, { op: 'popup', visivel: true });
-    assert.equal(r.json.popup, true);
-    assert.deepEqual((await api('GET', '/api/auth/me', USER)).json.ebook, { popup: true, compra: null });
+    p = r.json.produtos.find((x) => x.id === pid);
+    assert.deepEqual([p.pdf.paginas, p.pdf.nome, p.pdf.versao, p.paginas], [1, 'guia.pdf', undefined, 1]);
+    // Fora da venda: nem aparece, nem compra.
+    assert.equal((await api('GET', '/api/oferendas?lista=ebook', ADMIN)).json.produtos.some((x) => x.id === pid), false);
+    assert.equal((await eb(ADMIN, { op: 'pagar', produtoId: pid, nome: 'Root Teste', email: 'root@exemplo.com', cpf: '529.982.247-25' })).status, 404);
+    r = await eb(ADMIN, { op: 'salvar', id: pid, titulo: 'Guia de Teste', descricao: 'Texto\n- Tópico', valor: '19,90', visivel: true, popup: true });
+    p = r.json.produtos.find((x) => x.id === pid);
+    assert.deepEqual([p.visivel, p.popup], [true, true]);
+    assert.deepEqual((await api('GET', '/api/auth/me', USER)).json.ebook, { destaque: pid, comprou: false });
+    // Comprar segue a aba Compras: quem não vê a aba (fechada) não compra, salvo o PDF em destaque no popup.
+    await api('POST', '/api/oferendas', ADMIN, { acao: 'guias', op: 'publicar', publicada: false });
+    await eb(ADMIN, { op: 'salvar', id: pid, titulo: 'Guia de Teste', descricao: 'Texto\n- Tópico', valor: '19,90', visivel: true, popup: false });
+    assert.equal((await eb(USER, { op: 'pagar', produtoId: pid, nome: 'Fulano', email: 'f@exemplo.com' })).status, 403);
+    await eb(ADMIN, { op: 'salvar', id: pid, titulo: 'Guia de Teste', descricao: 'Texto\n- Tópico', valor: '19,90', visivel: true, popup: true });
 
-    // Compra (o root não precisa de senha): o valor e a descrição vêm do servidor.
-    assert.match((await eb(ADMIN, { op: 'pagar', nome: 'Root Teste', email: 'sem-arroba' })).json.erro, /e-mail/);
-    r = await eb(ADMIN, { op: 'pagar', nome: 'Root Teste', email: 'Root@Exemplo.com', cpf: '529.982.247-25', valor: 1 });
+    // Compra (o root não precisa de senha): o valor e a descrição vêm do servidor (do PDF no banco).
+    assert.match((await eb(ADMIN, { op: 'pagar', produtoId: pid, nome: 'Root Teste', email: 'sem-arroba' })).json.erro, /e-mail/);
+    r = await eb(ADMIN, { op: 'pagar', produtoId: pid, nome: 'Root Teste', email: 'Root@Exemplo.com', cpf: '529.982.247-25', valor: 1 });
     assert.equal(r.status, 200, JSON.stringify(r.json));
-    assert.deepEqual([falso.value, falso.descricao], [19, 'ebook Linha Esquerda']);
-    assert.deepEqual([r.json.compra.status, r.json.compra.email, r.json.compra.cobrancas[0].pixPayload], ['aguardando', 'root@exemplo.com', '00020126EBOOK']);
-    assert.equal((await eb(ADMIN, { op: 'pagar', nome: 'Root Teste', email: 'root@exemplo.com' })).status, 200);
-    assert.equal(sql(`select count(*) from asaas_cobrancas where ebook_id = '${r.json.compra.id}'`), '1', 'tocar de novo não gera outro link');
-    assert.equal((await baixar(ADMIN)).status, 404, 'sem pagar não baixa');
+    assert.deepEqual([falso.value, falso.descricao], [19.9, 'PDF Guia de Teste']);
+    let c = r.json.produtos.find((x) => x.id === pid).compra;
+    assert.deepEqual([c.status, c.email, c.cobrancas[0].pixPayload], ['aguardando', 'root@exemplo.com', '00020126EBOOK']);
+    assert.equal((await eb(ADMIN, { op: 'pagar', produtoId: pid, nome: 'Root Teste', email: 'root@exemplo.com' })).status, 200);
+    assert.equal(sql(`select count(*) from asaas_cobrancas where ebook_id = '${c.id}'`), '1', 'tocar de novo não gera outro link');
+    assert.equal((await baixar(ADMIN, pid)).status, 404, 'sem pagar não baixa');
+    assert.match((await eb(ADMIN, { op: 'excluir', id: pid })).json.erro, /compras/, 'com compra não exclui');
 
     // Pago (a tela pergunta ao ASAAS): baixa uma vez, com o nome e o e-mail no PDF.
     falso.status = 'RECEIVED';
     r = await api('GET', '/api/oferendas?lista=ebook&conferir=1', ADMIN);
-    assert.equal(r.json.compra.status, 'paga');
-    let d = await baixar(ADMIN);
+    assert.equal(r.json.produtos.find((x) => x.id === pid).compra.status, 'paga');
+    assert.equal((await api('GET', '/api/auth/me', ADMIN)).json.ebook.destaque, null, 'quem já pagou não vê o destaque');
+    let d = await baixar(ADMIN, pid);
     assert.equal(d.status, 200);
     assert.equal(d.headers.get('content-type'), 'application/pdf');
+    assert.match(d.headers.get('content-disposition'), /Guia de Teste - Casa do Pai Joao\.pdf/);
     assert.match(Buffer.from(await d.arrayBuffer()).toString('latin1'), /\(Root Teste \xb7 root@exemplo\.com\) Tj/);
-    assert.equal((await baixar(ADMIN)).status, 409, 'segundo download recusado');
-    assert.equal((await eb(ADMIN, { op: 'pagar', nome: 'Root Teste', email: 'root@exemplo.com' })).status, 400, 'já comprou');
+    assert.equal((await baixar(ADMIN, pid)).status, 409, 'segundo download recusado');
+    assert.equal((await eb(ADMIN, { op: 'pagar', produtoId: pid, nome: 'Root Teste', email: 'root@exemplo.com' })).status, 400, 'já comprou');
     // O root libera mais um.
     const adm = (await api('GET', '/api/oferendas?lista=ebookAdmin', ADMIN)).json;
-    const compra = adm.compras.find((c) => c.status === 'paga');
+    const compra = adm.produtos.find((x) => x.id === pid).compras.find((x) => x.status === 'paga');
     assert.equal((await eb(ADMIN, { op: 'liberar', id: compra.id })).status, 200);
-    assert.equal((await baixar(ADMIN)).status, 200);
+    assert.equal((await baixar(ADMIN, pid)).status, 200);
+    // Outro PDF: compra separada; sem compra, exclui.
+    r = await eb(ADMIN, { op: 'salvar', titulo: 'Outro PDF', valor: 5 });
+    assert.equal((await eb(ADMIN, { op: 'excluir', id: r.json.id })).status, 200);
     // Uma cobrança só, e ela não aparece no Pix das Compras (asaas_minhas).
     assert.equal(sql(`select count(*) from asaas_cobrancas where ebook_id is not null`), '1');
     const chave = sql(`select chave from ebook_compras where status = 'paga'`);
@@ -4112,6 +4135,6 @@ test('e-book: root liga o popup e envia o PDF; compra pelo ASAAS e download úni
   } finally {
     globalThis.fetch = fetchReal;
     for (const k of nomes) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
-    sql(`update sistema set valor = 'false' where chave = 'ebook_popup'`);
+    sql(`update ebook_produtos set popup = false, visivel = false`);
   }
 });

@@ -38,7 +38,7 @@ const SOB_DEMANDA = {
   videos: () => import('./telas/videos.js'),
   fotos: () => import('./telas/fotos.js'),
   usuarios: () => import('./telas/usuarios.js'),
-  ebook: () => import('./telas/ebook.js'),   // não é aba: o popup do e-book e os blocos dele em Compras e Admin root
+  ebook: () => import('./telas/ebook.js'),   // não é aba: os PDFs à venda (blocos da aba Compras e o popup de destaque)
 };
 const baixando = {};
 function telaDe(tab) {
@@ -213,9 +213,10 @@ function render() {
 }
 aoMudar(render);
 
-// Popup do e-book (ligado no Admin root): por cima de qualquer aba; o módulo só é baixado quando o popup está ligado.
+// Popup de destaque de um PDF (ligado no cadastro de PDFs da aba Compras): por cima de qualquer aba, para todos; o
+// módulo só é baixado quando há destaque.
 function popupEbook() {
-  if (!estado.me?.ebook?.popup || estado.verComo) return '';
+  if (!estado.me?.ebook?.destaque || estado.verComo) return '';
   if (!TELAS.ebook) { telaDe('ebook').then(render).catch(() => {}); return ''; }
   return TELAS.ebook.renderPopup();
 }
@@ -291,7 +292,7 @@ tabs.addEventListener('click', (e) => {
   // Oferendas: abre com o que já está no aparelho e busca de novo por trás (para ver as que o admin acabou de publicar).
   if (b.dataset.tab === 'oferendas') { atualizarOferendasAoAbrir(); TELAS.oferendas?.aoAbrirAba(); }
   // Compras: estoque e pedidos mudam; a tela volta ao padrão.
-  if (b.dataset.tab === 'guias') { if (veGuiasCompras()) atualizarAoAbrir('guias', '/oferendas?lista=guias'); if (estado.me?.ebook?.compra) atualizarAoAbrir('ebook', '/oferendas?lista=ebook'); TELAS.guias?.limpar(); }
+  if (b.dataset.tab === 'guias') { if (veGuiasCompras()) atualizarAoAbrir('guias', '/oferendas?lista=guias'); atualizarAoAbrir('ebook', '/oferendas?lista=ebook'); TELAS.guias?.limpar(); }
   // Amaci: volta ao último orixá liberado.
   if (b.dataset.tab === 'amaci') { atualizarAoAbrir('amaci', '/pessoas?lista=amaci'); TELAS.amaci?.limpar(); }
   if (b.dataset.tab === 'asaas') { atualizarAoAbrir('asaas', '/oferendas?lista=asaas'); TELAS.asaas?.limpar(); }

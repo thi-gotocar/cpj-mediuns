@@ -1,4 +1,4 @@
-/* E-book: popup de venda, bloco "Seu e-book" das Compras e bloco do Admin root. Baixado só quando o popup ou os blocos aparecem. */
+/* PDFs à venda: popup de destaque, janela de compra, bloco 📚 PDFs e cadastro do root (aba Compras). Baixado só quando aparecem. */
 .eb-fundo{background:rgba(5,1,2,.72);z-index:1100;padding:12px}
 .eb-pop{position:relative;width:100%;max-width:380px;max-height:calc(100dvh - 24px);overflow:auto;border-radius:18px;border:1px solid rgba(241,207,120,.45);
   background:#0b0204 url(/img/ebook-fundo.svg) center bottom/cover no-repeat;color:#f6ead8;box-shadow:0 24px 60px rgba(0,0,0,.6);overscroll-behavior:contain}
@@ -50,6 +50,37 @@
 .eb-card .eb-espera,.eb-card .eb-dica,.eb-card .eb-campo{color:var(--muted)}
 .eb-card .eb-campo input{color:var(--ink);background:transparent;border-color:var(--line,#ccc)}
 
+/* Bloco 📚 PDFs: um item por PDF (capa, título, páginas e valor; embaixo, a descrição e o botão) */
+.eb-lista{display:flex;flex-direction:column;gap:10px}
+.eb-item{display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px 10px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.eb-capa{width:64px;height:86px;border-radius:6px;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:1.8rem;
+  background:linear-gradient(160deg,#3a0c12,#0b0204);box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.eb-capa img{width:100%;height:100%;object-fit:cover;display:block}
+.eb-i-info{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+.eb-i-tit{font-size:1rem;line-height:1.25;overflow-wrap:anywhere}
+.eb-i-meta{font-size:.85rem;color:var(--muted)}
+.eb-i-corpo{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;min-width:0}
+.eb-i-desc{margin:0;font-size:.88rem;color:var(--ink);overflow-wrap:anywhere}
+.eb-i-curta{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.eb-i-top{margin:0;padding-left:18px;font-size:.86rem;display:flex;flex-direction:column;gap:2px}
+.eb-i-mais{align-self:flex-start;background:none;border:0;padding:0;color:var(--accent);font:inherit;font-size:.85rem;cursor:pointer;text-decoration:underline}
+.eb-i-q{margin:0;font-size:.8rem;color:var(--muted);overflow-wrap:anywhere}
+.eb-card .eb-cta{min-height:44px;padding:10px 14px;font-size:.98rem}
+.eb-capa-g{width:120px;height:160px;font-size:3rem;margin-bottom:4px}
+
+/* Cadastro de PDFs (root, aba Compras) */
+.eb-adm{display:flex;flex-direction:column;gap:10px}
+.eb-adm-p{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.eb-adm-p:first-child{border-top:0}
+.eb-adm-p.oculto{opacity:.65}
+.eb-capa-p{width:40px;height:54px;font-size:1.2rem}
+.eb-adm-p-t{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.eb-adm-p-t small{font-size:.8rem}
+.eb-adm-form{display:flex;flex-direction:column;gap:10px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.eb-adm-form textarea{resize:vertical;font-family:inherit;font-size:.95rem;min-height:110px}
+.eb-adm-capa{display:flex;align-items:center;gap:10px}
+.eb-adm-capa img{width:64px;height:86px;object-fit:cover;border-radius:6px}
+.eb-adm-capa-b{display:flex;gap:6px;flex-wrap:wrap}
 /* Admin root */
 .eb-adm-pdf{display:flex;flex-direction:column;gap:6px;margin:10px 0}
 .eb-arquivo{align-self:flex-start;cursor:pointer}
