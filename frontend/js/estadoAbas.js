@@ -447,7 +447,9 @@ export async function carregarAmaci() {
 export async function confirmarPresencaAmaci(eventoId, lat, lon) {
   try {
     // A resposta é só a presença: junta com o resto da aba, que não mudou.
-    estado.amaci = { ...estado.amaci, ...(await api('POST', '/pessoas', { acao: 'amaciPresenca', eventoId, lat, lon })) };
+    const r = await api('POST', '/pessoas', { acao: 'amaciPresenca', eventoId, lat, lon });
+    estado.amaci = { ...estado.amaci, ...r };
+    estado.amaciPres = r.presenca;   // o bloco 🕊️ Amaci da Geral
     avisar();
     return true;
   } catch (e) {

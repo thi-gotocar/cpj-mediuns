@@ -1940,6 +1940,14 @@ test('amaci: presença do aluno no dia e no terreiro; o root marca presença ou 
   const p1 = (await confirmar({ eventoId: deHoje.id, ...NO_TERREIRO })).json.presenca;
   assert.equal(p1.amacis.find((a) => a.id === deHoje.id).status, 'p');
   assert.equal(p1.pct, 50);
+  // Geral (bloco 🕊️ Amaci): só a presença, mesmo com a aba Amaci fechada; quem não é aluno recebe vazio.
+  await api('POST', '/api/pessoas', ADMIN, { acao: 'amaci', op: 'publicar', publicada: false });
+  assert.equal((await api('GET', '/api/pessoas?lista=amaci', aluno)).status, 403);
+  const pg = (await api('GET', '/api/pessoas?lista=amaciPresenca', aluno)).json;
+  assert.deepEqual(Object.keys(pg), ['presenca']);
+  assert.equal(pg.presenca.amacis.find((a) => a.id === deHoje.id).status, 'p');
+  assert.deepEqual((await api('GET', '/api/pessoas?lista=amaciPresenca', ADMIN)).json, {});
+  await api('POST', '/api/pessoas', ADMIN, { acao: 'amaci', op: 'publicar', publicada: true });
   // O root marca falta e presença; o aluno não usa a op do admin.
   assert.equal((await api('POST', '/api/pessoas', aluno, { acao: 'amaci', op: 'presenca', eventoId: antigo.id, alunoId, status: 'p' })).status, 403);
   assert.equal((await api('POST', '/api/pessoas', ADMIN, { acao: 'amaci', op: 'presenca', eventoId: antigo.id, alunoId, status: 'x' })).status, 400);

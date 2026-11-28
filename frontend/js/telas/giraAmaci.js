@@ -1,12 +1,15 @@
-// Amaci: quem da corrente vai. Só um controle da corrente (não é a presença dos alunos no amaci, que segue na aba Amaci).
-// Aparece na Geral (bloco 🕊️ Amaci, com os próximos amacis) e na aba Gira (embaixo do amaci da agenda). Cada pessoa
-// responde Vou / Não vou até o dia; todos da corrente veem quem vai e quem não vai. Lido do servidor quando aparece.
+// Bloco 🕊️ Amaci (Geral) e o controle embaixo do amaci da agenda (aba Gira). Até 3 amacis de hoje em diante.
+// Corrente: ✓ (vou) / ✕ (não vou) até o dia e os totais, que abrem a lista de quem vai (começa fechada). Lido do
+// servidor quando aparece. Alunos: os amacis da turma, com a presença por localização no dia (a mesma da aba Amaci).
 
-import { estado, avisar } from '../estado.js';
+import { estado, avisar, visaoAtiva } from '../estado.js';
 import { esc, hoje, pd, toast } from '../util.js';
 import { api } from '../api.js';
+import { emDemo } from '../auth.js';
 import { ehAmaci, dataCurta } from '/shared/eventos.js';
+import { TERREIRO, noTerreiro } from '/shared/amaci.js';
 
+const MAX = 3;
 const lendo = new Set();
 const guardar = (id, r) => { estado.amaciVou = { ...(estado.amaciVou || {}), [id]: r }; };
 function ler(id) {
@@ -17,44 +20,87 @@ function ler(id) {
     .finally(() => { lendo.delete(id); avisar(); });
 }
 
-export function amaciVou(e) {
-  const v = estado.amaciVou?.[e.id];
-  if (!v) { ler(e.id); return '<div class="am-vou"><span class="muted">Carregando quem vai…</span></div>'; }
-  if (v.erro) return '';
-  const bt = (val, rot) => `<button type="button" data-act="amacivou" data-id="${esc(e.id)}" data-v="${val}" aria-pressed="${v.resposta === val}">${rot}</button>`;
-  const resp = v.podeMarcar && e.data >= hoje()
-    ? `<div class="am-vou-resp"><span class="am-vou-p">Você vai?</span><div class="seg am-vou-seg" role="group" aria-label="Você vai ao amaci?">${bt('vou', '🙋 Vou')}${bt('nao', 'Não vou')}</div></div>` : '';
-  const chips = v.pessoas.length
-    ? v.pessoas.map((p) => `<span class="gn-nome pres"><span class="gn-ok" aria-hidden="true">✓</span>${esc(p.nome)}</span>`).join('')
-    : '<span class="muted">Ninguém marcou ainda.</span>';
+const respostas = (e, v) => {
+  if (!v.podeMarcar || e.data < hoje()) return '';
+  const bt = (val, rot, ic) => `<button type="button" class="am-ck-${val}" data-act="amacivou" data-id="${esc(e.id)}" data-v="${val}" aria-pressed="${v.resposta === val}" aria-label="${rot}" title="${rot}">${ic}</button>`;
+  return `<div class="am-ck" role="group" aria-label="Você vai ao ${esc(e.nome)}?">${bt('vou', 'Vou', '✓')}${bt('nao', 'Não vou', '✕')}</div>`;
+};
+const totais = (e, v) => {
+  const nv = v.pessoas.length, nn = v.nao?.length || 0;
+  if (!nv && !nn) return '<span class="muted am-vou-tg">Ninguém respondeu</span>';
+  return `<button type="button" class="am-vou-tg" data-act="amacilista" data-id="${esc(e.id)}" aria-expanded="${!!estado.amaciLista?.[e.id]}"><b>${nv}</b> ${nv === 1 ? 'vai' : 'vão'}${nn ? ` · ${nn} não` : ''}<span class="am-vou-seta" aria-hidden="true">▾</span></button>`;
+};
+const lista = (e, v) => {
+  if (!estado.amaciLista?.[e.id] || (!v.pessoas.length && !v.nao?.length)) return '';
+  const vao = v.pessoas.length ? `<div class="gn-amaci-lista" aria-label="Quem vai ao amaci: ${v.pessoas.length}">${v.pessoas.map((p) => `<span class="gn-nome pres"><span class="gn-ok" aria-hidden="true">✓</span>${esc(p.nome)}</span>`).join('')}</div>` : '';
   const nao = v.nao?.length ? `<p class="muted am-vou-nao">Não vão: ${v.nao.map((p) => esc(p.nome)).join(', ')}</p>` : '';
-  return `<div class="am-vou">${resp}<div class="am-vou-h"><b>Quem vai</b><span class="am-vou-n">${v.pessoas.length}</span></div>
-    <div class="gn-amaci-lista" aria-label="Quem vai ao amaci: ${v.pessoas.length}">${chips}</div>${nao}</div>`;
+  return `<div class="am-vou-lista">${vao}${nao}</div>`;
+};
+const dadosVou = (e) => { const v = estado.amaciVou?.[e.id]; if (!v) ler(e.id); return v; };
+
+// Aba Gira, embaixo do amaci da agenda: ✓ ✕ e os totais numa linha.
+export function amaciVou(e) {
+  const v = dadosVou(e);
+  if (!v) return '<div class="am-vou"><span class="muted">Carregando quem vai…</span></div>';
+  if (v.erro) return '';
+  return `<div class="am-vou"><div class="am-vou-l">${respostas(e, v)}${totais(e, v)}</div>${lista(e, v)}</div>`;
+}
+
+// Presença dos alunos (os amacis da turma), lida à parte da aba Amaci: vale mesmo com a aba fechada.
+let lendoPres = false;
+function presenca() {
+  if (estado.amaciPres === undefined && !lendoPres) {
+    lendoPres = true;
+    api('GET', '/pessoas?lista=amaciPresenca')
+      .then((r) => { estado.amaciPres = r.presenca || null; }, () => { estado.amaciPres = null; })
+      .finally(() => { lendoPres = false; avisar(); });
+  }
+  return estado.amaciPres;
 }
 
 const quando = (d, hj) => {
   const n = Math.round((pd(d) - pd(hj)) / 864e5);
-  return n === 0 ? 'Hoje' : n === 1 ? 'Amanhã' : `Em ${n} dias`;
+  return n === 1 ? 'Amanhã' : `Em ${n} dias`;
 };
+const sem = (d) => pd(d).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '').replace(/^./, (c) => c.toUpperCase());
+const topo = (e, hj, extra = '', dir = '') => `<div class="am-g-top"><span class="evs-data"><span class="evs-sem">${e.data === hj ? 'Hoje' : sem(e.data)}</span><b>${dataCurta(e.data)}</b></span>
+    <span class="am-g-nome"><b>${esc(e.nome)}</b>${e.data === hj ? '' : `<small class="muted">${quando(e.data, hj)}</small>`}${extra}</span>${dir}</div>`;
+const card = (itens) => `<div class="card am-geral"><h2 class="evs-tit"><span aria-hidden="true">🕊️</span> Amaci</h2>${itens}</div>`;
 
-// Geral: o próximo amaci (de hoje em diante); "Próximos" mostra os outros.
-export function cardAmaci() {
-  const hj = hoje();
-  const evs = (estado.eventos || []).filter((e) => ehAmaci(e) && e.data >= hj).sort((a, b) => a.data.localeCompare(b.data));
+function cardAluno(hj) {
+  const P = presenca();
+  const evs = (P?.amacis || []).filter((a) => a.data >= hj).slice(0, MAX);
   if (!evs.length) return '';
-  const todos = !!estado.amaciTodos;
-  const mais = evs.length > 1 ? `<button class="btn link small" data-act="amacitodos" aria-expanded="${todos}">${todos ? 'Ver menos' : `Próximos (${evs.length - 1})`}</button>` : '';
-  const sem = (d) => pd(d).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '').replace(/^./, (c) => c.toUpperCase());
-  const item = (e) => `<div class="am-g-item">
-      <div class="am-g-top"><span class="evs-data"><span class="evs-sem">${e.data === hj ? 'Hoje' : sem(e.data)}</span><b>${dataCurta(e.data)}</b></span>
-        <span class="am-g-nome"><b>${esc(e.nome)}</b><small class="muted">${quando(e.data, hj)}</small></span></div>
-      ${amaciVou(e)}</div>`;
-  return `<div class="card am-geral"><div class="grp-h"><h2 class="evs-tit"><span aria-hidden="true">🕊️</span> Amaci</h2>${mais}</div>
-    ${(todos ? evs : evs.slice(0, 1)).map(item).join('')}</div>`;
+  const item = (a) => {
+    if (a.data !== hj) return `<div class="am-g-item">${topo(a, hj, '', '<span class="am-pres-dia muted">Presença no dia</span>')}</div>`;
+    if (a.status === 'p') return `<div class="am-g-item">${topo(a, hj, '', '<span class="am-pres-ok"><span aria-hidden="true">✓</span> Presente</span>')}</div>`;
+    const ind = !!estado.amaciConfirmando;
+    return `<div class="am-g-item">${topo(a, hj)}
+      <button class="btn primary am-pres-bt" data-act="amacipres" data-id="${esc(a.id)}"${ind ? ' disabled' : ''}>${ind ? 'Conferindo a localização…' : '📍 Estou no terreiro: confirmar presença'}</button></div>`;
+  };
+  return card(evs.map(item).join(''));
 }
 
+export function cardAmaci() {
+  const hj = hoje();
+  if (visaoAtiva() === 'alunos') return cardAluno(hj);
+  const evs = (estado.eventos || []).filter((e) => ehAmaci(e) && e.data >= hj).sort((a, b) => a.data.localeCompare(b.data)).slice(0, MAX);
+  if (!evs.length) return '';
+  const item = (e) => {
+    const v = dadosVou(e);
+    if (!v) return `<div class="am-g-item">${topo(e, hj, '<small class="muted">Carregando…</small>')}</div>`;
+    if (v.erro) return `<div class="am-g-item">${topo(e, hj)}</div>`;
+    return `<div class="am-g-item">${topo(e, hj, totais(e, v), respostas(e, v))}${lista(e, v)}</div>`;
+  };
+  return card(evs.map(item).join(''));
+}
+
+const localizacao = () => new Promise((ok, erro) => {
+  if (!navigator.geolocation) { erro({ code: 0 }); return; }
+  navigator.geolocation.getCurrentPosition(ok, erro, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+});
+
 export const cliquesAmaci = {
-  // Tocar na resposta já marcada apaga a resposta.
   async amacivou(el) {
     const id = el.dataset.id;
     const atual = estado.amaciVou?.[id]?.resposta || null;
@@ -66,5 +112,27 @@ export const cliquesAmaci = {
     } catch (e) { toast(e.message); }
     avisar();
   },
-  amacitodos() { estado.amaciTodos = !estado.amaciTodos; avisar(); },
+  amacilista(el) { estado.amaciLista = { ...(estado.amaciLista || {}), [el.dataset.id]: !estado.amaciLista?.[el.dataset.id] }; avisar(); },
+  async amacipres(el) {
+    if (estado.amaciConfirmando) return;
+    estado.amaciConfirmando = true;
+    avisar();
+    try {
+      let lat, lon;
+      if (emDemo()) ({ lat, lon } = TERREIRO);
+      else {
+        ({ latitude: lat, longitude: lon } = (await localizacao()).coords);
+        if (!noTerreiro(lat, lon)) { toast('Você precisa estar no Terreiro Pai João para confirmar a presença.'); return; }
+      }
+      const r = await api('POST', '/pessoas', { acao: 'amaciPresenca', eventoId: el.dataset.id, lat, lon });
+      estado.amaciPres = r.presenca;
+      if (estado.amaci && !estado.amaci.erro) estado.amaci = { ...estado.amaci, presenca: r.presenca };
+      toast('Presença confirmada. Bom amaci!');
+    } catch (e) {
+      toast(e?.code === 1 ? 'Permita a localização para confirmar a presença.' : e instanceof Error ? e.message : 'Não deu para pegar a localização. Tente de novo.');
+    } finally {
+      estado.amaciConfirmando = false;
+      avisar();
+    }
+  },
 };

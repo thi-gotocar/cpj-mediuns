@@ -189,7 +189,7 @@ export async function carregarTudo() {
 
 // Listas das abas que dependem de quem está logado: trocar de pessoa busca de novo.
 function limparListasDaPessoa() {
-  Object.assign(estado, { oferendas: null, oferendasAnteriores: false, iemanja: null, ervas: null, guias: null, amaci: null, asaas: null, pedidos: null, transparencia: null, perfil: null,
+  Object.assign(estado, { oferendas: null, oferendasAnteriores: false, iemanja: null, ervas: null, guias: null, amaci: null, amaciPres: undefined, amaciVou: null, asaas: null, pedidos: null, transparencia: null, perfil: null,
     anamnese: null, fotosPessoa: {}, curimba: null, minhaCurimba: null, videos: null, fotos: null, conduta: null, atrasos: null, usuarios: null,
     perfisCfg: null, senhas: null, eventosTipos: null, stPerfis: null, ervasHist: null, img: null, confirm: null });
 }

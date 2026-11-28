@@ -524,6 +524,7 @@ function lerGet(caminho, q) {
     if (lista === 'minhaCurimba') return null;
     if (lista === 'perfis') { const t = todosPerfis(); return { ...contagemPerfis(t), cabecaNomes: pessoasPorOrixaCabeca(t) }; }
     if (lista === 'amaci') return amaci();
+    if (lista === 'amaciPresenca') return vcAtual.startsWith('a:') || !vcAtual ? { presenca: amaci().presenca } : {};
     if (lista === 'diario') return diarioDemo();
   }
   if (caminho === '/usuarios') {

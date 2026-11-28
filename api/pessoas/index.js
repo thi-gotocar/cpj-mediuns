@@ -16,6 +16,7 @@
 //                              { acao: 'curimbaAula', id?, data, nome? } · { acao: 'curimbaExcluirAula', id }
 //                              { acao: 'curimbaPresenca', aulaId, alunoId, status: 'p'|'f'|'' }  → { alunos, aulas, presencas }
 // GET  /api/pessoas?lista=amaci  aba Amaci: os orixás liberados para quem está logado (+ turmas, para quem administra)
+// GET  /api/pessoas?lista=amaciPresenca  Geral: só a presença do aluno nos amacis da turma → { presenca } (vale com a aba fechada)
 // POST /api/pessoas            { acao: 'amaci', op: 'publicar', publicada } · { op: 'turma', turmaId, orixas: [..] }
 //                              · { op: 'orientacao', orixa, texto }  (só quem administra a aba; veja api/_lib/amaci.js)
 //                              · { op: 'presenca', eventoId, alunoId, status: 'p'|'f'|'' }  (só o admin root) → { presencaAdmin }
@@ -29,7 +30,7 @@ import { db } from '../_lib/db.js';
 import { FUNCAO_KEYS } from '../../shared/regras.js';
 import { contagemPerfis, pessoasPorOrixaCabeca } from '../../shared/perfil.js';
 import { pode } from '../../shared/permissoes.js';
-import { amaci, acaoAmaci, presencaAluno } from '../_lib/amaci.js';
+import { amaci, acaoAmaci, presencaAluno, presencaGeral } from '../_lib/amaci.js';
 import { dadosAluno, temDados, salvarDadosAluno, comExtras, cpfDoAluno, promoverAluno } from '../_lib/alunos.js';
 import { diario, acaoDiario, fotoGaleria } from '../_lib/diario.js';
 
@@ -113,6 +114,7 @@ export default rota({
       return { ...(await comExtras(estado, eu, extras)), ...(cadastros ? { cadastros } : {}) };
     }
     if (req.query.lista === 'amaci') return amaci(await exigir(req, 'amaci:ver'));
+    if (req.query.lista === 'amaciPresenca') return presencaGeral(await exigir(req, 'amaci:ver'));
     if (req.query.lista === 'diario') return diario(await exigir(req));
     if (req.query.lista === 'curimba') {
       await exigir(req, 'curimba:ver');

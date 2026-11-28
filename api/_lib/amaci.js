@@ -67,6 +67,11 @@ async function presencaAmaci(eu) {
   };
 }
 
+// Geral (bloco 🕊️ Amaci): só a presença do aluno, mesmo com a aba Amaci fechada; para os demais, nada.
+export async function presencaGeral(eu) {
+  return eu.grupo === 'alunos' ? presencaAmaci(eu) : {};
+}
+
 // O aluno confirma a própria presença no amaci da turma dele: no dia, dentro do terreiro; no amaci que já passou e foi
 // cadastrado pelo root na aba Amaci (retroativo), de qualquer lugar. Os outros amacis passados, só o root marca.
 export async function presencaAluno(eu, b) {
