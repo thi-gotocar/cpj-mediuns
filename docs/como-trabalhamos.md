@@ -57,7 +57,8 @@ node test/e2e-servidor.js             # servidor de teste na porta 4310 (banco s
 
 - Não rodar `npm test` e o servidor e2e ao mesmo tempo (mesmo banco).
 - Parar o servidor: `pkill -f "e2e-servido[r]"` em comando separado.
-- Conferência visual: scripts Playwright (viewport 390 px) que instalam o app (`codigo-de-teste`), criam pessoas pela API e tiram screenshots.
+- Conferência visual: scripts Playwright (viewport 390 px) que instalam o app (`codigo-de-teste`), criam pessoas pela API e tiram screenshots. O passo a passo (entrar como root, corrente ou aluno, com senha, e o modelo de print) está na skill `.agents/skills/testar-no-navegador/`; o token de quem já está no banco de teste sai de `node test/e2e-token.mjs [--aluno] "Nome"`.
+- No Devin, o Postgres é o 14 (`sudo pg_ctlcluster 14 main start`) e os testes rodam com `PGHOST=/var/run/postgresql PGUSER=ubuntu npm test`.
 
 ### GitHub Actions CI (`.github/workflows/test.yml`)
 
