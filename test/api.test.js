@@ -3171,6 +3171,7 @@ test('diário: cuidados do dia e Galeria de fotos (uma por pessoa, curtidas, exc
   assert.equal((await op(ana, { op: 'fotoExcluir', id: seg.json.galeria[0].id })).json.galeria.length, 1);
   const img = await fetch(`${base}/api/pessoas?lista=diarioFoto&id=${f.id}&v=${f.v}`);
   assert.equal(img.headers.get('content-type'), 'image/jpeg');
+  assert.match(img.headers.get('cache-control'), /public.*s-maxage/, 'a Vercel guarda a foto da galeria');
   assert.equal(Buffer.from(await img.arrayBuffer()).toString('base64'), jpeg);
   assert.equal((await op(ADMIN, { op: 'fotoCurtir', id: f.id })).json.galeria[0].curtidas, 1);
   const g = (await ler(ADMIN)).json.galeria[0];

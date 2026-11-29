@@ -48,7 +48,8 @@ export async function fotoGaleria(req, res) {
   res.statusCode = 200;
   res.setHeader('Content-Type', 'image/jpeg');
   res.setHeader('Content-Length', String(buf.length));
-  res.setHeader('Cache-Control', req.query.v ? 'private, max-age=604800, immutable' : 'private, max-age=300');
+  // Com ?v= o endereço é da foto e não muda: a Vercel guarda e entrega a todos sem chamar a função nem ler o banco.
+  res.setHeader('Cache-Control', req.query.v ? 'public, max-age=604800, s-maxage=604800, immutable' : 'private, max-age=300');
   res.end(buf);
 }
 
