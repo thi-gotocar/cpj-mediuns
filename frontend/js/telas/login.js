@@ -17,9 +17,31 @@ export function render(erro, email = '') {
     <button class="btn link" data-conta="esqueci">Esqueci a senha</button>
     <button class="btn" data-conta="cadastro">Criar cadastro</button>
   </div>
-  <a class="card login-fila" href="/fila"><span class="login-fila-ico" aria-hidden="true">🎟️</span>
+  ${cartaoFila()}`;
+}
+
+// Sem gira hoje não há fila: o atalho fica desligado (pergunta ao resumo público da fila, uma vez por dia).
+const hojeBR = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+let semGira = null;
+function cartaoFila() {
+  return semGira === hojeBR()
+    ? `<div class="card login-fila off" aria-disabled="true"><span class="login-fila-ico" aria-hidden="true">🎟️</span>
+    <span><b>Pegar senha da fila</b><small>Hoje não tem gira. A fila de senhas abre no dia da gira.</small></span></div>`
+    : `<a class="card login-fila" href="/fila"><span class="login-fila-ico" aria-hidden="true">🎟️</span>
     <span><b>Pegar senha da fila</b><small>Veio para a gira? Pegue a sua senha sem precisar de cadastro.</small></span>
     <span class="seta" aria-hidden="true">›</span></a>`;
+}
+
+let conferido = null;
+export function conferirFilaHoje() {
+  const dia = hojeBR();
+  if (conferido === dia) return;
+  conferido = dia;
+  fetch(`/api/giras/${dia}?lista=filaResumo`).then((r) => (r.ok ? r.json() : null)).then((f) => {
+    if (f?.existe !== false) return;
+    semGira = dia;
+    document.querySelector('a.login-fila')?.replaceWith(Object.assign(document.createElement('template'), { innerHTML: cartaoFila() }).content);
+  }).catch(() => { conferido = null; });
 }
 
 // Quem entrou com e-mail ou celular e ainda não tem senha: confirma com o outro contato do cadastro e cria a senha.
