@@ -397,6 +397,16 @@ export const veGuiasCompras = () => pode('guias:gerenciar') || (pode('guias:pedi
 // Quem comprou um PDF vê a aba Compras (com os PDFs comprados, para baixar), mesmo sem as compras de guias.
 export const veGuias = () => veGuiasCompras() || !!estado.me?.ebook?.comprou;
 // conferir: o "Já paguei, atualizar" (o servidor ignora; o modo demonstração simula ali o aviso de pagamento do ASAAS).
+// Vitrine da aba Geral: as mesmas compras, buscadas uma vez e em silêncio (sem a aba ou sem senha, o card só não aparece).
+// Uma vez por login (outra pessoa que entra no mesmo aparelho busca a dela).
+let vitrineDe = null;
+export async function carregarVitrine() {
+  const quem = JSON.stringify([estado.me?.id, estado.me?.pessoaId, estado.me?.alunoId, estado.me?.nome]);
+  if (vitrineDe === quem) return;
+  vitrineDe = quem;
+  try { const r = await api('GET', '/oferendas?lista=guias'); if (estado.guias === null) estado.guias = r; } catch { /* sem a aba Compras: fica sem vitrine */ }
+  avisar();
+}
 export async function carregarGuias(conferir = false) {
   try { estado.guias = await api('GET', '/oferendas?lista=guias' + (conferir ? '&conferir=1' : '')); } catch (e) { toast(e.message); estado.guias = estado.guias || { grupos: [], pedidos: [], meus: [], aberto: null }; }
   avisar();

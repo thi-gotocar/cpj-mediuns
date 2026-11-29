@@ -12,7 +12,7 @@ import { aniversariantesDoDia, rotuloTipo } from '/shared/eventos.js';
 import { htmlStatus, abertos, cabDobra, caixaPendente, ICONE_WHATS } from './giraComum.js';
 import { blocoEu } from './giraEu.js';
 import { sugAbertas, blocoSugestao } from './giraSugestao.js';
-import { cardSemana, cardOracoes, cardAulaCurimba, cardCompromissos, linkEventosCal } from './giraTopo.js';
+import { cardSemana, cardOracoes, cardAulaCurimba, cardCompromissos, cardVitrine, linkEventosCal } from './giraTopo.js';
 import { api } from '../api.js';
 import { blocoAusPrevia, avisoEntidade, contagemPresentes } from './giraInformacoes.js';
 import { duplasAbertas, botaoDobrar, acoesSorteio, tituloSorteio, confirmaSorteio, confirmaRemenajo, titDobra } from './giraEscala.js';
@@ -283,14 +283,14 @@ export function render() {
   // Quem não é da corrente (alunos, consulentes, grupo Oferenda) não tem a aba Gira: a fila de senhas aparece aqui no dia.
   if (visaoAtiva() === 'alunos' && estado.me?.aguardando) return `<section class="panel geral">${cardFilaGeral()}${cardAguardando()}${cardSemana()}${cardOracoes({ aluno: true })}</section>`;
   // Grupo Oferenda: os compromissos que o admin atribuiu (cardCompromissos só aparece com oferendas:doar ou :ver).
-  if (visaoAtiva() === 'alunos') return `<section class="panel geral">${cardFilaGeral()}${cardAtrasos()}${cardAulaCurimba()}${cardCompromissos()}${cardSemana({ amaci: true })}${cardOracoes({ aluno: true })}</section>`;
+  if (visaoAtiva() === 'alunos') return `<section class="panel geral">${cardFilaGeral()}${cardAtrasos()}${cardAulaCurimba()}${cardCompromissos()}${cardVitrine()}${cardSemana({ amaci: true })}${cardOracoes({ aluno: true })}</section>`;
   // O bloco da gira (Você nesta gira) mostra sempre a gira de hoje ou a próxima, ainda não encerrada, sem depender da
   // data escolhida no calendário da aba Gira. As ações do bloco (presença, ausência, entidade) gravam na data em uso,
   // então ela passa a ser a desta gira (a aba Gira volta para hoje ao abrir).
   const g = giraDaGeral();
   if (g && prefs.data !== g.data) prefs.data = g.data;
   const eu = g && estado.me?.pessoaId ? blocoEu(g) : '';
-  return `<section class="panel geral">${cardAtrasos()}${eu}${cardFilaCorrente()}${cardAulaCurimba()}${cardCompromissos()}${cardSemana({ amaci: true })}${cardOracoes()}${cardConduta()}</section>`;
+  return `<section class="panel geral">${cardAtrasos()}${eu}${cardFilaCorrente()}${cardAulaCurimba()}${cardCompromissos()}${cardVitrine()}${cardSemana({ amaci: true })}${cardOracoes()}${cardConduta()}</section>`;
 }
 
 // Cadastro novo pelo login (aluno sem turma): boas-vindas enquanto a administração libera o acesso.
@@ -704,6 +704,8 @@ export const cliques = {
   fotofechar() { estado.fotoVer = null; atualizarJanela(); },
   // Bloco Eventos: só os de hoje ↔ todos.
   evsmais() { estado.evsTodos = !estado.evsTodos; avisar(); },
+  // Vitrine: Comprar/Doar abre a aba Compras já na confirmação do item (guias.js lê estado.guiaAbrir).
+  vitrinecomprar(el) { estado.guiaAbrir = el.dataset.id; prefs.tab = 'guias'; salvarPrefs(); avisar(); window.scrollTo(0, 0); },
   // Fim do card 📅 Eventos: o link para assinar os eventos no calendário do celular.
   async evscal() {
     estado.evsCal = !estado.evsCal; avisar();

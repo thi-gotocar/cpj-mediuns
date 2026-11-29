@@ -2100,6 +2100,13 @@ test('pedidos de guias: aba escondida até publicar; grupos, itens, pedir baixa 
   G = (await gu(ADMIN, { op: 'item', grupoId: g.id, descricao: 'Guia verde', quantidade: 3, valor: '25,50' })).json;
   const it = G.grupos.find((x) => x.id === g.id).itens[0];
   assert.equal(it.valor, 25.5);
+  // Na aba Geral: nasce desligado; o interruptor liga e desliga sem mexer no resto.
+  assert.equal(it.geral, false);
+  G = (await gu(ADMIN, { op: 'item', id: it.id, geral: true })).json;
+  assert.equal(G.grupos.find((x) => x.id === g.id).itens[0].geral, true);
+  assert.equal(G.grupos.find((x) => x.id === g.id).itens[0].valor, 25.5);
+  G = (await gu(ADMIN, { op: 'item', id: it.id, geral: false })).json;
+  assert.equal(G.grupos.find((x) => x.id === g.id).itens[0].geral, false);
   // Foto: a resposta leva só a versão (fotoV); a imagem vem pelo link próprio, como JPEG, com cache longo.
   const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(200, 7)]).toString('base64');
   G = (await gu(ADMIN, { op: 'item', id: it.id, foto: jpeg })).json;

@@ -1,6 +1,7 @@
 // Cards pessoais e de informação das abas Geral e Gira.
 
-import { estado, pode, carregarOferendas, acaoOracoes, avisar } from '../estado.js';
+import { estado, pode, visaoAtiva, carregarOferendas, acaoOracoes, avisar, veGuiasCompras, carregarVitrine } from '../estado.js';
+import { centavos, reais } from '/shared/ervas.js';
 import { esc, dDM, toast, hoje, pd } from '../util.js';
 import { eventosDoTopo, proximosEventos, orixasDoDia, dataCurta, rotuloTipo, aniversariantesDoDia } from '/shared/eventos.js';
 import { corDaFaixa } from './curimba.js';
@@ -158,4 +159,29 @@ export function cardCompromissos() {
       ${linha ? `<div class="comp-of-med"><span><span class="muted">Pagamento:</span> ${etq(linha.pagamento)}</span><span><span class="muted">Entrega:</span> ${etq(linha.entrega)}</span></div>` : ''}
       ${itens.length ? `<ul>${itens.map(({ i, q, todos }) => `<li>${esc(i.nome)} <b>${qtdTxt(q, i.unidade)}</b> <span class="muted">· ${todos ? 'com todos da lista · ' : ''}entrega ${textoEntrega(i)}</span></li>`).join('')}</ul>` : ''}</div>`).join('')}
     <button class="btn link small" data-act="goto" data-tab="oferendas">Ver oferendas ›</button></div>`;
+}
+
+// Vitrine (aba Geral): os itens da aba Compras marcados "Na aba Geral", visíveis, com estoque e com o pedido do grupo
+// aberto. Um cartão grande por item, de lado (o próximo aparece na borda); Comprar leva à confirmação na aba Compras.
+// Quem não tem a aba Compras (ou ainda não criou a senha) não vê o card.
+const fotoVitrine = (i) => (i.fotoV ? `/api/oferendas?lista=guiaFoto&id=${encodeURIComponent(i.id)}&v=${encodeURIComponent(i.fotoV)}` : '');
+export function cardVitrine() {
+  const me = estado.me || {};
+  if (estado.verComo || !veGuiasCompras() || ((me.corrente || me.grupo === 'alunos') && !me.temSenha && visaoAtiva() !== 'root')) return '';
+  if (estado.guias === null) { carregarVitrine(); return ''; }
+  const itens = (estado.guias.grupos || []).filter((g) => g.visivel && g.aberto)
+    .flatMap((g) => g.itens.filter((i) => i.visivel && i.geral && (i.doacao || i.quantidade > 0)));
+  if (!itens.length) return '';
+  const R = (v) => reais(centavos(v));
+  const cartao = (i) => {
+    const src = fotoVitrine(i);
+    const preco = i.doacao ? (Number(i.valor) > 0 ? `${R(i.valor)} <small>sugerido</small>` : 'Você escolhe o valor') : R(i.valor);
+    const resta = i.doacao ? 'Doação' : i.quantidade <= 5 ? `Últimas ${i.quantidade === 1 ? 'unidade' : i.quantidade + ' unidades'}` : `${i.quantidade} disponíveis`;
+    return `<article class="vt-card"><div class="vt-foto">${src ? `<img src="${src}" alt="" loading="lazy" decoding="async">` : '<span aria-hidden="true">📿</span>'}
+        ${i.cpj ? '<span class="vt-selo">Exclusivo CPJ</span>' : ''}</div>
+      <div class="vt-info"><h3 class="vt-nome">${esc(i.descricao)}</h3><p class="vt-preco">${preco}</p><p class="vt-resta${!i.doacao && i.quantidade <= 5 ? ' pouco' : ''}">${resta}</p></div>
+      <button class="btn primary vt-bt" data-act="vitrinecomprar" data-id="${i.id}">${i.doacao ? 'Doar' : 'Comprar'}</button></article>`;
+  };
+  return `<div class="card vt"><div class="grp-h"><h2 class="evs-tit"><span aria-hidden="true">🛍️</span> Na lojinha da Casa</h2><span class="evs-qtd">${itens.length}</span></div>
+    <div class="vt-car${itens.length === 1 ? ' vt-car-1' : ''}">${itens.map(cartao).join('')}</div></div>`;
 }

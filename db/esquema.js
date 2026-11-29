@@ -7246,4 +7246,54 @@ export const MIGRACOES = [
      return diario_fotos(p);
    end;
    $$`,
+  // Compras: o item também aparece na aba Geral (vitrine). v199. Substituem as funções de cima com o campo geral.
+  `alter table guias_itens add column if not exists geral boolean not null default false`,
+  `create or replace function guia_item_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_id uuid := nullif(p ->> 'id', '')::uuid;
+   begin
+     if v_id is null then
+       if not exists (select 1 from guias_grupos where id = (p ->> 'grupoId')::uuid) then raise exception 'Grupo não encontrado.'; end if;
+       insert into guias_itens (grupo_id, descricao, foto, quantidade, valor, visivel, cpj, doacao, geral)
+       values ((p ->> 'grupoId')::uuid, p ->> 'descricao', nullif(p ->> 'foto', ''), (p ->> 'quantidade')::int, (p ->> 'valor')::numeric,
+               coalesce((p ->> 'visivel')::boolean, true), coalesce((p ->> 'cpj')::boolean, false), coalesce((p ->> 'doacao')::boolean, false), coalesce((p ->> 'geral')::boolean, false));
+     else
+       update guias_itens set
+         descricao = case when p ? 'descricao' then p ->> 'descricao' else descricao end,
+         foto = case when p ? 'foto' then nullif(p ->> 'foto', '') else foto end,
+         quantidade = case when p ? 'quantidade' then (p ->> 'quantidade')::int else quantidade end,
+         valor = case when p ? 'valor' then (p ->> 'valor')::numeric else valor end,
+         visivel = case when p ? 'visivel' then (p ->> 'visivel')::boolean else visivel end,
+         cpj = case when p ? 'cpj' then (p ->> 'cpj')::boolean else cpj end,
+         doacao = case when p ? 'doacao' then (p ->> 'doacao')::boolean else doacao end,
+         geral = case when p ? 'geral' then (p ->> 'geral')::boolean else geral end
+       where id = v_id;
+       if not found then raise exception 'Item não encontrado.'; end if;
+     end if;
+     return guias_estado();
+   end;
+   $$`,
+  `create or replace function guias_estado(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'publicada', guias_publicada(),
+       'grupos', (select coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'descricao', g.descricao, 'visivel', g.visivel,
+           'aberto', guia_pedido_do_grupo(g.id),
+           'itens', (select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'descricao', i.descricao,
+                       'fotoV', i.foto_v, 'quantidade', i.quantidade,
+                       'valor', i.valor, 'visivel', i.visivel, 'cpj', i.cpj, 'doacao', i.doacao, 'geral', i.geral) order by i.criado_em), '[]'::jsonb)
+                     from guias_itens i where i.grupo_id = g.id)) order by g.criado_em), '[]'::jsonb)
+                  from guias_grupos g),
+       'pedidos', (select coalesce(jsonb_agg(jsonb_build_object('numero', pe.numero, 'criadoEm', pe.criado_em, 'encerradoEm', pe.encerrado_em,
+           'grupos', (select coalesce(jsonb_agg(jsonb_build_object('grupoId', pg.grupo_id, 'criadoEm', pg.criado_em, 'encerradoEm', pg.encerrado_em)), '[]'::jsonb)
+                      from guias_pedido_grupos pg where pg.pedido = pe.numero),
+           'linhas', (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'itemId', l.item_id, 'grupoId', l.grupo_id, 'descricao', l.descricao, 'valor', l.valor,
+                       'quantidade', l.quantidade, 'chave', l.chave, 'nome', l.nome, 'ok', l.ok, 'criadoEm', l.criado_em,
+                       'pago', l.pago_em is not null,
+                       'pix', case when l.pago_em is not null then null when c.status = 'criando' then 'pendente' else c.status end) order by lower(l.nome), l.criado_em), '[]'::jsonb)
+                      from guias_linhas l left join asaas_cobrancas c on c.id = l.cobranca_id
+                     where l.pedido = pe.numero and (not (p ? 'chave') or l.chave = p ->> 'chave'))) order by pe.numero desc), '[]'::jsonb)
+                   from guias_pedidos pe
+                  where not (p ? 'chave') or exists (select 1 from guias_linhas l2 where l2.pedido = pe.numero and l2.chave = p ->> 'chave')))
+   $$`,
 ];

@@ -4,7 +4,7 @@
 //           (item de doação: valor digitado pela pessoa, quantidade 1, sem estoque)
 //           (com o Pix ligado, pedir { ..., cpf? } já gera o link de pagamento; pix { pedido, cpf? } tenta de novo — veja api/_lib/asaas.js)
 //   admin:  publicar { publicada } (só o root) · grupo { id?, descricao?, visivel? } · excluirGrupo { id }
-//           item { id?, grupoId, descricao?, foto? (base64 JPEG | null tira), quantidade?, valor?, visivel?, cpj?, doacao? (cobrado na conta B) } · excluirItem { id }
+//           item { id?, grupoId, descricao?, foto? (base64 JPEG | null tira), quantidade?, valor?, visivel?, cpj?, doacao? (cobrado na conta B), geral? (também na aba Geral) } · excluirItem { id }
 //           cancelar { id } (a quantidade volta para o item) · encerrar { grupoId } · novo { grupoId } (próximo número)
 //           andamento { id, andamento } → o mesmo de GET ?lista=pedidos
 // Sub-aba Pedidos (só quem administra a aba Compras): GET /api/oferendas?lista=pedidos
@@ -259,6 +259,7 @@ async function gravarAdmin(b) {
       if ('visivel' in b) p.visivel = booleano(b.visivel, 'o item fica visível');
       if ('cpj' in b) p.cpj = booleano(b.cpj, 'o item é só da corrente');
       if ('doacao' in b) p.doacao = booleano(b.doacao, 'o item é doação (conta B)');
+      if ('geral' in b) p.geral = booleano(b.geral, 'o item aparece na aba Geral');
       estado = await db.rpc('guia_item_salvar', p);
       break;
     }

@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 198;  // v198: Diário, até 2 fotos por pessoa na galeria (sem a chave única em diario_fotos)
+export const VERSAO = 199;  // v199: Compras, item marcado para aparecer na aba Geral (guias_itens.geral)
