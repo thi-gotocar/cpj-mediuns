@@ -2928,19 +2928,13 @@ button.am-vou-tg{text-decoration:underline dotted;text-underline-offset:3px}
 .pd-mt-wa{justify-self:start}
 .pd-mt-conf{grid-column:1/-1;display:flex;gap:6px;align-items:center;justify-content:flex-end;font-size:.88rem}
 
-/* Aba Geral → 🛍️ vitrine: os itens da aba Compras marcados "Na aba Geral", um cartão grande por item, de lado */
-.vt{gap:10px;padding-block:14px;border-top:4px solid var(--gold)}
-.vt-car{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;padding-bottom:4px;scrollbar-width:none}
-.vt-car::-webkit-scrollbar{display:none}
-.vt-card{flex:0 0 82%;min-width:0;scroll-snap-align:start;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:16px;background:var(--bg);overflow:hidden}
-.vt-car-1 .vt-card{flex-basis:100%}
-.vt-foto{position:relative;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;background:var(--accent-soft);font-size:3rem}
+/* Aba Geral → 🛍️ vitrine: primeira coisa da aba, sem card; um bloquinho por item (miniatura, grupo, descrição e botão) */
+.vt-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.vt-l{display:flex;align-items:center;gap:12px;padding:10px 12px 10px 10px;border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:var(--r);background:var(--surface)}
+.vt-foto{flex:none;width:52px;height:52px;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:var(--accent-soft)}
 .vt-foto img{width:100%;height:100%;object-fit:cover;display:block}
-.vt-selo{position:absolute;top:10px;left:10px;padding:3px 10px;border-radius:20px;background:rgba(0,0,0,.65);color:var(--gold);font-size:.72rem;font-weight:800;letter-spacing:.02em}
-.vt-info{display:grid;gap:2px;padding:12px 14px 0}
-.vt-nome{margin:0;font-size:1.05rem;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.vt-preco{margin:4px 0 0;font:700 1.35rem var(--f-display);color:var(--gold);font-variant-numeric:tabular-nums}
-.vt-preco small{font:500 .75rem var(--f-body);color:var(--muted)}
-.vt-resta{margin:0;font-size:.82rem;color:var(--muted)}
-.vt-resta.pouco{color:var(--warn);font-weight:700}
-.vt-bt{margin:12px 14px 14px;min-height:44px}
+.vt-sem{font-size:1.6rem}
+.vt-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.vt-grupo{font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--gold)}
+.vt-nome{font-size:1rem;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.vt-bt{flex:none;min-height:40px;min-width:6.5rem}

@@ -1,7 +1,6 @@
 // Cards pessoais e de informação das abas Geral e Gira.
 
 import { estado, pode, visaoAtiva, carregarOferendas, acaoOracoes, avisar, veGuiasCompras, carregarVitrine } from '../estado.js';
-import { centavos, reais } from '/shared/ervas.js';
 import { esc, dDM, toast, hoje, pd } from '../util.js';
 import { eventosDoTopo, proximosEventos, orixasDoDia, dataCurta, rotuloTipo, aniversariantesDoDia } from '/shared/eventos.js';
 import { corDaFaixa } from './curimba.js';
@@ -162,26 +161,23 @@ export function cardCompromissos() {
 }
 
 // Vitrine (aba Geral): os itens da aba Compras marcados "Na aba Geral", visíveis, com estoque e com o pedido do grupo
-// aberto. Um cartão grande por item, de lado (o próximo aparece na borda); Comprar leva à confirmação na aba Compras.
-// Quem não tem a aba Compras (ou ainda não criou a senha) não vê o card.
+// aberto. Primeira coisa da aba, sem card nem título: um bloquinho por item, com a miniatura da foto (sem foto, um ícone
+// pelo nome do grupo), o grupo em letra pequena, a descrição cadastrada e o botão; Comprar leva à confirmação na aba Compras.
+// Quem não tem a aba Compras (ou ainda não criou a senha) não vê.
 const fotoVitrine = (i) => (i.fotoV ? `/api/oferendas?lista=guiaFoto&id=${encodeURIComponent(i.id)}&v=${encodeURIComponent(i.fotoV)}` : '');
+const ICONES_VITRINE = [[/doa/i, '💛'], [/guia|colar|conta/i, '📿'], [/roupa|camis|saia|cal[cç]a|vest/i, '👕'], [/vela|defuma|incenso/i, '🕯️'], [/erva|banho/i, '🌿'], [/livro|apostila/i, '📖']];
+const iconeVitrine = (i, grupo) => (i.doacao ? '💛' : ICONES_VITRINE.find(([re]) => re.test(grupo))?.[1] || '🛍️');
 export function cardVitrine() {
   const me = estado.me || {};
   if (estado.verComo || !veGuiasCompras() || ((me.corrente || me.grupo === 'alunos') && !me.temSenha && visaoAtiva() !== 'root')) return '';
   if (estado.guias === null) { carregarVitrine(); return ''; }
   const itens = (estado.guias.grupos || []).filter((g) => g.visivel && g.aberto)
-    .flatMap((g) => g.itens.filter((i) => i.visivel && i.geral && (i.doacao || i.quantidade > 0)));
+    .flatMap((g) => g.itens.filter((i) => i.visivel && i.geral && (i.doacao || i.quantidade > 0)).map((i) => ({ i, grupo: g.descricao })));
   if (!itens.length) return '';
-  const R = (v) => reais(centavos(v));
-  const cartao = (i) => {
+  return `<ul class="vt-lista" aria-label="Itens à venda">${itens.map(({ i, grupo }) => {
     const src = fotoVitrine(i);
-    const preco = i.doacao ? (Number(i.valor) > 0 ? `${R(i.valor)} <small>sugerido</small>` : 'Você escolhe o valor') : R(i.valor);
-    const resta = i.doacao ? 'Doação' : i.quantidade <= 5 ? `Últimas ${i.quantidade === 1 ? 'unidade' : i.quantidade + ' unidades'}` : `${i.quantidade} disponíveis`;
-    return `<article class="vt-card"><div class="vt-foto">${src ? `<img src="${src}" alt="" loading="lazy" decoding="async">` : '<span aria-hidden="true">📿</span>'}
-        ${i.cpj ? '<span class="vt-selo">Exclusivo CPJ</span>' : ''}</div>
-      <div class="vt-info"><h3 class="vt-nome">${esc(i.descricao)}</h3><p class="vt-preco">${preco}</p><p class="vt-resta${!i.doacao && i.quantidade <= 5 ? ' pouco' : ''}">${resta}</p></div>
-      <button class="btn primary vt-bt" data-act="vitrinecomprar" data-id="${i.id}">${i.doacao ? 'Doar' : 'Comprar'}</button></article>`;
-  };
-  return `<div class="card vt"><div class="grp-h"><h2 class="evs-tit"><span aria-hidden="true">🛍️</span> Na lojinha da Casa</h2><span class="evs-qtd">${itens.length}</span></div>
-    <div class="vt-car${itens.length === 1 ? ' vt-car-1' : ''}">${itens.map(cartao).join('')}</div></div>`;
+    return `<li class="vt-l"><span class="vt-foto${src ? '' : ' vt-sem'}">${src ? `<img src="${src}" alt="" loading="lazy" decoding="async">` : `<span aria-hidden="true">${iconeVitrine(i, grupo)}</span>`}</span>
+      <span class="vt-txt"><small class="vt-grupo">${esc(grupo)}</small><span class="vt-nome">${esc(i.descricao)}</span></span>
+      <button class="btn primary small vt-bt" data-act="vitrinecomprar" data-id="${i.id}">${i.doacao ? 'Doar' : 'Comprar'}</button></li>`;
+  }).join('')}</ul>`;
 }
