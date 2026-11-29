@@ -44,6 +44,14 @@ export function conferirFilaHoje() {
   }).catch(() => { conferido = null; });
 }
 
+// Login deixado aberto de um dia para o outro: ao voltar a ele, o atalho desligado ontem volta a valer.
+document.addEventListener('visibilitychange', () => {
+  const off = document.querySelector('.login-fila.off');
+  if (document.visibilityState !== 'visible' || !off || semGira === hojeBR()) return;
+  off.replaceWith(Object.assign(document.createElement('template'), { innerHTML: cartaoFila() }).content);
+  conferirFilaHoje();
+});
+
 // Quem entrou com e-mail ou celular e ainda não tem senha: confirma com o outro contato do cadastro e cria a senha.
 export function renderCriarSenha(erro, contato, confirmar) {
   const cel = confirmar === 'celular';

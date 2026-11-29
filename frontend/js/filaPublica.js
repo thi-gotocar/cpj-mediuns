@@ -321,8 +321,8 @@ async function atualizar() {
     erroCarga = e.message;
   }
   desenhar();
-  // Sem gira hoje não haverá fila: para de perguntar (confere de novo quando a página volta a aparecer).
-  if (document.visibilityState === 'visible' && fila?.existe !== false) timer = setTimeout(atualizar, intervalo());
+  // Sem gira hoje não haverá fila: pergunta a cada 30 min (a TV fica ligada de um dia para o outro) e ao voltar a aparecer.
+  if (document.visibilityState === 'visible') timer = setTimeout(atualizar, fila?.existe === false ? 30 * 60000 : intervalo());
 }
 
 const pegarLocalizacao = () => new Promise((ok, falha) => {
