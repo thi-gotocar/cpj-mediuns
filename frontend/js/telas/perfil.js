@@ -125,11 +125,22 @@ function blocoFoto(pessoaId, nome, editando) {
   if (F[pessoaId] === undefined) carregarFoto(pessoaId);
   const rasc = editando ? U().infoFoto : undefined;
   const url = rasc ? (rasc.b64 ? 'data:image/jpeg;base64,' + rasc.b64 : '') : F[pessoaId];
+  const img = url ? `<img src="${url}" alt="Foto de ${esc(nome)}">` : `<span aria-hidden="true">${esc(iniciais(nome))}</span>`;
   return `<div class="pf-foto">
-    <div class="pf-foto-img">${url ? `<img src="${url}" alt="Foto de ${esc(nome)}">` : `<span aria-hidden="true">${esc(iniciais(nome))}</span>`}</div>
+    ${url && !editando ? `<button type="button" class="pf-foto-img" data-act="pffotover" data-id="${pessoaId}" data-nome="${esc(nome)}" aria-label="Ver a foto de ${esc(nome)}">${img}</button>`
+      : `<div class="pf-foto-img">${img}</div>`}
     ${editando ? `<label class="btn small pf-foto-bt">📷 ${url ? 'Trocar' : 'Pôr foto'}<input type="file" accept="image/*" data-act="pffoto" hidden></label>
     ${url ? '<button type="button" class="btn link pf-foto-tirar" data-act="pftirafoto">Remover</button>' : ''}` : ''}
   </div>`;
+}
+
+// Foto ampliada (tocar na foto do perfil); tocar em qualquer lugar fecha.
+function janelaFoto() {
+  const v = U().fotoVer;
+  const url = v && estado.fotosPessoa[v.id];
+  if (!url) return '';
+  return `<div class="modal-fundo foto-fundo" data-act="pffotofechar" role="dialog" aria-modal="true" aria-label="Foto de ${esc(v.nome)}"><div class="foto-grande">
+    <img src="${url}" alt="Foto de ${esc(v.nome)}"><b>${esc(v.nome)}</b></div></div>`;
 }
 
 // A foto vira um quadrado de 320 px (corta o centro), em JPEG: fica pequena para o banco.
@@ -618,7 +629,7 @@ function renderAluno() {
   const { eu } = estado.perfil;
   if (!eu) return `<section class="panel pf-tela"><div class="card"><p class="muted" style="margin:0">Este usuário não tem perfil de aluno para mostrar nesta visão.</p></div></section>`;
   const blocos = [cardEspiritual(eu.perfil)];
-  return `<section class="panel pf-tela">${cabecalho(eu, blocos)}${cardInfo(eu)}${listaBlocos(blocos)}${janelaInfo()}</section>`;
+  return `<section class="panel pf-tela">${cabecalho(eu, blocos)}${cardInfo(eu)}${listaBlocos(blocos)}${janelaInfo()}${janelaFoto()}</section>`;
 }
 
 // Corrente (acesso cpj) sem senha: a aba aparece, mas o perfil só abre depois de criar a senha (aviso em janela).
@@ -667,7 +678,7 @@ export function render() {
     h += `<div class="card"><p class="muted" style="margin:0">Seu usuário não está ligado a uma pessoa da corrente, então não tem perfil próprio.${corrente ? ' Use a sub-aba Corrente.' : ''}</p></div>`;
   }
   if (!naC) h += cardGuiasCorrente(estado.perfil.guias || []);
-  return `<section class="panel pf-tela">${h}${janelaAnamnese()}${janelaInfo()}${janelaCpf()}</section>`;
+  return `<section class="panel pf-tela">${h}${janelaAnamnese()}${janelaInfo()}${janelaCpf()}${janelaFoto()}</section>`;
 }
 
 export const cliques = {
@@ -783,6 +794,8 @@ export const cliques = {
     avisar();
   },
   pftirafoto() { U().infoFoto = { b64: null }; avisar(); },
+  pffotover(el) { U().fotoVer = { id: el.dataset.id, nome: el.dataset.nome }; avisar(); },
+  pffotofechar() { U().fotoVer = null; avisar(); },
   infobusca() {
     const busca = document.getElementById('info-pessoa-busca');
     const caixa = document.getElementById('info-busca');
