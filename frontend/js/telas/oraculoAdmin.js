@@ -367,6 +367,9 @@ export const cliques = {
     const v = Object.fromEntries(new FormData(f));
     if (v.ate < v.de) { toast('O fim do período precisa ser depois do começo.'); return; }
     const bloquear = el.dataset.b === '1';
+    const dm = (d) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
+    if (!confirm(bloquear ? `Bloquear para consultas todos os dias de ${dm(v.de)} a ${dm(v.ate)}? As consultas já marcadas continuam.`
+      : `Liberar para consultas todos os dias de ${dm(v.de)} a ${dm(v.ate)}?`)) return;
     if (await acaoOraculo('bloquearPeriodo', { de: v.de, ate: v.ate, bloquear })) {
       f.reset(); A.periodo = false;
       toast(bloquear ? 'Período bloqueado para consultas.' : 'Período liberado para consultas.');
@@ -419,7 +422,12 @@ export const cliques = {
     if (!confirm('Excluir este compromisso?')) return;
     if (await acaoOraculo('eventoExcluir', { id: el.dataset.id })) { A.form = null; toast('Compromisso excluído.'); avisar(); }
   },
-  ocabloq: (el) => acaoOraculo('bloquear', { data: el.dataset.data, hora: el.dataset.hora, bloquear: el.dataset.b === '1' }),
+  ocabloq: (el) => {
+    const { data, hora } = el.dataset, bloquear = el.dataset.b === '1';
+    const quando = hora ? `o horário das ${hora} de ${dataLonga(data)}` : `${dataLonga(data)} (o dia todo)`;
+    if (!confirm(`${bloquear ? 'Bloquear' : 'Liberar'} ${quando} para consultas?`)) return;
+    return acaoOraculo('bloquear', { data, hora, bloquear });
+  },
   ocacancelarsim: (el) => { A.cancelar = el.dataset.id; avisar(); },
   ocacancelarnao: () => { A.cancelar = null; avisar(); },
   ocacancelar: async (el) => {
@@ -428,7 +436,12 @@ export const cliques = {
   },
   ocacopiarmsg: () => { navigator.clipboard?.writeText(A.cancelada?.mensagem || '').then(() => toast('Mensagem copiada.'), () => toast('Não deu para copiar.')); },
   ocafecharmsg: () => { A.cancelada = null; avisar(); },
-  ocapresresp: (el) => acaoOraculo('responderPresencial', { id: el.dataset.id, aceitar: el.dataset.aceitar === '1', valor: document.getElementById('oc-taxa-' + el.dataset.id)?.value }),
+  ocapresresp: (el) => {
+    const aceitar = el.dataset.aceitar === '1', valor = document.getElementById('oc-taxa-' + el.dataset.id)?.value;
+    if (aceitar && !String(valor ?? '').trim()) { toast('Informe o valor da taxa do presencial.'); return; }
+    if (!confirm(aceitar ? `Aceitar o atendimento presencial com taxa de R$ ${String(valor).trim()}? O cliente recebe o link para pagar.` : 'Recusar o pedido de atendimento presencial?')) return;
+    return acaoOraculo('responderPresencial', { id: el.dataset.id, aceitar, valor });
+  },
   ocacfgabrir: () => { A.cfg = !A.cfg; avisar(); },
   ocacfg: async (el) => {
     const f = el.closest('form');
@@ -440,12 +453,15 @@ export const cliques = {
     };
     const v = validarConfig(config);
     if (v.erro) { toast(v.erro); return; }
+    if (!confirm('Salvar a agenda? Os novos horários, dias e valor valem na hora para quem for agendar.')) return;
     if (await acaoOraculo('config', { config })) { f.reset(); toast('Agenda salva.'); }
   },
   ocapush: () => alternarPush().catch((e) => { toast('Não deu para ligar os avisos: ' + (e?.message || e)); avisar(); }),
 };
 export const mudancas = {
   ocapub: async (el) => {
+    if (!confirm(el.checked ? 'Deixar o Oráculo visível para todos? Quem entra no app passa a ver a aba e pode agendar.'
+      : 'Esconder o Oráculo? Só quem administra vai ver a aba; ninguém mais agenda.')) { el.checked = !el.checked; return; }
     const r = await acaoOraculo('publicar', { publicado: el.checked });
     if (r) toast(r.publicado ? 'O Oráculo está visível para todos.' : 'O Oráculo ficou visível só para quem administra.');
   },
