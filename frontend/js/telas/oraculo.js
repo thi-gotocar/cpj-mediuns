@@ -4,7 +4,7 @@
 // caminho para cancelar (WhatsApp da casa). O que é de quem administra fica na sub-aba Admin (oraculoAdmin.js).
 
 import { estado, carregarOraculo, acaoOraculo, avisar } from '../estado.js';
-import { esc, toast } from '../util.js';
+import { esc, toast, conferirPagamentoAos } from '../util.js';
 import { telefoneBR } from '/shared/perfil.js';
 import {
   configOraculo, horariosDoDia, diaTemVaga, proximasVagas, linkGoogleAgenda, icsConsulta, agoraBR, somarDias, diaDaSemana, SEMANA_CURTA, MESES, STATUS, moeda, dataLonga,
@@ -29,16 +29,12 @@ const ativa = (c) => c.status === 'reservada' && Date.parse(c.expiraEm) > Date.n
 const horaDe = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
 const futura = (c, hoje) => c.data >= hoje;
 
-// ---------- conferência do pagamento (a cada 10 s, só com a aba à vista e por até 10 min) ----------
+// ---------- conferência do pagamento (só com a aba à vista e por até 10 min; ritmo em conferirPagamentoAos) ----------
 let conferindo = null;
 function conferirPagamento(ligar) {
-  if (!ligar) { if (conferindo) { clearInterval(conferindo.t); conferindo = null; } return; }
+  if (!ligar) { if (conferindo) { conferindo.parar(); conferindo = null; } return; }
   if (conferindo) return;
-  conferindo = { desde: Date.now(), t: setInterval(() => {
-    if (Date.now() - conferindo.desde > 10 * 60000) { conferirPagamento(false); avisar(); return; }
-    if (document.visibilityState !== 'visible' || !document.querySelector('.oc')) return;
-    carregarOraculo(true);
-  }, 10000) };
+  conferindo = { parar: conferirPagamentoAos(() => carregarOraculo(true), '.oc', () => { conferindo = null; avisar(); }) };
 }
 
 // ---------- cabeçalho e rodapé ----------

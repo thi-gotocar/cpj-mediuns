@@ -131,3 +131,25 @@ export function devolverRascunhos(main, r) {
     }
   }
 }
+
+// Conferência do pagamento: chama conferir() com o app à vista e a tela aberta (seletor), por até 10 min — a cada 10 s
+// nos 2 primeiros minutos, depois a cada 20 s e, passados 5 min, a cada 30 s. Ao voltar para o app (do app do banco,
+// por exemplo), confere na hora. Devolve a função que para; fim() é chamada quando os 10 min acabam.
+export function conferirPagamentoAos(conferir, seletor, fim) {
+  const desde = Date.now();
+  let t = null;
+  let ativo = true;
+  const parar = () => { ativo = false; clearTimeout(t); document.removeEventListener('visibilitychange', aoVoltar); };
+  const passo = () => {
+    clearTimeout(t);
+    if (!ativo) return;
+    const ms = Date.now() - desde;
+    if (ms > 10 * 60000) { parar(); fim?.(); return; }
+    if (document.visibilityState === 'visible' && document.querySelector(seletor)) conferir();
+    t = setTimeout(passo, ms < 2 * 60000 ? 10000 : ms < 5 * 60000 ? 20000 : 30000);
+  };
+  function aoVoltar() { if (document.visibilityState === 'visible') passo(); }
+  document.addEventListener('visibilitychange', aoVoltar);
+  t = setTimeout(passo, 10000);
+  return parar;
+}

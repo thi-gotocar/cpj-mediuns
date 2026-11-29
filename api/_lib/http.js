@@ -25,6 +25,13 @@ function deErroDoBanco(e) {
   }
 }
 
+// Status e mensagem da resposta de erro. Mensagens escritas por nós (HttpError e as traduzidas do banco) podem ir
+// para a tela; erros inesperados não.
+export function respostaDeErro(e) {
+  const err = e instanceof HttpError ? e : deErroDoBanco(e);
+  return err ? { status: err.status, erro: err.message } : { status: e?.status || 500, erro: 'Erro interno. Tente de novo.' };
+}
+
 // Monta o handler de uma rota: { GET: fn, POST: fn, ... }.
 // Cada fn recebe (req, res) e devolve o corpo JSON da resposta.
 export const MSG_ENCERRADA = 'Esta gira está encerrada. Toque em Reabrir para alterar.';
@@ -41,15 +48,9 @@ export function rota(metodos) {
       const corpo = await fn(req, res);
       if (!res.headersSent) res.status(200).json(corpo ?? { ok: true });
     } catch (e) {
-      const nossa = e instanceof HttpError;
-      const err = nossa ? e : deErroDoBanco(e) || e;
-      const status = err.status || 500;
+      const { status, erro } = respostaDeErro(e);
       if (status >= 500) console.error('[api]', req.method, req.url, e);
-      if (!res.headersSent) {
-        // Mensagens escritas por nós (HttpError) podem ir para a tela; erros inesperados não.
-        const mostrar = nossa || err !== e;
-        res.status(status).json({ erro: mostrar ? err.message : 'Erro interno. Tente de novo.' });
-      }
+      if (!res.headersSent) res.status(status).json({ erro });
     }
   };
 }

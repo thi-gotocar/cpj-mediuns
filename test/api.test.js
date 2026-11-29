@@ -3857,6 +3857,16 @@ test('v185: sub-aba Eventos — listas de pessoas por evento (cadastro e de fora
   let r = await api('GET', '/api/oferendas?lista=convites', ADMIN);
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal(r.json.admin, true);
+  // Blocos da aba Geral num pedido só: cada parte igual à rota própria; a que falha volta { status, erro } sem derrubar as outras.
+  for (const tok of [ADMIN, USER]) {
+    const geral = (await api('GET', '/api/oferendas?lista=geral&partes=oferendas,convites,guias', tok)).json;
+    for (const [parte, rotaPropria] of [['oferendas', '/api/oferendas'], ['convites', '/api/oferendas?lista=convites'], ['guias', '/api/oferendas?lista=guias']]) {
+      const propria = await api('GET', rotaPropria, tok);
+      assert.deepEqual(geral[parte], propria.status === 200 ? propria.json : { status: propria.status, erro: propria.json.erro }, parte);
+    }
+  }
+  assert.equal((await api('GET', '/api/oferendas?lista=geral&partes=convites', USER)).json.convites.status, 403, 'oculta: só quem administra');
+  assert.deepEqual(Object.keys((await api('GET', '/api/oferendas?lista=geral&partes=convites', ADMIN)).json), ['convites'], 'só as partes pedidas');
 
   assert.equal((await cv(USER, { op: 'eventoSalvar', nome: 'Festa', data: '2030-06-20' })).status, 403);
   assert.equal((await cv(ADMIN, { op: 'eventoSalvar', nome: 'X', data: '2030-06-20' })).status, 400, 'nome curto');

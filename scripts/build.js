@@ -14,6 +14,10 @@ const SCRIPT_MAIN = `<script type="module" src="${MAIN}"></script>`;
 // Só imports estáticos: as abas sob demanda usam import() e ficam de fora do pré-carregamento.
 const IMPORT = /^\s*(?:import|export)\s+(?:[\w*{},\s$]+?\sfrom\s+)?['"]([^'"]+)['"]/gm;
 
+// Imagens de uma aba só (pontos riscados do Amaci, fundos do Oráculo): o service worker não baixa na instalação, guarda
+// na primeira vez que a aba as mostra (quem nunca abre a aba não gasta dados com elas).
+const AO_USAR = /^\/img\/(amaci\/|oraculo-)/;
+
 const arquivo = (url) => path.join(DIST, ...url.split('/'));
 
 // Módulos que a abertura do app baixa, de main.js em diante.
@@ -57,6 +61,8 @@ for (const u of urls) {
   arquivos[u === '/index.html' ? '/' : u] = createHash('sha256').update(conteudo).digest('hex').slice(0, 16);
 }
 const modelo = await readFile(path.join(RAIZ, 'scripts', 'sw-modelo.js'), 'utf8');
-await writeFile(path.join(DIST, 'sw.js'), modelo.replace('__VERSAO__', hash.digest('hex').slice(0, 16)).replace('__ARQUIVOS__', JSON.stringify(arquivos)));
+const aoUsar = Object.keys(arquivos).filter((u) => AO_USAR.test(u));
+await writeFile(path.join(DIST, 'sw.js'), modelo.replace('__VERSAO__', hash.digest('hex').slice(0, 16)).replace('__ARQUIVOS__', JSON.stringify(arquivos))
+  .replace('__AO_USAR__', JSON.stringify(aoUsar)));
 
-console.log(`Frontend pronto em dist/ (${modulos.length} módulos na abertura, ${urls.length} arquivos no service worker)`);
+console.log(`Frontend pronto em dist/ (${modulos.length} módulos na abertura, ${urls.length} arquivos no service worker, ${aoUsar.length} guardados ao usar)`);

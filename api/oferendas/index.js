@@ -22,7 +22,7 @@
 // Quem não administra as oferendas vê as publicadas (e doa nelas) e as bloqueadas (sem os itens).
 // O grupo Oferenda (oferendas:ver) vê o mesmo, mas não doa: o admin é quem atribui.
 //                doarPor { itemId, pessoaId | chave, quantidade }  — doação de outra pessoa (0 = exclui)
-import { rota, corpo, validarId, validarData, HttpError } from '../_lib/http.js';
+import { rota, corpo, validarId, validarData, HttpError, respostaDeErro } from '../_lib/http.js';
 import { exigir, exigirComLeitura } from '../_lib/sessao.js';
 import { db } from '../_lib/db.js';
 import { pode } from '../../shared/permissoes.js';
@@ -81,6 +81,33 @@ function validarGrupos(v) {
   return [...new Set(v)];
 }
 
+const leiturasOferendas = (anteriores) => [
+  { funcao: 'oferendas_estado', p: { anteriores } }, { funcao: 'oferenda_abas_listar' }, { funcao: 'oferendas_anteriores_total' },
+];
+async function respostaOferendas(eu, oferendas, abas, total, anteriores) {
+  if (!pode(eu, 'oferendas:doar') && !pode(eu, 'oferendas:ver')) throw new HttpError(403, 'Este acesso não tem permissão para isso.');
+  return { ...(await resposta(oferendas, eu, abas)), ...(pode(eu, 'oferendas:gerenciar') ? { anterioresTotal: total, anteriores } : {}) };
+}
+
+// Blocos da aba Geral (Seus compromissos, eventos e vitrine das Compras), que eram três pedidos logo depois da abertura:
+// vão num só, com uma conferência da sessão. ?partes=oferendas,convites,guias diz quais o app quer; cada parte responde
+// como a rota própria, e a que falha (sem permissão, sub-aba oculta) volta { erro } sem derrubar as outras.
+const PARTES_GERAL = { convites: respostaConvites, guias: respostaGuias };
+async function respostaGeral(req) {
+  const partes = new Set(String(req.query.partes || '').split(','));
+  const [eu, ...leitura] = await exigirComLeitura(req, null, () => (partes.has('oferendas') ? leiturasOferendas(false) : []));
+  const parte = (nome, fazer) => (partes.has(nome) ? Promise.resolve().then(fazer).catch((e) => {
+    const r = respostaDeErro(e);
+    if (r.status >= 500) console.error('[oferendas/geral]', nome, e);
+    return r;
+  }) : undefined);
+  const [oferendas, ...outras] = await Promise.all([
+    parte('oferendas', () => respostaOferendas(eu, ...leitura, false)),
+    ...Object.entries(PARTES_GERAL).map(([nome, fn]) => parte(nome, () => fn(eu))),
+  ]);
+  return { oferendas, ...Object.fromEntries(Object.keys(PARTES_GERAL).map((nome, i) => [nome, outras[i]])) };
+}
+
 export default rota({
   GET: async (req, res) => {
     if (req.query.lista === 'iemanja') return respostaIemanja(await exigir(req));
@@ -96,14 +123,12 @@ export default rota({
     if (req.query.lista === 'ebookAdmin') return respostaEbookAdmin(await exigir(req));
     if (req.query.lista === 'asaasbusca') return buscaAsaas(await exigir(req), req.query);
     if (req.query.lista === 'pedidos') return respostaPedidos(await exigir(req));
+    if (req.query.lista === 'geral') return respostaGeral(req);
     // Sessão, oferendas, sub-abas e quantas anteriores ficaram fora numa ida só (só leitura: os novos cadastrados
     // entram nas listas por gatilho no cadastro). ?anteriores=1 (o admin abriu "Oferendas anteriores") traz todas.
     const anteriores = !!req.query.anteriores;
-    const [eu, oferendas, abas, total] = await exigirComLeitura(req, null, () => [
-      { funcao: 'oferendas_estado', p: { anteriores } }, { funcao: 'oferenda_abas_listar' }, { funcao: 'oferendas_anteriores_total' },
-    ]);
-    if (!pode(eu, 'oferendas:doar') && !pode(eu, 'oferendas:ver')) throw new HttpError(403, 'Este acesso não tem permissão para isso.');
-    return { ...(await resposta(oferendas, eu, abas)), ...(pode(eu, 'oferendas:gerenciar') ? { anterioresTotal: total, anteriores } : {}) };
+    const [eu, oferendas, abas, total] = await exigirComLeitura(req, null, () => leiturasOferendas(anteriores));
+    return respostaOferendas(eu, oferendas, abas, total, anteriores);
   },
   POST: async (req, res) => {
     // Conta A: a cobrança do Oráculo paga avisa quem administra (notificação no aparelho).

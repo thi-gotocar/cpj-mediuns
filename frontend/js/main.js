@@ -136,6 +136,7 @@ function render() {
         : telaLogin === 'esqueci' ? login.renderEsqueci()
         : telaLogin === 'criarsenha' ? login.renderCriarSenha(erroLogin, emailLogin, confirmarLogin)
         : login.render(erroLogin, emailLogin);
+      if (instalado && !telaLogin) login.conferirFilaHoje();
       if (telaLogin === 'cadastro' && cadastroDigitado) {
         for (const [id, v] of Object.entries(cadastroDigitado)) { const el = document.getElementById(id); if (el) el.value = v; }
       }

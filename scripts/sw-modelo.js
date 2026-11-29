@@ -8,6 +8,7 @@
 const VERSAO = '__VERSAO__';
 const CACHE = 'sortmediuns-' + VERSAO;
 const ARQUIVOS = __ARQUIVOS__;   // { url: marca do conteúdo }
+const AO_USAR = new Set(__AO_USAR__);   // imagens de uma aba só: entram no cache na primeira vez que são pedidas
 const MARCA = 'x-sm-marca';      // cabeçalho guardado junto de cada arquivo no cache
 const PAGINAS = { '/fila': '/fila.html' };   // páginas que não são o app (na Vercel, cleanUrls tira o .html)
 
@@ -29,6 +30,28 @@ async function baixar(url, marca) {
   return new Response(await r.blob(), { status: r.status, statusText: r.statusText, headers: cab });
 }
 
+// A marca do conteúdo, como o build calcula (sha-256, 16 primeiros dígitos).
+async function marcaDe(buf) {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+  return Array.from(d, (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+}
+
+// Imagem guardada ao usar: vem da rede e entra no cache desta versão só se é o arquivo dela (mesma marca; um deploy
+// mais novo no meio do caminho fica para a próxima vez).
+async function guardarAoUsar(e, cache, url) {
+  const r = await fetch(e.request);
+  if (!r.ok) return r;
+  const copia = r.clone();
+  e.waitUntil((async () => {
+    const buf = await copia.arrayBuffer();
+    if (await marcaDe(buf) !== ARQUIVOS[url]) return;
+    const cab = new Headers(copia.headers);
+    cab.set(MARCA, ARQUIVOS[url]);
+    await cache.put(url, new Response(buf, { status: copia.status, statusText: copia.statusText, headers: cab }));
+  })().catch(() => {}));
+  return r;
+}
+
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const nomes = (await caches.keys()).filter((n) => n.startsWith('sortmediuns-'));
@@ -45,6 +68,7 @@ self.addEventListener('install', (e) => {
           if ((await novo.match(url))?.headers.get(MARCA) !== marca) await novo.put(url, tem.clone());
           continue;
         }
+        if (AO_USAR.has(url)) continue;   // ainda não usada (ou mudou): vem da rede quando a aba pedir
         await novo.put(url, await baixar(url, marca));
       }
     };
@@ -85,8 +109,10 @@ self.addEventListener('fetch', (e) => {
     // Arquivo pedido por uma página própria: da rede (o cache fica só como reserva, se a rede falhar).
     const cliente = e.clientId ? await self.clients.get(e.clientId) : null;
     if (cliente && ehPaginaPropria(cliente.url)) return fetch(e.request).catch(() => caches.match(chave).then((r) => r || Response.error()));
-    const r = await (await caches.open(CACHE)).match(chave);
-    return r || fetch(e.request);
+    const cache = await caches.open(CACHE);
+    const r = await cache.match(chave);
+    if (r) return r;
+    return AO_USAR.has(chave) ? guardarAoUsar(e, cache, chave) : fetch(e.request);
   })());
 });
 

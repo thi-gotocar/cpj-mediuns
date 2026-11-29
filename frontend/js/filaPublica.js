@@ -21,7 +21,9 @@ document.body.classList.add('modo-' + MODO);
 const ATUALIZAR_MS = MODO === 'tv' ? 5000 : 8000;
 // Com senha aguardando, consulta menos quando a vez está longe: mais de 20 na frente, a cada 30 s; de 5 a 20, a cada 15 s;
 // perto (menos de 5) ou fora da espera (chamada, ausente), no ritmo normal, para o aviso chegar na hora.
+// Com a gira de hoje encerrada, nada muda na fila: a cada minuto.
 function intervalo() {
+  if (fila?.encerrada) return 60000;
   const m = MODO === 'senha' ? fila?.minha : null;
   if (m?.status !== 'aguardando' || m.aFrente == null) return ATUALIZAR_MS;
   return m.aFrente > 20 ? 30000 : m.aFrente >= 5 ? 15000 : ATUALIZAR_MS;
@@ -319,7 +321,8 @@ async function atualizar() {
     erroCarga = e.message;
   }
   desenhar();
-  if (document.visibilityState === 'visible') timer = setTimeout(atualizar, intervalo());
+  // Sem gira hoje não haverá fila: pergunta a cada 30 min (a TV fica ligada de um dia para o outro) e ao voltar a aparecer.
+  if (document.visibilityState === 'visible') timer = setTimeout(atualizar, fila?.existe === false ? 30 * 60000 : intervalo());
 }
 
 const pegarLocalizacao = () => new Promise((ok, falha) => {

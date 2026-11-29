@@ -3,7 +3,7 @@
 // Não é aba: o main.js desenha o popup por cima da tela e a aba Compras embute os blocos (data-tela="ebook").
 
 import { estado, pode, carregarEbook, acaoEbook, baixarEbook, carregarEbookAdmin, acaoEbookAdmin, avisar } from '../estado.js';
-import { esc, toast, baixar } from '../util.js';
+import { esc, toast, baixar, conferirPagamentoAos } from '../util.js';
 import { emDemo } from '../auth.js';
 import { abrirImagem, reduzirJpeg, base64 } from '../foto.js';
 import { EBOOK_PARTE, EBOOK_MAX, PDF_TITULO_MAX, PDF_DESCRICAO_MAX, emailValidoEbook, arquivoPdf } from '/shared/ebook.js';
@@ -34,16 +34,12 @@ function partesDescricao(d) {
 const ui = { fechado: false, comprando: null, janela: null, enviando: false, baixando: false, confirmar: null, mais: new Set(), ultimo: {},
   admAberto: false, edit: null, capa: undefined, envio: null, excluir: null };
 
-// ---------- conferência do pagamento (a cada 10 s, com o Pix à vista, por até 10 min) ----------
+// ---------- conferência do pagamento (com o Pix à vista, por até 10 min; ritmo em conferirPagamentoAos) ----------
 let conferindo = null;
 function conferir(ligar) {
-  if (!ligar) { if (conferindo) { clearInterval(conferindo.t); conferindo = null; } return; }
+  if (!ligar) { if (conferindo) { conferindo.parar(); conferindo = null; } return; }
   if (conferindo) return;
-  conferindo = { desde: Date.now(), t: setInterval(() => {
-    if (Date.now() - conferindo.desde > 10 * 60000) { conferir(false); return; }
-    if (document.visibilityState !== 'visible' || !document.querySelector('.eb-pix')) return;
-    carregarEbook(true);
-  }, 10000) };
+  conferindo = { parar: conferirPagamentoAos(() => carregarEbook(true), '.eb-pix', () => { conferindo = null; }) };
 }
 
 // ---------- pedaços ----------

@@ -145,7 +145,7 @@ export function cardAulaCurimba() {
 export function cardCompromissos() {
   if (!pode('oferendas:doar') && !pode('oferendas:ver')) return '';
   if (estado.oferendas === null) {
-    carregarOferendas();
+    carregarOferendas({ naGeral: true });
     return '';
   }
   const eu = estado.oferendas.eu || {};

@@ -1,7 +1,7 @@
 // Estado da tela e todas as chamadas ao backend.
 // As telas leem "estado" e chamam as funções daqui; nada fala com a API direto.
 
-import { api, definirVerComo } from './api.js';
+import { api, definirVerComo, ErroApi } from './api.js';
 import { token, emDemo } from './auth.js';
 import { giraVazia, ordenarPessoas, pessoasDe, expandirRetrato, definirApelidosEntidade } from '/shared/regras.js';
 import { permissoesDe, permissoesAluno, PERFIS_PADRAO, PERMISSOES_GRUPO } from '/shared/permissoes.js';
@@ -671,13 +671,14 @@ export function abrirOferendasAnteriores() {
 }
 // Pode ser chamada a cada desenho enquanto não há dados: só faz um pedido por vez.
 // A resposta de quem já saiu da conta é ignorada (senão a próxima pessoa veria os compromissos da anterior).
+// naGeral: pedido de Seus compromissos, que vai junto com os outros blocos da aba Geral (pedirNaGeral).
 let carregandoOferendas = null;
-export function carregarOferendas() {
+export function carregarOferendas({ naGeral = false } = {}) {
   if (carregandoOferendas) return carregandoOferendas;
   const sessao = token();
   carregandoOferendas = (async () => {
     try {
-      const r = await api('GET', rotaOferendas());
+      const r = await (naGeral && !estado.oferendasAnteriores ? pedirNaGeral('oferendas') : api('GET', rotaOferendas()));
       if (token() === sessao) estado.oferendas = juntarOferendas(r);
     } catch (e) {
       if (token() === sessao) { toast(e.message); estado.oferendas = estado.oferendas || { oferendas: [], eu: {} }; }
@@ -686,6 +687,38 @@ export function carregarOferendas() {
     avisar();
   })();
   return carregandoOferendas;
+}
+
+// ---------- blocos da aba Geral ----------
+// Seus compromissos, os eventos e a vitrine das Compras pedem os dados no mesmo desenho: o que for pedido nele vai num
+// GET /oferendas?lista=geral só (uma função e uma conferência da sessão, em vez de três). Cada parte cumpre ou falha
+// como a rota própria; sozinha (ou no modo demonstração), vai pela rota própria.
+const ROTAS_GERAL = { oferendas: '/oferendas', convites: '/oferendas?lista=convites', guias: '/oferendas?lista=guias' };
+let geralJuntos = null;
+export function pedirNaGeral(parte) {
+  if (emDemo()) return api('GET', ROTAS_GERAL[parte]);
+  if (!geralJuntos) {
+    const lote = geralJuntos = {};
+    queueMicrotask(async () => {
+      geralJuntos = null;
+      const nomes = Object.keys(lote);
+      if (nomes.length === 1) { api('GET', ROTAS_GERAL[nomes[0]]).then(lote[nomes[0]].ok, lote[nomes[0]].falha); return; }
+      try {
+        const r = await api('GET', '/oferendas?lista=geral&partes=' + nomes.join(','));
+        for (const n of nomes) {
+          const v = r[n];
+          if (v && !v.erro) lote[n].ok(v);
+          else lote[n].falha(new ErroApi(v?.status || 500, v?.erro || 'Algo deu errado. Tente de novo.'));
+        }
+      } catch (e) { nomes.forEach((n) => lote[n].falha(e)); }
+    });
+  }
+  if (!geralJuntos[parte]) {
+    const p = {};
+    p.promessa = new Promise((ok, falha) => Object.assign(p, { ok, falha }));
+    geralJuntos[parte] = p;
+  }
+  return geralJuntos[parte].promessa;
 }
 
 // Abrir uma aba: mostra na hora o que já foi baixado e busca de novo por trás; sem nada baixado (ou com erro), a tela
