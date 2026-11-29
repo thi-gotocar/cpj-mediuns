@@ -7,9 +7,11 @@ import { corDaFaixa } from './curimba.js';
 import { textoEntrega, dataBR, ROTULO_MEDIUM, compromissosDe, qtdTxt } from '/shared/oferendas.js';
 import { abertos, cabDobra, ICONE_WHATS } from './giraComum.js';
 import { blocosEventos, blocoTipos } from './eventos.js';
+import { amacisEmDestaque, caixaAmaci } from './giraAmaci.js';
 
 // Aba Gira: gira dos próximos 30 dias; amaci, evento, aviso e os tipos novos, todos os futuros.
-export function cardSemana({ ocultarAvisos = false } = {}) {
+// amaci: os amacis (até 3) viram uma caixa de destaque no lugar da linha, com ✓ ✕ (corrente) ou a presença (alunos).
+export function cardSemana({ ocultarAvisos = false, amaci = false } = {}) {
   const hj = hoje();
   const eventos = ocultarAvisos ? estado.eventos.filter((e) => e.tipo !== 'aviso') : estado.eventos;
   // Orixás (DIAS_ORIXAS): só no próprio dia. Aniversariantes (dia/mês do Perfil, com 🎈🎂 antes do nome): de ontem, hoje e amanhã.
@@ -22,10 +24,12 @@ export function cardSemana({ ocultarAvisos = false } = {}) {
   // Cada evento: "folhinha" com o dia da semana (ou HOJE) e a data, o nome e o tipo num selo à direita.
   const semana = (d) => (d === hj ? 'Hoje' : pd(d).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '').replace(/^./, (c) => c.toUpperCase()));
   const tipo = (e) => (e.niver ? ['niver', 'Aniversário'] : e.orixa ? ['orixa', 'Orixá'] : [e.tipo || 'evento', rotuloTipo(e)]);
-  // Mostra os três próximos; "Ver mais" mostra todos e "Ver menos" volta.
+  // Mostra os três próximos (e o próximo amaci em destaque, se vier depois); "Ver mais" mostra todos e "Ver menos" volta.
+  const destaque = amaci ? amacisEmDestaque(evs, hj) : new Set();
   const todos = !!estado.evsTodos;
-  const lista = todos ? evs : evs.slice(0, 3);
-  const mais = evs.length > 3 ? `<button class="btn link small evs-mais" data-act="evsmais" aria-expanded="${todos}">${todos ? 'Ver menos' : 'Ver mais'}</button>` : '';
+  const primeiroAmaci = evs.find((e) => destaque.has(e.id));
+  const lista = todos ? evs : evs.filter((e, i) => i < 3 || e === primeiroAmaci);
+  const mais = (todos ? evs.length > 3 : evs.length > lista.length) ? `<button class="btn link small evs-mais" data-act="evsmais" aria-expanded="${todos}">${todos ? 'Ver menos' : 'Ver mais'}</button>` : '';
   // Root: WhatsApp com a imagem dos aniversariantes de hoje (só aparece quando há algum).
   const niver = !ocultarAvisos && pode('usuarios:gerenciar') && aniversariantesDoDia(estado.pessoas, hj).length
     ? `<button class="btn small or-wa" data-act="niverabrir" title="Mandar os aniversariantes de hoje no WhatsApp"><span class="wa-ico" aria-hidden="true">${ICONE_WHATS}</span> Parabéns</button>` : '';
@@ -36,7 +40,7 @@ export function cardSemana({ ocultarAvisos = false } = {}) {
   const btCad = cadastra ? `<button class="btn small evs-cad" data-act="evcadastro" aria-expanded="${cadAberto}">${cadAberto ? 'Fechar' : '＋ Evento'}</button>` : '';
   return `<div class="card ev-semana"><div class="grp-h"><h2 class="evs-tit"><span aria-hidden="true">📅</span> Eventos</h2><span class="or-cab-d">${niver}${mais}${btCad}${evs.length ? `<span class="evs-qtd">${evs.length}</span>` : ''}</span></div>
     ${cadAberto ? `<div class="evs-cadastro ev-grupo" data-tela="eventos">${blocosEventos(true)}${blocoTipos()}</div>` : ''}
-    ${lista.length ? `<div class="evs-lista">${lista.map((e) => { const [k, rot] = tipo(e); return `<div class="evs-l${e.data === hj ? ' hoje' : ''}">
+    ${lista.length ? `<div class="evs-lista">${lista.map((e) => { if (destaque.has(e.id)) return caixaAmaci(e, hj); const [k, rot] = tipo(e); return `<div class="evs-l${e.data === hj ? ' hoje' : ''}">
         <span class="evs-data"><span class="evs-sem">${semana(e.data)}</span><b>${dataCurta(e.data)}</b></span>
         <span class="evs-nome">${e.niver ? '<span class="evs-niver" aria-hidden="true">🎈🎂</span> ' : ''}${esc(e.nome)}</span>
         <span class="evs-tipo ${k}">${rot}</span></div>`; }).join('')}</div>`

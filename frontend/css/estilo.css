@@ -2775,11 +2775,14 @@ div.pf-of-total{cursor:default}
 .fila-geral-sw{gap:6px}
 /* Aba Gira: Vou ao amaci (controle da corrente; não é a presença dos alunos) */
 .gn .am-vou{margin:2px 0 4px 1.6em}
-.am-geral{gap:8px;border-top:4px solid var(--gold)}
-.am-g-item{display:grid;gap:8px}
-.am-g-item+.am-g-item{border-top:1px solid var(--line);padding-top:8px}
-.am-g-top{display:flex;gap:10px;align-items:center}
-.am-g-nome{display:flex;flex-direction:column;align-items:flex-start;flex:1;min-width:0;overflow-wrap:break-word}
+/* Geral, card 📅 Eventos: o amaci vira uma caixa de destaque na ordem das datas */
+.am-dest{flex:none;display:grid;gap:8px;margin:6px 0;padding:10px;border-radius:12px;background:var(--ok-soft);border:1px solid color-mix(in srgb,var(--ok) 35%,var(--line))}
+.am-dest.hoje{border-color:var(--gold)}
+.am-dest.hoje .evs-data{background:var(--gold);color:var(--surface)}
+.am-d-rot{font-size:.7rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ok)}
+.am-d-top{display:flex;gap:10px;align-items:center}
+.am-d-nome{display:flex;flex-direction:column;align-items:flex-start;flex:1;min-width:0;overflow-wrap:break-word}
+.evs-lista:has(.am-dest){max-height:none;overflow:visible}
 .am-vou{display:grid;gap:8px}
 .am-vou-l{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .am-ck{display:flex;gap:6px;flex:none}

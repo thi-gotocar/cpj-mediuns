@@ -1,4 +1,4 @@
-// Bloco 🕊️ Amaci (Geral) e o controle embaixo do amaci da agenda (aba Gira). Até 3 amacis de hoje em diante.
+// Amaci no card 📅 Eventos da Geral (caixa de destaque, até 3 de hoje em diante) e o controle embaixo do amaci da agenda (aba Gira).
 // Corrente: ✓ (vou) / ✕ (não vou) até o dia e os totais, que abrem a lista de quem vai (começa fechada). Lido do
 // servidor quando aparece. Alunos: os amacis da turma, com a presença por localização no dia (a mesma da aba Amaci).
 
@@ -63,36 +63,37 @@ const quando = (d, hj) => {
   return n === 1 ? 'Amanhã' : `Em ${n} dias`;
 };
 const sem = (d) => pd(d).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '').replace(/^./, (c) => c.toUpperCase());
-const topo = (e, hj, extra = '', dir = '') => `<div class="am-g-top"><span class="evs-data"><span class="evs-sem">${e.data === hj ? 'Hoje' : sem(e.data)}</span><b>${dataCurta(e.data)}</b></span>
-    <span class="am-g-nome"><b>${esc(e.nome)}</b>${e.data === hj ? '' : `<small class="muted">${quando(e.data, hj)}</small>`}${extra}</span>${dir}</div>`;
-const card = (itens) => `<div class="card am-geral"><h2 class="evs-tit"><span aria-hidden="true">🕊️</span> Amaci</h2>${itens}</div>`;
+const topo = (e, hj, extra = '', dir = '') => `<div class="am-d-top"><span class="evs-data"><span class="evs-sem">${e.data === hj ? 'Hoje' : sem(e.data)}</span><b>${dataCurta(e.data)}</b></span>
+    <span class="am-d-nome"><b>${esc(e.nome)}</b>${e.data === hj ? '' : `<small class="muted">${quando(e.data, hj)}</small>`}${extra}</span>${dir}</div>`;
+const caixa = (e, hj, corpo) => `<div class="am-dest${e.data === hj ? ' hoje' : ''}"><span class="am-d-rot"><span aria-hidden="true">🕊️</span> Amaci</span>${corpo}</div>`;
 
-function cardAluno(hj) {
-  const P = presenca();
-  const evs = (P?.amacis || []).filter((a) => a.data >= hj).slice(0, MAX);
-  if (!evs.length) return '';
-  const item = (a) => {
-    if (a.data !== hj) return `<div class="am-g-item">${topo(a, hj, '', '<span class="am-pres-dia muted">Presença no dia</span>')}</div>`;
-    if (a.status === 'p') return `<div class="am-g-item">${topo(a, hj, '', '<span class="am-pres-ok"><span aria-hidden="true">✓</span> Presente</span>')}</div>`;
-    const ind = !!estado.amaciConfirmando;
-    return `<div class="am-g-item">${topo(a, hj)}
-      <button class="btn primary am-pres-bt" data-act="amacipres" data-id="${esc(a.id)}"${ind ? ' disabled' : ''}>${ind ? 'Conferindo a localização…' : '📍 Estou no terreiro: confirmar presença'}</button></div>`;
-  };
-  return card(evs.map(item).join(''));
+// Card 📅 Eventos da Geral: os amacis que viram caixa de destaque (até 3, de hoje em diante), na ordem das datas.
+// Corrente: os amacis da agenda. Alunos: só os da turma (os que vêm na presença); sem a presença, nenhum.
+export function amacisEmDestaque(eventos, hj) {
+  const futuros = eventos.filter((e) => ehAmaci(e) && e.data >= hj);
+  if (visaoAtiva() === 'alunos') {
+    const daTurma = new Set((presenca()?.amacis || []).map((a) => a.id));
+    return new Set(futuros.filter((e) => daTurma.has(e.id)).slice(0, MAX).map((e) => e.id));
+  }
+  return new Set(futuros.slice(0, MAX).map((e) => e.id));
 }
 
-export function cardAmaci() {
-  const hj = hoje();
-  if (visaoAtiva() === 'alunos') return cardAluno(hj);
-  const evs = (estado.eventos || []).filter((e) => ehAmaci(e) && e.data >= hj).sort((a, b) => a.data.localeCompare(b.data)).slice(0, MAX);
-  if (!evs.length) return '';
-  const item = (e) => {
-    const v = dadosVou(e);
-    if (!v) return `<div class="am-g-item">${topo(e, hj, '<small class="muted">Carregando…</small>')}</div>`;
-    if (v.erro) return `<div class="am-g-item">${topo(e, hj)}</div>`;
-    return `<div class="am-g-item">${topo(e, hj, totais(e, v), respostas(e, v))}${lista(e, v)}</div>`;
-  };
-  return card(evs.map(item).join(''));
+function caixaAluno(e, hj) {
+  const a = (presenca()?.amacis || []).find((x) => x.id === e.id) || e;
+  if (a.data !== hj) return caixa(e, hj, topo(a, hj, '', '<span class="am-pres-dia muted">Presença no dia</span>'));
+  if (a.status === 'p') return caixa(e, hj, topo(a, hj, '', '<span class="am-pres-ok"><span aria-hidden="true">✓</span> Presente</span>'));
+  const ind = !!estado.amaciConfirmando;
+  return caixa(e, hj, `${topo(a, hj)}
+      <button class="btn primary am-pres-bt" data-act="amacipres" data-id="${esc(a.id)}"${ind ? ' disabled' : ''}>${ind ? 'Conferindo a localização…' : '📍 Estou no terreiro: confirmar presença'}</button>`);
+}
+
+// A caixa de um amaci dentro da lista de eventos: corrente com ✓ ✕, os totais e a lista; alunos com a presença.
+export function caixaAmaci(e, hj) {
+  if (visaoAtiva() === 'alunos') return caixaAluno(e, hj);
+  const v = dadosVou(e);
+  if (!v) return caixa(e, hj, topo(e, hj, '<small class="muted">Carregando…</small>'));
+  if (v.erro) return caixa(e, hj, topo(e, hj));
+  return caixa(e, hj, `${topo(e, hj, totais(e, v), respostas(e, v))}${lista(e, v)}`);
 }
 
 const localizacao = () => new Promise((ok, erro) => {
