@@ -7207,4 +7207,28 @@ export const MIGRACOES = [
      return jsonb_build_object('ok', true);
    end;
    $$`,
+  // Agenda do Oráculo assinada no calendário do celular (v197). A chave secreta do link fica em sistema; p = { nova? }
+  // troca a chave (o link antigo para de funcionar) e devolve a atual ('' = ainda não gerada).
+  `create or replace function oraculo_agenda_chave(p jsonb default '{}'::jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if coalesce(p ->> 'nova', '') <> '' then
+       insert into sistema (chave, valor) values ('oraculo_agenda_chave', p ->> 'nova')
+       on conflict (chave) do update set valor = excluded.valor;
+     end if;
+     return to_jsonb(coalesce((select valor from sistema where chave = 'oraculo_agenda_chave'), ''));
+   end;
+   $$`,
+  // p = { chave } — o que vai no calendário (consultas confirmadas e compromissos da admin, do último mês em diante);
+  // null quando a chave não confere.
+  `create or replace function oraculo_agenda_ics(p jsonb)
+   returns jsonb language sql stable as $$
+     select case when coalesce(p ->> 'chave', '') <> '' and p ->> 'chave' = (select valor from sistema where chave = 'oraculo_agenda_chave') then
+       jsonb_build_object(
+         'consultas', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'data', data, 'hora', hora, 'nome', nome, 'presencial', presencial) order by data, hora)
+                                from oraculo_consultas where status = 'confirmada' and data >= oraculo_hoje() - 30), '[]'::jsonb),
+         'eventos', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'data', data, 'inicio', inicio, 'fim', fim, 'nome', nome, 'nota', nota) order by data, inicio)
+                              from oraculo_eventos where data >= oraculo_hoje() - 30), '[]'::jsonb))
+     end
+   $$`,
 ];

@@ -4,7 +4,7 @@
 // compromisso) e o número de horários livres; lotado e bloqueado mudam a cor do dia. Tocar num dia abre o dia abaixo do
 // calendário: os horários de consulta (livre, bloqueado, ocupado) e o que está marcado; ＋ Compromisso (ou o ＋ de cada hora,
 // com Mostrar todas as horas) cria um compromisso (início, fim, nome, telefone e anotação). Abaixo: Visível para todos,
-// o aviso no celular, Bloquear um período e a configuração da agenda. Quem tem só o Ver do Oráculo vê a agenda, sem mudar nada.
+// o aviso no celular, a agenda no Calendário do iPhone (link assinado), Bloquear um período e a configuração da agenda. Quem tem só o Ver do Oráculo vê a agenda, sem mudar nada.
 
 import { estado, carregarOraculo, acaoOraculo, avisar } from '../estado.js';
 import { esc, toast } from '../util.js';
@@ -23,7 +23,7 @@ if (!document.querySelector('link[data-oraculo]')) {
 // vista: 'prox' (lista dos próximos dias), 'sem' ou 'mes'; proxDias: quantos dias a lista mostra; todasHoras: a grade do dia com todas as horas.
 const VISTA_KEY = 'sortmediuns:oraculoVista';
 const vistaSalva = () => { try { return localStorage.getItem(VISTA_KEY); } catch { return null; } };
-const A = { vista: ['prox', 'sem', 'mes'].includes(vistaSalva()) ? vistaSalva() : 'prox', proxDias: 14, sem: null, mesCal: null, dia: null, form: null, aberta: null, cancelar: null, cancelada: null, cfg: false, periodo: false, todasHoras: false };
+const A = { vista: ['prox', 'sem', 'mes'].includes(vistaSalva()) ? vistaSalva() : 'prox', proxDias: 14, sem: null, mesCal: null, dia: null, form: null, aberta: null, cancelar: null, cancelada: null, cfg: false, periodo: false, todasHoras: false, agendaAberta: false, agenda: null, agendaTrocar: false };
 export function limpar() { Object.assign(A, { dia: null, form: null, aberta: null, cancelar: null, cancelada: null }); }
 
 const ATIVAS = ['reservada', 'confirmada', 'conflito'];
@@ -234,6 +234,23 @@ function avisos(O) {
   if (typeof Notification !== 'undefined' && Notification.permission === 'denied') return '<p class="oc-dica">Os avisos estão bloqueados nos ajustes do aparelho para este app.</p>';
   return `<button class="oc-sec" data-act="ocapush">${estado.ocPush ? 'Avisos ligados neste aparelho · Desligar' : 'Ativar avisos de consulta paga neste aparelho'}</button>`;
 }
+// Calendário do iPhone: assina o link (webcal) e as consultas confirmadas e os compromissos aparecem lá, só para ver.
+const linkAgenda = (chave, proto = location.protocol) => `${proto}//${location.host}/api/oferendas?lista=oraculo-ics&chave=${chave}`;
+function agendaCelular() {
+  if (!A.agenda) return '<div class="loading">Gerando o link…</div>';
+  const ch = A.agenda;
+  return `<div class="oc-cfg oc-agenda">
+    <p class="oc-dica">As consultas confirmadas e os compromissos aparecem no app Calendário do iPhone e se atualizam sozinhos (o iPhone busca de tempos em tempos). Lá é só para ver: mudanças continuam sendo feitas aqui.</p>
+    <a class="oc-sec" href="${linkAgenda(ch, 'webcal:')}">Assinar no Calendário do iPhone</a>
+    <button class="oc-sec" type="button" data-act="ocaagendacopiar">Copiar o link</button>
+    <p class="oc-dica">Se o botão não abrir o Calendário: copie o link e vá em Ajustes → Apps → Calendário → Contas → Adicionar Conta → Outra → Adicionar Calendário Assinado, e cole.</p>
+    <p class="oc-dica">Quem tiver o link vê os nomes da agenda. Não mande para ninguém.</p>
+    ${A.agendaTrocar ? `<p class="oc-dica"><b>Gerar um link novo?</b> O link atual para de funcionar e o calendário assinado precisa ser apagado e assinado de novo.</p>
+      <span class="oc-acoes oc-esq"><button class="oc-mini perigo" type="button" data-act="ocaagendanova">Gerar link novo</button>
+      <button class="oc-mini" type="button" data-act="ocaagendatrocar">Cancelar</button></span>`
+    : '<button class="oc-mini" type="button" data-act="ocaagendatrocar">Gerar um link novo (se o atual vazou)</button>'}
+  </div>`;
+}
 const chipHora = (h) => `<span class="chip oc-chip-h" data-h="${h}">${h}<button type="button" class="oc-chip-x" data-act="ocahoradel" data-h="${h}" aria-label="Tirar ${h}">✕</button></span>`;
 function periodo() {
   const hoje = agoraBR().data;
@@ -280,6 +297,8 @@ export function render() {
       <label class="of-sw oc-pub"><input type="checkbox" role="switch" data-act="ocapub" ${O.publicado ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Visível para todos</b></label>
       <p class="oc-dica">${O.publicado ? 'Todos que entram no app veem a aba Oráculo e podem agendar.' : 'Desligado: só quem administra o Oráculo vê a aba.'}</p>
       ${avisos(O)}
+      <button class="oc-sec" data-act="ocaagendaabrir" aria-expanded="${A.agendaAberta}">${A.agendaAberta ? 'Fechar a agenda do iPhone' : 'Ver a agenda no Calendário do iPhone'}</button>
+      ${A.agendaAberta ? agendaCelular() : ''}
       <button class="oc-sec" data-act="ocaperabrir" aria-expanded="${A.periodo}">${A.periodo ? 'Fechar o bloqueio de período' : 'Bloquear um período (férias, viagem)'}</button>
       ${A.periodo ? periodo() : ''}
       <button class="oc-sec" data-act="ocacfgabrir" aria-expanded="${A.cfg}">${A.cfg ? 'Fechar a configuração' : 'Horários, dias e valor das consultas'}</button>
@@ -328,6 +347,20 @@ export const cliques = {
   ocaabrir: (el) => { abrirDia(el.dataset.d); if (el.dataset.id) { A.aberta = el.dataset.id; avisar(); } },
   ocatodas: () => { A.todasHoras = !A.todasHoras; avisar(); },
   ocaperabrir: () => { A.periodo = !A.periodo; avisar(); },
+  ocaagendaabrir: async () => {
+    A.agendaAberta = !A.agendaAberta; A.agendaTrocar = false; avisar();
+    if (A.agendaAberta && !A.agenda) {
+      const r = await acaoOraculo('agendaLink');
+      if (r?.agendaChave) A.agenda = r.agendaChave; else A.agendaAberta = false;
+      avisar();
+    }
+  },
+  ocaagendacopiar: () => { navigator.clipboard?.writeText(linkAgenda(A.agenda)).then(() => toast('Link copiado.'), () => toast('Não deu para copiar.')); },
+  ocaagendatrocar: () => { A.agendaTrocar = !A.agendaTrocar; avisar(); },
+  ocaagendanova: async () => {
+    const r = await acaoOraculo('agendaLink', { nova: true });
+    if (r?.agendaChave) { Object.assign(A, { agenda: r.agendaChave, agendaTrocar: false }); toast('Link novo gerado. Assine de novo no iPhone.'); avisar(); }
+  },
   ocaperiodo: async (el) => {
     const f = el.closest('form');
     if (!f.reportValidity()) return;

@@ -17,6 +17,7 @@
 // PDFs à venda (veja api/_lib/ebook.js): GET ?lista=ebook e ?lista=ebookAdmin (root); POST { acao: 'ebook', op, ... } (baixar devolve o PDF).
 // Sub-aba Eventos (veja api/_lib/convites.js): GET ?lista=convites e POST { acao: 'convites', op, ... }.
 // Oráculo (veja api/_lib/oraculo.js): GET ?lista=oraculo e POST { acao: 'oraculo', op, ... }; qualquer pessoa logada.
+//          GET ?lista=oraculo-ics&chave=… — a agenda para o calendário do celular, sem sessão (a chave do link é a senha).
 // ASAAS (veja api/_lib/asaas.js): webhook sem sessão, com token, em POST ?webhook=asaas; aba ASAAS (root e quem tem a aba no perfil) em GET ?lista=asaas e POST { acao: 'asaas', op, ... }.
 // Quem não administra as oferendas vê as publicadas (e doa nelas) e as bloqueadas (sem os itens).
 // O grupo Oferenda (oferendas:ver) vê o mesmo, mas não doa: o admin é quem atribui.
@@ -30,7 +31,7 @@ import { PAGAMENTO_KEYS, ENTREGA_KEYS, grupoOferendaValido, abasOcultas, temAbaP
 import { respostaIemanja, acaoIemanja } from '../_lib/iemanja.js';
 import { respostaGuias, acaoGuias, fotoGuia, respostaPedidos, respostaDoacoes } from '../_lib/guias.js';
 import { webhookAsaas, respostaAsaas, acaoAsaas, buscaAsaas } from '../_lib/asaas.js';
-import { respostaOraculo, acaoOraculo, avisarPagos } from '../_lib/oraculo.js';
+import { respostaOraculo, acaoOraculo, avisarPagos, agendaIcs } from '../_lib/oraculo.js';
 import { respostaConvites, acaoConvites } from '../_lib/convites.js';
 import { respostaEbook, respostaEbookAdmin, acaoEbook } from '../_lib/ebook.js';
 
@@ -89,6 +90,7 @@ export default rota({
     if (req.query.lista === 'guiaFoto') return fotoGuia(req, res);
     if (req.query.lista === 'asaas') return respostaAsaas(await exigir(req));
     if (req.query.lista === 'oraculo') return respostaOraculo(await exigir(req), req.query);
+    if (req.query.lista === 'oraculo-ics') return agendaIcs(req, res);
     if (req.query.lista === 'convites') return respostaConvites(await exigir(req), req.query);
     if (req.query.lista === 'ebook') return respostaEbook(await exigir(req), req.query);
     if (req.query.lista === 'ebookAdmin') return respostaEbookAdmin(await exigir(req));

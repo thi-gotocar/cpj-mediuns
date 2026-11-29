@@ -210,6 +210,37 @@ export function icsConsulta(c) {
     ...(e.local ? [`LOCATION:${t(e.local)}`] : []), 'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', `DESCRIPTION:${t(e.titulo)}`, 'END:VALARM',
     'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
 }
+// A agenda inteira de quem administra, para assinar no calendário do celular (o iPhone busca de novo sozinho).
+// a = { consultas: [{ id, data, hora, nome, presencial }], eventos: [{ id, data, inicio, fim, nome, nota }] }.
+// Só o nome do cliente: o link não pede login, então telefone e dados pessoais ficam fora.
+const utcFim = (data, hora) => (hora === '24:00' ? utc(somarDias(data, 1), '00:00') : utc(data, hora));
+export function icsAgenda(a, agora = new Date()) {
+  const t = (s) => String(s).replace(/[\\;,]/g, (x) => '\\' + x).replace(/\r?\n/g, '\\n');
+  const stamp = agora.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const ev = (uid, ini, fim, titulo, desc, local) => ['BEGIN:VEVENT', `UID:${uid}@cpj`, `DTSTAMP:${stamp}`, `DTSTART:${ini}`, `DTEND:${fim}`,
+    `SUMMARY:${t(titulo)}`, ...(desc ? [`DESCRIPTION:${t(desc)}`] : []), ...(local ? [`LOCATION:${t(local)}`] : []), 'END:VEVENT'];
+  const linhas = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Casa do Pai Joao//Oraculo//PT', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'X-WR-CALNAME:Oráculo · CPJ', 'X-WR-TIMEZONE:America/Sao_Paulo', 'REFRESH-INTERVAL;VALUE=DURATION:PT15M', 'X-PUBLISHED-TTL:PT15M'];
+  for (const c of a.consultas || []) {
+    const presencial = c.presencial === 'pago';
+    linhas.push(...ev(`oraculo-${c.id}`, utc(c.data, c.hora), utcFim(c.data, maisHora(c.hora)), `Oráculo · ${c.nome || 'Consulta'}`,
+      presencial ? 'Consulta presencial.' : 'Consulta a distância.', presencial ? ENDERECO : ''));
+  }
+  for (const e of a.eventos || []) linhas.push(...ev(`oraculo-ev-${e.id}`, utc(e.data, e.inicio), utcFim(e.data, e.fim), e.nome, e.nota, ''));
+  linhas.push('END:VCALENDAR');
+  // Linhas de mais de 75 bytes são dobradas (RFC 5545), sem cortar um caractere acentuado no meio.
+  const dobrar = (l) => {
+    const partes = [];
+    let atual = '', bytes = 0;
+    for (const ch of l) {
+      const n = new TextEncoder().encode(ch).length;
+      if (bytes + n > (partes.length ? 74 : 75)) { partes.push(atual); atual = ''; bytes = 0; }
+      atual += ch; bytes += n;
+    }
+    return [...partes, atual].join('\r\n ');
+  };
+  return linhas.map(dobrar).join('\r\n') + '\r\n';
+}
 // Mensagem do cliente que quer cancelar (abre o WhatsApp da casa).
 export function mensagemPedirCancelamento(c, nome) {
   return `Olá! Sou ${nome || 'cliente'} e tenho consulta com o Oráculo de Maria Mulambo em ${dataLonga(c.data)}, às ${c.hora}. Preciso cancelar. Podem me ajudar?`;

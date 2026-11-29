@@ -9,13 +9,16 @@
 //             bloquearPeriodo { de, ate, bloquear } (o dia todo, em cada dia do período)
 //             responderPresencial { id, aceitar, valor }
 //             evento { id?, data, inicio, fim, nome, telefone, nota } · eventoExcluir { id }  (compromissos da agenda da admin)
+//             agendaLink { nova? } → { agendaChave } (a chave do link do calendário; nova: true troca e o link antigo para)
+//   GET  /api/oferendas?lista=oraculo-ics&chave=<chave>   a agenda em iCalendar, sem sessão (o calendário do celular assina)
 // Qualquer pessoa logada agenda (inclusive quem acabou de criar o cadastro), quando a aba está Visível para todos;
 // desligada, só quem tem o Oráculo no perfil (Ver ou Editar) entra. Quem administra: oraculo:gerenciar.
 import { HttpError, validarId, validarData } from './http.js';
 import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
 import { chavePessoa } from '../../shared/ervas.js';
-import { configOraculo, validarConfig, validarEvento, horariosDoDia, agoraBR, nascimentoValido, telefoneValido, mensagemCancelamento, DESCRICAO_COBRANCA } from '../../shared/oraculo.js';
+import { randomBytes } from 'node:crypto';
+import { configOraculo, validarConfig, validarEvento, horariosDoDia, agoraBR, nascimentoValido, telefoneValido, mensagemCancelamento, icsAgenda, DESCRICAO_COBRANCA } from '../../shared/oraculo.js';
 import { configurado as asaasConfigurado, cobrarAvulso, conferirPagamento, cancelarNoAsaas, conferirReservas } from './asaas.js';
 import { enviarPush, chavePublicaPush, endpointValido } from './push.js';
 
@@ -43,6 +46,18 @@ async function conferir(chave) {
     try { pago = (await conferirPagamento(p.asaasId)) || pago; } catch (e) { console.error('[oraculo] conferir', p.asaasId, e?.message || e); }
   }
   if (pago) await avisarPagos();
+}
+
+// Calendário assinado no celular: sem sessão, a chave secreta do link é a senha. Chave errada responde 404.
+export async function agendaIcs(req, res) {
+  const chave = String(req.query.chave ?? '');
+  const a = /^[A-Za-z0-9_-]{32}$/.test(chave) ? await db.rpc('oraculo_agenda_ics', { chave }) : null;
+  if (!a) throw new HttpError(404, 'Agenda não encontrada.');
+  const txt = icsAgenda(a);
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+  res.setHeader('Content-Disposition', 'inline; filename="oraculo.ics"');
+  res.end(txt);
 }
 
 const FECHADO = 'O Oráculo ainda não está aberto para agendamentos.';
@@ -171,6 +186,11 @@ export async function acaoOraculo(eu, b) {
     case 'eventoExcluir':
       await db.rpc('oraculo_evento_excluir', { id: validarId(b.id, 'Compromisso') });
       return tela(eu);
+    case 'agendaLink': {
+      let agendaChave = await db.rpc('oraculo_agenda_chave');
+      if (b.nova === true || !agendaChave) agendaChave = await db.rpc('oraculo_agenda_chave', { nova: randomBytes(24).toString('base64url') });
+      return { agendaChave };
+    }
     case 'responderPresencial': {
       const aceitar = b.aceitar === true;
       const valor = Number(String(b.valor ?? '').replace(',', '.'));
