@@ -50,7 +50,14 @@ export function distanciaM(a, b) {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
   return 2 * 6371000 * Math.asin(Math.sqrt(h));
 }
-export const noTerreiro = (lat, lon) => Number.isFinite(lat) && Number.isFinite(lon) && distanciaM(TERREIRO, { lat, lon }) <= RAIO_TERREIRO_M;
+// Dentro do prédio o celular costuma dar a posição por Wi-Fi/antena, com erro de centenas de metros: o ponto pode cair
+// fora do raio mesmo com a pessoa lá dentro. Por isso a precisão informada (±m) entra na conta, até PRECISAO_MAX_M.
+export const PRECISAO_MAX_M = 300;
+export const noTerreiro = (lat, lon, prec = 0) => {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+  const p = Number.isFinite(prec) && prec > 0 ? Math.min(prec, PRECISAO_MAX_M) : 0;
+  return distanciaM(TERREIRO, { lat, lon }) - p <= RAIO_TERREIRO_M;
+};
 // Percentual de presença: presentes ÷ amacis já realizados (até hoje). Sem amaci realizado, null.
 export function pctAmaci(amacis, hoje) {
   const feitos = amacis.filter((a) => a.data <= hoje);

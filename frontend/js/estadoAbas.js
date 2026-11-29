@@ -444,10 +444,10 @@ export async function carregarAmaci() {
   avisar();
 }
 // O aluno confirma a própria presença no amaci de hoje, com a localização do celular (a API confere se está no terreiro).
-export async function confirmarPresencaAmaci(eventoId, lat, lon) {
+export async function confirmarPresencaAmaci(eventoId, lat, lon, prec) {
   try {
     // A resposta é só a presença: junta com o resto da aba, que não mudou.
-    const r = await api('POST', '/pessoas', { acao: 'amaciPresenca', eventoId, lat, lon });
+    const r = await api('POST', '/pessoas', { acao: 'amaciPresenca', eventoId, lat, lon, prec });
     estado.amaci = { ...estado.amaci, ...r };
     estado.amaciPres = r.presenca;   // o bloco 🕊️ Amaci da Geral
     avisar();

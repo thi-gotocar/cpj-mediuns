@@ -7,7 +7,7 @@ import { esc, hoje, pd, toast } from '../util.js';
 import { api } from '../api.js';
 import { emDemo } from '../auth.js';
 import { ehAmaci, dataCurta } from '/shared/eventos.js';
-import { TERREIRO, noTerreiro } from '/shared/amaci.js';
+import { TERREIRO, noTerreiro, distanciaM } from '/shared/amaci.js';
 
 const MAX = 3;
 const lendo = new Set();
@@ -118,13 +118,16 @@ export const cliquesAmaci = {
     estado.amaciConfirmando = true;
     avisar();
     try {
-      let lat, lon;
+      let lat, lon, prec;
       if (emDemo()) ({ lat, lon } = TERREIRO);
       else {
-        ({ latitude: lat, longitude: lon } = (await localizacao()).coords);
-        if (!noTerreiro(lat, lon)) { toast('Você precisa estar no Terreiro Pai João para confirmar a presença.'); return; }
+        ({ latitude: lat, longitude: lon, accuracy: prec } = (await localizacao()).coords);
+        if (!noTerreiro(lat, lon, prec)) {
+          toast(`Você precisa estar no Terreiro Pai João para confirmar a presença (o celular indicou ${Math.round(distanciaM(TERREIRO, { lat, lon }))} m do terreiro, precisão ±${Math.round(prec || 0)} m). Se estiver lá, ligue o GPS e tente de novo.`);
+          return;
+        }
       }
-      const r = await api('POST', '/pessoas', { acao: 'amaciPresenca', eventoId: el.dataset.id, lat, lon });
+      const r = await api('POST', '/pessoas', { acao: 'amaciPresenca', eventoId: el.dataset.id, lat, lon, prec });
       estado.amaciPres = r.presenca;
       if (estado.amaci && !estado.amaci.erro) estado.amaci = { ...estado.amaci, presenca: r.presenca };
       toast('Presença confirmada. Bom amaci!');

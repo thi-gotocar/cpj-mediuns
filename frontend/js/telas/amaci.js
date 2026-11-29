@@ -151,9 +151,11 @@ function testeLocalizacao() {
   const G = ui.geo;
   const res = !G || G.pegando ? ''
     : G.erro ? `<p class="erro am-pres-nota">${esc(G.erro)}</p>`
-    : `<p class="am-geo ${G.ok ? 'ok' : 'fora'}">${G.ok ? '✅ Localização ok: dentro do terreiro' : '📍 Fora do terreiro'} · ${G.dist < 1000 ? `${G.dist} m` : `${(G.dist / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km`} do terreiro (limite ${RAIO_TERREIRO_M} m)${G.prec ? ` · precisão ±${G.prec} m` : ''}</p>`;
+    : `<p class="am-geo ${G.ok ? 'ok' : 'fora'}">${G.ok ? '✅ Localização ok: dentro do terreiro' : '📍 Fora do terreiro'} · ${fmtDist(G.dist)} do terreiro (limite ${RAIO_TERREIRO_M} m)${G.prec ? ` · precisão ±${G.prec} m` : ''}</p>`;
   return `<div class="am-geo-t"><button class="btn small" data-act="amtestargeo"${G?.pegando ? ' disabled' : ''}>${G?.pegando ? 'Pegando a localização…' : '📍 Testar localização'}</button>${res}</div>`;
 }
+
+const fmtDist = (m) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km`);
 
 const pegarLocalizacao = () => new Promise((ok, erro) => {
   if (!navigator.geolocation) { erro({ code: 0 }); return; }
@@ -476,7 +478,7 @@ export const cliques = {
     try {
       const pos = await pegarLocalizacao();
       const { latitude: lat, longitude: lon, accuracy } = pos.coords;
-      const ok = noTerreiro(lat, lon);
+      const ok = noTerreiro(lat, lon, accuracy);
       ui.geo = { ok, dist: Math.round(distanciaM(TERREIRO, { lat, lon })), prec: Math.round(accuracy || 0) };
       toast(ok ? 'Localização ok: dentro do terreiro.' : 'Fora do terreiro.');
     } catch (e) {
@@ -496,7 +498,7 @@ export const cliques = {
     ui.confirmando = true;
     avisar();
     try {
-      let lat, lon;
+      let lat, lon, prec;
       if (a && a.data < P.hoje) {
         // Amaci que já passou, cadastrado pelo root: sem localização.
         if (await confirmarPresencaAmaci(id)) { delete ui.escolha[id]; toast('Presença registrada.'); }
@@ -508,10 +510,13 @@ export const cliques = {
       } else {
         if (!navigator.geolocation) { toast('Este aparelho não informa a localização.'); return; }
         const pos = await new Promise((ok, erro) => navigator.geolocation.getCurrentPosition(ok, erro, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }));
-        ({ latitude: lat, longitude: lon } = pos.coords);
-        if (!noTerreiro(lat, lon)) { toast('Você precisa estar no Terreiro Pai João para confirmar a presença.'); return; }
+        ({ latitude: lat, longitude: lon, accuracy: prec } = pos.coords);
+        if (!noTerreiro(lat, lon, prec)) {
+          toast(`Você precisa estar no Terreiro Pai João para confirmar a presença (o celular indicou ${fmtDist(distanciaM(TERREIRO, { lat, lon }))} do terreiro, precisão ±${Math.round(prec || 0)} m). Se estiver lá, ligue o GPS e tente de novo.`);
+          return;
+        }
       }
-      if (await confirmarPresencaAmaci(id, lat, lon)) { delete ui.escolha[id]; toast('Presença confirmada. Bom amaci!'); }
+      if (await confirmarPresencaAmaci(id, lat, lon, prec)) { delete ui.escolha[id]; toast('Presença confirmada. Bom amaci!'); }
     } catch (e) {
       toast(e?.code === 1 ? 'Permita a localização para confirmar a presença.' : 'Não deu para pegar a localização. Tente de novo.');
     } finally {

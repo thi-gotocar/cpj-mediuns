@@ -345,7 +345,7 @@ el.addEventListener('submit', async (e) => {
   enviando = true; erro = ''; desenhar();
   try {
     const pos = await pegarLocalizacao();
-    const r = await api('POST', { acao: 'filaEntrar', tipo: rascunho.tipo, nome: rascunho.nome, telefone: rascunho.telefone, outra: paraOutra(), lat: pos.coords.latitude, lon: pos.coords.longitude });
+    const r = await api('POST', { acao: 'filaEntrar', tipo: rascunho.tipo, nome: rascunho.nome, telefone: rascunho.telefone, outra: paraOutra(), lat: pos.coords.latitude, lon: pos.coords.longitude, prec: pos.coords.accuracy });
     fila = pessoal = r.eu || !fila?.eu ? r : { ...r, eu: fila.eu };
   } catch (x) {
     erro = x.message;

@@ -83,7 +83,7 @@ export async function presencaAluno(eu, b) {
   const hoje = hojeBR();
   if (ev.data > hoje) throw new HttpError(409, 'A presença só pode ser confirmada no dia do amaci.');
   if (ev.data < hoje && !ev.retroativo) throw new HttpError(409, 'Este amaci já passou: a presença é marcada pela administração.');
-  if (ev.data === hoje && !noTerreiro(Number(b.lat), Number(b.lon))) throw new HttpError(403, 'Você precisa estar no Terreiro Pai João para confirmar a presença.');
+  if (ev.data === hoje && !noTerreiro(Number(b.lat), Number(b.lon), Number(b.prec))) throw new HttpError(403, 'Você precisa estar no Terreiro Pai João para confirmar a presença.');
   await db.rpc('amaci_presenca_marcar', { eventoId, alunoId: eu.alunoId, status: 'p', por: 'aluno' });
   return presencaAmaci(eu);   // só a presença: o resto da aba não mudou
 }

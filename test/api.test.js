@@ -1935,9 +1935,12 @@ test('amaci: presença do aluno no dia e no terreiro; o root marca presença ou 
   // Fora do terreiro, em outro dia ou sem coordenadas: recusa.
   assert.equal((await confirmar({ eventoId: deHoje.id, lat: -23.55, lon: -46.63 })).status, 403);
   assert.equal((await confirmar({ eventoId: deHoje.id })).status, 403);
+  // A precisão do GPS entra na conta só até 300 m: a 600 m, nem com ±5 km.
+  assert.equal((await confirmar({ eventoId: deHoje.id, lat: -23.66288, lon: -46.66806, prec: 5000 })).status, 403);
   assert.equal((await confirmar({ eventoId: antigo.id, ...NO_TERREIRO })).status, 409);
   assert.equal((await api('POST', '/api/pessoas', USER, { acao: 'amaciPresenca', eventoId: deHoje.id, ...NO_TERREIRO })).status, 403, 'só aluno');
-  const p1 = (await confirmar({ eventoId: deHoje.id, ...NO_TERREIRO })).json.presenca;
+  // A 350 m com precisão de ±200 m (GPS dentro do prédio): pode estar lá, confirma.
+  const p1 = (await confirmar({ eventoId: deHoje.id, lat: -23.66063, lon: -46.66806, prec: 200 })).json.presenca;
   assert.equal(p1.amacis.find((a) => a.id === deHoje.id).status, 'p');
   assert.equal(p1.pct, 50);
   // Geral (bloco 🕊️ Amaci): só a presença, mesmo com a aba Amaci fechada; quem não é aluno recebe vazio.
