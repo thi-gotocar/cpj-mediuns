@@ -191,13 +191,7 @@
 .oc-ev-form .oc-acoes{justify-content:flex-start}
 .oc-mini.primario{border-color:var(--gold);color:var(--gold)}
 
-/* cliente: atalhos dos próximos horários, "em breve" e adicionar à agenda */
-.oc-rapidos{display:flex;flex-direction:column;gap:8px}
-.oc-rapidos-t{margin:0;text-align:center;font-size:.9rem;color:var(--oc-ouro-claro);letter-spacing:.04em}
-.oc-rapidos-l{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.oc-rapido{min-height:44px;padding:6px 8px;border-radius:10px;font:600 .95rem var(--f-body);color:var(--oc-ouro-claro);
-  background:rgba(201,162,74,.08);border:1px solid var(--oc-ouro);cursor:pointer}
-.oc-rapido.sel{color:#fff;border-color:var(--oc-ouro-claro);background:linear-gradient(180deg,var(--oc-rubi),#7c0d15);box-shadow:0 0 12px rgba(212,42,53,.5)}
+/* cliente: "em breve" e adicionar à agenda */
 .oc-embreve{text-align:center}
 .oc-embreve-txt{margin:0;line-height:1.5;color:var(--oc-tinta)}
 .oc-agendar{display:flex;flex-direction:column;gap:2px}

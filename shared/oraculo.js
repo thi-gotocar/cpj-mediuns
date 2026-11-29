@@ -97,7 +97,7 @@ export function horariosDoDia(t, data, agora = agoraBR(), ignorar = null) {
   });
 }
 export const diaTemVaga = (t, data, agora, ignorar) => horariosDoDia(t, data, agora, ignorar).some((h) => h.livre);
-// Os próximos horários livres, de hoje até o fim da agenda aberta (a tela abre no primeiro e mostra os atalhos).
+// Os próximos horários livres, de hoje até o fim da agenda aberta (a tela abre no primeiro).
 export function proximasVagas(t, agora = agoraBR(), max = 4, ignorar = null) {
   const c = configOraculo(t.config);
   const r = [];

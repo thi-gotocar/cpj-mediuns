@@ -90,15 +90,6 @@ function horarios(O, ignorar) {
     : `<span class="oc-hora tomado" title="Indisponível"><s>${x.hora}</s></span>`).join('')}</div>
     <p class="oc-dica">Cada consulta dura ${DURACAO_MIN / 60} hora e é feita a distância.</p>`;
 }
-// Atalhos com os próximos horários livres: escolhe dia e hora com um toque.
-function rapidos(prox) {
-  if (prox.length < 2) return '';
-  const rot = (v) => `${SEMANA_CURTA[diaDaSemana(v.data)]}, ${Number(v.data.slice(8))}/${Number(v.data.slice(5, 7))} · ${v.hora}`;
-  return `<div class="oc-rapidos"><p class="oc-rapidos-t">Próximos horários livres</p><div class="oc-rapidos-l">${prox.map((v) => {
-    const sel = ui.data === v.data && ui.hora === v.hora;
-    return `<button class="oc-rapido${sel ? ' sel' : ''}" data-act="ocrapido" data-data="${v.data}" data-hora="${v.hora}" aria-pressed="${sel}">${rot(v)}</button>`;
-  }).join('')}</div></div>`;
-}
 // Sem nenhum horário livre na agenda aberta: em vez do calendário vazio, o recado de que logo abre.
 function emBreve(O, reagendando) {
   return `<div class="oc-bloco oc-embreve">
@@ -112,11 +103,10 @@ function emBreve(O, reagendando) {
 }
 function agenda(O, reagendando) {
   const ignorar = reagendando && reagendando.status === 'confirmada' ? reagendando : null;
-  const prox = proximasVagas(O, agoraBR(), 4, ignorar);
+  const prox = proximasVagas(O, agoraBR(), 1, ignorar);
   if (!prox.length) return emBreve(O, reagendando);
   return `<div class="oc-bloco">
     ${reagendando ? `<p class="oc-aviso">Reagendando a consulta de ${esc(dataLonga(reagendando.data))}, às ${reagendando.hora}. Você não paga de novo.</p>` : ''}
-    ${rapidos(prox)}
     <h2 class="oc-h2">Escolha a data</h2>${calendario(O, ignorar, prox)}
     ${horarios(O, ignorar)}
     <button class="oc-cta" data-act="occonfirmar" ${ui.data && ui.hora && !ui.enviando ? '' : 'disabled'}>${reagendando ? 'Confirmar novo horário' : 'Confirmar agendamento'}</button>
@@ -247,7 +237,6 @@ export const cliques = {
   },
   ocdia: (el) => { ui.data = el.dataset.data; ui.hora = null; avisar(); },
   ochora: (el) => { ui.hora = el.dataset.hora; avisar(); },
-  ocrapido: (el) => { Object.assign(ui, { data: el.dataset.data, hora: el.dataset.hora, mes: el.dataset.data.slice(0, 7) }); avisar(); },
   ocics: (el) => {
     const c = estado.oraculo?.minhas.find((x) => x.id === el.dataset.id);
     if (!c) return;
