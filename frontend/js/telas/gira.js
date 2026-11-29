@@ -704,7 +704,7 @@ export const cliques = {
   fotofechar() { estado.fotoVer = null; atualizarJanela(); },
   // Bloco Eventos: só os de hoje ↔ todos.
   evsmais() { estado.evsTodos = !estado.evsTodos; avisar(); },
-  // Dentro do Ver mais: o link para assinar os eventos no calendário do celular.
+  // Fim do card 📅 Eventos: o link para assinar os eventos no calendário do celular.
   async evscal() {
     estado.evsCal = !estado.evsCal; avisar();
     if (estado.evsCal && !estado.evsLink) {

@@ -45,10 +45,10 @@ export function cardSemana({ ocultarAvisos = false, amaci = false } = {}) {
         <span class="evs-nome">${e.niver ? '<span class="evs-niver" aria-hidden="true">🎈🎂</span> ' : ''}${esc(e.nome)}</span>
         <span class="evs-tipo ${k}">${rot}</span></div>`; }).join('')}</div>`
       : '<p class="muted" style="margin:0;font-size:.88rem">Nenhum evento cadastrado.</p>'}
-    ${todos && !estado.verComo ? calendarioCelular() : ''}</div>`;
+    ${estado.verComo ? '' : calendarioCelular()}</div>`;
 }
 
-// Dentro do Ver mais: assinar os eventos no calendário do celular (o link é de quem está logado: alunos veem os da turma).
+// No fim do card (com ou sem o Ver mais): assinar os eventos no calendário do celular (o link é de quem está logado: alunos veem os da turma).
 export const linkEventosCal = (L, proto = location.protocol) => `${proto}//${location.host}/api/giras?lista=eventos-ics&p=${L.p}&chave=${L.chave}`;
 function calendarioCelular() {
   if (!estado.evsCal) return '<button class="btn small evs-cal" data-act="evscal" aria-expanded="false">📲 Pôr os eventos no calendário do celular</button>';
