@@ -7296,4 +7296,40 @@ export const MIGRACOES = [
                    from guias_pedidos pe
                   where not (p ? 'chave') or exists (select 1 from guias_linhas l2 where l2.pedido = pe.numero and l2.chave = p ->> 'chave')))
    $$`,
+  // Sub-aba Eventos: o evento também aparece na aba Geral (Vou / Não vou) e ganha uma descrição de até 5 linhas. v200.
+  `alter table convite_eventos add column if not exists geral boolean not null default false`,
+  `alter table convite_eventos add column if not exists descricao text not null default ''`,
+  // p = { id?, nome, data, descricao? } (já validados no servidor; sem descricao, a de antes fica)
+  `create or replace function convite_evento_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if nullif(p ->> 'id', '') is null then
+       insert into convite_eventos (nome, data, descricao) values (btrim(p ->> 'nome'), (p ->> 'data')::date, coalesce(p ->> 'descricao', ''));
+     else
+       update convite_eventos set nome = btrim(p ->> 'nome'), data = (p ->> 'data')::date,
+         descricao = case when p ? 'descricao' then p ->> 'descricao' else descricao end
+       where id = (p ->> 'id')::uuid;
+       if not found then raise exception 'Evento não encontrado.'; end if;
+     end if;
+     return convites_listar();
+   end;
+   $$`,
+  `create or replace function convites_listar(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'nome', e.nome, 'data', e.data, 'geral', e.geral, 'descricao', e.descricao,
+       'pessoas', (select coalesce(jsonb_agg(jsonb_build_object('chave', x.chave, 'nome', x.nome, 'lista', x.lista, 'resposta', x.resposta, 'por', x.por,
+                     'porNome', (select pe.nome from pessoas pe where 'p:' || pe.id::text = x.por)) order by lower(x.nome)), '[]'::jsonb)
+                     from convite_pessoas x where x.evento_id = e.id))
+       order by (e.data < (now() at time zone 'America/Sao_Paulo')::date), case when e.data >= (now() at time zone 'America/Sao_Paulo')::date then e.data end, e.data desc), '[]'::jsonb)
+     from convite_eventos e
+   $$`,
+  // p = { id, geral }
+  `create or replace function convite_evento_geral(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     update convite_eventos set geral = coalesce((p ->> 'geral')::boolean, false) where id = (p ->> 'id')::uuid;
+     if not found then raise exception 'Evento não encontrado.'; end if;
+     return convites_listar();
+   end;
+   $$`,
 ];

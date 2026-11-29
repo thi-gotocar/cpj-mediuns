@@ -6,7 +6,7 @@
 import { estado, avisar } from '../estado.js';
 import { api } from '../api.js';
 import { esc, toast, hoje } from '../util.js';
-import { gruposDe, textoWhatsConvites, LISTA_CONVIDADOS, RESPOSTAS, contagem, naoVai } from '/shared/convites.js';
+import { gruposDe, textoWhatsConvites, LISTA_CONVIDADOS, RESPOSTAS, contagem, naoVai, DESCRICAO_LINHAS, DESCRICAO_MAX } from '/shared/convites.js';
 import { ICONE_WHATS } from './giraComum.js';
 
 const FORA = '__fora__';
@@ -27,6 +27,7 @@ async function acao(op, dados) {
   try {
     const r = await api('POST', '/oferendas', { acao: 'convites', op, ...dados });
     estado.convites = { ...estado.convites, ...r };
+    if (estado.cvGeral?.eventos) estado.cvGeral = { ...estado.cvGeral, ...r };   // o bloco da aba Geral acompanha
     return true;
   } catch (e) { toast(e.message); return false; } finally { u.enviando = false; avisar(); }
 }
@@ -70,6 +71,7 @@ function formEvento(ev) {
   return `<form class="cv-form" data-form="cvevento" data-id="${ev?.id || ''}" autocomplete="off">
     <label class="field grow">Nome do evento<input type="text" name="nome" maxlength="80" required value="${esc(ev?.nome || '')}" placeholder="Ex.: Festa de Caboclo"></label>
     <label class="field">Data<input type="date" name="data" required value="${ev?.data || ''}"></label>
+    <label class="field cv-desc-campo">Descrição <span class="muted">(opcional, até ${DESCRICAO_LINHAS} linhas)</span><textarea name="descricao" rows="${DESCRICAO_LINHAS}" maxlength="${DESCRICAO_MAX}" placeholder="Ex.: Traga um prato de doce ou salgado. Começa às 19h.">${esc(ev?.descricao || '')}</textarea></label>
     <span class="row"><button class="btn primary" type="submit">${ev ? 'Salvar' : 'Criar evento'}</button>
       <button class="btn" type="button" data-act="${ev ? 'cveditarnao' : 'cvnovo'}">Cancelar</button></span></form>`;
 }
@@ -110,6 +112,7 @@ function cardEvento(ev, admin) {
   let h = `<div class="card cv-ev${passou ? ' passou' : ''}"><button class="grp-h dobra" data-act="cvabrir" data-id="${ev.id}" aria-expanded="${aberto}">
     <h2><span class="cv-data">${dataBR(ev.data)}</span> ${esc(ev.nome)}</h2><span class="count">${ev.pessoas.length} <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>`;
   if (!aberto) return h + '</div>';
+  if (ev.descricao) h += `<p class="cv-desc">${esc(ev.descricao)}</p>`;
   h += blocoEu(ev);
   // Quem administra: o resumo das respostas.
   if (admin && ev.pessoas.length) {
@@ -122,6 +125,7 @@ function cardEvento(ev, admin) {
     const conf = u.confirmar === 'ev:' + ev.id;
     h += `<div class="cv-bts">${u.add === ev.id ? '' : `<button class="btn small primary" data-act="cvadd" data-id="${ev.id}">＋ Adicionar pessoas</button>`}
       <button class="btn small" data-act="cveditar" data-id="${ev.id}">✎ Editar</button>
+      <label class="of-sw cv-geral-sw"><input type="checkbox" role="switch" data-act="cvgeral" data-id="${ev.id}" ${ev.geral ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Mostrar na aba Geral</b></label>
       ${conf ? `<span class="cv-conf">Excluir o evento e a lista? <button class="btn small" data-act="cvcancelar">Cancelar</button><button class="btn small danger" data-act="cvexcluirev" data-id="${ev.id}">Confirmar</button></span>`
         : `<button class="btn small" data-act="cvconfirmar" data-k="ev:${ev.id}">Excluir evento</button>`}</div>`;
     if (u.add === ev.id) h += painelAdicionar(ev);
@@ -167,8 +171,14 @@ export function conteudo() {
   if (!C) { if (C === undefined || C === null) { estado.convites = false; carregar(); } return '<div class="loading">Carregando os eventos…</div>'; }
   if (C.erro) return `<div class="card"><p class="erro">${esc(C.erro)}</p><button class="btn" data-act="cvrecarregar">Tentar de novo</button></div>`;
   const u = U();
-  // Ao abrir: o próximo evento já vem aberto.
+  // Ao abrir: o próximo evento já vem aberto. Vindo do + infos da aba Geral: aquele evento, aberto e à vista.
   if (!u.abertos) u.abertos = new Set(C.eventos.filter((e) => e.data >= hoje()).slice(0, 1).map((e) => e.id));
+  if (estado.cvAbrir) {
+    const id = estado.cvAbrir;
+    estado.cvAbrir = null;
+    u.abertos.add(id);
+    setTimeout(() => document.querySelector(`[data-act="cvabrir"][data-id="${id}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 0);
+  }
   const admin = !!C.admin;
   const novo = admin ? (u.novo ? `<div class="card adm">${formEvento(null)}</div>` : '<button class="btn primary cv-novo" data-act="cvnovo">＋ Novo evento</button>') : '';
   const futuros = C.eventos.filter((e) => e.data >= hoje());
@@ -202,6 +212,10 @@ export const cliques = {
   },
 };
 export const mudancas = {
+  async cvgeral(t) {
+    const geral = t.checked;
+    if (await acao('eventoGeral', { id: t.dataset.id, geral })) { estado.cvGeral = null; toast(geral ? 'O evento aparece na aba Geral.' : 'O evento saiu da aba Geral.'); } else t.checked = !geral;
+  },
   cvorigem(t) { Object.assign(U(), { origem: t.value, marcados: new Set() }); avisar(); },
   cvmarcar(t) { const m = U().marcados; if (t.checked) m.add(t.dataset.chave); else m.delete(t.dataset.chave); avisar(); },
   cvtodos(t) {
@@ -220,7 +234,7 @@ export async function enviar(form) {
   const v = (n) => form.elements[n]?.value ?? '';
   if (form.dataset.form === 'cvevento') {
     const id = form.dataset.id || undefined;
-    if (await acao('eventoSalvar', { id, nome: v('nome'), data: v('data') })) {
+    if (await acao('eventoSalvar', { id, nome: v('nome'), data: v('data'), descricao: v('descricao') })) {
       Object.assign(U(), { novo: false, editar: null });
       if (!id) { const novo = estado.convites.eventos.find((e) => e.nome === v('nome').trim() && e.data === v('data')); if (novo) U().abertos.add(novo.id); }
       form.reset();

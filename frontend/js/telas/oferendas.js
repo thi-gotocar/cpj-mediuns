@@ -340,6 +340,8 @@ export function render() {
   if (carregandoLista) carregarOferendas();
   if (carregandoIem) carregarIemanja();
   if (carregandoLista || carregandoIem) return `<div class="loading">Carregando oferendas…</div>`;
+  // Veio do + infos de um evento na aba Geral: abre a sub-aba Eventos (convites.js abre o evento).
+  if (estado.ofAbaConvites) { estado.ofAbaConvites = false; const a = subabas().find((x) => x.convites); if (a) U().aba = a.id; }
   const aba = abaAtiva();
   if (!aba) return `<section class="panel"><div class="card empty"><p class="muted">Nenhuma oferenda disponível.</p></div></section>`;
   return `<section class="panel">${cardMeusCompromissos()}${veLista() ? cardPorPessoa() : ''}${barraAbas(aba)}${aba.iemanja ? iemanja.conteudo() : aba.convites ? convites.conteudo() : listaDaAba(aba)}${janelaEntregue()}${janelaAba()}${janelaNova()}</section>`;

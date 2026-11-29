@@ -397,6 +397,15 @@ export const veGuiasCompras = () => pode('guias:gerenciar') || (pode('guias:pedi
 // Quem comprou um PDF vê a aba Compras (com os PDFs comprados, para baixar), mesmo sem as compras de guias.
 export const veGuias = () => veGuiasCompras() || !!estado.me?.ebook?.comprou;
 // conferir: o "Já paguei, atualizar" (o servidor ignora; o modo demonstração simula ali o aviso de pagamento do ASAAS).
+// Eventos (convites) marcados "Mostrar na aba Geral": a mesma ?lista=convites, buscada em silêncio. Sem a aba (ou com a
+// sub-aba oculta), fica { eventos: [] } e o bloco não aparece. estado.cvGeral = null pede de novo (depois de mudar o interruptor).
+let cvGeralBuscando = false;
+export async function carregarCvGeral() {
+  if (cvGeralBuscando) return;
+  cvGeralBuscando = true;
+  try { estado.cvGeral = await api('GET', '/oferendas?lista=convites'); } catch { estado.cvGeral = { eventos: [] }; } finally { cvGeralBuscando = false; }
+  avisar();
+}
 // Vitrine da aba Geral: as mesmas compras, buscadas uma vez e em silêncio (sem a aba ou sem senha, o card só não aparece).
 // Uma vez por login (outra pessoa que entra no mesmo aparelho busca a dela).
 let vitrineDe = null;

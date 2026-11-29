@@ -2,7 +2,7 @@
 //   GET  /api/oferendas?lista=convites[&cadastro=1]   eventos com as pessoas; cadastro=1 (quem administra, ao abrir o
 //                                                      Adicionar) traz as listas do cadastro para escolher
 //   POST /api/oferendas { acao: 'convites', op, ... }  (quem administra as oferendas)
-//        eventoSalvar { id?, nome, data } · eventoExcluir { id }
+//        eventoSalvar { id?, nome, data, descricao? (até 5 linhas) } · eventoExcluir { id } · eventoGeral { id, geral } (também na aba Geral)
 //        incluir { eventoId, chaves: [...] } (do cadastro) | { eventoId, nome } (de fora, vai para Convidados)
 //        remover { eventoId, chave }
 //   POST /api/oferendas { acao: 'convites', op, ... }  (a própria pessoa da corrente, inclusive quem administra; só em evento aberto)
@@ -12,7 +12,7 @@ import { db } from './db.js';
 import { HttpError, validarId, validarData } from './http.js';
 import { pode } from '../../shared/permissoes.js';
 import { normalizarNome } from '../../shared/ervas.js';
-import { LISTA_CONVIDADOS, LISTA_SEM_TURMA, RESPOSTAS } from '../../shared/convites.js';
+import { LISTA_CONVIDADOS, LISTA_SEM_TURMA, RESPOSTAS, limparDescricao, descricaoOk, DESCRICAO_LINHAS, DESCRICAO_MAX } from '../../shared/convites.js';
 import { chavePessoa } from '../../shared/ervas.js';
 import { candidatos } from './iemanja.js';
 
@@ -77,11 +77,19 @@ export async function acaoConvites(eu, b) {
     case 'eventoSalvar': {
       const nome = limpar(b.nome);
       if (nome.length < 2 || nome.length > 80) throw new HttpError(400, 'Informe o nome do evento (até 80 letras).');
-      eventos = await db.rpc('convite_evento_salvar', { id: b.id ? validarId(b.id, 'Evento') : null, nome, data: validarData(String(b.data || '')) });
+      const p = { id: b.id ? validarId(b.id, 'Evento') : null, nome, data: validarData(String(b.data || '')) };
+      if ('descricao' in b) {
+        p.descricao = limparDescricao(b.descricao);
+        if (!descricaoOk(p.descricao)) throw new HttpError(400, `A descrição tem no máximo ${DESCRICAO_LINHAS} linhas e ${DESCRICAO_MAX} letras.`);
+      }
+      eventos = await db.rpc('convite_evento_salvar', p);
       break;
     }
     case 'eventoExcluir':
       eventos = await db.rpc('convite_evento_excluir', { id: validarId(b.id, 'Evento') });
+      break;
+    case 'eventoGeral':
+      eventos = await db.rpc('convite_evento_geral', { id: validarId(b.id, 'Evento'), geral: b.geral === true });
       break;
     case 'incluir': {
       const eventoId = validarId(b.eventoId, 'Evento');

@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 199;  // v199: Compras, item marcado para aparecer na aba Geral (guias_itens.geral)
+export const VERSAO = 200;  // v200: Eventos (convites), evento marcado para aparecer na aba Geral e descrição (convite_eventos.geral / .descricao)

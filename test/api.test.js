@@ -3903,6 +3903,16 @@ test('v185: sub-aba Eventos — listas de pessoas por evento (cadastro e de fora
   assert.equal((await cv(ADMIN, { op: 'remover', eventoId: ev.id, chave: 'n:visita de fora' })).status, 400, 'já tinha saído');
   r = await cv(ADMIN, { op: 'eventoSalvar', id: ev.id, nome: 'Festa de Caboclo 2030', data: '2030-06-21' });
   assert.equal(r.json.eventos.find((e) => e.id === ev.id).nome, 'Festa de Caboclo 2030');
+  // Descrição (até 5 linhas; sem o campo, a de antes fica) e o interruptor Mostrar na aba Geral (só quem administra).
+  r = await cv(ADMIN, { op: 'eventoSalvar', id: ev.id, nome: 'Festa de Caboclo 2030', data: '2030-06-21', descricao: '  Traga um prato.\nComeça às 19h.  \n\n' });
+  assert.equal(r.json.eventos.find((e) => e.id === ev.id).descricao, 'Traga um prato.\nComeça às 19h.');
+  assert.equal((await cv(ADMIN, { op: 'eventoSalvar', id: ev.id, nome: 'Festa de Caboclo 2030', data: '2030-06-21', descricao: 'a\nb\nc\nd\ne\nf' })).status, 400, 'mais de 5 linhas');
+  r = await cv(ADMIN, { op: 'eventoSalvar', id: ev.id, nome: 'Festa de Caboclo 2030', data: '2030-06-21' });
+  assert.equal(r.json.eventos.find((e) => e.id === ev.id).descricao, 'Traga um prato.\nComeça às 19h.');
+  assert.equal(r.json.eventos.find((e) => e.id === ev.id).geral, false);
+  assert.equal((await cv(USER, { op: 'eventoGeral', id: ev.id, geral: true })).status, 403);
+  r = await cv(ADMIN, { op: 'eventoGeral', id: ev.id, geral: true });
+  assert.equal(r.json.eventos.find((e) => e.id === ev.id).geral, true);
   r = await cv(ADMIN, { op: 'eventoExcluir', id: ev.id });
   assert.ok(!r.json.eventos.some((e) => e.id === ev.id));
   assert.equal(sql(`select count(*) from convite_pessoas where evento_id = '${ev.id}'`), '0', 'as pessoas saem junto');

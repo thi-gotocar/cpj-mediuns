@@ -1,7 +1,7 @@
 // Cards pessoais e de informação das abas Geral e Gira.
 
-import { estado, pode, visaoAtiva, carregarOferendas, acaoOracoes, avisar, veGuiasCompras, carregarVitrine } from '../estado.js';
-import { esc, dDM, toast, hoje, pd } from '../util.js';
+import { estado, pode, visaoAtiva, carregarOferendas, acaoOracoes, avisar, veGuiasCompras, carregarVitrine, carregarCvGeral } from '../estado.js';
+import { esc, dDM, dLong, toast, hoje, pd } from '../util.js';
 import { eventosDoTopo, proximosEventos, orixasDoDia, dataCurta, rotuloTipo, aniversariantesDoDia } from '/shared/eventos.js';
 import { corDaFaixa } from './curimba.js';
 import { textoEntrega, dataBR, ROTULO_MEDIUM, compromissosDe, qtdTxt } from '/shared/oferendas.js';
@@ -158,6 +158,28 @@ export function cardCompromissos() {
       ${linha ? `<div class="comp-of-med"><span><span class="muted">Pagamento:</span> ${etq(linha.pagamento)}</span><span><span class="muted">Entrega:</span> ${etq(linha.entrega)}</span></div>` : ''}
       ${itens.length ? `<ul>${itens.map(({ i, q, todos }) => `<li>${esc(i.nome)} <b>${qtdTxt(q, i.unidade)}</b> <span class="muted">· ${todos ? 'com todos da lista · ' : ''}entrega ${textoEntrega(i)}</span></li>`).join('')}</ul>` : ''}</div>`).join('')}
     <button class="btn link small" data-act="goto" data-tab="oferendas">Ver oferendas ›</button></div>`;
+}
+
+// Eventos da sub-aba Eventos marcados "Mostrar na aba Geral" (ex.: a confraternização), de hoje em diante: um bloco
+// com ícone, data, nome, a descrição do evento, Vou / Não vou (só quem é da corrente responde) e + infos, que abre o
+// evento na aba Eventos. Quem não vê a sub-aba Eventos não vê o bloco.
+export function cardEventosGeral() {
+  if (estado.verComo) return '';
+  const C = estado.cvGeral;
+  if (C == null) { carregarCvGeral(); return ''; }
+  const hj = hoje();
+  return (C.eventos || []).filter((e) => e.geral && e.data >= hj).map((e) => {
+    const minha = C.eu && e.pessoas.find((p) => p.chave === C.eu.chave);
+    const r = minha?.resposta === 'desisti' ? 'nao' : minha?.resposta || '';
+    const quando = e.data === hj ? 'Hoje' : dLong(e.data).replace(/^./, (c) => c.toUpperCase());
+    const bt = (k, rot) => `<button type="button" class="btn cvg-bt ${k}${r === k ? ' sel' : ''}" data-act="cvgresp" data-id="${e.id}" data-v="${k}" aria-pressed="${r === k}">${rot}</button>`;
+    const status = r === 'vou' ? '<p class="cvg-st vou">✓ Presença confirmada. Te esperamos!</p>' : r === 'nao' ? '<p class="cvg-st nao">Você avisou que não vai.</p>' : '';
+    return `<div class="card cvg"><div class="cvg-top"><span class="cvg-ico" aria-hidden="true">🎉</span>
+        <div class="cvg-tit"><p class="cvg-data">${esc(quando)}</p><h2 class="cvg-nome">${esc(e.nome)}</h2></div></div>
+      ${e.descricao ? `<p class="cvg-desc">${esc(e.descricao)}</p>` : ''}
+      ${C.eu ? `<div class="cvg-bts">${bt('vou', '🙌 Vou')}${bt('nao', 'Não vou')}</div>${status}` : ''}
+      <button type="button" class="btn link cvg-mais" data-act="cvgmais" data-id="${e.id}">+ infos</button></div>`;
+  }).join('');
 }
 
 // Vitrine (aba Geral): os itens da aba Compras marcados "Na aba Geral", visíveis, com estoque e com o pedido do grupo

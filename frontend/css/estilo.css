@@ -2938,3 +2938,23 @@ button.am-vou-tg{text-decoration:underline dotted;text-underline-offset:3px}
 .vt-grupo{font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--gold)}
 .vt-nome{font-size:1rem;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
 .vt-bt{flex:none;min-height:40px;min-width:6.5rem}
+
+/* Aba Geral → evento marcado "Mostrar na aba Geral" (ex.: a confraternização): ícone, data, nome, descrição, Vou / Não vou e + infos */
+.cvg{gap:12px;border-top:4px solid var(--accent);background:linear-gradient(180deg,var(--accent-soft),var(--surface) 70%)}
+.cvg-top{display:flex;align-items:center;gap:12px}
+.cvg-ico{flex:none;width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.7rem;background:var(--surface);border:2px solid var(--accent)}
+.cvg-tit{min-width:0}
+.cvg-data{margin:0;font-size:.78rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--accent)}
+.cvg-nome{margin:2px 0 0;font-size:1.25rem;line-height:1.2;overflow-wrap:anywhere}
+.cvg-desc{margin:0;white-space:pre-line;line-height:1.45;color:var(--ink)}
+.cvg-bts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cvg-bt{min-height:46px;font-weight:700}
+.cvg-bt.vou.sel{background:var(--ok);border-color:var(--ok);color:var(--accent-ink)}
+.cvg-bt.nao.sel{background:var(--off-soft);border-color:var(--off);color:var(--off)}
+.cvg-st{margin:0;font-size:.88rem;text-align:center}
+.cvg-st.vou{color:var(--ok);font-weight:700}
+.cvg-st.nao{color:var(--muted)}
+.cvg-mais{justify-self:center}
+.cv-desc{margin:0;white-space:pre-line;line-height:1.45}
+.cv-desc-campo textarea{resize:vertical}
+.cv-geral-sw{margin-left:auto}

@@ -6,6 +6,11 @@ export const LISTA_CONVIDADOS = 'Convidados';
 export const LISTA_SEM_TURMA = 'Alunos sem turma';
 // Resposta de quem é da corrente (Desisti só para quem tinha marcado Vou). Sem resposta: o admin pôs na lista.
 export const RESPOSTAS = [['vou', 'Vou'], ['nao', 'Não vou'], ['desisti', 'Desisti']];
+// Descrição do evento (quem administra escreve): até 5 linhas e 500 letras; linhas vazias das pontas saem.
+export const DESCRICAO_LINHAS = 5;
+export const DESCRICAO_MAX = 500;
+export const limparDescricao = (v) => String(v ?? '').replace(/\r/g, '').split('\n').map((l) => l.replace(/\s+$/, '')).join('\n').trim();
+export const descricaoOk = (d) => d.split('\n').length <= DESCRICAO_LINHAS && d.length <= DESCRICAO_MAX;
 // Quem não vai (Não vou ou Desisti) fica fora do WhatsApp e da contagem de quem vai.
 export const naoVai = (p) => p.resposta === 'nao' || p.resposta === 'desisti';
 // Contagem para os admins: vão (Vou e os que o admin pôs sem resposta), não vão, desistiram e sem resposta.
