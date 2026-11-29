@@ -415,8 +415,14 @@ export const cliques = {
     const f = el.closest('form');
     if (!f.reportValidity()) return;
     const v = Object.fromEntries(new FormData(f));
-    const r = await acaoOraculo('evento', { id: A.form?.id, data: A.dia, inicio: v.inicio, fim: v.fim, nome: v.nome, telefone: v.telefone, nota: v.nota });
-    if (r) { f.reset(); A.form = null; toast('Compromisso salvo.'); avisar(); }
+    if (A.salvandoEv) return;
+    if (!confirm(`${A.form?.id ? 'Salvar a alteração do compromisso' : 'Criar o compromisso'} de ${v.nome.trim()}, ${dataLonga(A.dia)}, das ${v.inicio} às ${v.fim}?`)) return;
+    // Trava enquanto grava: dois toques seguidos não criam o compromisso duas vezes.
+    A.salvandoEv = true;
+    try {
+      const r = await acaoOraculo('evento', { id: A.form?.id, data: A.dia, inicio: v.inicio, fim: v.fim, nome: v.nome, telefone: v.telefone, nota: v.nota });
+      if (r) { f.reset(); A.form = null; toast('Compromisso salvo.'); avisar(); }
+    } finally { A.salvandoEv = false; }
   },
   ocaevexcluir: async (el) => {
     if (!confirm('Excluir este compromisso?')) return;
@@ -456,7 +462,7 @@ export const cliques = {
     if (!confirm('Salvar a agenda? Os novos horários, dias e valor valem na hora para quem for agendar.')) return;
     if (await acaoOraculo('config', { config })) { f.reset(); toast('Agenda salva.'); }
   },
-  ocapush: () => alternarPush().catch((e) => { toast('Não deu para ligar os avisos: ' + (e?.message || e)); avisar(); }),
+  ocapush: () => (confirm(estado.ocPush ? 'Desligar os avisos de consulta paga neste aparelho?' : 'Ligar os avisos de consulta paga neste aparelho?') ? alternarPush() : Promise.resolve()).catch((e) => { toast('Não deu para ligar os avisos: ' + (e?.message || e)); avisar(); }),
 };
 export const mudancas = {
   ocapub: async (el) => {
