@@ -44,7 +44,21 @@ export function cardSemana({ ocultarAvisos = false, amaci = false } = {}) {
         <span class="evs-data"><span class="evs-sem">${semana(e.data)}</span><b>${dataCurta(e.data)}</b></span>
         <span class="evs-nome">${e.niver ? '<span class="evs-niver" aria-hidden="true">🎈🎂</span> ' : ''}${esc(e.nome)}</span>
         <span class="evs-tipo ${k}">${rot}</span></div>`; }).join('')}</div>`
-      : '<p class="muted" style="margin:0;font-size:.88rem">Nenhum evento cadastrado.</p>'}</div>`;
+      : '<p class="muted" style="margin:0;font-size:.88rem">Nenhum evento cadastrado.</p>'}
+    ${todos && !estado.verComo ? calendarioCelular() : ''}</div>`;
+}
+
+// Dentro do Ver mais: assinar os eventos no calendário do celular (o link é de quem está logado: alunos veem os da turma).
+export const linkEventosCal = (L, proto = location.protocol) => `${proto}//${location.host}/api/giras?lista=eventos-ics&p=${L.p}&chave=${L.chave}`;
+function calendarioCelular() {
+  if (!estado.evsCal) return '<button class="btn small evs-cal" data-act="evscal" aria-expanded="false">📲 Pôr os eventos no calendário do celular</button>';
+  const L = estado.evsLink;
+  const corpo = !L ? '<p class="muted evs-cal-dica">Gerando o link…</p>' : `
+    <a class="btn small" href="${linkEventosCal(L, 'webcal:')}">iPhone (app Calendário)</a>
+    <a class="btn small" href="https://calendar.google.com/calendar/render?cid=${encodeURIComponent(linkEventosCal(L, 'webcal:'))}" target="_blank" rel="noopener">Android (Google Agenda)</a>
+    <button class="btn small" data-act="evscalcopiar">Copiar o link</button>
+    <p class="muted evs-cal-dica">Os eventos aparecem no calendário do celular e se atualizam sozinhos; lá é só para ver. O iPhone busca de tempos em tempos; o Google Agenda pode levar algumas horas. Se o botão do iPhone não abrir o Calendário: copie o link e vá em Ajustes → Apps → Calendário → Contas → Adicionar Conta → Outra → Adicionar Calendário Assinado.</p>`;
+  return `<div class="evs-cal-box"><button class="btn link small evs-cal" data-act="evscal" aria-expanded="true">Fechar o calendário do celular</button>${corpo}</div>`;
 }
 
 // Orações (logo abaixo dos Eventos): qualquer pessoa logada pede; cada uma vale 7 dias e depois some.

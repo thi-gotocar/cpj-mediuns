@@ -12,7 +12,8 @@ import { aniversariantesDoDia, rotuloTipo } from '/shared/eventos.js';
 import { htmlStatus, abertos, cabDobra, caixaPendente, ICONE_WHATS } from './giraComum.js';
 import { blocoEu } from './giraEu.js';
 import { sugAbertas, blocoSugestao } from './giraSugestao.js';
-import { cardSemana, cardOracoes, cardAulaCurimba, cardCompromissos } from './giraTopo.js';
+import { cardSemana, cardOracoes, cardAulaCurimba, cardCompromissos, linkEventosCal } from './giraTopo.js';
+import { api } from '../api.js';
 import { blocoAusPrevia, avisoEntidade, contagemPresentes } from './giraInformacoes.js';
 import { duplasAbertas, botaoDobrar, acoesSorteio, tituloSorteio, confirmaSorteio, confirmaRemenajo, titDobra } from './giraEscala.js';
 import { cardConduta, cliquesConduta, mudancasConduta } from './giraConduta.js';
@@ -703,6 +704,15 @@ export const cliques = {
   fotofechar() { estado.fotoVer = null; atualizarJanela(); },
   // Bloco Eventos: só os de hoje ↔ todos.
   evsmais() { estado.evsTodos = !estado.evsTodos; avisar(); },
+  // Dentro do Ver mais: o link para assinar os eventos no calendário do celular.
+  async evscal() {
+    estado.evsCal = !estado.evsCal; avisar();
+    if (estado.evsCal && !estado.evsLink) {
+      try { estado.evsLink = await api('GET', '/giras?lista=eventosLink'); } catch (e) { estado.evsCal = false; toast(e.message); }
+      avisar();
+    }
+  },
+  evscalcopiar() { navigator.clipboard?.writeText(linkEventosCal(estado.evsLink)).then(() => toast('Link copiado.'), () => toast('Não deu para copiar.')); },
   // Root: abre e fecha o cadastro de eventos (e tipos) dentro do card 📅 Eventos.
   evcadastro() { estado.evCadastro = !estado.evCadastro; avisar(); setTimeout(ajustarRolagem, 0); },
   async eventoimagem() {

@@ -5,6 +5,8 @@
 // GET  /api/giras?lista=filaGeral · POST { acao: 'filaGeral', ativa } — bloco da fila na aba Geral visível para todos (só o root) → { ativa }
 //      O frontend usa a lista para o histórico, os selos de rodízio e a tabela "quem já cambonou quem".
 // GET  /api/giras?lista=eventos — eventos da casa (a corrente vê todos; alunos, gira, evento e os tipos da sua turma)
+// GET  /api/giras?lista=eventosLink — o link do calendário do celular de quem está logado  → { p, chave }
+// GET  /api/giras?lista=eventos-ics&p=…&chave=… — os mesmos eventos em iCalendar, sem sessão (api/_lib/eventos.js)
 // POST /api/giras  { acao: 'evento', id?, data: 'AAAA-MM-DD', nome, tipo: chave do tipo, retroativo? } · { acao: 'excluirEvento', id }  → eventos (só o admin root)
 //                  retroativo (só ao criar, data até hoje): amaci que já passou cadastrado na aba Amaci — o aluno marca a presença sem localização
 // GET  /api/giras?lista=eventosTipos — tipos de evento (só o root)  → { tipos: [{ chave, nome, turmas }], turmas: [{ id, nome }], eventos }
@@ -43,7 +45,7 @@ import { ACOES_ORACOES, oracoes, acaoOracao } from '../_lib/oracoes.js';
 import { ACOES_CONDUTA, condutas, acaoConduta } from '../_lib/conduta.js';
 import { atrasos } from '../_lib/atrasos.js';
 import { transparencia, acaoTransparencia } from '../_lib/transparencia.js';
-import { eventosDe } from '../_lib/eventos.js';
+import { eventosDe, linkEventos, eventosIcs } from '../_lib/eventos.js';
 import { ACOES_FOTOS, exigirFotosAtiva, fotosEstado, acaoFoto } from '../_lib/fotos.js';
 import { importar } from '../_lib/importar.js';
 import { tarefas, acaoTarefas } from '../_lib/tarefas.js';
@@ -82,7 +84,7 @@ function respostasAmaci(lista, pessoaId) {
 }
 
 export default rota({
-  GET: async (req) => {
+  GET: async (req, res) => {
     if (req.query.lista === 'entidades') {
       await exigir(req, 'giras:ler');
       return db.rpc('entidades_apelidos_listar');
@@ -91,6 +93,8 @@ export default rota({
       const eu = await exigir(req);
       return eventosDe(eu);
     }
+    if (req.query.lista === 'eventosLink') return linkEventos(await exigir(req));
+    if (req.query.lista === 'eventos-ics') return eventosIcs(req, res);
     if (req.query.lista === 'eventosTipos') {
       await exigir(req, 'usuarios:gerenciar');
       return db.rpc('eventos_tipos_estado');

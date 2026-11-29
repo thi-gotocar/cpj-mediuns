@@ -940,6 +940,10 @@ body.deslogado .rodape{display:none}
 /* Aba Gira → 📅 Eventos: cada evento numa caixinha com a "folhinha" da data, o nome e o tipo à direita */
 .ev-semana{gap:10px;padding-block:14px;border-top:4px solid var(--accent)}
 .evs-tit{font-size:1.1rem}
+.evs-cal{align-self:flex-start}
+.evs-cal-box{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.evs-cal-box .evs-cal{flex-basis:100%}.evs-cal-box a.btn{text-decoration:none}
+.evs-cal-dica{flex-basis:100%;margin:0;font-size:.82rem}
 .evs-qtd{font-size:.75rem;font-weight:800;font-variant-numeric:tabular-nums;color:var(--surface);background:var(--accent);border-radius:20px;padding:1px 8px}
 .evs-lista{max-height:15.5rem;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:6px;margin-right:-6px;padding-right:6px}
 .evs-l{flex:none;display:flex;gap:10px;align-items:center;padding:6px 10px 6px 6px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:.95rem}
