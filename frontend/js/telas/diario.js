@@ -17,7 +17,7 @@ import { linhaDaEntidade, LINHA_LABEL } from '/shared/regras.js';
 import {
   EMOCOES, GRUPOS_EMOCOES, HUMOR, MAX_EMOCOES, GRUPOS_SENSACOES, SONO, LINHAS_DIARIO, TEMPERATURAS, AVISO_QUENTE, ERVAS_SUGESTOES, MAX_CONSELHO, MAX_REFLEXAO,
   ORIXAS_BANHO, ERVAS_APOSTILA, MAX_ERVAS_BANHO, litros, temperaturaDaErva, sugestaoOrientador, faseDaLua, deltaAxe, FLUXOS, GRUPOS_SINTOMAS, DORES_CICLO, resumoCiclo, ESCAPE, FATORES_CICLO, analiseCiclo,
-  acompanhamento, MIN_COMPARAR,
+  acompanhamento, MIN_COMPARAR, GALERIA_POR_PESSOA,
 } from '/shared/diario.js';
 import { BANHO_ORIXA } from '/shared/banhos.js';
 import { calendarioMes, mesMais } from '../calendario.js';
@@ -258,9 +258,10 @@ const fotoUrl = (f) => f.src || `/api/pessoas?lista=diarioFoto&id=${encodeURICom
 function galeria(D) {
   if (!D.galeria) return '';
   const L = D.galeria, g = ui.gal;
-  const subir = !L.some((f) => f.minha) && !g.foto ? `<label class="btn small di-gal-subir">📷 Subir foto<input type="file" accept="image/*" data-act="digalfoto" hidden></label>` : '';
+  const podeSubir = L.filter((f) => f.minha).length < GALERIA_POR_PESSOA;
+  const subir = podeSubir && !g.foto ? `<label class="btn small di-gal-subir">📷 Subir foto<input type="file" accept="image/*" data-act="digalfoto" hidden></label>` : '';
   let h = `<div class="card di-gal"><div class="grp-h"><h2>📸 Galeria da semana${L.length ? ` <span class="count">${L.length}</span>` : ''}</h2>${subir}</div>
-    <p class="muted di-gal-sub">Uma foto por pessoa. Cada foto fica 6 dias desde o envio.</p>`;
+    <p class="muted di-gal-sub">Até ${GALERIA_POR_PESSOA} fotos por pessoa. Cada foto fica 6 dias desde o envio.</p>`;
   h += L.length ? `<div class="di-gal-l" role="list">${L.map((f) => {
     const apagar = f.minha || D.root;
     const conf = estado.confirm === 'dg:' + f.id;
@@ -270,7 +271,7 @@ function galeria(D) {
         ${apagar ? (conf ? `<button type="button" class="btn small danger" data-act="digalexcluir" data-id="${f.id}">Excluir?</button>`
           : `<button type="button" class="btn small link" data-act="askdel" data-k="dg:${f.id}">Excluir</button>`) : ''}</div></figure>`;
   }).join('')}</div>` : '<p class="muted" style="margin:0">Nenhuma foto nesta semana ainda.</p>';
-  if (!L.some((f) => f.minha) && g.foto) {
+  if (podeSubir && g.foto) {
     h += `<div class="di-gal-novo"><img class="di-gal-prev" src="data:image/jpeg;base64,${g.foto}" alt="Foto escolhida">
         <p class="di-gal-aviso">👀 Esta foto e a descrição ficam visíveis para a corrente e os alunos.</p>
         <label class="field">Descrição<input type="text" maxlength="200" data-diario="galdesc" placeholder="Opcional" value="${esc(g.desc)}"></label>

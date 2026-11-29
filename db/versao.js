@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 197;  // v197: Oráculo, agenda assinada no calendário do celular (oraculo_agenda_chave / oraculo_agenda_ics)
+export const VERSAO = 198;  // v198: Diário, até 2 fotos por pessoa na galeria (sem a chave única em diario_fotos)

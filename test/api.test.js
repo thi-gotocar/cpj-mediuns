@@ -3156,7 +3156,12 @@ test('diário: cuidados do dia e Galeria de fotos (uma por pessoa, curtidas, exc
   const [f] = env.json.galeria;
   assert.equal(f.descricao, 'Gira linda');
   assert.equal(f.minha, true);
-  assert.equal((await op(ana, { op: 'fotoEnviar', foto: jpeg })).status, 400, 'uma foto por pessoa');
+  // Até 2 fotos por pessoa: a segunda entra, a terceira não; quem subiu exclui a sua.
+  const seg = await op(ana, { op: 'fotoEnviar', foto: jpeg });
+  assert.equal(seg.status, 200, JSON.stringify(seg.json));
+  assert.equal(seg.json.galeria.filter((x) => x.minha).length, 2);
+  assert.equal((await op(ana, { op: 'fotoEnviar', foto: jpeg })).status, 400, 'até 2 fotos por pessoa');
+  assert.equal((await op(ana, { op: 'fotoExcluir', id: seg.json.galeria[0].id })).json.galeria.length, 1);
   const img = await fetch(`${base}/api/pessoas?lista=diarioFoto&id=${f.id}&v=${f.v}`);
   assert.equal(img.headers.get('content-type'), 'image/jpeg');
   assert.equal(Buffer.from(await img.arrayBuffer()).toString('base64'), jpeg);

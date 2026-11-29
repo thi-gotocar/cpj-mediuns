@@ -5,6 +5,9 @@
 import { LINHAS } from './regras.js';
 import { BANHO_ORIXA, BANHO_GUIA } from './banhos.js';
 
+// Galeria de fotos: quantas fotos cada pessoa pode ter ao mesmo tempo (o banco confere de novo: diario_foto_salvar).
+export const GALERIA_POR_PESSOA = 2;
+
 // Escala de 1 a 5 com rostos: como a pessoa se sente, no geral.
 export const HUMOR = [[1, '😣', 'Muito mal'], [2, '😟', 'Mal'], [3, '😐', 'Mais ou menos'], [4, '🙂', 'Bem'], [5, '😄', 'Muito bem']];
 // Emoções em dois grupos: [chave, nome, o que é]. A pessoa marca até MAX_EMOCOES.

@@ -4196,7 +4196,7 @@ export const MIGRACOES = [
   // ================================================== v147: sub-aba Pedidos com a foto do item
   // ================================================== v148: sub-aba Pedidos sem o grupo Axé
   // ================================================== v149: Diário — Galeria de fotos da corrente
-  // Uma foto por pessoa (chave p:/a:/u:), guardada no banco (JPEG em base64, reduzida no aparelho) e curtidas.
+  // Uma foto por pessoa (até 2 desde a v198; chave p:/a:/u:), guardada no banco (JPEG em base64, reduzida no aparelho) e curtidas.
   // Toda terça-feira (horário de Brasília) as fotos da semana anterior são apagadas: a limpeza roda a cada leitura e
   // envio, então não precisa de agendamento.
   `create table if not exists diario_fotos (
@@ -7230,5 +7230,20 @@ export const MIGRACOES = [
          'eventos', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'data', data, 'inicio', inicio, 'fim', fim, 'nome', nome, 'nota', nota) order by data, inicio)
                               from oraculo_eventos where data >= oraculo_hoje() - 30), '[]'::jsonb))
      end
+   $$`,
+  // Galeria do Diário: até 2 fotos por pessoa (antes, 1: a chave era única). v198. Substitui a função original, lá em cima.
+  `alter table diario_fotos drop constraint if exists diario_fotos_chave_key`,
+  `create index if not exists diario_fotos_chave on diario_fotos (chave)`,
+  `create or replace function diario_foto_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     perform pg_advisory_xact_lock(hashtext('diario_foto:' || (p ->> 'chave')));
+     perform diario_fotos_limpar();
+     if (select count(*) from diario_fotos where chave = p ->> 'chave') >= 2 then
+       raise exception 'Você já tem 2 fotos na galeria: exclua uma para subir outra.';
+     end if;
+     insert into diario_fotos (chave, nome, descricao, foto) values (p ->> 'chave', coalesce(p ->> 'nome', ''), coalesce(p ->> 'descricao', ''), p ->> 'foto');
+     return diario_fotos(p);
+   end;
    $$`,
 ];
