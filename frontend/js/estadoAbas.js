@@ -2,7 +2,7 @@
 // ervas, compras, amaci, diário, transparência e ASAAS). O estado.js reexporta tudo daqui: as telas continuam
 // importando de './estado.js'.
 
-import { estado, avisar, visaoAtiva, pode, nome, girasLista, carregarTudo } from './estado.js';
+import { estado, avisar, visaoAtiva, pode, nome, girasLista, carregarTudo, pedirNaGeral } from './estado.js';
 import { api } from './api.js';
 import { token } from './auth.js';
 import { definirConfig } from '/shared/config.js';
@@ -403,7 +403,7 @@ let cvGeralBuscando = false;
 export async function carregarCvGeral() {
   if (cvGeralBuscando) return;
   cvGeralBuscando = true;
-  try { estado.cvGeral = await api('GET', '/oferendas?lista=convites'); } catch { estado.cvGeral = { eventos: [] }; } finally { cvGeralBuscando = false; }
+  try { estado.cvGeral = await pedirNaGeral('convites'); } catch { estado.cvGeral = { eventos: [] }; } finally { cvGeralBuscando = false; }
   avisar();
 }
 // Vitrine da aba Geral: as mesmas compras, buscadas uma vez e em silêncio (sem a aba ou sem senha, o card só não aparece).
@@ -413,7 +413,7 @@ export async function carregarVitrine() {
   const quem = JSON.stringify([estado.me?.id, estado.me?.pessoaId, estado.me?.alunoId, estado.me?.nome]);
   if (vitrineDe === quem) return;
   vitrineDe = quem;
-  try { const r = await api('GET', '/oferendas?lista=guias'); if (estado.guias === null) estado.guias = r; } catch { /* sem a aba Compras: fica sem vitrine */ }
+  try { const r = await pedirNaGeral('guias'); if (estado.guias === null) estado.guias = r; } catch { /* sem a aba Compras: fica sem vitrine */ }
   avisar();
 }
 export async function carregarGuias(conferir = false) {
