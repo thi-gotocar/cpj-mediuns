@@ -8,7 +8,7 @@ export const VISITAS_DIAS = 3;
 export const ABAS_VISITA = [
   ['gira', 'Geral'], ['agenda', 'Gira'], ['hist', 'Histórico'], ['diario', 'Diário'], ['perfil', 'Perfil'],
   ['oferendas', 'Eventos'], ['ervas', 'Ervas'], ['guias', 'Compras'], ['pedidos', 'Pedidos'], ['asaas', 'ASAAS'],
-  ['amaci', 'Amaci'], ['fotos', 'Fotos'], ['curimba', 'Curimba'], ['videos', 'Vídeos'], ['transparencia', 'Transparência'],
+  ['amaci', 'Amaci'], ['fotos', 'Fotos'], ['curimba', 'Curimba'], ['videos', 'Vídeos'], ['transparencia', 'Transparência'], ['financeiro', 'Financeiro'],
   ['oraculo', 'Oráculo'],
 ];
 export const rotuloAba = (k) => ABAS_VISITA.find(([x]) => x === k)?.[1] || k;

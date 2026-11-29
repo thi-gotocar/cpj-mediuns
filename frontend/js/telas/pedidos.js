@@ -12,6 +12,7 @@
 import { estado, carregarPedidos, mudarAndamento, acaoMateria, avisar } from '../estado.js';
 import { esc, toast } from '../util.js';
 import { ICONE_WHATS } from './giraComum.js';
+import { blocoPedidos } from './guias.js';
 import { centavos, reais } from '/shared/ervas.js';
 
 const R = (v) => reais(centavos(v));
@@ -118,7 +119,8 @@ export function render() {
   const lista = P.pedidos || [];
   const pend = P.pendencias || {};
   const abertos = lista.filter((l) => l.andamento !== 'entregue').length;
-  let h = `<section class="panel pd-tela"><div class="card adm adm-compras"><div class="grp-h"><h2>📦 Pedidos em andamento</h2><span class="count">${abertos}</span></div>`;
+  // Pedidos e pagamentos (das Compras; guias.js) no topo.
+  let h = `<section class="panel pd-tela">${blocoPedidos()}<div class="card adm adm-compras"><div class="grp-h"><h2>📦 Pedidos em andamento</h2><span class="count">${abertos}</span></div>`;
   const aComprar = (P.materia || []).filter((x) => !x.comprado).length;
   const btMateria = `<button type="button" class="btn pd-mt-bt" data-act="pdmateria" aria-expanded="${ui.materia}"><span>🧾 Lista de compras</span>
     <span class="muted">${aComprar ? `${aComprar} a comprar` : ''} <span class="seta" aria-hidden="true">${ui.materia ? '▾' : '▸'}</span></span></button>`;

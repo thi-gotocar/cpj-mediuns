@@ -1873,6 +1873,10 @@ section.panel.gi-tela{gap:12px}
 .gp-sit-ok{background:var(--ok-soft);color:var(--ok)}.gp-sit-pend{background:var(--warn-soft);color:var(--warn)}
 .gp-sit-atr{background:var(--off-soft);color:var(--off)}.gp-sit-canc{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
 .gp-todos{justify-self:start;margin:-4px 0 0;padding-left:2px}
+/* Pedidos e pagamentos (sub-aba Pedidos): o pedido de cada grupo no topo, uma linha por grupo. */
+.gp-st-lista{display:grid;margin-bottom:6px}
+.gp-st-lista>.gp-status{margin:0;padding:8px 0;border-bottom:1px solid var(--line)}
+.gp-st-lista>.gg-aviso{padding:4px 0 8px}
 /* Painel: um bloco por item do grupo, com os quadradinhos Pago e Pendente; a lista abre embaixo do item. */
 .gp-itens{display:grid;gap:8px}
 .gp-item{display:grid;gap:6px;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:8px}

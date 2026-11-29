@@ -22,10 +22,10 @@ const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 const ui = {
   abertos: new Set(),       // grupos expandidos (admin)
   feitos: new Set(),        // pedidos encerrados expandidos ('número:grupo')
-  painel: new Set(),        // grupos abertos no Painel de pedidos (começam minimizados)
-  blocos: new Set(),        // blocos de admin abertos ('grupos': a lista de grupos do Cadastro); começam minimizados
-  painelSel: {},            // grupo → 'todos' quando a lista completa por pessoa está aberta no Painel
-  itemSel: {},              // grupo → { item, k: 'paga' | 'pend' }: o quadradinho de item aberto no Painel
+  meses: new Set(),         // meses trocados do padrão em Pedidos e pagamentos (o mais recente começa aberto, os outros minimizados)
+  blocos: new Set(),        // blocos de admin minimizados ('grupos': a lista de grupos do Cadastro); começam abertos
+  painelSel: {},            // 'mês|grupo' → 'todos' quando a lista completa por pessoa está aberta em Pedidos e pagamentos
+  itemSel: {},              // 'mês|grupo' → { item, k: 'paga' | 'pend' }: o quadradinho de item aberto
   minimizados: new Set(),   // blocos que a pessoa minimizou: id do grupo de itens ou 'meus' (Seus pedidos)
   grupoRen: null,           // id do grupo com o ✎ aberto
   item: null,               // formulário de item: { grupoId, id?, descricao, quantidade, valor, visivel, cpj, doacao, geral, foto?: b64 | null }
@@ -40,7 +40,7 @@ const ui = {
   ocupado: null,            // ação enviada ao servidor e ainda sem resposta (trava o duplo clique)
 };
 export function limpar() {
-  ui.abertos.clear(); ui.feitos.clear(); ui.minimizados.clear(); ui.painel.clear(); ui.painelSel = {}; ui.blocos.clear(); ui.itemSel = {};
+  ui.abertos.clear(); ui.feitos.clear(); ui.minimizados.clear(); ui.meses.clear(); ui.painelSel = {}; ui.blocos.clear(); ui.itemSel = {};
   Object.assign(ui, { grupoRen: null, item: null, carPos: {}, pagar: null, pedir: null, zoom: null, pix: null, gerando: false, cpf: '', ocupado: null });
 }
 
@@ -252,7 +252,7 @@ function janelaPedir() {
 
 // ---------- admin ----------
 function cardTopo(G) {
-  return `<div class="card adm ervas-pub"><label class="of-sw"><input type="checkbox" role="switch" data-act="guiapub" ${G.publicada ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Aba visível para todos</b></label></div>`;
+  return `<div class="card adm ervas-pub" ${TELA}><label class="of-sw"><input type="checkbox" role="switch" data-act="guiapub" ${G.publicada ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Aba visível para todos</b></label></div>`;
 }
 
 function formItem(I) {
@@ -307,18 +307,17 @@ function grupoAdmin(g) {
   return h + '</div></div>';
 }
 
-// Cabeçalho de bloco de admin que abre e fecha: começa minimizado.
-const cabBloco = (k, titulo, count = '') => {
-  const ab = ui.blocos.has(k);
+// Cabeçalho de bloco de admin que abre e fecha: começa aberto.
+const cabBloco = (k, titulo, count = '', ab = !ui.blocos.has(k)) => {
   return `<button class="grp-h dobra" data-act="guiabloco" data-k="${k}" aria-expanded="${ab}"><h2>${titulo}</h2><span class="count">${count} <span class="seta" aria-hidden="true">${ab ? '▾' : '▸'}</span></span></button>`;
 };
 
 function cardGrupos(G) {
   // Título e Cadastrar grupo sempre à vista; a lista de grupos abre e fecha (com um item em edição, fica aberta,
   // senão o formulário sumiria).
-  const ab = ui.blocos.has('grupos') || !!ui.item || !!ui.grupoRen;
+  const ab = !ui.blocos.has('grupos') || !!ui.item || !!ui.grupoRen;
   const lista = !ab ? '' : G.grupos.length ? `<div class="gg-lista">${G.grupos.map(grupoAdmin).join('')}</div>` : '<p class="muted" style="margin:0">Nenhum grupo cadastrado ainda.</p>';
-  return `<div class="card adm">${cabBloco('grupos', 'Cadastro de grupos e itens', G.grupos.length)}
+  return `<div class="card adm">${cabBloco('grupos', 'Cadastro de grupos e itens', G.grupos.length, ab)}
     <form id="f-guia-grupo" class="row" autocomplete="off"><label class="field" style="flex:1">Novo grupo<input type="text" id="gg-nova" maxlength="80" placeholder="Descrição do grupo" required></label>
       <button class="btn primary" type="submit">${rot('grupo', 'Cadastrar grupo', 'Salvando…')}</button></form>
     ${lista}</div>`;
@@ -400,72 +399,95 @@ function porItem(linhas, grupo) {
 // Painel do grupo: um bloco por item, cada um com dois quadradinhos — Pago (verde) e Pendente (amarelo; tudo o que
 // ainda não foi pago: link aguardando, atrasado, cancelado ou sem link), com quantas unidades. Tocar num deles abre,
 // embaixo do item, a lista normal (por pessoa, com a situação de cada uma); tocar de novo fecha. Um aberto por grupo.
-function itensDoPedido(g, linhas) {
-  const aberto = ui.itemSel[g.id];
-  const itens = porItem(linhas, g.descricao);
+function itensDoPedido(chave, grupo, linhas) {
+  const aberto = ui.itemSel[chave];
+  const itens = porItem(linhas, grupo);
   return `<div class="gp-itens">${itens.map((it) => {
     const pagas = it.linhas.filter((l) => l.pago);
     const pend = it.linhas.filter((l) => !l.pago);
     const un = (L) => L.reduce((a, l) => a + l.quantidade, 0);
     const quadro = (k, rot, cls, L) => {
       const sel = aberto?.item === it.nome && aberto.k === k;
-      return `<button type="button" class="pf-of-total ${cls}${sel ? ' selecionado' : ''}" data-act="guiaitemsit" data-g="${g.id}" data-item="${esc(it.nome)}" data-k="${k}" aria-expanded="${sel}" aria-label="${esc(it.nome)}: ${un(L)} ${rot.toLowerCase()}" ${L.length ? '' : 'disabled'}><b>${un(L)}</b><span>${rot} · ${R(totalDe(L))}</span></button>`;
+      return `<button type="button" class="pf-of-total ${cls}${sel ? ' selecionado' : ''}" data-act="guiaitemsit" data-g="${esc(chave)}" data-item="${esc(it.nome)}" data-k="${k}" aria-expanded="${sel}" aria-label="${esc(it.nome)}: ${un(L)} ${rot.toLowerCase()}" ${L.length ? '' : 'disabled'}><b>${un(L)}</b><span>${rot} · ${R(totalDe(L))}</span></button>`;
     };
     const lista = aberto?.item === it.nome ? (aberto.k === 'paga' ? pagas : pend) : null;
     return `<div class="gp-item">
       <div class="gp-item-t"><b>${esc(it.nome)}</b><span class="muted">${it.qtd}x · ${R(it.total)}</span></div>
       <div class="pf-of-totais gp-item-q">${quadro('paga', 'Pago', 'as-q-ok', pagas)}${quadro('pend', 'Pendente', 'as-q-pend', pend)}</div>
-      ${lista?.length ? listaPedido(lista, g.descricao) : ''}
+      ${lista?.length ? listaPedido(lista, grupo) : ''}
     </div>`;
   }).join('')}</div>`;
 }
 
-// Painel de pedidos: um bloco por grupo, começando minimizado. Minimizado, mostra o pedido aberto e quantas pessoas
-// (o quanto falta pagar ficava longo demais no celular). Aberto: Encerrar / Novo pedido do grupo e a lista por pessoa.
+// Mês (AAAA-MM) da linha no horário de Brasília e o nome dele ("Novembro de 2026").
+const mesDe = (iso) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 7);
+const nomeMes = (m) => { const t = new Date(m + '-15T12:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
+function agrupar(lista, chave) {
+  const m = new Map();
+  lista.forEach((x) => { const k = chave(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); });
+  return m;
+}
+
+// O pedido de cada grupo: aberto (com o Encerrar) ou fechado (com o Novo pedido).
+function statusGrupo(g, R0, prox) {
+  const r = R0.find((x) => x.grupoId === g.id && x.numero === g.aberto && !x.encerradoEm);
+  if (r) {
+    const k = 'genc:' + g.id;
+    return `<div class="gp-status"><span><b>${esc(g.descricao)}</b> <span class="badge new">Aberto</span> nº ${r.numero} <span class="muted">desde ${dia(r.criadoEm)} · ${plural(porPessoa(r.linhas).length, 'pessoa', 'pessoas')}</span></span>
+      ${estado.confirm === k ? `<button class="btn small danger" data-act="guiaencerrar" data-id="${g.id}">${rot('encerrar', 'Confirmar encerramento', 'Encerrando…')}</button>` : `<button class="btn small danger" data-act="askdel" data-k="${k}">Encerrar pedido</button>`}</div>
+      ${estado.confirm === k ? `<p class="muted gg-aviso">Depois de encerrar, ninguém pede mais itens de ${esc(g.descricao)} neste número. Os outros grupos continuam como estão.</p>` : ''}`;
+  }
+  const ultimo = R0.find((x) => x.grupoId === g.id && x.encerradoEm);
+  const k = 'gnovo:' + g.id;
+  return `<div class="gp-status"><span><b>${esc(g.descricao)}</b> <span class="muted">· nenhum pedido aberto${ultimo ? ` · último: nº ${ultimo.numero}, encerrado em ${dia(ultimo.encerradoEm)}` : ''}</span></span>
+    ${estado.confirm === k ? `<button class="btn small primary" data-act="guianovo" data-id="${g.id}">${rot('novo', `Confirmar novo pedido nº ${prox}`, 'Abrindo…')}</button>` : `<button class="btn small primary" data-act="askdel" data-k="${k}">Novo pedido nº ${prox}</button>`}</div>
+    ${estado.confirm === k ? `<p class="muted gg-aviso">O pedido novo passa a receber os pedidos de ${esc(g.descricao)}. O número não volta atrás.</p>` : ''}`;
+}
+
+// Um grupo dentro do mês: os itens (Pago / Pendente, com quantidade e valor; tocar abre quem pediu) e a lista completa
+// por pessoa. Sem grupo (grupo excluído): os itens juntos pela descrição inteira.
+function grupoMes(m, gid, nome, L) {
+  const k = `${m}|${gid}`;
+  const grupo = gid ? nome : '';
+  const nums = [...new Set(L.map((l) => l.numero))].sort((a, b) => a - b);
+  const sel = ui.painelSel[k] === 'todos';
+  const n = porPessoa(L).length;
+  return `<div class="as-grupo"><div class="as-grupo-h"><b>${esc(nome)}</b><span class="muted">${nums.length === 1 ? 'pedido' : 'pedidos'} nº ${nums.join(', ')}</span></div>
+    ${itensDoPedido(k, grupo, L)}
+    <button type="button" class="btn link small gp-todos" data-act="guiaquadro" data-id="${esc(k)}" data-k="todos" aria-expanded="${sel}">${sel ? '▾ Recolher a lista por pessoa' : `▸ Lista completa por pessoa (${n})`}</button>
+    ${sel ? listaPedido(L, grupo) : ''}
+    <div class="meu-tot"><span>${plural(n, 'pessoa', 'pessoas')} · ${plural(itensDe(L), 'unidade', 'unidades')}</span><b>${R(totalDe(L))}</b></div></div>`;
+}
+
+// Pedidos e pagamentos (sub-aba Pedidos; junta o antigo Painel de pedidos e o Pedidos e pagamentos do ASAAS):
+// no topo, o pedido de cada grupo (Encerrar / Novo pedido); embaixo, tudo o que foi pedido, separado por mês (o mais
+// recente aberto, os outros minimizados com quantidade e valor). Dentro do mês, cada grupo com os seus itens.
 function cardPainel(G) {
-  if (!G.grupos.length) return '';
-  // Sempre aberto.
-  const cab = `<div class="grp-h"><h2>Painel de pedidos</h2><span class="count">${plural(G.grupos.length, 'grupo', 'grupos')}</span></div>`;
+  const cab = `<div class="grp-h"><h2>Pedidos e pagamentos</h2><span class="count">${plural(G.grupos.length, 'grupo', 'grupos')}</span></div>`;
   const R0 = rodadas(G);
   const prox = proximoNumero(G);
-  const blocos = G.grupos.map((g) => {
-    const r = R0.find((x) => x.grupoId === g.id && x.numero === g.aberto && !x.encerradoEm);
-    const aberto = ui.painel.has(g.id);
-    const pessoas = r ? porPessoa(r.linhas).length : 0;
-    const resumo = r ? `Nº ${r.numero} · ${plural(pessoas, 'pessoa', 'pessoas')}` : 'Fechado';
-    const cab = `<button class="grp-h dobra gp-grupo-h" data-act="guiapainel" data-id="${g.id}" aria-expanded="${aberto}"><h3>${esc(g.descricao)}</h3>
-      <span class="count">${r ? '<span class="badge new">Aberto</span> ' : ''}${resumo} <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>`;
-    if (!aberto) return `<div class="gp-grupo">${cab}</div>`;
-    let h = `<div class="gp-grupo">${cab}<div class="gp-grupo-c">`;
-    if (r) {
-      const k = 'genc:' + g.id;
-      h += `<div class="gp-status"><span><b>Pedido nº ${r.numero}</b> <span class="muted">desde ${dia(r.criadoEm)}</span></span>
-        ${estado.confirm === k ? `<button class="btn small danger" data-act="guiaencerrar" data-id="${g.id}">${rot('encerrar', 'Confirmar encerramento', 'Encerrando…')}</button>` : `<button class="btn small danger" data-act="askdel" data-k="${k}">Encerrar pedido</button>`}</div>`;
-      if (estado.confirm === k) h += `<p class="muted gg-aviso">Depois de encerrar, ninguém pede mais itens de ${esc(g.descricao)} neste número. Os outros grupos continuam como estão.</p>`;
-      const sel = ui.painelSel[g.id];
-      if (!r.linhas.length) h += listaPedido([]);
-      else {
-        h += itensDoPedido(g, r.linhas);
-        h += `<button type="button" class="btn link small gp-todos" data-act="guiaquadro" data-id="${g.id}" data-k="todos" aria-expanded="${sel === 'todos'}">${sel === 'todos' ? '▾ Recolher a lista por pessoa' : `▸ Lista completa por pessoa (${porPessoa(r.linhas).length})`}</button>`;
-        if (sel === 'todos') h += listaPedido(r.linhas, g.descricao);
-        h += `<div class="meu-tot"><span>${plural(porPessoa(r.linhas).length, 'pessoa', 'pessoas')} · ${plural(itensDe(r.linhas), 'unidade', 'unidades')}</span><b>${R(totalDe(r.linhas))}</b></div>`;
-      }
-    } else {
-      const ultimo = R0.find((x) => x.grupoId === g.id && x.encerradoEm);
-      const k = 'gnovo:' + g.id;
-      h += `<div class="gp-status"><span class="muted">Nenhum pedido aberto${ultimo ? ` · último: nº ${ultimo.numero}, encerrado em ${dia(ultimo.encerradoEm)}` : ''}.</span>
-        ${estado.confirm === k ? `<button class="btn small primary" data-act="guianovo" data-id="${g.id}">${rot('novo', `Confirmar novo pedido nº ${prox}`, 'Abrindo…')}</button>` : `<button class="btn small primary" data-act="askdel" data-k="${k}">Novo pedido nº ${prox}</button>`}</div>`;
-      if (estado.confirm === k) h += `<p class="muted gg-aviso">O pedido novo passa a receber os pedidos de ${esc(g.descricao)}. O número não volta atrás.</p>`;
-    }
-    return h + '</div></div>';
-  }).join('');
-  return `<div class="card adm">${cab}<div class="gp-grupos">${blocos}</div></div>`;
+  const status = G.grupos.length ? `<div class="gp-st-lista">${G.grupos.map((g) => statusGrupo(g, R0, prox)).join('')}</div>` : '';
+  const linhas = G.pedidos.flatMap((p) => p.linhas.map((l) => ({ ...l, numero: p.numero })));
+  const nomes = new Map(G.grupos.map((g) => [g.id, g.descricao]));
+  const meses = [...agrupar(linhas, (l) => mesDe(l.criadoEm))].sort((a, b) => (a[0] < b[0] ? 1 : -1));
+  const corpo = meses.length ? meses.map(([m, L], i) => {
+    const aberto = (i === 0) !== ui.meses.has(m);
+    const h = `<button class="grp-h dobra gp-grupo-h" data-act="guiames" data-m="${m}" aria-expanded="${aberto}"><h3>${nomeMes(m)}</h3>
+      <span class="count">${plural(itensDe(L), 'unidade', 'unidades')} · ${R(totalDe(L))} <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>`;
+    if (!aberto) return `<div class="gp-grupo">${h}</div>`;
+    const porGrupo = agrupar(L.filter((l) => nomes.has(l.grupoId)), (l) => l.grupoId);
+    const soltas = L.filter((l) => !nomes.has(l.grupoId));
+    const grupos = G.grupos.filter((g) => porGrupo.has(g.id)).map((g) => grupoMes(m, g.id, g.descricao, porGrupo.get(g.id))).join('')
+      + (soltas.length ? grupoMes(m, '', 'Sem grupo', soltas) : '');
+    return `<div class="gp-grupo">${h}<div class="gp-grupo-c">${grupos}</div></div>`;
+  }).join('') : '<p class="muted" style="margin:0">Nenhum pedido feito ainda.</p>';
+  return `<div class="card adm${ui.ocupado ? ' gi-ocupado' : ''}" ${TELA}>${cab}${status}<div class="gp-grupos">${corpo}</div></div>`;
 }
 
 // Pedidos encerrados: por grupo e número, do mais recente para o mais antigo; cada um começa minimizado.
 function cardFeitos(G) {
   const feitos = rodadas(G).filter((r) => r.encerradoEm && r.linhas.length);
-  let h = `<div class="card adm"><div class="grp-h"><h2>Pedidos encerrados</h2><span class="count">${feitos.length}</span></div>`;
+  let h = `<div class="card adm${ui.ocupado ? ' gi-ocupado' : ''}" ${TELA}><div class="grp-h"><h2>Pedidos encerrados</h2><span class="count">${feitos.length}</span></div>`;
   if (!feitos.length) return h + '<p class="muted" style="margin:0">Nenhum pedido encerrado ainda.</p></div>';
   return h + feitos.map((p) => {
     const aberto = ui.feitos.has(p.chave);
@@ -510,13 +532,41 @@ export function render() {
     else if (i) setTimeout(() => document.querySelector(`[data-act="guiadoar"][data-id="${i.id}"]`)?.closest('.gi-card')?.scrollIntoView({ block: 'center', inline: 'start' }), 0);
   }
   let h = `<section class="panel gi-tela${ui.ocupado ? ' gi-ocupado' : ''}" aria-busy="${!!ui.ocupado}">`;
-  if (admin() && pode('usuarios:gerenciar')) h += cardTopo(G);
   // Primeiro o que falta pagar (se houver), depois o que dá para comprar; os pedidos feitos ficam no fim, como histórico.
-  // Os PDFs à venda vêm depois dos itens, como mais um bloco de compra; o cadastro deles (só o root) depois dos grupos.
+  // Os PDFs à venda vêm depois dos itens, como mais um bloco de compra. O resto do admin fica nas sub-abas Pedidos
+  // (Pedidos e pagamentos) e ASAAS (Aba visível, Pedidos encerrados e o cadastro dos PDFs).
   h += cardPagar(G) + cardItens(G) + cardPdfs() + cardMeus(G);
-  if (admin()) h += cardGrupos(G) + cardPdfsAdmin() + cardPainel(G) + (pode('usuarios:gerenciar') ? cardFeitos(G) : '');
+  if (admin()) h += cardGrupos(G);
   setTimeout(restaurarCarrosseis, 0);
   return h + janelaPedir() + janelaPagar() + telaFoto() + '</section>';
+}
+
+// ---------- blocos nas sub-abas Pedidos e ASAAS ----------
+// Desenhados pelas outras telas com os dados das Compras (estado.guias, a mesma leitura da aba; entrando pela aba
+// Compras já estão no aparelho). O data-tela leva os toques e as mudanças para esta tela (main.js).
+const TELA = 'data-tela="guias"';
+let buscando = false;
+function dados() {
+  if (estado.guias === null && !buscando) { buscando = true; carregarGuias().finally(() => { buscando = false; }); }
+  return estado.guias;
+}
+const carregando = (titulo) => `<div class="card adm"><div class="grp-h"><h2>${titulo}</h2></div><p class="muted" style="margin:0">Carregando…</p></div>`;
+
+// Sub-aba Pedidos: Pedidos e pagamentos.
+export function blocoPedidos() {
+  if (!pode('guias:gerenciar')) return '';
+  const G = dados();
+  if (!G) return carregando('Pedidos e pagamentos');
+  return admin() ? cardPainel(G) : '';
+}
+
+// Sub-aba ASAAS: Aba visível (no topo); Pedidos encerrados e o cadastro dos PDFs (no fim).
+export function blocosAsaas() {
+  const pdfs = cardPdfsAdmin();
+  if (!pode('guias:gerenciar') || !pode('usuarios:gerenciar')) return { topo: '', fim: pdfs };
+  const G = dados();
+  if (!G) return { topo: '', fim: carregando('Pedidos encerrados') + pdfs };
+  return admin() ? { topo: cardTopo(G), fim: cardFeitos(G) + pdfs } : { topo: '', fim: pdfs };
 }
 
 // ---------- foto ----------
@@ -608,7 +658,7 @@ export const cliques = {
   guiasemsenhafechar() { ui.semSenhaFechado = true; avisar(); },
   guiacriarsenha() { ui.semSenhaFechado = true; avisar(); document.querySelector('[data-conta="criarsenha"]')?.click(); },
   guiabloco(el) { const k = el.dataset.k; if (ui.blocos.has(k)) ui.blocos.delete(k); else ui.blocos.add(k); avisar(); },
-  guiapainel(el) { const id = el.dataset.id; if (ui.painel.has(id)) ui.painel.delete(id); else ui.painel.add(id); avisar(); },
+  guiames(el) { const m = el.dataset.m; if (ui.meses.has(m)) ui.meses.delete(m); else ui.meses.add(m); avisar(); },
   guiarenomear(el) { ui.grupoRen = el.dataset.id || null; avisar(); },
   async guiaexcluirgrupo(el) { if (await confirmado('gg:' + el.dataset.id, 'excluirGrupo', { id: el.dataset.id })) { ui.abertos.delete(el.dataset.id); toast('Grupo excluído.'); } },
   guianovoitem(el) { ui.item = { grupoId: el.dataset.id, descricao: '', quantidade: '', valor: '', visivel: true, cpj: false, doacao: false, geral: false }; avisar(); },

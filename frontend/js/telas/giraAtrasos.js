@@ -4,7 +4,7 @@
 // o bloco não aparece. No "Ver como" do root aparece mesmo sem a senha, com o aviso de que a pessoa ainda não vê.
 // Admin root: todas, separadas por conta, com o nome (da corrente, pelo CPF do Perfil, ou o do cliente no ASAAS) e lembrete no WhatsApp.
 // Atualizar: para todos (quem acabou de pagar vê sumir); o servidor segura toques repetidos da pessoa.
-// É o primeiro bloco da aba Geral. Para o root começa minimizado (tocar no título abre; vale até sair do app),
+// Na aba Geral, só a da própria pessoa; a de todos fica na aba Financeiro. Ali começa minimizado (tocar no título abre; vale até sair do app),
 // com o rótulo ADMIN FINANCEIRO na moldura. Aberto, o admin vê um quadradinho por grupo — Corrente, cada turma de alunos,
 // aluno sem turma e sem ligação (o CPF do ASAAS não bate com ninguém) — com quantas pendências; tocar abre os nomes do
 // grupo, e cada nome abre as cobranças (Pagar, lembrete no WhatsApp).
@@ -111,7 +111,9 @@ function quadrosGrupos(lista) {
   return `<div class="pf-of-totais at-quads">${quads}</div>${lista2}`;
 }
 
-export function cardAtrasos() {
+// financeiro: na aba Financeiro, só a lista de todos (ADMIN FINANCEIRO); na Geral, só a da própria pessoa.
+export function cardAtrasos({ financeiro = false } = {}) {
+  if (financeiro !== ehRoot()) return '';
   if (estado.atrasos === null) { carregarAtrasos(); return ''; }
   const A = estado.atrasos;
   // Root na visão CPJ/Alunos sem "Ver como": a lista é a de todos, mas a visão simula uma pessoa sem ninguém escolhido.
