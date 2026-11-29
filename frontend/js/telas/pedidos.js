@@ -119,12 +119,12 @@ export function render() {
   const lista = P.pedidos || [];
   const pend = P.pendencias || {};
   const abertos = lista.filter((l) => l.andamento !== 'entregue').length;
-  // Pedidos e pagamentos (das Compras; guias.js) no topo.
-  let h = `<section class="panel pd-tela">${blocoPedidos()}<div class="card adm adm-compras"><div class="grp-h"><h2>📦 Pedidos em andamento</h2><span class="count">${abertos}</span></div>`;
+  // Pedidos e pagamentos (das Compras; guias.js) é o último bloco.
+  let h = `<section class="panel pd-tela"><div class="card adm adm-compras"><div class="grp-h"><h2>📦 Pedidos em andamento</h2><span class="count">${abertos}</span></div>`;
   const aComprar = (P.materia || []).filter((x) => !x.comprado).length;
   const btMateria = `<button type="button" class="btn pd-mt-bt" data-act="pdmateria" aria-expanded="${ui.materia}"><span>🧾 Lista de compras</span>
     <span class="muted">${aComprar ? `${aComprar} a comprar` : ''} <span class="seta" aria-hidden="true">${ui.materia ? '▾' : '▸'}</span></span></button>`;
-  if (!lista.length) return h + `<p class="muted" style="margin:0">Nenhum pedido ainda.</p>${btMateria}${ui.materia ? listaMateria(P.materia || []) : ''}</div></section>`;
+  if (!lista.length) return h + `<p class="muted" style="margin:0">Nenhum pedido ainda.</p>${btMateria}${ui.materia ? listaMateria(P.materia || []) : ''}</div>${blocoPedidos()}</section>`;
   h += `<div class="pf-of-totais pd-quads">${QUADROS.map(([k, cls]) => {
     const n = lista.filter((l) => l.andamento === k).length;
     const rot = ANDAMENTOS.find(([x]) => x === k)[1];
@@ -139,7 +139,7 @@ export function render() {
       <span class="count">${L.length} <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>`;
     return `<div class="pd-grupo pd-${k}">${cab}${aberto ? porModelo(L, pend) : ''}</div>`;
   }).join('');
-  return h + `</div>${telaFoto(lista)}</section>`;
+  return h + `</div>${blocoPedidos()}${telaFoto(lista)}</section>`;
 }
 
 export const cliques = {

@@ -22,6 +22,7 @@ const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 const ui = {
   abertos: new Set(),       // grupos expandidos (admin)
   feitos: new Set(),        // pedidos encerrados expandidos ('número:grupo')
+  painelAberto: false,      // Pedidos e pagamentos (sub-aba Pedidos): começa minimizado
   meses: new Set(),         // meses trocados do padrão em Pedidos e pagamentos (o mais recente começa aberto, os outros minimizados)
   blocos: new Set(),        // blocos de admin minimizados ('grupos': a lista de grupos do Cadastro); começam abertos
   painelSel: {},            // 'mês|grupo' → 'todos' quando a lista completa por pessoa está aberta em Pedidos e pagamentos
@@ -40,7 +41,7 @@ const ui = {
   ocupado: null,            // ação enviada ao servidor e ainda sem resposta (trava o duplo clique)
 };
 export function limpar() {
-  ui.abertos.clear(); ui.feitos.clear(); ui.minimizados.clear(); ui.meses.clear(); ui.painelSel = {}; ui.blocos.clear(); ui.itemSel = {};
+  ui.abertos.clear(); ui.feitos.clear(); ui.minimizados.clear(); ui.meses.clear(); ui.painelAberto = false; ui.painelSel = {}; ui.blocos.clear(); ui.itemSel = {};
   Object.assign(ui, { grupoRen: null, item: null, carPos: {}, pagar: null, pedir: null, zoom: null, pix: null, gerando: false, cpf: '', ocupado: null });
 }
 
@@ -459,11 +460,16 @@ function grupoMes(m, gid, nome, L) {
     <div class="meu-tot"><span>${plural(n, 'pessoa', 'pessoas')} · ${plural(itensDe(L), 'unidade', 'unidades')}</span><b>${R(totalDe(L))}</b></div></div>`;
 }
 
-// Pedidos e pagamentos (sub-aba Pedidos; junta o antigo Painel de pedidos e o Pedidos e pagamentos do ASAAS):
+// Pedidos e pagamentos (último bloco da sub-aba Pedidos, começa minimizado; junta o antigo Painel de pedidos e o
+// Pedidos e pagamentos do ASAAS):
 // no topo, o pedido de cada grupo (Encerrar / Novo pedido); embaixo, tudo o que foi pedido, separado por mês (o mais
 // recente aberto, os outros minimizados com quantidade e valor). Dentro do mês, cada grupo com os seus itens.
 function cardPainel(G) {
-  const cab = `<div class="grp-h"><h2>Pedidos e pagamentos</h2><span class="count">${plural(G.grupos.length, 'grupo', 'grupos')}</span></div>`;
+  const ab = ui.painelAberto;
+  const cab = `<button class="grp-h dobra" data-act="guiapainel" aria-expanded="${ab}"><h2>Pedidos e pagamentos</h2>
+    <span class="count">${plural(G.grupos.length, 'grupo', 'grupos')} <span class="seta" aria-hidden="true">${ab ? '▾' : '▸'}</span></span></button>`;
+  // Minimizado: só o cabeçalho (nada é calculado).
+  if (!ab) return `<div class="card adm" ${TELA}>${cab}</div>`;
   const R0 = rodadas(G);
   const prox = proximoNumero(G);
   const status = G.grupos.length ? `<div class="gp-st-lista">${G.grupos.map((g) => statusGrupo(g, R0, prox)).join('')}</div>` : '';
@@ -658,6 +664,7 @@ export const cliques = {
   guiasemsenhafechar() { ui.semSenhaFechado = true; avisar(); },
   guiacriarsenha() { ui.semSenhaFechado = true; avisar(); document.querySelector('[data-conta="criarsenha"]')?.click(); },
   guiabloco(el) { const k = el.dataset.k; if (ui.blocos.has(k)) ui.blocos.delete(k); else ui.blocos.add(k); avisar(); },
+  guiapainel() { ui.painelAberto = !ui.painelAberto; avisar(); },
   guiames(el) { const m = el.dataset.m; if (ui.meses.has(m)) ui.meses.delete(m); else ui.meses.add(m); avisar(); },
   guiarenomear(el) { ui.grupoRen = el.dataset.id || null; avisar(); },
   async guiaexcluirgrupo(el) { if (await confirmado('gg:' + el.dataset.id, 'excluirGrupo', { id: el.dataset.id })) { ui.abertos.delete(el.dataset.id); toast('Grupo excluído.'); } },

@@ -170,9 +170,9 @@ function render() {
   }
   tabs.querySelector('[data-tab="gira"]').textContent = 'Geral';
   tabs.querySelector('[data-tab="agenda"]').textContent = 'Gira';
-  // Perfil: logo depois do Diário (a aba Pessoas virou o bloco Pessoas do Perfil).
+  // Perfil: logo depois do Diário e do Financeiro (a aba Pessoas virou o bloco Pessoas do Perfil).
   const btPerfil = tabs.querySelector('[data-tab="perfil"]');
-  const antes = tabs.querySelector('[data-tab="diario"]');
+  const antes = tabs.querySelector('[data-tab="financeiro"]');   // Diário, Financeiro e Perfil, nessa ordem
   if (VE.perfil && antes.nextElementSibling !== btPerfil) antes.after(btPerfil);
   const abaTopo = grupoDa(prefs.tab)?.topo || prefs.tab;
   tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === abaTopo)));
