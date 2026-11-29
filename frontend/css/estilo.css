@@ -2782,7 +2782,7 @@ div.pf-of-total{cursor:default}
 .am-d-rot{font-size:.7rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ok)}
 .am-d-top{display:flex;gap:10px;align-items:center}
 .am-d-nome{display:flex;flex-direction:column;align-items:flex-start;flex:1;min-width:0;overflow-wrap:break-word}
-.evs-lista:has(.am-dest){max-height:26rem}
+.evs-lista:has(.am-dest){max-height:none;overflow:visible}
 .am-vou{display:grid;gap:8px}
 .am-vou-l{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .am-ck{display:flex;gap:6px;flex:none}
