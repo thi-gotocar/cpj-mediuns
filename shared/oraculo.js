@@ -97,6 +97,16 @@ export function horariosDoDia(t, data, agora = agoraBR(), ignorar = null) {
   });
 }
 export const diaTemVaga = (t, data, agora, ignorar) => horariosDoDia(t, data, agora, ignorar).some((h) => h.livre);
+// Os próximos horários livres, de hoje até o fim da agenda aberta (a tela abre no primeiro e mostra os atalhos).
+export function proximasVagas(t, agora = agoraBR(), max = 4, ignorar = null) {
+  const c = configOraculo(t.config);
+  const r = [];
+  for (let i = 0; i <= c.diasFuturos && r.length < max; i++) {
+    const data = somarDias(agora.data, i);
+    for (const h of horariosDoDia(t, data, agora, ignorar)) if (h.livre && r.length < max) r.push({ data, hora: h.hora });
+  }
+  return r;
+}
 
 // Compromisso que a admin põe na agenda: devolve { evento } limpo ou { erro }.
 export function validarEvento(e) {
@@ -164,6 +174,41 @@ export function mensagemCancelamento(c, motivo = '') {
     '',
     'Pedimos desculpas pelo transtorno. Um abraço da Casa do Pai João. 🌹',
   ].join('\n');
+}
+// Lembrete que quem administra manda ao cliente pelo WhatsApp (consulta) ou a quem tem compromisso na agenda.
+export function mensagemLembrete(c) {
+  const primeiro = String(c.nome || '').trim().split(/\s+/)[0] || '';
+  const hora = c.hora || c.inicio;
+  const onde = c.presencial === 'pago' ? `Atendimento presencial: ${ENDERECO}.` : c.hora ? 'O atendimento é a distância.' : '';
+  return [
+    `Olá${primeiro ? ', ' + primeiro : ''}! Aqui é da Casa do Pai João.`,
+    '',
+    `Passando para lembrar ${c.hora ? 'da sua consulta com o Oráculo de Maria Mulambo, marcada' : 'do seu horário, marcado'} para ${dataLonga(c.data)}, às ${hora}.${onde ? ' ' + onde : ''}`,
+    '',
+    'Qualquer imprevisto, é só responder esta mensagem. Um abraço! 🌹',
+  ].join('\n');
+}
+// Consulta na agenda do celular: link do Google Agenda e o arquivo .ics (Apple, Outlook). Brasília é UTC-3 o ano todo.
+const utc = (data, hora) => new Date(`${data}T${hora}:00-03:00`).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+function eventoAgenda(c) {
+  const fim = maisHora(c.hora) === '24:00' ? '23:59' : maisHora(c.hora);
+  const presencial = c.presencial === 'pago';
+  return { ini: utc(c.data, c.hora), fim: utc(c.data, fim), titulo: 'Oráculo de Maria Mulambo',
+    detalhes: `Consulta com o Oráculo de Maria Mulambo (Casa do Pai João). ${presencial ? 'Atendimento presencial.' : 'Atendimento a distância.'}`,
+    local: presencial ? ENDERECO : '' };
+}
+export function linkGoogleAgenda(c) {
+  const e = eventoAgenda(c);
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: e.titulo, dates: `${e.ini}/${e.fim}`, details: e.detalhes, ...(e.local ? { location: e.local } : {}) });
+  return `https://calendar.google.com/calendar/render?${q}`;
+}
+export function icsConsulta(c) {
+  const e = eventoAgenda(c);
+  const t = (s) => s.replace(/[\\;,]/g, (x) => '\\' + x);
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Casa do Pai Joao//Oraculo//PT', 'BEGIN:VEVENT', `UID:oraculo-${c.id}@cpj`,
+    `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}`, `DTSTART:${e.ini}`, `DTEND:${e.fim}`, `SUMMARY:${t(e.titulo)}`, `DESCRIPTION:${t(e.detalhes)}`,
+    ...(e.local ? [`LOCATION:${t(e.local)}`] : []), 'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', `DESCRIPTION:${t(e.titulo)}`, 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
 }
 // Mensagem do cliente que quer cancelar (abre o WhatsApp da casa).
 export function mensagemPedirCancelamento(c, nome) {

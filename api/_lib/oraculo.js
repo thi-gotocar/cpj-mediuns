@@ -6,6 +6,7 @@
 //             desistir { id } (reserva ainda não paga) · presencial { id } (pedir atendimento presencial)
 //             pagarPresencial { id, cpf? } · push { endpoint, remover? } (só quem administra inscreve o aparelho)
 //     admin:  publicar { publicado } (Visível para todos; nasce desligado) · config { config } · bloquear { data, hora ('' = dia todo), bloquear } · cancelar { id, motivo }
+//             bloquearPeriodo { de, ate, bloquear } (o dia todo, em cada dia do período)
 //             responderPresencial { id, aceitar, valor }
 //             evento { id?, data, inicio, fim, nome, telefone, nota } · eventoExcluir { id }  (compromissos da agenda da admin)
 // Qualquer pessoa logada agenda (inclusive quem acabou de criar o cadastro), quando a aba está Visível para todos;
@@ -147,6 +148,13 @@ export async function acaoOraculo(eu, b) {
     case 'bloquear':
       await db.rpc('oraculo_bloqueio', { data: validarData(b.data), hora: b.hora ? hora(b.hora) : '', bloquear: b.bloquear === true });
       return tela(eu);
+    case 'bloquearPeriodo': {
+      const de = validarData(b.de), ate = validarData(b.ate);
+      if (ate < de) throw new HttpError(400, 'O fim do período precisa ser depois do começo.');
+      if ((Date.parse(ate) - Date.parse(de)) / 86400000 > 366) throw new HttpError(400, 'Período longo demais (até 1 ano).');
+      await db.rpc('oraculo_bloqueio_periodo', { de, ate, bloquear: b.bloquear === true });
+      return tela(eu);
+    }
     case 'cancelar': {
       const motivo = String(b.motivo ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
       const r = await db.rpc('oraculo_cancelar', { id: validarId(b.id, 'Consulta'), motivo });

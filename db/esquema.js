@@ -7192,4 +7192,19 @@ export const MIGRACOES = [
      return ebook_admin();
    end;
    $$`,
+  // p = { de, ate, bloquear } — bloqueia (ou libera) o dia todo em cada dia do período (férias, viagem). v196.
+  `create or replace function oraculo_bloqueio_periodo(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if coalesce((p ->> 'bloquear')::boolean, false) then
+       insert into oraculo_bloqueios (data, hora)
+       select d::date, '' from generate_series((p ->> 'de')::date, (p ->> 'ate')::date, interval '1 day') d
+       on conflict do nothing;
+     else
+       delete from oraculo_bloqueios where hora = '' and data between (p ->> 'de')::date and (p ->> 'ate')::date;
+     end if;
+     delete from oraculo_bloqueios where data < oraculo_hoje() - 1;
+     return jsonb_build_object('ok', true);
+   end;
+   $$`,
 ];

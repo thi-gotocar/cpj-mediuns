@@ -3793,6 +3793,15 @@ test('v181: Oráculo — agenda, reserva travada, pagamento conferido no ASAAS, 
     assert.equal((await or(USER, { op: 'reservar', data: d2, hora: '14:00' })).status, 409, 'horário bloqueado');
     assert.equal((await or(ADMIN, { op: 'bloquear', data: d2, hora: '', bloquear: true })).status, 200);
     assert.equal((await or(USER, { op: 'reservar', data: d2, hora: '15:30' })).status, 400, 'dia todo bloqueado');
+    // Bloquear um período (férias): o dia todo em cada dia; liberar devolve os dias.
+    const d3 = somarDias(d2, 1), d4 = somarDias(d2, 3);
+    assert.equal((await or(USER, { op: 'bloquearPeriodo', de: d3, ate: d4, bloquear: true })).status, 403);
+    assert.match((await or(ADMIN, { op: 'bloquearPeriodo', de: d4, ate: d3, bloquear: true })).json.erro, /depois do começo/);
+    r = await or(ADMIN, { op: 'bloquearPeriodo', de: d3, ate: d4, bloquear: true });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.deepEqual(r.json.bloqueios.filter((x) => !x.hora && x.data >= d3 && x.data <= d4).map((x) => x.data), [d3, somarDias(d3, 1), d4]);
+    r = await or(ADMIN, { op: 'bloquearPeriodo', de: d3, ate: d4, bloquear: false });
+    assert.equal(r.json.bloqueios.filter((x) => !x.hora && x.data >= d3).length, 0);
 
     // Compromisso da admin (agenda): só quem administra; ocupa o horário de consulta que encosta.
     assert.equal((await or(USER, { op: 'evento', data: d1, inicio: '15:00', fim: '16:00', nome: 'Pelo telefone' })).status, 403);

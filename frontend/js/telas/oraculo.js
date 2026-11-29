@@ -7,7 +7,7 @@ import { estado, carregarOraculo, acaoOraculo, avisar } from '../estado.js';
 import { esc, toast } from '../util.js';
 import { telefoneBR } from '/shared/perfil.js';
 import {
-  configOraculo, horariosDoDia, diaTemVaga, agoraBR, somarDias, diaDaSemana, SEMANA_CURTA, MESES, STATUS, moeda, dataLonga,
+  configOraculo, horariosDoDia, diaTemVaga, proximasVagas, linkGoogleAgenda, icsConsulta, agoraBR, somarDias, diaDaSemana, SEMANA_CURTA, MESES, STATUS, moeda, dataLonga,
   linkWhats, mensagemPedirCancelamento, ENDERECO, DURACAO_MIN,
 } from '/shared/oraculo.js';
 
@@ -51,10 +51,11 @@ const rodape = (O) => `<footer class="oc-rodape"><b>Casa do Pai João</b><span>$
   <a class="oc-whats" href="${linkWhats(O.config.contato, 'Olá! Tenho uma dúvida sobre o Oráculo de Maria Mulambo.')}" target="_blank" rel="noopener">Falar com a casa no WhatsApp</a></footer>`;
 
 // ---------- calendário e horários ----------
-function calendario(O, ignorar) {
+function calendario(O, ignorar, prox) {
   const agora = agoraBR();
   const ultimo = somarDias(agora.data, O.config.diasFuturos);
-  ui.mes ||= (ui.data || agora.data).slice(0, 7);
+  // Abre no primeiro dia com vaga (já escolhido), mesmo que seja no mês que vem.
+  if (!ui.mes) { ui.data ||= prox[0]?.data || null; ui.mes = (ui.data || agora.data).slice(0, 7); }
   const [y, m] = ui.mes.split('-').map(Number);
   const primeiro = `${ui.mes}-01`;
   const dias = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -76,7 +77,12 @@ function calendario(O, ignorar) {
   return h + '</div></div>';
 }
 function horarios(O, ignorar) {
-  if (!ui.data) return '<p class="oc-dica">Toque num dia dourado para ver os horários livres.</p>';
+  if (!ui.data) {
+    const [y, m] = ui.mes.split('-').map(Number);
+    const temNoMes = Array.from({ length: new Date(Date.UTC(y, m, 0)).getUTCDate() }, (_, i) => `${ui.mes}-${String(i + 1).padStart(2, '0')}`)
+      .some((d) => diaTemVaga(O, d, agoraBR(), ignorar));
+    return `<p class="oc-dica">${temNoMes ? 'Toque num dia dourado para ver os horários livres.' : 'Nenhum horário livre neste mês. Use as setas para ver outro mês.'}</p>`;
+  }
   const lista = horariosDoDia(O, ui.data, agoraBR(), ignorar);
   if (!lista.some((x) => x.livre)) return '<p class="oc-dica">Este dia lotou. Escolha outro.</p>';
   return `<h3 class="oc-h3">Horários de ${esc(dataLonga(ui.data))}</h3><div class="oc-horas">${lista.map((x) => x.livre
@@ -84,11 +90,34 @@ function horarios(O, ignorar) {
     : `<span class="oc-hora tomado" title="Indisponível"><s>${x.hora}</s></span>`).join('')}</div>
     <p class="oc-dica">Cada consulta dura ${DURACAO_MIN / 60} hora e é feita a distância.</p>`;
 }
+// Atalhos com os próximos horários livres: escolhe dia e hora com um toque.
+function rapidos(prox) {
+  if (prox.length < 2) return '';
+  const rot = (v) => `${SEMANA_CURTA[diaDaSemana(v.data)]}, ${Number(v.data.slice(8))}/${Number(v.data.slice(5, 7))} · ${v.hora}`;
+  return `<div class="oc-rapidos"><p class="oc-rapidos-t">Próximos horários livres</p><div class="oc-rapidos-l">${prox.map((v) => {
+    const sel = ui.data === v.data && ui.hora === v.hora;
+    return `<button class="oc-rapido${sel ? ' sel' : ''}" data-act="ocrapido" data-data="${v.data}" data-hora="${v.hora}" aria-pressed="${sel}">${rot(v)}</button>`;
+  }).join('')}</div></div>`;
+}
+// Sem nenhum horário livre na agenda aberta: em vez do calendário vazio, o recado de que logo abre.
+function emBreve(O, reagendando) {
+  return `<div class="oc-bloco oc-embreve">
+    ${reagendando ? `<p class="oc-aviso">Reagendando a consulta de ${esc(dataLonga(reagendando.data))}, às ${reagendando.hora}. Você não paga de novo.</p>` : ''}
+    <h2 class="oc-h2">Em breve, novos horários</h2>
+    <p class="oc-embreve-txt">A agenda do Oráculo está sendo preparada e, no momento, todos os horários estão tomados.
+      Volte em alguns dias ou fale com a casa para ser avisado(a) assim que abrir.</p>
+    <a class="oc-sec" href="${linkWhats(O.config.contato, 'Olá! Quero ser avisado(a) quando abrirem novos horários para o Oráculo de Maria Mulambo.')}" target="_blank" rel="noopener">Quero ser avisado(a) pelo WhatsApp</a>
+    ${reagendando ? '<button class="oc-link" data-act="ocvoltar">Manter o horário atual</button>' : ''}
+  </div>`;
+}
 function agenda(O, reagendando) {
   const ignorar = reagendando && reagendando.status === 'confirmada' ? reagendando : null;
+  const prox = proximasVagas(O, agoraBR(), 4, ignorar);
+  if (!prox.length) return emBreve(O, reagendando);
   return `<div class="oc-bloco">
     ${reagendando ? `<p class="oc-aviso">Reagendando a consulta de ${esc(dataLonga(reagendando.data))}, às ${reagendando.hora}. Você não paga de novo.</p>` : ''}
-    <h2 class="oc-h2">Escolha a data</h2>${calendario(O, ignorar)}
+    ${rapidos(prox)}
+    <h2 class="oc-h2">Escolha a data</h2>${calendario(O, ignorar, prox)}
     ${horarios(O, ignorar)}
     <button class="oc-cta" data-act="occonfirmar" ${ui.data && ui.hora && !ui.enviando ? '' : 'disabled'}>${reagendando ? 'Confirmar novo horário' : 'Confirmar agendamento'}</button>
     ${reagendando ? '<button class="oc-link" data-act="ocvoltar">Manter o horário atual</button>' : `<p class="oc-dica">Valor da consulta: ${moeda(O.config.valor)}.</p>`}
@@ -167,6 +196,8 @@ function marcada(O, c) {
     ${ui.editar === c.id ? formEditar(c) : `<dl class="oc-dados"><dt>Nome</dt><dd>${esc(c.nome)}</dd><dt>Nascimento</dt><dd>${esc(c.nascimento)}</dd><dt>Mãe</dt><dd>${esc(c.mae)}</dd><dt>WhatsApp</dt><dd>${esc(telefoneBR(c.whatsapp) || c.whatsapp)}</dd></dl>
     <button class="oc-link" data-act="oceditar" data-id="${c.id}">Editar meus dados</button>`}
     ${pres}
+    ${c.status === 'confirmada' ? `<div class="oc-agendar"><a class="oc-sec" href="${linkGoogleAgenda(c)}" target="_blank" rel="noopener">Adicionar ao Google Agenda</a>
+      <button class="oc-link" data-act="ocics" data-id="${c.id}">Salvar no calendário do celular (iPhone, Outlook)</button></div>` : ''}
     <button class="${c.status === 'conflito' ? 'oc-cta' : 'oc-sec'}" data-act="ocreagendar" data-id="${c.id}">Reagendar</button>
     ${c.status === 'confirmada' && !c.presencial ? `<button class="oc-sec" data-act="ocpedirpres" data-id="${c.id}">Pedir atendimento presencial</button>` : ''}
     <p class="oc-dica">Precisa cancelar? <a href="${cancelar}" target="_blank" rel="noopener">Fale com a casa pelo WhatsApp</a> e a gente resolve com você.</p>
@@ -216,6 +247,14 @@ export const cliques = {
   },
   ocdia: (el) => { ui.data = el.dataset.data; ui.hora = null; avisar(); },
   ochora: (el) => { ui.hora = el.dataset.hora; avisar(); },
+  ocrapido: (el) => { Object.assign(ui, { data: el.dataset.data, hora: el.dataset.hora, mes: el.dataset.data.slice(0, 7) }); avisar(); },
+  ocics: (el) => {
+    const c = estado.oraculo?.minhas.find((x) => x.id === el.dataset.id);
+    if (!c) return;
+    const url = URL.createObjectURL(new Blob([icsConsulta(c)], { type: 'text/calendar;charset=utf-8' }));
+    Object.assign(document.createElement('a'), { href: url, download: 'consulta-oraculo.ics' }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  },
   ocvoltar: () => { ui.reagendar = null; avisar(); },
   octrocar: () => { ui.trocar = true; ui.data = null; ui.hora = null; avisar(); },
   ocreagendar: (el) => { ui.reagendar = el.dataset.id; ui.data = null; ui.hora = null; ui.mes = null; avisar(); },
