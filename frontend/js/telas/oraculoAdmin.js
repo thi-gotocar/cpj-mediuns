@@ -11,6 +11,7 @@ import { esc, toast } from '../util.js';
 import { calendarioMes, mesMais } from '../calendario.js';
 import {
   configOraculo, agoraBR, somarDias, diaDaSemana, horariosDoDia, SEMANA_CURTA, MESES, STATUS, moeda, dataLonga, linkWhats, maisHora, mensagemLembrete,
+  validarConfig, minutos, DURACAO_MIN,
 } from '/shared/oraculo.js';
 
 if (!document.querySelector('link[data-oraculo]')) {
@@ -250,6 +251,7 @@ function config(O) {
     <div class="oc-campo">Horários de início das consultas
       <input type="hidden" name="horarios" value="${esc(c.horarios.join(', '))}">
       <div class="oc-horas-chips">${c.horarios.map(chipHora).join('')}</div>
+      <small class="oc-dica">Cada consulta dura 1 hora: entre um horário e outro, pelo menos 1 hora (ex.: 14:30, 15:30, 17:00).</small>
       <span class="oc-hora-add"><input type="time" id="oc-cfg-nova" class="oc-in" aria-label="Novo horário"><button class="oc-mini" type="button" data-act="ocahoraadd">Adicionar</button></span></div>
     <fieldset class="oc-dias"><legend>Dias com consulta</legend>${SEMANA_CURTA.map((n, i) => `<label class="chip"><input type="checkbox" name="dias" value="${i}" ${c.dias.includes(i) ? 'checked' : ''}> ${n}</label>`).join('')}</fieldset>
     <div class="oc-cfg-lin"><label class="oc-campo">Limite por dia<input name="limiteDia" type="number" min="1" max="24" value="${c.limiteDia}"></label>
@@ -344,6 +346,8 @@ export const cliques = {
     if (!/^\d\d:\d\d$/.test(h)) { toast('Escolha o horário.'); return; }
     const lista = campo.value.split(/[,;\s]+/).filter(Boolean);
     if (lista.includes(h)) { toast('Este horário já está na lista.'); return; }
+    const encosta = lista.filter((x) => Math.abs(minutos(x) - minutos(h)) < DURACAO_MIN);
+    if (encosta.length) { toast(`${h} encosta em ${encosta.join(' e ')} (cada consulta dura 1 hora). Tire ${encosta.length > 1 ? 'esses horários' : 'esse horário'} primeiro ou escolha outro.`); return; }
     lista.push(h);
     lista.sort();
     campo.value = lista.join(', ');
@@ -401,6 +405,8 @@ export const cliques = {
       dias: fd.getAll('dias').map(Number), limiteDia: Number(fd.get('limiteDia')), diasFuturos: Number(fd.get('diasFuturos')),
       valor: fd.get('valor'), contato: fd.get('contato'),
     };
+    const v = validarConfig(config);
+    if (v.erro) { toast(v.erro); return; }
     if (await acaoOraculo('config', { config })) { f.reset(); toast('Agenda salva.'); }
   },
   ocapush: () => alternarPush().catch((e) => { toast('Não deu para ligar os avisos: ' + (e?.message || e)); avisar(); }),
