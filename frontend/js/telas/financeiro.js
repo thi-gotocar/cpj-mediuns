@@ -1,5 +1,5 @@
 // Aba "Financeiro" (o root e quem tem a aba ASAAS no perfil, como o Admin financeiro): os blocos ADMIN FINANCEIRO —
-// CPJ - Pgto atrasado (veio da aba Geral), Links de pagamento (os links das Compras por grupo, com o Cancelar) e, da
+// Festa de Iemanjá (no topo), CPJ - Pgto atrasado (veio da aba Geral), Links de pagamento (os links das Compras por grupo, com o Cancelar) e, da
 // sub-aba ASAAS, Buscar por valor, Cartão de crédito e Retorno do ASAAS (o código e o estado deles ficam em asaas.js;
 // os formulários vão para lá pelo main.js, pelo data-form).
 // Sem chamada nova: os atrasos vêm na abertura do app e o resto na mesma leitura da aba ASAAS (estado.asaas).
@@ -115,14 +115,14 @@ function cardFesta() {
   return `<div class="card adm adm-financeiro">${cab}
     ${F.avisos.map((a) => `<p class="muted" style="margin:0">${esc(a)}</p>`).join('')}
     <div class="as-grupos">${grupos.map(([g, rot, ps]) => grupoFesta(g, rot, ps)).join('')}</div>
-    <p class="muted" style="margin:0;font-size:.85rem">Consultado ${quando(F.atualizadoEm)}.</p>
+    <p class="muted" style="margin:0;font-size:.85rem">${F.completo ? 'Consultado ' + quando(F.atualizadoEm) + '.' : `Lendo o ASAAS… cobranças até ${data(F.varridoAte || F.periodo.de)}.`} Cobranças criadas de ${data(F.periodo.de)} a ${data(F.periodo.ate)}.</p>
     <div class="cp-bts"><button class="btn" data-act="festaatualizar"><span aria-hidden="true">↻</span> Atualizar</button></div></div>`;
 }
 
 export function render() {
   const A = estado.asaas;
   const asaas = A && !A.erro ? cardBusca() + cardCredito(A) + cardEventos(A) : '';
-  return `<section class="panel">${cardAtrasos({ financeiro: true })}${cardLinks()}${cardFesta()}${asaas}</section>`;
+  return `<section class="panel">${cardFesta()}${cardAtrasos({ financeiro: true })}${cardLinks()}${asaas}</section>`;
 }
 
 export const cliques = {

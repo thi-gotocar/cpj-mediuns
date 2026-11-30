@@ -7348,4 +7348,55 @@ export const MIGRACOES = [
          from alunos al where al.saida is null
      ) x
    $$`,
+  // ================================================== v202: Festa de Iemanjá — leitura incremental do ASAAS
+  // Ler as cobranças da conta A do ano todo num pedido só passava do tempo do ASAAS. Agora cada leitura varre alguns dias
+  // (por data de criação) e guarda as cobranças da festa; varrido_ate diz até onde já foi. As pendentes são conferidas de novo.
+  `create table if not exists festa_cobrancas (
+     id          text primary key,
+     festa       text not null,
+     customer    text not null default '',
+     tipo        text not null,
+     status      text not null,
+     valor       numeric not null default 0,
+     vencimento  date,
+     pago_em     date,
+     link        text not null default '',
+     criado      date
+   )`,
+  `create index if not exists festa_cobrancas_festa on festa_cobrancas (festa)`,
+  `create table if not exists festa_leitura (
+     festa          text primary key,
+     varrido_ate    date,
+     links          jsonb not null default '{}'::jsonb,
+     atualizado_em  timestamptz
+   )`,
+  // p = { festa } → { varridoAte, links, atualizadoEm, cobrancas: [...] }
+  `create or replace function festa_ler(p jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'varridoAte', (select l.varrido_ate from festa_leitura l where l.festa = p ->> 'festa'),
+       'links', coalesce((select l.links from festa_leitura l where l.festa = p ->> 'festa'), '{}'::jsonb),
+       'atualizadoEm', (select l.atualizado_em from festa_leitura l where l.festa = p ->> 'festa'),
+       'cobrancas', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'customer', c.customer, 'tipo', c.tipo, 'status', c.status,
+                      'valor', c.valor::float8, 'vencimento', c.vencimento, 'pagoEm', c.pago_em, 'link', c.link) order by c.criado, c.id)
+                    from festa_cobrancas c where c.festa = p ->> 'festa'), '[]'::jsonb))
+   $$`,
+  // p = { festa, itens: [{ id, customer, tipo, status, valor, vencimento, pagoEm, link, criado }], varridoAte?, links? }
+  `create or replace function festa_salvar(p jsonb)
+   returns void language plpgsql as $$
+   begin
+     insert into festa_cobrancas (id, festa, customer, tipo, status, valor, vencimento, pago_em, link, criado)
+     select i ->> 'id', p ->> 'festa', coalesce(i ->> 'customer', ''), i ->> 'tipo', i ->> 'status', coalesce((i ->> 'valor')::numeric, 0),
+            nullif(i ->> 'vencimento', '')::date, nullif(i ->> 'pagoEm', '')::date, coalesce(i ->> 'link', ''), nullif(i ->> 'criado', '')::date
+       from jsonb_array_elements(coalesce(p -> 'itens', '[]'::jsonb)) i
+     on conflict (id) do update set customer = excluded.customer, tipo = excluded.tipo, status = excluded.status, valor = excluded.valor,
+       vencimento = excluded.vencimento, pago_em = excluded.pago_em, link = excluded.link, criado = coalesce(excluded.criado, festa_cobrancas.criado);
+     insert into festa_leitura (festa, varrido_ate, links, atualizado_em)
+     values (p ->> 'festa', nullif(p ->> 'varridoAte', '')::date, coalesce(p -> 'links', '{}'::jsonb), now())
+     on conflict (festa) do update set
+       varrido_ate = coalesce(nullif(p ->> 'varridoAte', '')::date, festa_leitura.varrido_ate),
+       links = case when p ? 'links' then p -> 'links' else festa_leitura.links end,
+       atualizado_em = now();
+   end;
+   $$`,
 ];

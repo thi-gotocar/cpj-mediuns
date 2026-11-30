@@ -584,10 +584,14 @@ export async function carregarAsaas() {
   try { estado.asaas = await api('GET', '/oferendas?lista=asaas'); } catch (e) { estado.asaas = estado.asaas && !estado.asaas.erro ? estado.asaas : { erro: e.message }; }
   avisar();
 }
-// Festa de Iemanjá (aba Financeiro): lê o ASAAS a cada pedido; o Atualizar zera e pede de novo.
+// Festa de Iemanjá (aba Financeiro): a leitura do ASAAS é feita em pedaços; enquanto não vier completo (e sem erro),
+// pede de novo, até 15 vezes seguidas. O que já foi lido aparece no meio do caminho.
 export async function carregarFesta() {
-  try { estado.festa = await api('GET', '/oferendas?lista=festaIemanja'); } catch (e) { estado.festa = { erro: e.message }; }
-  avisar();
+  for (let i = 0; i < 15; i++) {
+    try { estado.festa = await api('GET', '/oferendas?lista=festaIemanja'); } catch (e) { estado.festa = { erro: e.message }; }
+    avisar();
+    if (estado.festa.erro || estado.festa.completo || estado.festa.parou) return;
+  }
 }
 // Buscar (aba ASAAS): não guarda no estado; a tela guarda o resultado.
 export async function buscarAsaas({ tipo, q, conta, de, ate }) {
