@@ -90,8 +90,9 @@ export function cardOracoes({ aluno = false } = {}) {
       const n = o.reacoes || 0;
       const vela = `<button class="btn or-bt or-vela${o.reagi ? ' on' : ''}" data-act="orareagir" data-id="${o.id}" aria-pressed="${!!o.reagi}"
           title="${o.reagi ? 'Apagar minha vela' : 'Acender uma vela por este pedido'}"><span aria-hidden="true">🕯️</span> ${n}</button>`;
+      // A vela fica embaixo da mensagem (à esquerda); o Excluir, na mesma linha, do outro lado.
       return `<div class="evs-l or-l${borda}"><span class="evs-nome or-txt">${esc(o.texto)}</span>
-        <span class="or-dir">${vela}${bt}</span></div>`;
+        <span class="or-acoes">${vela}${bt}</span></div>`;
     }).join('')}</div>`;
   } else if (expandido) h += `<p class="muted" style="margin:0;font-size:.88rem">${aluno ? 'Você não tem pedido de oração na lista.' : 'Nenhum pedido de oração no momento.'}</p>`;
   if (expandido) h += aberto

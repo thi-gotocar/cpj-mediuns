@@ -1535,7 +1535,11 @@ button.eu-av{cursor:zoom-in}
 .or-lista{max-height:none;overflow:visible}
 .or-l{align-items:flex-start}
 .or-txt{white-space:pre-line;font-weight:500;align-self:center}
-.or-dir{flex:none;display:flex;align-items:center;gap:6px;margin-left:auto}
+/* A mensagem em cima e, embaixo, a vela (à esquerda) e o Excluir (à direita). */
+.evs-l.or-l:has(.or-acoes){flex-direction:column;align-items:stretch;gap:8px}
+.or-l .or-txt{align-self:stretch}
+.or-acoes{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.or-acoes .btn.or-bt{min-height:32px;padding:4px 14px;font-size:.8rem}
 /* Vela e Excluir no tamanho dos selos dos Eventos */
 .btn.or-bt{font-size:.72rem;font-weight:700;line-height:inherit;border-radius:20px;padding:1px 8px;min-height:0}
 .btn.or-vela{white-space:nowrap}
@@ -2865,6 +2869,21 @@ button.am-vou-tg{text-decoration:underline dotted;text-underline-offset:3px}
 .geral .card h2{font-size:1.2rem}
 .geral .card.ev-semana,.geral .card.cd-card{border-top:1px solid var(--line)}
 .geral .card.or-card{border-top-color:var(--line)}
+/* Aba Geral: um padrão só de borda (o do convite). Todo card tem a linha fina e uma faixa de 4 px em cima, numa cor por bloco
+   (a Aula de curimba e a fila mantêm a cor do status). Os blocos de admin (.adm) seguem o padrão deles. */
+.geral .card:not(.adm){border:1px solid var(--line);border-top:4px solid var(--faixa,var(--line))}
+.geral .card.cvg{--faixa:#f472b6}
+.geral .card.comp-of{--faixa:var(--warn)}
+.geral .card.cur-gira{--faixa:var(--accent)}
+.geral .card.cur-gira.ok{--faixa:var(--ok)}.geral .card.cur-gira.medio{--faixa:var(--warn)}.geral .card.cur-gira.baixo{--faixa:var(--off)}
+.geral .card.ev-semana{--faixa:#2dd4bf}
+.geral .card.or-card{--faixa:#a78bfa}
+.geral .card.cd-card{--faixa:#64748b}
+.geral .card.at-meu{--faixa:var(--off)}
+.geral .card.aguardando{--faixa:var(--ok)}
+.geral .card.fila-geral{--faixa:var(--cor)}
+/* A Aula de curimba pintava a faixa da esquerda pela %: aqui ela vai na faixa de cima. */
+.geral .card.comp-of.cur-gira:is(.ok,.medio,.baixo){border-left-color:var(--line)}
 .geral .evs-lista{gap:0}
 .geral .evs-l{border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:10px 2px}
 .geral .evs-l:last-child{border-bottom:0}
