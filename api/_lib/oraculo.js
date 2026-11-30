@@ -20,7 +20,7 @@ import { chavePessoa } from '../../shared/ervas.js';
 import { randomBytes } from 'node:crypto';
 import { configOraculo, validarConfig, validarEvento, horariosDoDia, agoraBR, nascimentoValido, telefoneValido, mensagemCancelamento, icsAgenda, DESCRICAO_COBRANCA } from '../../shared/oraculo.js';
 import { configurado as asaasConfigurado, cobrarAvulso, conferirPagamento, cancelarNoAsaas, conferirReservas } from './asaas.js';
-import { enviarPush, chavePublicaPush, endpointValido } from './push.js';
+import { enviarPush, enviarUm, pushConfigurado, chavePublicaPush, endpointValido } from './push.js';
 
 const ehAdmin = (eu) => pode(eu, 'oraculo:gerenciar');
 const veTodas = (eu) => ehAdmin(eu) || pode(eu, 'oraculo:ver');
@@ -147,6 +147,19 @@ export async function acaoOraculo(eu, b) {
         await db.rpc('push_inscrever', { endpoint, chave });
       }
       return { ok: true };
+    }
+    // Aviso de teste só para o aparelho que pediu: reinscreve (se tinha saído da lista, volta) e devolve o que o
+    // serviço de push respondeu, para a tela explicar o erro.
+    case 'pushTeste': {
+      if (!ehAdmin(eu)) throw new HttpError(403, 'Só quem administra o Oráculo recebe os avisos.');
+      if (!pushConfigurado()) throw new HttpError(503, 'Faltam as chaves VAPID na Vercel.');
+      const endpoint = endpointValido(b.endpoint);
+      if (!endpoint) throw new HttpError(400, 'Aparelho inválido.');
+      await db.rpc('push_inscrever', { endpoint, chave });
+      const r = await enviarUm(endpoint);
+      if (r.status === 404 || r.status === 410) await db.rpc('push_inscrever', { endpoint, remover: true });
+      if (!r.ok) console.error('[push] teste', r.status, r.texto);
+      return { teste: r };
     }
   }
   if (!ehAdmin(eu)) throw new HttpError(403, 'Só quem administra o Oráculo pode fazer isso.');

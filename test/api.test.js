@@ -3836,6 +3836,9 @@ test('v181: Oráculo — agenda, reserva travada, pagamento conferido no ASAAS, 
     assert.equal((await or(ADMIN, { op: 'push', endpoint: 'http://push.teste/1' })).status, 400);
     assert.equal((await or(ADMIN, { op: 'push', endpoint: 'https://push.teste/1' })).status, 200);
     assert.equal((await or(ADMIN, { op: 'push', endpoint: 'https://push.teste/1', remover: true })).status, 200);
+    // Aviso de teste: só quem administra; sem as chaves VAPID, diz que falta configurar.
+    assert.equal((await or(USER, { op: 'pushTeste', endpoint: 'https://push.teste/1' })).status, 403);
+    assert.equal((await or(ADMIN, { op: 'pushTeste', endpoint: 'https://push.teste/1' })).status, 503);
   } finally {
     globalThis.fetch = fetchReal;
     for (const k of nomes) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }

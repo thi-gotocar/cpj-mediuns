@@ -23,7 +23,7 @@ if (!document.querySelector('link[data-oraculo]')) {
 // vista: 'prox' (lista dos próximos dias), 'sem' ou 'mes'; proxDias: quantos dias a lista mostra; todasHoras: a grade do dia com todas as horas.
 const VISTA_KEY = 'sortmediuns:oraculoVista';
 const vistaSalva = () => { try { return localStorage.getItem(VISTA_KEY); } catch { return null; } };
-const A = { vista: ['prox', 'sem', 'mes'].includes(vistaSalva()) ? vistaSalva() : 'prox', proxDias: 14, sem: null, mesCal: null, dia: null, form: null, aberta: null, cancelar: null, cancelada: null, cfg: false, periodo: false, todasHoras: false, agendaAberta: false, agenda: null, agendaTrocar: false };
+const A = { vista: ['prox', 'sem', 'mes'].includes(vistaSalva()) ? vistaSalva() : 'prox', proxDias: 14, sem: null, mesCal: null, dia: null, form: null, aberta: null, cancelar: null, cancelada: null, cfg: false, periodo: false, todasHoras: false, agendaAberta: false, agenda: null, agendaTrocar: false, pushDiag: null, pushTestando: false };
 export function limpar() { Object.assign(A, { dia: null, form: null, aberta: null, cancelar: null, cancelada: null }); }
 
 const ATIVAS = ['reservada', 'confirmada', 'conflito'];
@@ -232,7 +232,28 @@ function avisos(O) {
   if (!O.push) return '<p class="oc-dica">Avisos no celular desligados: faltam as chaves VAPID na Vercel.</p>';
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) return '<p class="oc-dica">Este aparelho não recebe avisos. No iPhone, instale o app na tela de início (iOS 16.4 ou mais novo) e abra por ele.</p>';
   if (typeof Notification !== 'undefined' && Notification.permission === 'denied') return '<p class="oc-dica">Os avisos estão bloqueados nos ajustes do aparelho para este app.</p>';
-  return `<button class="oc-sec" data-act="ocapush">${estado.ocPush ? 'Avisos ligados neste aparelho · Desligar' : 'Ativar avisos de consulta paga neste aparelho'}</button>`;
+  return `<button class="oc-sec" data-act="ocapush">${estado.ocPush ? 'Avisos ligados neste aparelho · Desligar' : 'Ativar avisos de consulta paga neste aparelho'}</button>
+    ${estado.ocPush ? `<button class="oc-mini" data-act="ocapushteste" ${A.pushTestando ? 'disabled' : ''}>${A.pushTestando ? 'Mandando…' : 'Mandar um aviso de teste'}</button>` : ''}
+    ${A.pushDiag ? diagnosticoPush(A.pushDiag) : ''}`;
+}
+// O que cada resposta do serviço de push (Apple, Google, Mozilla) quer dizer para quem está testando.
+function explicarEnvio(t) {
+  if (t.ok) return 'O serviço de push aceitou. O aviso deve aparecer em alguns segundos. Se não aparecer, confira nos ajustes do aparelho se as notificações deste app estão permitidas e se o modo Foco/Não perturbe está desligado (no Android, também a economia de bateria).';
+  if (t.status === 404 || t.status === 410) return 'Este aparelho saiu da lista do serviço de push. Desligue e ligue os avisos de novo.';
+  if (t.status === 401 || t.status === 403) return 'O serviço de push recusou a assinatura do servidor (chave VAPID). Se as chaves foram trocadas na Vercel, desligue e ligue os avisos de novo; se continuar, a chave pública e a privada não são do mesmo par.';
+  if (t.status === 0) return 'O servidor não conseguiu falar com o serviço de push.';
+  if (t.status === -1) return 'O aparelho não conseguiu se inscrever no serviço de push.';
+  return `O serviço de push respondeu com erro ${t.status}.`;
+}
+function diagnosticoPush(d) {
+  const lin = (ok, txt) => `<li>${ok ? '✅' : '❌'} ${txt}</li>`;
+  return `<div class="oc-aviso oc-push-diag"><ul>
+    ${lin(true, 'Chaves VAPID no servidor')}
+    ${lin(d.permissao === 'granted', `Permissão do aparelho: ${{ granted: 'concedida', denied: 'bloqueada', default: 'ainda não pedida' }[d.permissao] || d.permissao}`)}
+    ${lin(d.inscrito, d.refeita ? 'Inscrição deste aparelho refeita (era de uma chave antiga)' : d.inscrito ? 'Aparelho inscrito' : 'Aparelho sem inscrição')}
+    ${d.envio ? lin(d.envio.ok, `Envio: ${esc(explicarEnvio(d.envio))}`) : ''}
+    ${d.envio && !d.envio.ok && d.envio.texto ? `<li><small>Resposta: ${esc(d.envio.texto)}</small></li>` : ''}
+  </ul></div>`;
 }
 // Calendário do iPhone: assina o link (webcal) e as consultas confirmadas e os compromissos aparecem lá, só para ver.
 const linkAgenda = (chave, proto = location.protocol) => `${proto}//${location.host}/api/oferendas?lista=oraculo-ics&chave=${chave}`;
@@ -312,18 +333,46 @@ function base64Url(s) {
   const b = atob((s + '='.repeat((4 - (s.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
   return Uint8Array.from(b, (c) => c.charCodeAt(0));
 }
+// A inscrição guarda a chave pública com que foi feita: trocada a chave na Vercel, o serviço de push recusa (403).
+function mesmaChave(sub, chave) {
+  const k = sub?.options?.applicationServerKey;
+  if (!k) return true;   // navegador que não informa: não dá para saber, segue
+  const a = new Uint8Array(k), b = base64Url(chave);
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+// Inscrição deste aparelho com a chave atual (refaz se era de uma chave antiga).
+async function inscricaoValida(reg) {
+  const atual = await reg.pushManager.getSubscription();
+  if (atual && mesmaChave(atual, estado.oraculo.push)) return { sub: atual, refeita: false };
+  if (atual) await atual.unsubscribe().catch(() => {});
+  const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64Url(estado.oraculo.push) });
+  return { sub, refeita: !!atual };
+}
+async function testarPush() {
+  const d = { permissao: typeof Notification !== 'undefined' ? Notification.permission : 'indisponível', inscrito: false };
+  A.pushDiag = d; A.pushTestando = true; avisar();
+  try {
+    if (d.permissao !== 'granted') return;
+    const { sub, refeita } = await inscricaoValida(await navigator.serviceWorker.ready);
+    Object.assign(d, { inscrito: true, refeita });
+    const r = await acaoOraculo('pushTeste', { endpoint: sub.endpoint });
+    if (r?.teste) d.envio = r.teste;
+  } catch (e) {
+    d.envio = { ok: false, status: -1, texto: String(e?.message || e) };
+  } finally { A.pushTestando = false; avisar(); }
+}
 async function alternarPush() {
   const reg = await navigator.serviceWorker.ready;
   const atual = await reg.pushManager.getSubscription();
   if (estado.ocPush && atual) {
     await acaoOraculo('push', { endpoint: atual.endpoint, remover: true });
     await atual.unsubscribe().catch(() => {});
-    estado.ocPush = false;
+    estado.ocPush = false; A.pushDiag = null;
     toast('Avisos desligados neste aparelho.');
     return;
   }
   if ((await Notification.requestPermission()) !== 'granted') { toast('Sem permissão, o aparelho não mostra os avisos.'); avisar(); return; }
-  const sub = atual || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64Url(estado.oraculo.push) });
+  const { sub } = await inscricaoValida(reg);
   if (await acaoOraculo('push', { endpoint: sub.endpoint })) { estado.ocPush = true; toast('Pronto: este aparelho avisa quando uma consulta for paga.'); }
 }
 // Já tem inscrição neste aparelho? (para o botão dizer Ligado/Desligar).
@@ -462,6 +511,7 @@ export const cliques = {
     if (!confirm('Salvar a agenda? Os novos horários, dias e valor valem na hora para quem for agendar.')) return;
     if (await acaoOraculo('config', { config })) { f.reset(); toast('Agenda salva.'); }
   },
+  ocapushteste: () => testarPush(),
   ocapush: () => (confirm(estado.ocPush ? 'Desligar os avisos de consulta paga neste aparelho?' : 'Ligar os avisos de consulta paga neste aparelho?') ? alternarPush() : Promise.resolve()).catch((e) => { toast('Não deu para ligar os avisos: ' + (e?.message || e)); avisar(); }),
 };
 export const mudancas = {

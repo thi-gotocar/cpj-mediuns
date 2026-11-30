@@ -30,20 +30,26 @@ export function endpointValido(s) {
   try { return new URL(s).protocol === 'https:' ? s : null; } catch { return null; }
 }
 
+// Um aviso para um aparelho. Devolve { ok, status, texto } (status 0 = nem chegou ao serviço de push); nunca lança.
+export async function enviarUm(ep) {
+  try {
+    const r = await fetch(ep, {
+      method: 'POST',
+      headers: { TTL: '86400', Urgency: 'high', 'Content-Length': '0', Authorization: `vapid t=${assinatura(new URL(ep).origin)}, k=${process.env.VAPID_PUBLIC_KEY}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    return { ok: r.ok, status: r.status, texto: r.ok ? '' : (await r.text().catch(() => '')).slice(0, 200) };
+  } catch (e) { return { ok: false, status: 0, texto: String(e?.message || e).slice(0, 200) }; }
+}
+
 // Manda o aviso a cada aparelho; o que não existe mais (404/410) sai da lista. Falha aqui nunca derruba o pedido.
 export async function enviarPush(endpoints) {
   if (!pushConfigurado() || !endpoints?.length) return;
   const mortos = [];
   await Promise.all(endpoints.map(async (ep) => {
-    try {
-      const r = await fetch(ep, {
-        method: 'POST',
-        headers: { TTL: '86400', Urgency: 'high', 'Content-Length': '0', Authorization: `vapid t=${assinatura(new URL(ep).origin)}, k=${process.env.VAPID_PUBLIC_KEY}` },
-        signal: AbortSignal.timeout(5000),
-      });
-      if (r.status === 404 || r.status === 410) mortos.push(ep);
-      else if (!r.ok) console.error('[push]', r.status, (await r.text().catch(() => '')).slice(0, 200));
-    } catch (e) { console.error('[push]', e?.message || e); }
+    const r = await enviarUm(ep);
+    if (r.status === 404 || r.status === 410) mortos.push(ep);
+    else if (!r.ok) console.error('[push]', r.status, r.texto);
   }));
   for (const endpoint of mortos) await db.rpc('push_inscrever', { endpoint, remover: true }).catch(() => {});
 }
