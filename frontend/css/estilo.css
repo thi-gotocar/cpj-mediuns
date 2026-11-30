@@ -2767,6 +2767,7 @@ div.pf-of-total{cursor:default}
 .fila-geral-t small{color:var(--muted);font-size:.88rem}
 .fila-geral .seta{font-size:1.6rem;color:var(--muted)}
 .fila-doa{display:grid;gap:12px;padding:12px 16px 16px;border-top:1px dashed color-mix(in srgb,var(--cor) 35%,var(--line))}
+.fila-geral.so-doa .fila-doa{border-top:0;padding-top:16px}
 .fila-doa-i{display:grid;gap:8px}
 .fila-doa-t{display:grid;min-width:0}
 .fila-doa-t small{color:var(--muted);font-size:.88rem}

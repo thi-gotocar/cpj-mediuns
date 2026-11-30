@@ -110,6 +110,12 @@ function pagar() {
       <button type="button" class="btn small" data-act="filadoarfechar">Pagar depois</button></div></div>`).join('');
 }
 
+// A doação aparece sempre para todos (com fila ou sem): sem o bloco da fila, num card só dela.
+function soDoacao() {
+  const doacao = blocoDoacao();
+  return doacao ? `<div class="card fila-geral so-doa">${doacao}</div>` : '';
+}
+
 function blocoDoacao() {
   const L = doacoes();
   if (!L.length) return '';
@@ -150,8 +156,8 @@ export function cardFilaGeral() {
   const g = estado.filaGeral?.data === data && estado.filaGeral.sessao === token() ? estado.filaGeral : null;
   if (!g || Date.now() - g.em > VALIDADE_MS) buscar(data);
   const f = g?.fila;
-  // Desligado pelo root (interruptor na sub-aba Fila): o bloco não aparece.
-  if (!f?.existe || f.encerrada || !f.blocoGeral) return '';
+  // Desligado pelo root (interruptor na sub-aba Fila): o bloco não aparece. Sem o bloco da fila, o consulente ainda vê a doação.
+  if (!f?.existe || f.encerrada || !f.blocoGeral) return soDoacao();
   const m = f.minha;
   let linha;
   if (m) {
@@ -167,15 +173,20 @@ export function cardFilaGeral() {
     linha = `<a class="fila-geral-l" href="/fila"><span class="fila-geral-ico" aria-hidden="true">🎟️</span>
       <span class="fila-geral-t"><b>Fila de senhas aberta</b><small>Pegue a sua senha para a gira de hoje.</small></span>
       <span class="seta" aria-hidden="true">›</span></a>`;
-  } else return '';
+  } else return soDoacao();
   return `<div class="card fila-geral ${m ? m.tipo : ''}${m?.status === 'chamada' ? ' chamada' : ''}">${linha}${blocoDoacao()}</div>`;
 }
 
 // Na Geral da corrente (que não vê o bloco acima): com a fila aberta hoje, o atalho para pegar senha para alguém
 // (consulente sem celular ou que não conseguiu). A senha fica no celular de quem pegou, que avisa quando chamar.
 // Não depende do interruptor do root. Com senha pega (para si ou para alguém), mostra a senha e quantos estão na frente.
+// Embaixo, sempre, o card da doação.
 export function cardFilaCorrente() {
-  if (!token() || emDemo() || !estado.me?.pessoaId) return '';
+  if (!token() || emDemo()) return '';
+  return filaCorrente() + soDoacao();
+}
+function filaCorrente() {
+  if (!estado.me?.pessoaId) return '';
   const data = hojeBR();
   const g = estado.filaGeral?.data === data && estado.filaGeral.sessao === token() ? estado.filaGeral : null;
   if (!g || Date.now() - g.em > VALIDADE_MS) buscar(data);
