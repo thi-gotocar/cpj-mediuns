@@ -31,6 +31,7 @@ import { PAGAMENTO_KEYS, ENTREGA_KEYS, grupoOferendaValido, abasOcultas, temAbaP
 import { respostaIemanja, acaoIemanja } from '../_lib/iemanja.js';
 import { respostaGuias, acaoGuias, fotoGuia, respostaPedidos, respostaDoacoes } from '../_lib/guias.js';
 import { webhookAsaas, respostaAsaas, acaoAsaas, buscaAsaas } from '../_lib/asaas.js';
+import { festaIemanja } from '../_lib/festaIemanja.js';
 import { respostaOraculo, acaoOraculo, avisarPagos, agendaIcs } from '../_lib/oraculo.js';
 import { respostaConvites, acaoConvites } from '../_lib/convites.js';
 import { respostaEbook, respostaEbookAdmin, acaoEbook } from '../_lib/ebook.js';
@@ -122,6 +123,7 @@ export default rota({
     if (req.query.lista === 'ebook') return respostaEbook(await exigir(req), req.query);
     if (req.query.lista === 'ebookAdmin') return respostaEbookAdmin(await exigir(req));
     if (req.query.lista === 'asaasbusca') return buscaAsaas(await exigir(req), req.query);
+    if (req.query.lista === 'festaIemanja') return festaIemanja(await exigir(req));   // aba Financeiro (api/_lib/festaIemanja.js)
     if (req.query.lista === 'pedidos') return respostaPedidos(await exigir(req));
     if (req.query.lista === 'geral') return respostaGeral(req);
     // Sessão, oferendas, sub-abas e quantas anteriores ficaram fora numa ida só (só leitura: os novos cadastrados

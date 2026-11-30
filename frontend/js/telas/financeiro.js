@@ -3,8 +3,9 @@
 // sub-aba ASAAS, Buscar por valor, Cartão de crédito e Retorno do ASAAS (o código e o estado deles ficam em asaas.js;
 // os formulários vão para lá pelo main.js, pelo data-form).
 // Sem chamada nova: os atrasos vêm na abertura do app e o resto na mesma leitura da aba ASAAS (estado.asaas).
+// A Festa de Iemanjá é a exceção: lê os dois links da festa na conta A (GET ?lista=festaIemanja, estado.festa).
 
-import { estado, pode, carregarAsaas, acaoAsaas, avisar } from '../estado.js';
+import { estado, pode, carregarAsaas, carregarFesta, acaoAsaas, avisar } from '../estado.js';
 import { esc, toast } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
 import { cardAtrasos, cliquesAtrasos } from './giraAtrasos.js';
@@ -18,8 +19,8 @@ const badge = (s) => { const [t, c] = STATUS[s] || [s, '']; return `<span class=
 const editar = () => pode('asaas:editar');
 const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 
-const ui = { links: true, sel: {} };   // links: bloco aberto; sel: grupo → quadradinho aberto
-export function limpar() { ui.links = true; ui.sel = {}; limparAsaas(); }
+const ui = { links: true, sel: {}, festa: true, festaSel: {} };   // links/festa: bloco aberto; sel/festaSel: grupo → quadradinho aberto
+export function limpar() { ui.links = true; ui.sel = {}; ui.festa = true; ui.festaSel = {}; limparAsaas(); }
 
 // Junta em grupos mantendo a ordem em que aparecem (a lista já vem da mais nova para a mais antiga).
 function juntar(lista, chave) {
@@ -76,10 +77,52 @@ function cardLinks() {
     <div class="cp-bts"><button class="btn" data-act="finatualizar"><span aria-hidden="true">↻</span> Atualizar</button></div></div>`;
 }
 
+// Festa de Iemanjá: corrente e alunos (e quem pagou sem estar no cadastro), cada grupo com os quadradinhos
+// Pago / Pendente / Sem link; tocar abre a lista daquela situação.
+const FESTA_Q = [['pago', 'Pago', 'as-q-ok'], ['pendente', 'Pendente', 'as-q-pend'], ['sem', 'Sem link', 'as-q-canc']];
+const FESTA_G = [['corrente', 'Corrente'], ['alunos', 'Alunos'], ['fora', 'Fora do cadastro']];
+const TIPO = { integral: 'Integral', parcial: 'Parcial' };
+const data = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pt-BR') : '');
+function linhaFesta(p) {
+  const cs = p.cobrancas || [];
+  return `<li>
+    <span class="as-l1"><b>${esc(p.nome)}</b>${cs.map((c) => `<span class="badge ${c.status === 'pago' ? 'pleno' : 'new'}">${TIPO[c.tipo]} · ${c.status === 'pago' ? 'pago' : 'pendente'}</span>`).join('')}</span>
+    ${cs.map((c) => `<span class="as-l2 muted">${TIPO[c.tipo]} ${R(c.valor)}${c.status === 'pago' && c.pagoEm ? ' · pago ' + data(c.pagoEm) : c.vencimento ? ' · vence ' + data(c.vencimento) : ''}${c.link ? ` · <a href="${esc(c.link)}" target="_blank" rel="noopener">fatura</a>` : ''}</span>`).join('')}</li>`;
+}
+function grupoFesta(g, rot, ps) {
+  const sel = ui.festaSel[g];
+  const qs = g === 'fora' ? FESTA_Q.filter(([k]) => k !== 'sem') : FESTA_Q;
+  const lista = sel ? ps.filter((p) => p.situacao === sel) : [];
+  return `<div class="as-grupo"><div class="as-grupo-h"><b>${rot}</b><span class="muted">${plural(ps.length, 'pessoa', 'pessoas')}</span></div>
+    <div class="pf-of-totais as-quadros ${qs.length === 3 ? 'tres' : 'dois'}">${qs.map(([k, r, cls]) => {
+      const n = ps.filter((p) => p.situacao === k).length;
+      return `<button type="button" class="pf-of-total ${cls}${sel === k ? ' selecionado' : ''}" data-act="festaquadro" data-g="${g}" data-k="${k}" aria-expanded="${sel === k}" aria-label="${rot}: ${n} ${r.toLowerCase()}" ${n ? '' : 'disabled'}><b>${n}</b><span>${r}</span></button>`;
+    }).join('')}</div>
+    ${lista.length ? `<ul class="as-lista">${lista.map(linhaFesta).join('')}</ul>` : ''}</div>`;
+}
+function cardFesta() {
+  const F = estado.festa;
+  const titulo = '<h2><span aria-hidden="true">🌊</span> Festa de Iemanjá</h2>';
+  if (F === null) { carregarFesta(); estado.festa = undefined; }
+  if (!F) return `<div class="card adm adm-financeiro"><div class="grp-h">${titulo}</div><p class="muted" style="margin:0">Consultando o ASAAS…</p></div>`;
+  if (F.erro) return `<div class="card adm adm-financeiro"><div class="grp-h">${titulo}</div><p class="erro">${esc(F.erro)}</p><button class="btn" data-act="festaatualizar">Tentar de novo</button></div>`;
+  const todas = [...F.pessoas, ...F.fora];
+  const n = (k) => todas.filter((p) => p.situacao === k).length;
+  const cab = `<button class="grp-h dobra" data-act="festadobrar" aria-expanded="${ui.festa}">${titulo}
+    <span class="count">${plural(n('pago'), 'pago', 'pagos')} · ${plural(n('pendente'), 'pendente', 'pendentes')} <span class="seta" aria-hidden="true">${ui.festa ? '▾' : '▸'}</span></span></button>`;
+  if (!ui.festa) return `<div class="card adm adm-financeiro">${cab}</div>`;
+  const grupos = FESTA_G.map(([g, rot]) => [g, rot, todas.filter((p) => p.grupo === g)]).filter(([g, , ps]) => g !== 'fora' || ps.length);
+  return `<div class="card adm adm-financeiro">${cab}
+    ${F.avisos.map((a) => `<p class="muted" style="margin:0">${esc(a)}</p>`).join('')}
+    <div class="as-grupos">${grupos.map(([g, rot, ps]) => grupoFesta(g, rot, ps)).join('')}</div>
+    <p class="muted" style="margin:0;font-size:.85rem">Consultado ${quando(F.atualizadoEm)}.</p>
+    <div class="cp-bts"><button class="btn" data-act="festaatualizar"><span aria-hidden="true">↻</span> Atualizar</button></div></div>`;
+}
+
 export function render() {
   const A = estado.asaas;
   const asaas = A && !A.erro ? cardBusca() + cardCredito(A) + cardEventos(A) : '';
-  return `<section class="panel">${cardAtrasos({ financeiro: true })}${cardLinks()}${asaas}</section>`;
+  return `<section class="panel">${cardAtrasos({ financeiro: true })}${cardLinks()}${cardFesta()}${asaas}</section>`;
 }
 
 export const cliques = {
@@ -88,6 +131,9 @@ export const cliques = {
   findobrar() { ui.links = !ui.links; avisar(); },
   finquadro(el) { const g = el.dataset.g; ui.sel[g] = ui.sel[g] === el.dataset.k ? null : el.dataset.k; avisar(); },
   finatualizar() { estado.asaas = null; avisar(); },
+  festadobrar() { ui.festa = !ui.festa; avisar(); },
+  festaquadro(el) { const g = el.dataset.g; ui.festaSel[g] = ui.festaSel[g] === el.dataset.k ? null : el.dataset.k; avisar(); },
+  festaatualizar() { estado.festa = null; avisar(); },
   async fincancelar(el) { if (await acaoAsaas('cancelar', { id: el.dataset.id })) toast('Cobrança cancelada: os itens saíram do pedido e o estoque voltou.'); },
 };
 

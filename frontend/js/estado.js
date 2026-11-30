@@ -30,6 +30,7 @@ export const estado = {
   amaci: null,         // aba Amaci (GET /api/pessoas?lista=amaci)
   transparencia: null, // aba Transparência (GET /api/giras?lista=transparencia)
   asaas: null,         // aba ASAAS: root e quem tem a aba no perfil (GET /api/oferendas?lista=asaas)
+  festa: null,         // aba Financeiro, bloco Festa de Iemanjá (GET /api/oferendas?lista=festaIemanja)
   pedidos: null,       // sub-aba Pedidos (Compras, só quem administra): { pedidos, pendencias } (GET /api/oferendas?lista=pedidos)
   oraculo: null,       // aba Oráculo: agenda, horários ocupados e as consultas de quem está logado (GET /api/oferendas?lista=oraculo)
   diario: null,        // aba Diário: { publicada, root, dias: [{ data, dados }] } de quem está logado (GET /api/pessoas?lista=diario)
@@ -189,7 +190,7 @@ export async function carregarTudo() {
 
 // Listas das abas que dependem de quem está logado: trocar de pessoa busca de novo.
 function limparListasDaPessoa() {
-  Object.assign(estado, { oferendas: null, oferendasAnteriores: false, iemanja: null, ervas: null, guias: null, amaci: null, amaciPres: undefined, amaciVou: null, asaas: null, pedidos: null, transparencia: null, perfil: null,
+  Object.assign(estado, { oferendas: null, oferendasAnteriores: false, iemanja: null, ervas: null, guias: null, amaci: null, amaciPres: undefined, amaciVou: null, asaas: null, festa: null, pedidos: null, transparencia: null, perfil: null,
     anamnese: null, fotosPessoa: {}, curimba: null, minhaCurimba: null, videos: null, fotos: null, conduta: null, atrasos: null, usuarios: null,
     perfisCfg: null, senhas: null, eventosTipos: null, stPerfis: null, ervasHist: null, img: null, confirm: null });
 }

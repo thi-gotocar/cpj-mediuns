@@ -7332,4 +7332,20 @@ export const MIGRACOES = [
      return convites_listar();
    end;
    $$`,
+  // ================================================== v201: Festa de Iemanjá (aba Financeiro)
+  // Todos da corrente e os alunos ativos, com o hash do CPF, para ligar quem pagou pelos links da festa (api/_lib/festaIemanja.js).
+  `create or replace function festa_gente(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(x.j order by lower(x.nome)), '[]'::jsonb) from (
+       select pe.nome, jsonb_build_object('chave', 'p:' || pe.id::text, 'grupo', 'corrente', 'nome', pe.nome,
+                'celular', coalesce(pe.perfil -> 'info' ->> 'celular', ''),
+                'hash', coalesce((select c.hash from pessoas_cpf c where c.pessoa_id = pe.id and c.hash <> ''), '')) as j
+         from pessoas pe where pe.saida is null
+       union all
+       select al.nome, jsonb_build_object('chave', 'a:' || al.id::text, 'grupo', 'alunos', 'nome', al.nome,
+                'celular', coalesce(al.perfil -> 'info' ->> 'celular', ''),
+                'hash', coalesce((select c.hash from alunos_cpf c where c.aluno_id = al.id and c.hash <> ''), ''))
+         from alunos al where al.saida is null
+     ) x
+   $$`,
 ];

@@ -1907,6 +1907,8 @@ section.panel.gi-tela{gap:12px}
 .pf-of-totais.as-quadros{grid-template-columns:repeat(4,minmax(0,1fr))}
 .as-quadros .pf-of-total{background:var(--surface)}
 .pf-of-totais.as-quadros.cinco{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pf-of-totais.as-quadros.tres{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pf-of-totais.as-quadros.dois{grid-template-columns:repeat(2,minmax(0,1fr))}
 .gp-grupo-c{display:grid;gap:8px}
 .gp-grupo-c>.gp-status{margin-bottom:0}
 .pf-of-total.as-q-ok{--fn:var(--ok)}
