@@ -163,6 +163,9 @@ export function cardCompromissos() {
 // Eventos da sub-aba Eventos marcados "Mostrar na aba Geral" (ex.: a confraternização), de hoje em diante: um bloco
 // com ícone, data, nome, a descrição do evento, Vou / Não vou (só quem é da corrente responde) e + infos, que abre o
 // evento na aba Eventos. Quem não vê a sub-aba Eventos não vê o bloco.
+// Quem já confirmou (Vou) vê o convite compacto (data, nome e ✓ Vou); Ver mais abre o card inteiro (cvgAbertos).
+const cvgAbertos = new Set();
+export function alternarCvg(id) { if (cvgAbertos.has(id)) cvgAbertos.delete(id); else cvgAbertos.add(id); }
 export function cardEventosGeral() {
   if (estado.verComo) return '';
   const C = estado.cvGeral;
@@ -172,13 +175,20 @@ export function cardEventosGeral() {
     const minha = C.eu && e.pessoas.find((p) => p.chave === C.eu.chave);
     const r = minha?.resposta === 'desisti' ? 'nao' : minha?.resposta || '';
     const quando = e.data === hj ? 'Hoje' : dLong(e.data).replace(/^./, (c) => c.toUpperCase());
+    if (r === 'vou' && !cvgAbertos.has(e.id)) {
+      return `<div class="card cvg cvg-min"><div class="cvg-top"><span class="cvg-ico" aria-hidden="true">🎉</span>
+        <div class="cvg-tit"><p class="cvg-data">${esc(quando)}</p><h2 class="cvg-nome">${esc(e.nome)}</h2></div>
+        <span class="cvg-vou">✓ Vou</span></div>
+        <button type="button" class="btn link cvg-mais" data-act="cvgver" data-id="${e.id}" aria-expanded="false">Ver mais</button></div>`;
+    }
     const bt = (k, rot) => `<button type="button" class="btn cvg-bt ${k}${r === k ? ' sel' : ''}" data-act="cvgresp" data-id="${e.id}" data-v="${k}" aria-pressed="${r === k}">${rot}</button>`;
     const status = r === 'vou' ? '<p class="cvg-st vou">✓ Presença confirmada. Te esperamos!</p>' : r === 'nao' ? '<p class="cvg-st nao">Você avisou que não vai.</p>' : '';
     return `<div class="card cvg"><div class="cvg-top"><span class="cvg-ico" aria-hidden="true">🎉</span>
         <div class="cvg-tit"><p class="cvg-data">${esc(quando)}</p><h2 class="cvg-nome">${esc(e.nome)}</h2></div></div>
       ${e.descricao ? `<p class="cvg-desc">${esc(e.descricao)}</p>` : ''}
       ${C.eu ? `<div class="cvg-bts">${bt('vou', '🙌 Vou')}${bt('nao', 'Não vou')}</div>${status}` : ''}
-      <button type="button" class="btn link cvg-mais" data-act="cvgmais" data-id="${e.id}">+ infos</button></div>`;
+      <button type="button" class="btn link cvg-mais" data-act="cvgmais" data-id="${e.id}">+ infos</button>
+      ${r === 'vou' ? `<button type="button" class="btn link cvg-mais" data-act="cvgver" data-id="${e.id}" aria-expanded="true">Ver menos</button>` : ''}</div>`;
   }).join('');
 }
 

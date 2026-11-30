@@ -2963,6 +2963,11 @@ button.am-vou-tg{text-decoration:underline dotted;text-underline-offset:3px}
 .cvg-st.vou{color:var(--ok);font-weight:700}
 .cvg-st.nao{color:var(--muted)}
 .cvg-mais{justify-self:center}
+.cvg-min{gap:4px;padding-top:12px;padding-bottom:6px}
+.cvg-min .cvg-ico{width:40px;height:40px;font-size:1.3rem}
+.cvg-min .cvg-tit{flex:1}
+.cvg-min .cvg-nome{font-size:1.05rem}
+.cvg-vou{flex:none;padding:4px 10px;border-radius:999px;background:var(--ok);color:var(--accent-ink);font-size:.85rem;font-weight:700}
 .cv-desc{margin:0;white-space:pre-line;line-height:1.45}
 .cv-desc-campo textarea{resize:vertical}
 .cv-geral-sw{margin-left:auto}
