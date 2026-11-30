@@ -11,24 +11,28 @@ import { amacisEmDestaque, caixaAmaci } from './giraAmaci.js';
 
 // Aba Gira: gira dos próximos 30 dias; amaci, evento, aviso e os tipos novos, todos os futuros.
 // amaci: os amacis (até 3) viram uma caixa de destaque no lugar da linha, com ✓ ✕ (corrente) ou a presença (alunos).
-export function cardSemana({ ocultarAvisos = false, amaci = false } = {}) {
+// gira ({ g, html }): o "Você nesta gira" entra como caixa de destaque na data da gira, no lugar do evento Gira do mesmo
+// dia, e aparece sempre (mesmo fora dos três primeiros e dos 30 dias).
+export function cardSemana({ ocultarAvisos = false, amaci = false, gira = null } = {}) {
   const hj = hoje();
   const eventos = ocultarAvisos ? estado.eventos.filter((e) => e.tipo !== 'aviso') : estado.eventos;
   // Orixás (DIAS_ORIXAS): só no próprio dia. Aniversariantes (dia/mês do Perfil, com 🎈🎂 antes do nome): de ontem, hoje e amanhã.
   // No mesmo dia: eventos, depois orixás, depois aniversários.
   const ordem = (e) => (e.niver ? 2 : e.orixa ? 1 : 0);
   const prox = proximosEventos(eventos, hj);
+  const itemGira = gira && { data: gira.g.data, giraEu: true };
   const evs = ocultarAvisos
     ? [...new Set([...eventosDoTopo(eventos, hj), ...prox])].sort((a, b) => a.data.localeCompare(b.data))
-    : [...new Set([...eventosDoTopo(eventos, hj), ...prox]), ...orixasDoDia(hj), ...aniversariosPerto(hj)].sort((a, b) => a.data.localeCompare(b.data) || ordem(a) - ordem(b));
+    : [...[...new Set([...eventosDoTopo(eventos, hj), ...prox])].filter((e) => !(itemGira && e.tipo === 'gira' && e.data === itemGira.data)),
+      ...(itemGira ? [itemGira] : []), ...orixasDoDia(hj), ...aniversariosPerto(hj)].sort((a, b) => a.data.localeCompare(b.data) || ordem(a) - ordem(b));
   // Cada evento: "folhinha" com o dia da semana (ou HOJE) e a data, o nome e o tipo num selo à direita.
   const semana = (d) => (d === hj ? 'Hoje' : pd(d).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '').replace(/^./, (c) => c.toUpperCase()));
   const tipo = (e) => (e.niver ? ['niver', 'Aniversário'] : e.orixa ? ['orixa', 'Orixá'] : [e.tipo || 'evento', rotuloTipo(e)]);
-  // Mostra os três próximos (e o próximo amaci em destaque, se vier depois); "Ver mais" mostra todos e "Ver menos" volta.
+  // Mostra os três próximos (e o próximo amaci em destaque, se vier depois); "Ver mais" (embaixo da lista) mostra todos e "Ver menos" volta.
   const destaque = amaci ? amacisEmDestaque(evs, hj) : new Set();
   const todos = !!estado.evsTodos;
   const primeiroAmaci = evs.find((e) => destaque.has(e.id));
-  const lista = todos ? evs : evs.filter((e, i) => i < 3 || e === primeiroAmaci);
+  const lista = todos ? evs : evs.filter((e, i) => i < 3 || e === primeiroAmaci || e === itemGira);
   const mais = (todos ? evs.length > 3 : evs.length > lista.length) ? `<button class="btn link small evs-mais" data-act="evsmais" aria-expanded="${todos}">${todos ? 'Ver menos' : 'Ver mais'}</button>` : '';
   // Root: WhatsApp com a imagem dos aniversariantes de hoje (só aparece quando há algum).
   const niver = !ocultarAvisos && pode('usuarios:gerenciar') && aniversariantesDoDia(estado.pessoas, hj).length
@@ -38,20 +42,22 @@ export function cardSemana({ ocultarAvisos = false, amaci = false } = {}) {
   const cadastra = !ocultarAvisos && pode('usuarios:gerenciar') && !estado.verComo;
   const cadAberto = cadastra && !!estado.evCadastro;
   const btCad = cadastra ? `<button class="btn small evs-cad" data-act="evcadastro" aria-expanded="${cadAberto}">${cadAberto ? 'Fechar' : '＋ Evento'}</button>` : '';
-  return `<div class="card ev-semana"><div class="grp-h"><h2 class="evs-tit"><span aria-hidden="true">📅</span> Eventos</h2><span class="or-cab-d">${niver}${mais}${btCad}${evs.length ? `<span class="evs-qtd">${evs.length}</span>` : ''}</span></div>
+  // 📲 no cabeçalho abre, no fim do card, o link para assinar os eventos no calendário do celular.
+  const btCal = estado.verComo ? '' : `<button class="btn small evs-cal-ico${estado.evsCal ? ' ativo' : ''}" data-act="evscal" aria-expanded="${!!estado.evsCal}" title="Pôr os eventos no calendário do celular" aria-label="Pôr os eventos no calendário do celular">📲</button>`;
+  return `<div class="card ev-semana"><div class="grp-h"><h2 class="evs-tit"><span aria-hidden="true">📅</span> Eventos</h2><span class="or-cab-d">${niver}${btCad}${btCal}${evs.length ? `<span class="evs-qtd">${evs.length}</span>` : ''}</span></div>
     ${cadAberto ? `<div class="evs-cadastro ev-grupo" data-tela="eventos">${blocosEventos(true)}${blocoTipos()}</div>` : ''}
-    ${lista.length ? `<div class="evs-lista">${lista.map((e) => { if (destaque.has(e.id)) return caixaAmaci(e, hj); const [k, rot] = tipo(e); return `<div class="evs-l${e.data === hj ? ' hoje' : ''}">
+    ${lista.length ? `<div class="evs-lista">${lista.map((e) => { if (e === itemGira) return gira.html; if (destaque.has(e.id)) return caixaAmaci(e, hj); const [k, rot] = tipo(e); return `<div class="evs-l${e.data === hj ? ' hoje' : ''}">
         <span class="evs-data"><span class="evs-sem">${semana(e.data)}</span><b>${dataCurta(e.data)}</b></span>
         <span class="evs-nome">${e.niver ? '<span class="evs-niver" aria-hidden="true">🎈🎂</span> ' : ''}${esc(e.nome)}</span>
         <span class="evs-tipo ${k}">${rot}</span></div>`; }).join('')}</div>`
       : '<p class="muted" style="margin:0;font-size:.88rem">Nenhum evento cadastrado.</p>'}
-    ${estado.verComo ? '' : calendarioCelular()}</div>`;
+    ${mais}${estado.verComo ? '' : calendarioCelular()}</div>`;
 }
 
-// No fim do card (com ou sem o Ver mais): assinar os eventos no calendário do celular (o link é de quem está logado: alunos veem os da turma).
+// No fim do card (aberto pelo 📲 do cabeçalho, com ou sem o Ver mais): assinar os eventos no calendário do celular (o link é de quem está logado: alunos veem os da turma).
 export const linkEventosCal = (L, proto = location.protocol) => `${proto}//${location.host}/api/giras?lista=eventos-ics&p=${L.p}&chave=${L.chave}`;
 function calendarioCelular() {
-  if (!estado.evsCal) return '<button class="btn small evs-cal" data-act="evscal" aria-expanded="false">📲 Pôr os eventos no calendário do celular</button>';
+  if (!estado.evsCal) return '';
   const L = estado.evsLink;
   const corpo = !L ? '<p class="muted evs-cal-dica">Gerando o link…</p>' : `
     <a class="btn small" href="${linkEventosCal(L, 'webcal:')}">iPhone (app Calendário)</a>
@@ -72,7 +78,7 @@ export function cardOracoes({ aluno = false } = {}) {
   // Admin da aba Gira: WhatsApp com a imagem dos pedidos (abre uma janela com a prévia).
   const wa = !aluno && L.length && pode('giras:editar') ? `<button class="btn small or-wa" data-act="oraabrir" title="Mandar os pedidos de oração no WhatsApp"><span class="wa-ico" aria-hidden="true">${ICONE_WHATS}</span> WhatsApp</button>` : '';
   let h = `<div class="card ev-semana or-card"><div class="or-cab"><button class="grp-h dobra or-dobra" data-act="dobrarcard" data-k="oracoes" aria-expanded="${expandido}">
-    <h2 class="evs-tit"><span aria-hidden="true">❤️</span> Orações</h2><span class="count">${L.length} <span class="seta" aria-hidden="true">${expandido ? '▾' : '▸'}</span></span></button>${wa}</div>`;
+    <h2 class="evs-tit"><span aria-hidden="true">❤️</span> Orações</h2><span class="count"><span class="evs-qtd">${L.length}</span> <span class="seta" aria-hidden="true">${expandido ? '▾' : '▸'}</span></span></button>${wa}</div>`;
   if (expandido && L.length) {
     h += `<div class="evs-lista or-lista">${L.map((o) => {
       const conf = estado.confirm === 'or:' + o.id;

@@ -289,7 +289,8 @@ export function render() {
   const g = giraDaGeral();
   if (g && prefs.data !== g.data) prefs.data = g.data;
   const eu = g && estado.me?.pessoaId ? blocoEu(g) : '';
-  return `<section class="panel geral">${cardVitrine()}${cardDoacaoVitrine()}${cardEventosGeral()}${cardAtrasos()}${eu}${cardFilaCorrente()}${cardAulaCurimba()}${cardCompromissos()}${cardSemana({ amaci: true })}${cardOracoes()}${cardConduta()}</section>`;
+  // A gira (Você nesta gira) fica dentro do card 📅 Eventos, na data dela.
+  return `<section class="panel geral">${cardVitrine()}${cardDoacaoVitrine()}${cardEventosGeral()}${cardAtrasos()}${cardFilaCorrente()}${cardAulaCurimba()}${cardCompromissos()}${cardSemana({ amaci: true, gira: eu ? { g, html: eu } : null })}${cardOracoes()}${cardConduta()}</section>`;
 }
 
 // Cadastro novo pelo login (aluno sem turma): boas-vindas enquanto a administração libera o acesso.
@@ -723,7 +724,7 @@ export const cliques = {
     window.scrollTo(0, 0);
   },
   vitrinecomprar(el) { estado.guiaAbrir = el.dataset.id; prefs.tab = 'guias'; salvarPrefs(); avisar(); window.scrollTo(0, 0); },
-  // Fim do card 📅 Eventos: o link para assinar os eventos no calendário do celular.
+  // 📲 do card 📅 Eventos: abre e fecha, no fim do card, o link para assinar os eventos no calendário do celular.
   async evscal() {
     estado.evsCal = !estado.evsCal; avisar();
     if (estado.evsCal && !estado.evsLink) {

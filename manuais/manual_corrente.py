@@ -51,6 +51,7 @@ gira = bloco(
   h3('1. Eventos'),
   P('Mostra as próximas giras (até 30 dias), os avisos e eventos da casa, o amaci da semana e os <b>aniversariantes da semana</b> (de domingo a sábado). O dia de hoje aparece destacado.'),
   h3('2. Você nesta gira'),
+  P('Fica <b>dentro do bloco Eventos</b>, numa caixa azul na data da gira, com o nome da gira, em quantos dias ela é e o orixá.'),
   P('Mostra o seu nome e a sua função. Antes do sorteio pode aparecer <b>“Possivelmente:”</b> antes da função, porque ela ainda pode mudar no dia (por exemplo, um médium de passe que vai cambonar). Quando a função do dia é diferente do cadastro, aparece <b>“hoje: …”</b> ao lado.'),
   P('Enquanto a escala não sai, aparece o aviso <b>“Sorteio de escala pendente da Michelle”</b>, com a data prevista. Depois que a escala é publicada, aparece com quem você trabalha:'),
   lista([

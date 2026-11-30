@@ -1,9 +1,10 @@
-// Aba Gira: bloco "Você nesta gira" de quem está logado.
+// Aba Geral: "Você nesta gira" de quem está logado, numa caixa de destaque dentro do card 📅 Eventos.
 
 import { tituloGira, ehCurimba, orixaDaGira, limpezaDaGira, status, presencaDe, naGira, pessoaNaGira, pessoasDe, licencaEm, funcaoNaGira, podeDeclararAusencia, statusMarcado, guiaNaGira, podeEscolherEntidade, linhasParaEscolher, entidadeEscolhida } from '/shared/regras.js';
 import { estado, pode, nome, girasLista, carregarFoto } from '../estado.js';
 import { config } from '/shared/config.js';
-import { esc, dDM, hoje, iniciais } from '../util.js';
+import { esc, dDM, hoje, iniciais, pd } from '../util.js';
+import { dataCurta } from '/shared/eventos.js';
 import { htmlStatus } from './giraComum.js';
 
 const ROTULO_FUNCAO = { medium: 'Médium', extra: 'At. Extra', cambone: 'Cambone', passe: 'Médium de passe', senha: 'Senha', curimba: 'Curimba' };
@@ -24,10 +25,16 @@ export function blocoEu(g) {
     <div class="eu-nome"><b>${esc(p.nome)}</b></div>
     <div class="eu-tags">${possivel ? '<span class="muted eu-poss">Possivelmente:</span>' : ''}<span class="tag">${ROTULO_FUNCAO[p.funcao] || p.funcao}</span>${convertido}</div>
   </div></div>`;
-  // Título do bloco: o nome da gira (igual ao da aba Gira) à esquerda e a data à direita.
-  const cabeca = `<div class="datehead eu-cab"><div class="grp-h eu-h"><span class="dia gira-nome">${esc(tituloGira(g))}</span><span class="eu-gira">${dDM(g.data)}</span></div>${orixaDaGira(g) ? `<span class="ent">Orixá: ${esc(orixaDaGira(g))}</span>` : ''}</div>`;
-  if (!naGira(cad, g)) return `<div class="card eu">${cabeca}
-    ${identidade()}<p class="eu-nota muted">${cad.entrada && cad.entrada > g.data ? `Sua entrada na corrente é em ${dDM(cad.entrada)}/${cad.entrada.slice(0, 4)}. Esta gira ainda não conta para você.` : 'Esta gira não conta para você.'}</p></div>`;
+  // Caixa de destaque dentro do card 📅 Eventos da Geral, no lugar da linha da gira: a "folhinha" da data, o nome da gira
+  // (igual ao da aba Gira) e, embaixo, em quantos dias e o orixá.
+  const hj = hoje();
+  const dias = Math.round((pd(g.data) - pd(hj)) / 864e5);
+  const semana = g.data === hj ? 'Hoje' : pd(g.data).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '').replace(/^./, (c) => c.toUpperCase());
+  const sub = [dias === 1 ? 'Amanhã' : dias > 1 ? `Em ${dias} dias` : '', orixaDaGira(g) ? `Orixá: ${esc(orixaDaGira(g))}` : ''].filter(Boolean).join(' · ');
+  const cabeca = `<span class="gr-rot">Gira · você nesta gira</span><div class="gr-top"><span class="evs-data"><span class="evs-sem">${semana}</span><b>${dataCurta(g.data)}</b></span>
+    <span class="gr-nome"><b class="gira-nome">${esc(tituloGira(g))}</b>${sub ? `<small class="muted">${sub}</small>` : ''}</span></div>`;
+  const caixa = (corpo) => `<div class="gr-dest eu${g.data === hj ? ' hoje' : ''}">${cabeca}${corpo}</div>`;
+  if (!naGira(cad, g)) return caixa(`${identidade()}<p class="eu-nota muted">${cad.entrada && cad.entrada > g.data ? `Sua entrada na corrente é em ${dDM(cad.entrada)}/${cad.entrada.slice(0, 4)}. Esta gira ainda não conta para você.` : 'Esta gira não conta para você.'}</p>`);
   const curimba = ehCurimba(p);
   const rootVinculado = estado.me?.papel === 'root' && p.id === estado.me.pessoaId;
   // Quem tem um perfil (Acessos e perfis) e entrou pela corrente também declara a própria ausência.
@@ -127,7 +134,6 @@ export function blocoEu(g) {
   const Lp = g.evento ? null : limpezaDaGira(estado.pessoas, g, girasLista());
   if (Lp && st !== 'lic') {
     // "Hoje" só no dia da gira; antes dele, é a próxima gira; gira que já passou fala no passado.
-    const hj = hoje();
     const quando = g.data === hj ? 'hoje' : g.data > hj ? 'proxima' : 'passou';
     const TXT = {
       turma: { hoje: 'Hoje é sua turma de limpeza.', proxima: 'Próxima gira é a sua turma da limpeza.', passou: 'Nesta gira era a sua turma da limpeza.' },
@@ -145,9 +151,8 @@ export function blocoEu(g) {
         <select id="eu-ent" data-act="minhaentidade" aria-label="Entidade que você vai atender nesta gira"><option value="">— escolha —</option>${linhasParaEscolher(g).map(([k, l]) => `<option value="${k}" ${k === escolhida ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`
     : '';
   const convertido = funcao !== p.funcao && st !== 'lic' ? ` <span class="badge rep">hoje: ${ROTULO_FUNCAO[funcao] || funcao}</span>` : '';
-  return `<div class="card eu">${cabeca}
-    ${identidade(convertido + selo, !sorteado && !['medium', 'cambone'].includes(p.funcao))}
+  return caixa(`${identidade(convertido + selo, !sorteado && !['medium', 'cambone'].includes(p.funcao))}
     ${comboEntidade}
     ${(funcao === 'medium' || funcao === 'extra') && st !== 'lic' && guiaNaGira(p, g) ? `<div class="eu-l eu-guia"><span class="muted">Guia de atendimento:</span> <b>${esc(guiaNaGira(p, g))}</b></div>` : ''}
-    ${L.join('')}</div>`;
+    ${L.join('')}`);
 }

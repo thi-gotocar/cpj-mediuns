@@ -618,7 +618,6 @@ body.deslogado header.top{min-height:0;padding-bottom:0}
 .data-linha #f-data::-webkit-date-and-time-value{text-align:left}
 .prox-campo{display:grid;gap:4px;font-size:.85rem;flex:0 0 auto}
 #f-data{height:44px}
-.card.eu{border-left:4px solid var(--accent);display:grid;gap:12px}
 /* Você nesta gira (médium de passe): uma parte por papel, com título e a cor da função à esquerda */
 .eu-sec{display:grid;gap:6px;border-left:3px solid var(--fn,var(--line));padding-left:10px}
 .eu-sec + .eu-sec{margin-top:4px}
@@ -923,24 +922,20 @@ body.deslogado .rodape{display:none}
 :is(.of-pct,.of-medp,.of-res).meio{--faixa:var(--warn)}
 :is(.of-pct,.of-medp,.of-res).baixo{--faixa:var(--off)}
 .of-pct-aviso{margin:6px 0 0;font-size:.85rem;color:var(--ink)}
-/* Você nesta gira: nome da gira à esquerda e data num balão branco à direita */
-.eu-h{align-items:flex-start;gap:10px;flex-wrap:nowrap;margin-bottom:0}
-.eu-cab{padding-bottom:12px;border-bottom:1px dashed color-mix(in srgb,var(--muted) 55%,var(--line))}
-.eu-cab .dia{flex:1 1 auto;min-width:0;font-size:1.3rem;line-height:1.25;overflow-wrap:anywhere}
-.eu-gira{flex:none;background:#fff;color:#1b1b1b;border:1px solid #eadfcd;border-radius:999px;padding:4px 14px;box-shadow:0 2px 8px rgba(120,90,40,.12);font-weight:700;line-height:1.3}
 .eu-aus-box{display:grid;gap:6px}
 .eu-aus-aviso{margin:0;font-size:.85rem;line-height:1.4}
 .eu-aus{display:flex;align-items:center;gap:8px;margin:0}
 .eu-aus select{flex:1 1 180px}
 .eu-aus{flex-wrap:wrap}
 .eu-trava{margin:0;font-size:.82rem}
-@media(max-width:520px){.eu-gira{padding:4px 10px}}
 @media(max-width:420px){.eu-avatar{width:54px;height:54px}.eu-l{font-size:.9rem}.eu-aus{align-items:flex-start}.eu-aus select{flex:1 1 100%;width:100%}}
 /* Eventos da semana (topo da aba Gira) */
 /* Aba Gira → 📅 Eventos: cada evento numa caixinha com a "folhinha" da data, o nome e o tipo à direita */
 .ev-semana{gap:10px;padding-block:14px;border-top:4px solid var(--accent)}
 .evs-tit{font-size:1.1rem}
 .evs-cal{align-self:flex-start}
+.evs-mais{align-self:center}
+.evs-cal-ico{padding:4px 8px;font-size:1rem;line-height:1}.evs-cal-ico.ativo{border-color:var(--accent);background:var(--accent-soft)}
 .evs-cal-box{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .evs-cal-box .evs-cal{flex-basis:100%}.evs-cal-box a.btn{text-decoration:none}
 .evs-cal-dica{flex-basis:100%;margin:0;font-size:.82rem}
@@ -1540,7 +1535,7 @@ button.eu-av{cursor:zoom-in}
 .or-lista{max-height:none;overflow:visible}
 .or-l{align-items:flex-start}
 .or-txt{white-space:pre-line;font-weight:500;align-self:center}
-.or-dir{flex:none;display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-left:auto}
+.or-dir{flex:none;display:flex;align-items:center;gap:6px;margin-left:auto}
 /* Vela e Excluir no tamanho dos selos dos Eventos */
 .btn.or-bt{font-size:.72rem;font-weight:700;line-height:inherit;border-radius:20px;padding:1px 8px;min-height:0}
 .btn.or-vela{white-space:nowrap}
@@ -2794,7 +2789,20 @@ div.pf-of-total{cursor:default}
 .am-d-rot{font-size:.7rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ok)}
 .am-d-top{display:flex;gap:10px;align-items:center}
 .am-d-nome{display:flex;flex-direction:column;align-items:flex-start;flex:1;min-width:0;overflow-wrap:break-word}
-.evs-lista:has(.am-dest){max-height:none;overflow:visible}
+.evs-lista:has(.am-dest),.evs-lista:has(.gr-dest){max-height:none;overflow:visible}
+/* Você nesta gira: caixa de destaque azul no card 📅 Eventos da Geral, na data da gira (mesmo formato da do amaci) */
+.gr-dest{flex:none;display:grid;gap:12px;margin:6px 0;padding:10px;border-radius:12px;background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line))}
+.gr-dest.hoje{border-color:var(--gold)}
+.gr-dest.hoje .evs-data{background:var(--gold);color:var(--surface)}
+.gr-rot{font-size:.7rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.gr-top{display:flex;gap:10px;align-items:center}
+.gr-nome{display:flex;flex-direction:column;align-items:flex-start;flex:1;min-width:0;overflow-wrap:break-word}
+.gr-nome .gira-nome{font:700 1.08rem var(--f-display);line-height:1.25}
+.gr-nome small{font-size:.82rem}
+.gr-dest .eu-identidade{padding-top:12px;border-top:1px dashed color-mix(in srgb,var(--accent) 35%,var(--line))}
+.gr-dest .eu-avatar{width:48px;height:48px}
+.gr-dest .eu-avatar>span{font-size:1rem}
+.gr-dest .eu-nome{font-size:1rem}
 .am-vou{display:grid;gap:8px}
 .am-vou-l{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .am-ck{display:flex;gap:6px;flex:none}
