@@ -1,0 +1,167 @@
+// Bloco 🌊 Festa de Iemanjá: quem da corrente e dos alunos (por turma) pagou pelos links da festa no ASAAS (conta A).
+// Aparece na aba Financeiro (admins, com o interruptor e o Período e descrições) e no topo da sub-aba Iemanjá das Oferendas
+// (todos; quem não é admin vê só nome e situação). Os dois lugares usam o mesmo estado.festa (GET ?lista=festaIemanja) e o
+// mesmo ui. Os cliques entram pelo financeiro.js e pelo iemanja.js; o formulário (data-form="festacfg"), pelo main.js.
+
+import { estado, carregarFesta, salvarFesta, avisar } from '../estado.js';
+import { esc, toast } from '../util.js';
+import { centavos, reais } from '/shared/ervas.js';
+import { ICONE_WHATS } from './giraComum.js';
+
+const R = (v) => reais(centavos(v));
+const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
+
+// festa: bloco aberto; festaSel: grupo → quadradinho aberto; festaCfg: Período e descrições aberto
+const ui = { festa: true, festaSel: {}, festaCfg: false };
+export function limpar() { ui.festa = true; ui.festaSel = {}; ui.festaCfg = false; }
+
+// Festa de Iemanjá: corrente e alunos (e quem pagou sem estar no cadastro), cada grupo com os quadradinhos
+// Pago / Pendente / Sem link; tocar abre a lista daquela situação.
+const FESTA_Q = [['pago', 'Pago', 'as-q-ok'], ['pendente', 'Pendente', 'as-q-pend'], ['sem', 'Sem link', 'as-q-canc']];
+const SIT_TXT = { pago: ['✅', 'Pagos'], pendente: ['⏳', 'Pendentes'], sem: ['⬜', 'Sem link'] };
+// Grupos na ordem da tela: Corrente, os alunos por turma (sem turma por último) e, se houver, Fora do cadastro.
+// → [[chave, rótulo, pessoas]]; a chave guarda o quadradinho aberto de cada grupo.
+function gruposFesta(todas) {
+  const turmas = [...new Set(todas.filter((p) => p.grupo === 'alunos').map((p) => p.turma || ''))]
+    .sort((a, b) => (!a) - (!b) || a.localeCompare(b, 'pt-BR', { numeric: true }));
+  return [
+    ['corrente', 'Corrente', todas.filter((p) => p.grupo === 'corrente')],
+    ...turmas.map((t) => ['a:' + t, t ? `Alunos · ${t}` : 'Alunos sem turma', todas.filter((p) => p.grupo === 'alunos' && (p.turma || '') === t)]),
+    ['fora', 'Fora do cadastro', todas.filter((p) => p.grupo === 'fora')],
+  ].filter(([g, , ps]) => g === 'corrente' || ps.length);
+}
+const linkWhats = (texto, rotulo) => `<a class="btn small wa-bt" href="https://wa.me/?text=${encodeURIComponent(texto)}" target="_blank" rel="noopener"><span class="wa-ico" aria-hidden="true">${ICONE_WHATS}</span> ${rotulo}</a>`;
+// Texto de uma lista aberta (um grupo, uma situação): nome e, de quem gerou, tipo, valor e quando pagou ou vence.
+function textoLista(rot, sit, lista) {
+  const [ico, nome] = SIT_TXT[sit];
+  return [`*Festa de Iemanjá · ${rot}* · ${ico} ${nome} (${lista.length})`, ...lista.map((p) => `• ${p.nome}${(p.cobrancas || []).map((c) =>
+    ` — ${TIPO[c.tipo]} ${R(c.valor)}${c.status === 'pago' ? (c.pagoEm ? ' pago ' + data(c.pagoEm) : ' pago') : c.vencimento ? ' vence ' + data(c.vencimento) : ' pendente'}`).join('')}`)].join('\n');
+}
+// Resumo de tudo: por grupo, quantos e quem em cada situação.
+function textoResumo(F, grupos) {
+  const linhas = [`*Festa de Iemanjá* (cobranças de ${data(F.periodo.de)} a ${data(F.periodo.ate)})`];
+  for (const [g, rot, ps] of grupos) {
+    linhas.push('', `*${rot}*`);
+    for (const k of g === 'fora' ? ['pago', 'pendente'] : ['pago', 'pendente', 'sem']) {
+      const nomes = ps.filter((p) => p.situacao === k).map((p) => p.nome);
+      linhas.push(`${SIT_TXT[k][0]} ${SIT_TXT[k][1]} (${nomes.length})${nomes.length ? ': ' + nomes.join(', ') : ''}`);
+    }
+  }
+  return linhas.join('\n');
+}
+const TIPO = { integral: 'Integral', parcial: 'Parcial' };
+const data = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pt-BR') : '');
+function linhaFesta(p) {
+  const cs = p.cobrancas || [];
+  return `<li>
+    <span class="as-l1"><b>${esc(p.nome)}</b>${cs.map((c) => `<span class="badge ${c.status === 'pago' ? 'pleno' : 'new'}">${TIPO[c.tipo]} · ${c.status === 'pago' ? 'pago' : 'pendente'}</span>`).join('')}</span>
+    ${cs.map((c) => `<span class="as-l2 muted">${TIPO[c.tipo]} ${R(c.valor)}${c.status === 'pago' && c.pagoEm ? ' · pago ' + data(c.pagoEm) : c.vencimento ? ' · vence ' + data(c.vencimento) : ''}${c.link ? ` · <a href="${esc(c.link)}" target="_blank" rel="noopener">fatura</a>` : ''}</span>`).join('')}</li>`;
+}
+function grupoFesta(g, rot, ps) {
+  const sel = ui.festaSel[g];
+  const qs = g === 'fora' ? FESTA_Q.filter(([k]) => k !== 'sem') : FESTA_Q;
+  const lista = sel ? ps.filter((p) => p.situacao === sel) : [];
+  return `<div class="as-grupo"><div class="as-grupo-h"><b>${esc(rot)}</b><span class="muted">${plural(ps.length, 'pessoa', 'pessoas')}</span></div>
+    <div class="pf-of-totais as-quadros ${qs.length === 3 ? 'tres' : 'dois'}">${qs.map(([k, r, cls]) => {
+      const n = ps.filter((p) => p.situacao === k).length;
+      return `<button type="button" class="pf-of-total ${cls}${sel === k ? ' selecionado' : ''}" data-act="festaquadro" data-g="${esc(g)}" data-k="${k}" aria-expanded="${sel === k}" aria-label="${esc(rot)}: ${n} ${r.toLowerCase()}" ${n ? '' : 'disabled'}><b>${n}</b><span>${r}</span></button>`;
+    }).join('')}</div>
+    ${lista.length ? `<ul class="as-lista">${lista.map(linhaFesta).join('')}</ul>
+    <div class="cp-bts">${linkWhats(textoLista(rot, sel, lista), 'Enviar esta lista')}</div>` : ''}</div>`;
+}
+// Interruptor das consultas e Período e descrições: só quem tem ASAAS → Editar (o servidor confere); os outros veem o período.
+function configFesta(F) {
+  const C = F.config;
+  const periodo = `Cobranças criadas de ${data(C.de)} a ${data(C.ate)}.`;
+  if (!F.podeEditar) return `<p class="muted" style="margin:0;font-size:.85rem">${periodo}</p>`;
+  return `<label class="of-sw"><input type="checkbox" role="switch" data-act="festaativo" ${C.ativo ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Consultar o ASAAS</b></label>
+    <div class="as-sub"><button type="button" class="as-sub-h" data-act="festacfg" aria-expanded="${ui.festaCfg}"><b>⚙️ Período, descrições e link para pagar</b>
+      <span class="as-sub-x">${data(C.de)} a ${data(C.ate)} <span class="seta" aria-hidden="true">${ui.festaCfg ? '▾' : '▸'}</span></span></button>
+    ${ui.festaCfg ? `<form class="as-sub-c" data-form="festacfg" autocomplete="off" style="display:grid;gap:8px;padding-top:10px">
+      <p class="muted" style="margin:0;font-size:.85rem">Período pela data em que a cobrança foi criada no ASAAS. Descrição: o nome do link de pagamento na conta A (vale também o começo da descrição da cobrança). Trocar o período ou uma descrição lê tudo de novo.</p>
+      <div class="as-datas"><label class="field">De<input type="date" name="de" value="${esc(C.de)}" required></label><label class="field">Até<input type="date" name="ate" value="${esc(C.ate)}" required></label></div>
+      <label class="field">Descrição do link Integral<input type="text" name="integral" value="${esc(C.nomes.integral)}" maxlength="120" required></label>
+      <label class="field">Descrição do link Pagamento Parcial<input type="text" name="parcial" value="${esc(C.nomes.parcial)}" maxlength="120" required></label>
+      <label class="field">Link do botão "Pagar a festa" (sub-aba Iemanjá; vazio tira o botão)<input type="url" name="pagarLink" value="${esc(C.pagarLink || '')}" placeholder="https://www.asaas.com/..."></label>
+      <label class="field">Valor mostrado no botão (R$)<input type="text" name="pagarValor" inputmode="decimal" value="${C.pagarValor ? String(C.pagarValor).replace('.', ',') : ''}" placeholder="120,00"></label>
+      <div class="cp-bts"><button class="btn primary" type="submit">Salvar</button></div>
+    </form>` : ''}</div>`;
+}
+// Botão para pagar (só na sub-aba Iemanjá): abre a página do link de pagamento do ASAAS. Some para quem já consta como pago.
+function pagarFesta(F) {
+  if (!F.pagar?.link) return '';
+  const sit = F.minha?.situacao;
+  if (sit === 'pago') return '<p class="muted" style="margin:0">✅ Seu pagamento da festa já consta como pago.</p>';
+  const valor = F.pagar.valor ? ' · ' + R(F.pagar.valor) : '';
+  return `<div style="display:grid;gap:6px">
+    ${sit === 'pendente' ? '<p class="muted" style="margin:0">⏳ Você já gerou uma cobrança da festa; falta pagar.</p>' : ''}
+    <a class="btn primary" href="${esc(F.pagar.link)}" target="_blank" rel="noopener" style="text-decoration:none"><span aria-hidden="true">💳</span> Pagar a festa${valor}</a>
+    <p class="muted" style="margin:0;font-size:.85rem">Abre a página de pagamento do ASAAS. Use o mesmo CPF do seu Perfil, para o seu nome aparecer como pago aqui.</p></div>`;
+}
+
+// onde: 'financeiro' (bloco ADMIN FINANCEIRO, com o interruptor e o Período e descrições) ou 'iemanja' (sub-aba Iemanjá das
+// Oferendas, para todos). Quem não é admin recebe do servidor só nome, grupo, turma e situação.
+export function cardFesta(onde) {
+  const F = estado.festa;
+  const fin = onde === 'financeiro';
+  const card = fin ? 'card adm adm-financeiro' : 'card';
+  const titulo = '<h2><span aria-hidden="true">🌊</span> Festa de Iemanjá</h2>';
+  if (F === null) { carregarFesta(); estado.festa = undefined; }
+  if (!F) return `<div class="${card}"><div class="grp-h">${titulo}</div><p class="muted" style="margin:0">Consultando…</p></div>`;
+  if (F.erro) return `<div class="${card}"><div class="grp-h">${titulo}</div><p class="erro">${esc(F.erro)}</p><button class="btn" data-act="festaatualizar">Tentar de novo</button></div>`;
+  // Desligada: quem não é admin vê só o botão de pagar (se houver); o admin vê o aviso (e, no Financeiro, o interruptor).
+  if (F.desligado && !F.admin) return fin || !pagarFesta(F) ? '' : `<div class="${card}"><div class="grp-h">${titulo}</div>${pagarFesta(F)}</div>`;
+  const dobra = (resumo) => `<button class="grp-h dobra" data-act="festadobrar" aria-expanded="${ui.festa}">${titulo}
+    <span class="count">${resumo} <span class="seta" aria-hidden="true">${ui.festa ? '▾' : '▸'}</span></span></button>`;
+  if (F.desligado) {
+    const cab = dobra('desligado');
+    if (!ui.festa) return `<div class="${card}">${cab}</div>`;
+    return `<div class="${card}">${cab}${fin ? '' : pagarFesta(F)}<p class="muted" style="margin:0">Consultas ao ASAAS desligadas: ninguém vê a lista até ligar de novo${fin ? '' : ' (na aba Financeiro)'}.</p>${fin ? configFesta(F) : ''}</div>`;
+  }
+  const todas = [...F.pessoas, ...(F.fora || [])];
+  const n = (k) => todas.filter((p) => p.situacao === k).length;
+  const cab = dobra(`${plural(n('pago'), 'pago', 'pagos')} · ${plural(n('pendente'), 'pendente', 'pendentes')}`);
+  if (!ui.festa) return `<div class="${card}">${cab}</div>`;
+  const grupos = gruposFesta(todas);
+  const lendo = F.admin && !F.completo;
+  return `<div class="${card}">${cab}
+    ${fin ? '' : pagarFesta(F)}
+    ${(F.avisos || []).map((a) => `<p class="muted" style="margin:0">${esc(a)}</p>`).join('')}
+    <div class="as-grupos">${grupos.map(([g, rot, ps]) => grupoFesta(g, rot, ps)).join('')}</div>
+    <p class="muted" style="margin:0;font-size:.85rem">${lendo ? `Lendo o ASAAS… cobranças até ${data(F.varridoAte || F.periodo.de)}.` : F.atualizadoEm ? `Consultado ${quando(F.atualizadoEm)}${F.completo ? '' : ' (ainda lendo o ASAAS)'}.` : 'Ainda não consultado no ASAAS.'}${fin ? '' : ` Pagamentos dos links da festa feitos de ${data(F.periodo.de)} a ${data(F.periodo.ate)}.`}</p>
+    <div class="cp-bts"><button class="btn" data-act="festaatualizar"><span aria-hidden="true">↻</span> Atualizar</button>${linkWhats(textoResumo(F, grupos), 'Enviar resumo')}</div>
+    ${fin ? configFesta(F) : ''}</div>`;
+}
+
+export const cliques = {
+  festadobrar() { ui.festa = !ui.festa; avisar(); },
+  festaquadro(el) { const g = el.dataset.g; ui.festaSel[g] = ui.festaSel[g] === el.dataset.k ? null : el.dataset.k; avisar(); },
+  // O admin lê o ASAAS na hora; os outros recebem a leitura guardada (vale 10 min).
+  festaatualizar() { const admin = !!estado.festa?.admin; estado.festa = undefined; carregarFesta(admin); avisar(); },
+  festacfg() { ui.festaCfg = !ui.festaCfg; avisar(); },
+};
+
+export const mudancas = {
+  // Liga/desliga com o período e as descrições que já estão gravados.
+  async festaativo(t) {
+    const C = estado.festa?.config;
+    if (!C) return;
+    const r = await salvarFesta({ ativo: t.checked, de: C.de, ate: C.ate, integral: C.nomes.integral, parcial: C.nomes.parcial, pagarLink: C.pagarLink || '', pagarValor: C.pagarValor ?? '' });
+    if (!r) t.checked = !t.checked;
+    else toast(t.checked ? 'Consultas ao ASAAS ligadas.' : 'Consultas ao ASAAS desligadas.');
+  },
+};
+
+// Período e descrições (o main.js manda o formulário data-form="festacfg" para cá).
+export async function enviar(form) {
+  const C = estado.festa?.config;
+  if (!C) return;
+  const de = form.elements.de.value;
+  const ate = form.elements.ate.value;
+  if (!de || !ate) { toast('Informe a data inicial e a final.'); return; }
+  if (de > ate) { toast('A data inicial é depois da final.'); return; }
+  const r = await salvarFesta({ ativo: C.ativo, de, ate, integral: form.elements.integral.value.trim(), parcial: form.elements.parcial.value.trim(),
+    pagarLink: form.elements.pagarLink.value.trim(), pagarValor: form.elements.pagarValor.value.trim() });
+  if (r) { ui.festaCfg = false; toast(r.recomecou ? 'Salvo. A consulta recomeça do início do período.' : 'Salvo.'); avisar(); }
+}

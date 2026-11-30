@@ -8,6 +8,7 @@ import { gerarImagemPessoas, gerarImagemOferenda, gerarImagemResumo } from '../i
 import { dataBR, faixaPct, textoEntrega, qtdTxt, qtdAntes, situacao, arred, passoLevar, responsaveisItem } from '/shared/oferendas.js';
 import { U, Dia, camposItem, listaItens, textoCompartilhar, blocoDetalhes, salvarDetalhes } from './oferendaComum.js';
 import { ICONE_WHATS } from './giraComum.js';
+import { cardFesta, cliques as cliquesFesta } from './festaIemanja.js';
 
 // sel: o que está escolhido nos combos de Associar e Trocar (para um redesenho não apagar);
 // escolha: janela "de qual oferenda?" das listas de pessoas ou de itens.
@@ -556,7 +557,8 @@ export function conteudo() {
     <div class="cp-bts"><button class="btn primary" data-act="iemnovo">${icone('＋', 'Novo evento')}</button></div></div>` : '';
   // Detalhes do evento em andamento, acima do bloco do evento (ADMIN).
   const det = aberto ? blocoDetalhes(aberto.id, aberto.detalhes, comoAdmin(aberto), 'iemdetsalvar') : '';
-  return `${novo}${det}${aberto ? blocoEvento(aberto) : ''}${blocoHistorico(I.eventos.filter((e) => e.encerradoEm))}${janela()}${janelaEscolha()}${janelaItens()}${janelaTodas()}${janelaResumo()}`;
+  // No topo: quem já pagou a festa (lista dos links do ASAAS; festaIemanja.js).
+  return `${cardFesta('iemanja')}${novo}${det}${aberto ? blocoEvento(aberto) : ''}${blocoHistorico(I.eventos.filter((e) => e.encerradoEm))}${janela()}${janelaEscolha()}${janelaItens()}${janelaTodas()}${janelaResumo()}`;
 }
 
 // Oferenda criada ou excluída durante a edição: mantém o que já foi escolhido nas outras.
@@ -566,6 +568,7 @@ function sincronizarEdicao() {
 }
 
 export const cliques = {
+  ...cliquesFesta,
   iemdobra(el) { const k = el.dataset.k; if (ui.abertos.has(k)) ui.abertos.delete(k); else ui.abertos.add(k); avisar(); },
   iemeditar() {
     const ev = eventoAberto();

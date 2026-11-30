@@ -7334,6 +7334,7 @@ export const MIGRACOES = [
    $$`,
   // ================================================== v201: Festa de Iemanjá (aba Financeiro)
   // Todos da corrente e os alunos ativos, com o hash do CPF, para ligar quem pagou pelos links da festa (api/_lib/festaIemanja.js).
+  // v205: o aluno vem com o nome da turma ('' sem turma), para a tela separar por turma.
   `create or replace function festa_gente(p jsonb default '{}'::jsonb)
    returns jsonb language sql stable as $$
      select coalesce(jsonb_agg(x.j order by lower(x.nome)), '[]'::jsonb) from (
@@ -7343,6 +7344,7 @@ export const MIGRACOES = [
          from pessoas pe where pe.saida is null
        union all
        select al.nome, jsonb_build_object('chave', 'a:' || al.id::text, 'grupo', 'alunos', 'nome', al.nome,
+                'turma', coalesce((select btrim(t.nome) from turmas_alunos t where t.id = al.turma_id), ''),
                 'celular', coalesce(al.perfil -> 'info' ->> 'celular', ''),
                 'hash', coalesce((select c.hash from alunos_cpf c where c.aluno_id = al.id and c.hash <> ''), ''))
          from alunos al where al.saida is null
@@ -7370,19 +7372,28 @@ export const MIGRACOES = [
      links          jsonb not null default '{}'::jsonb,
      atualizado_em  timestamptz
    )`,
-  // p = { festa } → { varridoAte, links, atualizadoEm, cobrancas: [...] }
-  `create or replace function festa_ler(p jsonb)
-   returns jsonb language sql stable as $$
-     select jsonb_build_object(
-       'varridoAte', (select l.varrido_ate from festa_leitura l where l.festa = p ->> 'festa'),
-       'links', coalesce((select l.links from festa_leitura l where l.festa = p ->> 'festa'), '{}'::jsonb),
-       'atualizadoEm', (select l.atualizado_em from festa_leitura l where l.festa = p ->> 'festa'),
-       'cobrancas', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'customer', c.customer, 'tipo', c.tipo, 'status', c.status,
-                      'valor', c.valor::float8, 'vencimento', c.vencimento, 'pagoEm', c.pago_em, 'link', c.link) order by c.criado, c.id)
-                    from festa_cobrancas c where c.festa = p ->> 'festa'), '[]'::jsonb))
+  // ================================================== v203: Festa de Iemanjá — interruptor, período e descrições
+  // O admin desliga as consultas ao ASAAS ou troca o período e as descrições dos links. Sem valor gravado, vale o padrão do código.
+  `alter table festa_leitura add column if not exists ativo boolean not null default true`,
+  `alter table festa_leitura add column if not exists de date`,
+  `alter table festa_leitura add column if not exists ate date`,
+  `alter table festa_leitura add column if not exists nomes jsonb`,
+  // ================================================== v206: Festa de Iemanjá aberta à corrente e aos alunos, com cache
+  // A leitura guardada vale 10 min; vencida, só um pedido por vez lê o ASAAS: festa_reservar marca lendo_em (vale 30 s) e
+  // festa_salvar solta. Os outros pedidos, enquanto isso, recebem o que está guardado.
+  `alter table festa_leitura add column if not exists lendo_em timestamptz`,
+  // p = { festa } → { ok } (ok: este pedido pode ler o ASAAS)
+  `create or replace function festa_reservar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     insert into festa_leitura (festa) values (p ->> 'festa') on conflict (festa) do nothing;
+     update festa_leitura set lendo_em = now()
+      where festa = p ->> 'festa' and (lendo_em is null or lendo_em < now() - interval '30 seconds');
+     return jsonb_build_object('ok', found);
+   end;
    $$`,
   // p = { festa, itens: [{ id, customer, tipo, status, valor, vencimento, pagoEm, link, criado }], varridoAte?, links? }
-  // Antes devolvia void, e o db.rpc não lê resposta vazia: apaga e cria de novo devolvendo jsonb (v204).
+  // Na v202/v203 devolvia void, e o db.rpc não lê resposta vazia: o drop troca o tipo de retorno (v204).
   `drop function if exists festa_salvar(jsonb)`,
   `create or replace function festa_salvar(p jsonb)
    returns jsonb language plpgsql as $$
@@ -7398,36 +7409,36 @@ export const MIGRACOES = [
      on conflict (festa) do update set
        varrido_ate = coalesce(nullif(p ->> 'varridoAte', '')::date, festa_leitura.varrido_ate),
        links = case when p ? 'links' then p -> 'links' else festa_leitura.links end,
-       atualizado_em = now();
+       atualizado_em = now(), lendo_em = null;
      return '{}'::jsonb;
    end;
    $$`,
-  // ================================================== v203: Festa de Iemanjá — interruptor, período e descrições
-  // O admin desliga as consultas ao ASAAS ou troca o período e as descrições dos links. Sem valor gravado, vale o padrão do código.
-  `alter table festa_leitura add column if not exists ativo boolean not null default true`,
-  `alter table festa_leitura add column if not exists de date`,
-  `alter table festa_leitura add column if not exists ate date`,
-  `alter table festa_leitura add column if not exists nomes jsonb`,
-  // p = { festa } → { varridoAte, links, atualizadoEm, config: { ativo, de, ate, nomes }, cobrancas: [...] }
+  // Botão para pagar (sub-aba Iemanjá): o link de pagamento do ASAAS e o valor que aparece no botão.
+  `alter table festa_leitura add column if not exists pagar_link text`,
+  `alter table festa_leitura add column if not exists pagar_valor numeric`,
+  // p = { festa } → { varridoAte, links, atualizadoEm, config: { ativo, de, ate, nomes, pagarLink, pagarValor }, cobrancas: [...] }
   `create or replace function festa_ler(p jsonb)
    returns jsonb language sql stable as $$
      select jsonb_build_object(
        'varridoAte', l.varrido_ate, 'links', coalesce(l.links, '{}'::jsonb), 'atualizadoEm', l.atualizado_em,
-       'config', jsonb_build_object('ativo', coalesce(l.ativo, true), 'de', l.de, 'ate', l.ate, 'nomes', l.nomes),
+       'config', jsonb_build_object('ativo', coalesce(l.ativo, true), 'de', l.de, 'ate', l.ate, 'nomes', l.nomes,
+                   'pagarLink', l.pagar_link, 'pagarValor', l.pagar_valor::float8),
        'cobrancas', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'customer', c.customer, 'tipo', c.tipo, 'status', c.status,
                       'valor', c.valor::float8, 'vencimento', c.vencimento, 'pagoEm', c.pago_em, 'link', c.link) order by c.criado, c.id)
                     from festa_cobrancas c where c.festa = p ->> 'festa'), '[]'::jsonb))
        from (select 1) um left join festa_leitura l on l.festa = p ->> 'festa'
    $$`,
-  // p = { festa, ativo, de, ate, nomes, recomecar } — recomecar: período ou descrições mudaram; apaga o que foi lido.
-  // Antes devolvia void, e o db.rpc não lê resposta vazia: apaga e cria de novo devolvendo jsonb (v204).
+  // p = { festa, ativo, de, ate, nomes, pagarLink, pagarValor, recomecar } — recomecar: período ou descrições mudaram;
+  // apaga o que foi lido. pagarLink '' tira o botão (null = nunca gravado, vale o padrão). Na v203 devolvia void: o drop troca o tipo de retorno.
   `drop function if exists festa_config(jsonb)`,
   `create or replace function festa_config(p jsonb)
    returns jsonb language plpgsql as $$
    begin
-     insert into festa_leitura (festa, ativo, de, ate, nomes)
-     values (p ->> 'festa', (p ->> 'ativo')::boolean, (p ->> 'de')::date, (p ->> 'ate')::date, p -> 'nomes')
-     on conflict (festa) do update set ativo = excluded.ativo, de = excluded.de, ate = excluded.ate, nomes = excluded.nomes;
+     insert into festa_leitura (festa, ativo, de, ate, nomes, pagar_link, pagar_valor)
+     values (p ->> 'festa', (p ->> 'ativo')::boolean, (p ->> 'de')::date, (p ->> 'ate')::date, p -> 'nomes',
+             p ->> 'pagarLink', nullif(p ->> 'pagarValor', '')::numeric)
+     on conflict (festa) do update set ativo = excluded.ativo, de = excluded.de, ate = excluded.ate, nomes = excluded.nomes,
+       pagar_link = excluded.pagar_link, pagar_valor = excluded.pagar_valor;
      if coalesce((p ->> 'recomecar')::boolean, false) then
        delete from festa_cobrancas where festa = p ->> 'festa';
        update festa_leitura set varrido_ate = null, links = '{}'::jsonb, atualizado_em = null where festa = p ->> 'festa';

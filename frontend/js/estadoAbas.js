@@ -584,13 +584,15 @@ export async function carregarAsaas() {
   try { estado.asaas = await api('GET', '/oferendas?lista=asaas'); } catch (e) { estado.asaas = estado.asaas && !estado.asaas.erro ? estado.asaas : { erro: e.message }; }
   avisar();
 }
-// Festa de Iemanjá (aba Financeiro): a leitura do ASAAS é feita em pedaços; enquanto não vier completo (e sem erro),
-// pede de novo, até 15 vezes seguidas. O que já foi lido aparece no meio do caminho.
-export async function carregarFesta() {
+// Festa de Iemanjá (aba Financeiro e sub-aba Iemanjá): a leitura do ASAAS é feita em pedaços. Para o admin, enquanto não
+// vier completo (e sem erro), pede de novo, até 15 vezes seguidas; o que já foi lido aparece no meio do caminho.
+// forcar (Atualizar do admin): lê o ASAAS na hora, sem esperar a leitura guardada vencer (10 min).
+// Quem não é admin pede uma vez só: o servidor devolve a leitura guardada ou faz uma leitura curta.
+export async function carregarFesta(forcar = false) {
   for (let i = 0; i < 15; i++) {
-    try { estado.festa = await api('GET', '/oferendas?lista=festaIemanja'); } catch (e) { estado.festa = { erro: e.message }; }
+    try { estado.festa = await api('GET', '/oferendas?lista=festaIemanja' + (forcar && i === 0 ? '&atualizar=1' : '')); } catch (e) { estado.festa = { erro: e.message }; }
     avisar();
-    if (estado.festa.erro || estado.festa.completo || estado.festa.parou) return;
+    if (!estado.festa.admin || estado.festa.erro || estado.festa.completo || estado.festa.parou) return;
   }
 }
 // Interruptor, período e descrições da Festa de Iemanjá (ASAAS → Editar); depois lê de novo. → resposta, ou null se falhou.

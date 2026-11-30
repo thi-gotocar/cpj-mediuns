@@ -123,7 +123,7 @@ export default rota({
     if (req.query.lista === 'ebook') return respostaEbook(await exigir(req), req.query);
     if (req.query.lista === 'ebookAdmin') return respostaEbookAdmin(await exigir(req));
     if (req.query.lista === 'asaasbusca') return buscaAsaas(await exigir(req), req.query);
-    if (req.query.lista === 'festaIemanja') return festaIemanja(await exigir(req));   // aba Financeiro (api/_lib/festaIemanja.js)
+    if (req.query.lista === 'festaIemanja') return festaIemanja(await exigir(req), req.query);   // aba Financeiro e sub-aba Iemanjá (api/_lib/festaIemanja.js)
     if (req.query.lista === 'pedidos') return respostaPedidos(await exigir(req));
     if (req.query.lista === 'geral') return respostaGeral(req);
     // Sessão, oferendas, sub-abas e quantas anteriores ficaram fora numa ida só (só leitura: os novos cadastrados

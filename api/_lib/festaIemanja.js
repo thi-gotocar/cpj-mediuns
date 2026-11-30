@@ -1,4 +1,4 @@
-// Festa de Iemanjá (aba Financeiro, bloco próprio): quem da corrente e dos alunos já pagou pelos dois links de pagamento
+// Festa de Iemanjá (aba Financeiro e sub-aba Iemanjá das Oferendas): quem da corrente e dos alunos já pagou pelos dois links de pagamento
 // da conta A do ASAAS (Integral e Pagamento Parcial), feitos no próprio ASAAS. O admin (ASAAS → Editar) desliga as consultas
 // ou troca o período e as descrições dos dois links (festa_leitura); sem nada gravado, vale o PADRAO daqui.
 // O ASAAS não filtra cobranças por link: o app acha os links pelo nome (GET /paymentLinks?name=), lê as cobranças da conta A
@@ -8,12 +8,20 @@
 // novo as pendentes. Enquanto não chegar ao fim do período (ou a hoje), a resposta vem com completo: false e a tela pede de novo.
 // A pessoa é achada pela referência do cliente que o app criou ('p:'/'a:') ou pelo hash do CPF (nada é decifrado).
 // Situação de cada pessoa: pago (alguma cobrança paga), pendente (gerou e não pagou) ou sem link (nem gerou).
+// Cache: a leitura guardada vale 10 minutos (VALIDADE_MS); dentro dela, a resposta sai só do banco. Vencida, o primeiro pedido
+// reserva a leitura (festa_reservar, 30 s) e lê o ASAAS; os outros, ao mesmo tempo, recebem o que está guardado. O Atualizar
+// do admin (?atualizar=1) lê sempre.
+// Quem vê: o admin (aba ASAAS) vê tudo; a corrente e os alunos (fora o grupo Oferenda) veem só nome, grupo, turma e situação,
+// sem valores, links, telefone nem quem pagou fora do cadastro.
 //
-//   GET /api/oferendas?lista=festaIemanja → { config, podeEditar, periodo: { de, ate }, completo, parou, varridoAte, atualizadoEm,
-//       avisos, pessoas: [...], fora: [...] }; desligada: só { desligado: true, config, podeEditar }, sem chamar o ASAAS.
-//   POST /api/oferendas { acao: 'festaIemanja', ativo, de, ate, integral, parcial } — salva; período ou descrição diferente
+//   GET /api/oferendas?lista=festaIemanja[&atualizar=1] → admin: { admin: true, config, podeEditar, periodo: { de, ate }, completo,
+//       parou, varridoAte, atualizadoEm, avisos, pessoas: [...], fora: [...] }; desligada: { admin: true, desligado: true, config,
+//       podeEditar }, sem chamar o ASAAS. Os outros: { admin: false, periodo, completo, atualizadoEm, pessoas: [{ grupo, turma?, nome,
+//       situacao }] } ou { admin: false, desligado: true }. Todos: pagar: { link, valor } | null (botão para pagar) e
+//       minha: { situacao } | null (de quem está vendo, se está no cadastro).
+//   POST /api/oferendas { acao: 'festaIemanja', ativo, de, ate, integral, parcial, pagarLink, pagarValor } — salva; período ou descrição diferente
 //       apaga o que já foi lido e a próxima leitura recomeça do início do período.
-//   Ver: quem vê a aba ASAAS (root e Admin financeiro); salvar: ASAAS → Editar.
+//   Salvar: ASAAS → Editar.
 
 import { HttpError, hojeBR } from './http.js';
 import { db } from './db.js';
@@ -25,6 +33,8 @@ const FESTA = 'iemanja2026';
 const PADRAO = {
   ativo: true, de: '2026-10-15', ate: '2026-12-15',
   nomes: { integral: 'FESTA DE IEMANJÁ 2026 - Integral', parcial: 'FESTA DE IEMANJÁ 2026 - Pagamento Parcial' },
+  // Botão "Pagar a festa" da sub-aba Iemanjá: o link de pagamento do ASAAS (o Integral) e o valor mostrado no botão.
+  pagarLink: 'https://www.asaas.com/000/c/1xxqqjrca0525h40', pagarValor: 120,
 };
 const TIPOS = ['integral', 'parcial'];
 const MAX_DIAS = 366;
@@ -40,11 +50,14 @@ const NOVA_JANELA_MS = 5000;
 const NOVA_PAGINA_MS = 10000;
 const CLIENTES_MS = 11000;
 const MAX_CONFERIR = 30;
+const VALIDADE_MS = 10 * 60 * 1000;
 
 // Sem acento, maiúsculas e espaços simples: "Festa de Iemanja 2026 -  integral" = "FESTA DE IEMANJÁ 2026 - Integral".
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
 const tipoDoNome = (s, cfg) => { const n = norm(s); return TIPOS.find((t) => n.startsWith(norm(cfg.nomes[t]))) || null; };
 const dataValida = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T12:00:00Z')) && new Date(d + 'T12:00:00Z').toISOString().slice(0, 10) === d;
+// Link de pagamento do ASAAS (página do link: /c/<código>).
+const linkAsaas = (u) => /^https:\/\/(www|sandbox)\.asaas\.com\/[A-Za-z0-9/_-]+$/.test(u);
 const maisDias = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 
 // Configuração em uso: o que o admin gravou ou o padrão.
@@ -52,6 +65,8 @@ function configDe(c = {}) {
   return {
     ativo: c.ativo !== false, de: c.de || PADRAO.de, ate: c.ate || PADRAO.ate,
     nomes: { ...PADRAO.nomes, ...Object.fromEntries(TIPOS.filter((t) => c.nomes?.[t]).map((t) => [t, c.nomes[t]])) },
+    // Sem nada gravado vale o padrão; gravado vazio ('') tira o botão.
+    pagarLink: c.pagarLink ?? PADRAO.pagarLink, pagarValor: c.pagarValor ?? PADRAO.pagarValor,
   };
 }
 
@@ -127,15 +142,9 @@ async function conferirPendentes(guardadas, links, cfg, t0) {
 
 const situacaoDe = (cs) => (cs.some((c) => c.status === 'pago') ? 'pago' : cs.some((c) => c.status === 'pendente') ? 'pendente' : 'sem');
 
-export async function festaIemanja(eu) {
-  if (!pode(eu, 'asaas:ver')) throw new HttpError(403, 'Seu perfil não tem a aba ASAAS.');
-  const t0 = Date.now();
-  const leitura = await db.rpc('festa_ler', { festa: FESTA });
-  const cfg = configDe(leitura.config);
-  const base = { config: cfg, podeEditar: pode(eu, 'asaas:editar') };
-  if (!cfg.ativo) return { ...base, desligado: true };
+// Lê o ASAAS a partir do que está guardado. → { novas, varredura, avisos }
+async function lerAsaas(leitura, cfg, t0) {
   if (!process.env.ASAAS_API_KEY) throw new HttpError(400, 'A conta A do ASAAS não está configurada na Vercel.');
-  const gente = await db.rpc('festa_gente');
   const avisos = [];
   let links = leitura.links || {};
   let linksNovos = null;
@@ -144,18 +153,46 @@ export async function festaIemanja(eu) {
   // Só depois de chegar ao fim (no começo, a varredura tem prioridade e já traz a situação de cada cobrança que lê).
   const conferidas = varredura.completo ? await conferirPendentes(leitura.cobrancas, links, cfg, t0) : [];
   const novas = [...conferidas, ...varredura.itens];
-  if (novas.length || varredura.varridoAte || linksNovos) {
-    await db.rpc('festa_salvar', { festa: FESTA, itens: novas, ...(varredura.varridoAte ? { varridoAte: varredura.varridoAte } : {}), ...(linksNovos ? { links } : {}) });
-  }
+  // Sempre grava (mesmo sem nada novo): marca a hora da leitura e solta a reserva.
+  await db.rpc('festa_salvar', { festa: FESTA, itens: novas, ...(varredura.varridoAte ? { varridoAte: varredura.varridoAte } : {}), ...(linksNovos ? { links } : {}) });
   if (varredura.erro) avisos.push(varredura.erro);
   const achados = new Set(Object.values(links));
   TIPOS.filter((t) => !achados.has(t)).forEach((t) => avisos.push(`Link "${cfg.nomes[t]}" não encontrado no ASAAS; valem só as cobranças com essa descrição.`));
+  return { novas, varredura, avisos };
+}
+
+export async function festaIemanja(eu, query = {}) {
+  const admin = pode(eu, 'asaas:ver');
+  if (!admin && (eu.grupoOferenda || (eu.grupo && eu.grupo !== 'alunos'))) throw new HttpError(403, 'Este acesso não vê a lista da festa.');
+  const t0 = Date.now();
+  const leitura = await db.rpc('festa_ler', { festa: FESTA });
+  const cfg = configDe(leitura.config);
+  // pagar: o botão para a pessoa pagar (link fixo do ASAAS, o mesmo para todos).
+  const pagar = cfg.pagarLink ? { link: cfg.pagarLink, valor: cfg.pagarValor || 0 } : null;
+  const base = admin ? { admin: true, config: cfg, podeEditar: pode(eu, 'asaas:editar'), pagar } : { admin: false, pagar };
+  if (!cfg.ativo) return { ...base, desligado: true };
+
+  const fim = [hojeBR(), cfg.ate].sort()[0];
+  const chegou = (v) => !!v && v >= fim;
+  const fresca = !!leitura.atualizadoEm && Date.now() - Date.parse(leitura.atualizadoEm) < VALIDADE_MS && chegou(leitura.varridoAte);
+  const forcar = admin && query.atualizar === '1';
+  let ler = forcar;
+  if (!fresca && !forcar) ler = !!(await db.rpc('festa_reservar', { festa: FESTA }))?.ok;
+  let novas = [];
+  let varredura = { completo: chegou(leitura.varridoAte), varridoAte: leitura.varridoAte || null, erro: '' };
+  let avisos = [];
+  let atualizadoEm = leitura.atualizadoEm || null;
+  if (ler) {
+    ({ novas, varredura, avisos } = await lerAsaas(leitura, cfg, t0));
+    atualizadoEm = new Date().toISOString();
+  }
 
   const porId = new Map(leitura.cobrancas.map((c) => [c.id, c]));
   novas.forEach((c) => porId.set(c.id, c));
   const validas = [...porId.values()].filter((c) => c.status === 'pago' || c.status === 'pendente');
-
-  const clientes = await clientesAsaas('A', validas.map((c) => c.customer), { ms: 3000, ate: t0 + CLIENTES_MS });
+  const gente = await db.rpc('festa_gente');
+  // Sem leitura do ASAAS neste pedido, os clientes saem só do que está guardado (ate: 0 não busca nenhum).
+  const clientes = await clientesAsaas('A', validas.map((c) => c.customer), ler ? { ms: 3000, ate: t0 + CLIENTES_MS } : { ate: 0 });
   const porChave = new Map(gente.map((g) => [g.chave, g]));
   const porHash = new Map(gente.filter((g) => g.hash).map((g) => [g.hash, g]));
   const deQuem = new Map();   // chave da pessoa (ou 'c:<cliente>' de quem não está no cadastro) → cobranças
@@ -168,17 +205,25 @@ export async function festaIemanja(eu) {
     if (!deQuem.has(k)) deQuem.set(k, []);
     deQuem.get(k).push(c);
   }
-  const pessoas = gente.map(({ chave, grupo, nome, celular }) => {
+  const periodo = { de: cfg.de, ate: cfg.ate };
+  // A situação de quem está vendo (para o botão de pagar sumir de quem já pagou).
+  const minhaChave = eu.alunoId ? 'a:' + eu.alunoId : eu.pessoaId ? 'p:' + eu.pessoaId : null;
+  const minha = minhaChave && gente.some((g) => g.chave === minhaChave) ? { situacao: situacaoDe(deQuem.get(minhaChave) || []) } : null;
+  if (!admin) {
+    return { ...base, periodo, minha, completo: varredura.completo, atualizadoEm, pessoas: gente.map(({ chave, grupo, turma, nome }) => ({
+      grupo, ...(grupo === 'alunos' ? { turma: turma || '' } : {}), nome, situacao: situacaoDe(deQuem.get(chave) || []) })) };
+  }
+  const pessoas = gente.map(({ chave, grupo, turma, nome, celular }) => {
     const cs = deQuem.get(chave) || [];
-    return { chave, grupo, nome, celular, situacao: situacaoDe(cs), cobrancas: cs };
+    return { chave, grupo, ...(grupo === 'alunos' ? { turma: turma || '' } : {}), nome, celular, situacao: situacaoDe(cs), cobrancas: cs };
   });
   const fora = [...nomeFora.entries()].map(([chave, f]) => {
     const cs = deQuem.get(chave);
     return { chave, grupo: 'fora', ...f, situacao: situacaoDe(cs), cobrancas: cs };
   }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   return {
-    ...base, periodo: { de: cfg.de, ate: cfg.ate }, completo: varredura.completo, parou: !!varredura.erro, varridoAte: varredura.varridoAte || leitura.varridoAte || null,
-    atualizadoEm: new Date().toISOString(), avisos, pessoas, fora,
+    ...base, periodo, minha, completo: varredura.completo, parou: !!varredura.erro, varridoAte: varredura.varridoAte || leitura.varridoAte || null,
+    atualizadoEm, avisos, pessoas, fora,
   };
 }
 
@@ -199,8 +244,12 @@ export async function acaoFesta(eu, b) {
     nomes[t] = n;
   }
   if (norm(nomes.integral) === norm(nomes.parcial)) throw new HttpError(400, 'As duas descrições estão iguais.');
+  const pagarLink = String(b.pagarLink || '').trim();
+  if (pagarLink && !linkAsaas(pagarLink)) throw new HttpError(400, 'O link para pagar precisa ser um link do ASAAS (https://www.asaas.com/...).');
+  const pagarValor = b.pagarValor === '' || b.pagarValor == null ? null : Number(String(b.pagarValor).replace(',', '.'));
+  if (pagarValor !== null && !(pagarValor > 0 && pagarValor < 100000)) throw new HttpError(400, 'Valor do botão inválido.');
   const antes = configDe((await db.rpc('festa_ler', { festa: FESTA })).config);
   const recomecar = antes.de !== de || antes.ate !== ate || TIPOS.some((t) => norm(antes.nomes[t]) !== norm(nomes[t]));
-  await db.rpc('festa_config', { festa: FESTA, ativo: b.ativo, de, ate, nomes, recomecar });
+  await db.rpc('festa_config', { festa: FESTA, ativo: b.ativo, de, ate, nomes, pagarLink, pagarValor, recomecar });
   return { ok: true, recomecou: recomecar };
 }
