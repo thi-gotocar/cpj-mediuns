@@ -95,10 +95,15 @@ function configFesta(F) {
 function pagarFesta(F) {
   const M = F.minha;
   const semCpf = M?.semCpf ? '<p class="muted" style="margin:0">⚠️ Você ainda não tem CPF no Perfil. Cadastre lá: sem ele, o seu pagamento não aparece aqui.</p>' : '';
-  if (M?.situacao === 'pago') return '<p style="margin:0">✅ Seu pagamento da festa já consta como pago.</p>';
   const link = F.pagar?.link;
   const valor = F.pagar?.valor ? ' · ' + R(F.pagar.valor) : '';
-  const btLink = (classe) => (link ? `<a class="btn ${classe}" href="${esc(link)}" target="_blank" rel="noopener" style="text-decoration:none"><span aria-hidden="true">💳</span> Pagar a festa${valor}</a>` : '');
+  const btLink = (classe, texto = 'Pagar a festa') => (link ? `<a class="btn ${classe}" href="${esc(link)}" target="_blank" rel="noopener" style="text-decoration:none"><span aria-hidden="true">💳</span> ${texto}${valor}</a>` : '');
+  // Já pagou: pode pagar para outra pessoa pelo mesmo link, com o nome e o CPF dela (o pagamento conta para quem tem esse CPF).
+  if (M?.situacao === 'pago') {
+    return `<div style="display:grid;gap:6px"><p style="margin:0">✅ Seu pagamento da festa já consta como pago.</p>
+      ${link ? `${btLink('', 'Pagar para outra pessoa')}
+      <p class="muted" style="margin:0;font-size:.85rem">Na página do ASAAS, preencha o nome e o CPF da outra pessoa (se ela for da corrente ou aluna, o mesmo CPF do Perfil dela). Com o seu CPF, o pagamento conta para você.</p>` : ''}</div>`;
+  }
   if (M?.situacao === 'pendente') {
     const faturas = M.faturas || [];
     return `<div style="display:grid;gap:6px">${semCpf}
