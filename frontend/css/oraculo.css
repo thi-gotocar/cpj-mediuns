@@ -125,7 +125,7 @@
 .oc-adm .oc-dica{text-align:left; color:var(--muted)}
 .oc-adm .oc-sec{color:var(--gold); border-color:var(--gold); margin-top:8px}
 .oc-push-diag{margin-top:8px}
-.oc-push-diag ul{margin:0; padding:0; list-style:none; display:grid; gap:6px; overflow-wrap:anywhere}
+.oc-push-diag ul{margin:0 0 8px; padding:0; list-style:none; display:grid; gap:6px; overflow-wrap:anywhere}
 .oc-adm .oc-campo{color:var(--muted)}
 .oc-adm .oc-campo input,.oc-adm .oc-in{color:var(--ink); background:var(--bg); border-color:var(--line)}
 .oc-adm .oc-aviso{border-color:var(--gold); margin-bottom:10px}

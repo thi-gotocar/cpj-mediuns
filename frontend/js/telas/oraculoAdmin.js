@@ -253,7 +253,7 @@ function diagnosticoPush(d) {
     ${lin(d.inscrito, d.refeita ? 'Inscrição deste aparelho refeita (era de uma chave antiga)' : d.inscrito ? 'Aparelho inscrito' : 'Aparelho sem inscrição')}
     ${d.envio ? lin(d.envio.ok, `Envio: ${esc(explicarEnvio(d.envio))}`) : ''}
     ${d.envio && !d.envio.ok && d.envio.texto ? `<li><small>Resposta: ${esc(d.envio.texto)}</small></li>` : ''}
-  </ul></div>`;
+  </ul>${A.pushTestando ? '' : '<button class="oc-mini" type="button" data-act="ocapushfechar">Fechar</button>'}</div>`;
 }
 // Calendário do iPhone: assina o link (webcal) e as consultas confirmadas e os compromissos aparecem lá, só para ver.
 const linkAgenda = (chave, proto = location.protocol) => `${proto}//${location.host}/api/oferendas?lista=oraculo-ics&chave=${chave}`;
@@ -512,6 +512,7 @@ export const cliques = {
     if (await acaoOraculo('config', { config })) { f.reset(); toast('Agenda salva.'); }
   },
   ocapushteste: () => testarPush(),
+  ocapushfechar: () => { A.pushDiag = null; avisar(); },
   ocapush: () => (confirm(estado.ocPush ? 'Desligar os avisos de consulta paga neste aparelho?' : 'Ligar os avisos de consulta paga neste aparelho?') ? alternarPush() : Promise.resolve()).catch((e) => { toast('Não deu para ligar os avisos: ' + (e?.message || e)); avisar(); }),
 };
 export const mudancas = {
