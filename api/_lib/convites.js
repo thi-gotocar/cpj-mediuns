@@ -8,6 +8,8 @@
 //   POST /api/oferendas { acao: 'convites', op, ... }  (a própria pessoa da corrente, inclusive quem administra; só em evento aberto)
 //        responder { eventoId, resposta: 'vou' | 'nao' | 'desisti' } · convidar { eventoId, nome } · tirarConvidado { eventoId, chave }
 // Vê quem vê a aba (oferendas:doar ou oferendas:ver) com a sub-aba Visível para todos; desligada, só quem administra.
+// Quem é da corrente (pessoaId) também vê e responde, qualquer que seja o perfil (ex.: Admin curimba, sem a aba Oferendas):
+// o convite da aba Geral é para toda a corrente.
 import { db } from './db.js';
 import { HttpError, validarId, validarData } from './http.js';
 import { pode } from '../../shared/permissoes.js';
@@ -20,7 +22,7 @@ const admin = (eu) => pode(eu, 'oferendas:gerenciar');
 
 async function exigirVer(eu) {
   if (admin(eu)) return;
-  if (!pode(eu, 'oferendas:doar') && !pode(eu, 'oferendas:ver')) throw new HttpError(403, 'Este acesso não tem permissão para isso.');
+  if (!pode(eu, 'oferendas:doar') && !pode(eu, 'oferendas:ver') && !eu.pessoaId) throw new HttpError(403, 'Este acesso não tem permissão para isso.');
   const aba = (await db.rpc('oferenda_abas_listar')).find((a) => a.convites);
   if (!aba?.visivel) throw new HttpError(403, 'Esta sub-aba ainda não está disponível.');
 }
