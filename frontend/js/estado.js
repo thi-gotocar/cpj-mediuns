@@ -4,7 +4,7 @@
 import { api, definirVerComo, ErroApi } from './api.js';
 import { token, emDemo } from './auth.js';
 import { giraVazia, ordenarPessoas, pessoasDe, expandirRetrato, definirApelidosEntidade } from '/shared/regras.js';
-import { permissoesDe, permissoesAluno, PERFIS_PADRAO, PERMISSOES_GRUPO } from '/shared/permissoes.js';
+import { permissoesDe, permissoesAluno, permissoesConsulente, PERFIS_PADRAO, PERMISSOES_GRUPO } from '/shared/permissoes.js';
 import { definirConfig } from '/shared/config.js';
 import { abaValida } from '/shared/visitas.js';
 import { hoje, toast } from './util.js';
@@ -80,8 +80,9 @@ export const estado = {
   visaoRoot: 'root',    // visão simulada pelo root: root, cpj, alunos ou curimba
   verComo: '',          // root vendo como uma pessoa do cadastro: 'p:<pessoa>' ou 'a:<aluno>' ('' = visão genérica)
   meRoot: null,         // o "me" do root enquanto estado.me é o da pessoa escolhida
-  vcLista: { pessoas: [], alunos: [] }, // quem o root pode escolher em cada visão (do cadastro, lido como root)
+  vcLista: { pessoas: [], alunos: [], consulentes: [] }, // quem o root pode escolher em cada visão (do cadastro, lido como root)
   permCorrente: [],     // permissões do perfil Corrente, usadas na visão CPJ
+  permConsulente: [],   // permissões do perfil Consulentes, usadas na visão Consulentes
 };
 
 const PREF = 'sortmediuns:prefs';
@@ -98,18 +99,23 @@ export const avisar = () => ouvinte();
 // ---------- leitura ----------
 // Root de verdade, mesmo vendo o app como outra pessoa.
 export const ehRootReal = () => (estado.meRoot || estado.me)?.papel === 'root';
-export const visaoAtiva = () => estado.me?.papel === 'root' ? estado.visaoRoot : estado.me?.grupo || '';
-// Sub-aba Iemanjá: na visão CPJ/Alunos do root, vale o que a corrente vê.
-export const veIemanja = () => visaoAtiva() !== 'curimba' && !!(estado.me?.papel === 'root' && estado.visaoRoot !== 'root' ? estado.me.iemanjaPublica : estado.me?.iemanjaAba);
+// A curimba é da corrente (entra com o mesmo acesso): a visão Curimba do root vê as abas como a CPJ; muda só a lista do Ver como.
+// Consulente é um aluno (turma escondida Consulentes): a visão Consulentes vê como os alunos, com as abas do perfil Consulentes.
+const VISAO_COMO = { curimba: 'cpj', consulentes: 'alunos' };
+export const visaoAtiva = () => estado.me?.papel === 'root' ? VISAO_COMO[estado.visaoRoot] || estado.visaoRoot : estado.me?.grupo || '';
+// Consulente logado, ou o root na visão Consulentes.
+export const ehConsulente = () => !!estado.me?.consulente || (estado.me?.papel === 'root' && estado.visaoRoot === 'consulentes');
+// Sub-aba Iemanjá: na visão CPJ/Alunos/Curimba do root, vale o que a corrente vê.
+export const veIemanja = () => !!(estado.me?.papel === 'root' && estado.visaoRoot !== 'root' ? estado.me.iemanjaPublica : estado.me?.iemanjaAba);
 export const pode = (perm) => {
   if (!estado.me) return false;
   if (estado.me.papel === 'root') {
-    if (estado.visaoRoot === 'cpj') return (estado.permCorrente || []).includes(perm);
+    if (visaoAtiva() === 'cpj') return (estado.permCorrente || []).includes(perm);
+    if (estado.visaoRoot === 'consulentes') return (estado.permConsulente || []).includes(perm);
     if (estado.visaoRoot === 'alunos') {
       const fa = estado.perfisCfg?.find((x) => x.chave === 'aluno');
       return (fa ? permissoesAluno(fa.abas) : PERMISSOES_GRUPO.alunos).includes(perm);
     }
-    if (estado.visaoRoot === 'curimba') return PERMISSOES_GRUPO.curimba.includes(perm);
   }
   return (estado.me.permissoes || []).includes(perm);
 };
@@ -131,7 +137,7 @@ function definirGiras(lista, desde = null) {
   const novo = {};
   if (desde) Object.values(estado.giras).forEach((g) => { if (g.data < desde) novo[g.data] = g; });
   // Na visão da corrente, a escala ainda não publicada fica escondida, como o servidor faz para a corrente.
-  const visaoCorrente = estado.me?.papel === 'root' ? estado.visaoRoot === 'cpj' : estado.me?.papel === 'corrente';
+  const visaoCorrente = estado.me?.papel === 'root' ? visaoAtiva() === 'cpj' : estado.me?.papel === 'corrente';
   // Retrato das encerradas vem compacto: completa com o cadastro que chegou junto (estado.pessoas).
   lista.map((g) => expandirRetrato(estado.pessoas, g))
     .forEach((g) => { novo[g.data] = visaoCorrente && !g.publicada ? { ...g, pares: [], passes: [] } : g; });
@@ -223,16 +229,20 @@ export async function verComoPessoa(chave) {
 // Quem pode ser escolhido em cada visão: CPJ (corrente, menos a curimba), Curimba e Alunos — sempre lido como root.
 async function prepararListaVerComo() {
   const pessoas = (estado.pessoas || []).filter((p) => !p.saida).map((p) => ({ chave: 'p:' + p.id, nome: p.nome, funcao: p.funcao }));
-  let alunos = [];
-  try { alunos = (await api('GET', '/pessoas?lista=alunos')).alunos.map((a) => ({ chave: 'a:' + a.id, nome: a.nome })); } catch { /* sem a lista */ }
+  let alunos = [], consulentes = [];
+  try {
+    const r = await api('GET', '/pessoas?lista=alunos');
+    alunos = r.alunos.map((a) => ({ chave: 'a:' + a.id, nome: a.nome }));
+    consulentes = (r.cadastros?.consulentes || []).map((a) => ({ chave: 'a:' + a.id, nome: a.nome }));
+  } catch { /* sem a lista */ }
   const ordem = (l) => l.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  estado.vcLista = { pessoas: ordem(pessoas), alunos: ordem(alunos) };
+  estado.vcLista = { pessoas: ordem(pessoas), alunos: ordem(alunos), consulentes: ordem(consulentes) };
 }
 
 // Root pode alternar a apresentação; o backend continua reconhecendo o usuário como root.
 export async function mudarVisaoRoot(visao) {
   if (!ehRootReal()) return;
-  if (!['root', 'cpj', 'alunos', 'curimba'].includes(visao)) return;
+  if (!['root', 'cpj', 'alunos', 'consulentes', 'curimba'].includes(visao)) return;
   // Saindo de "ver como": volta a ser o root antes de trocar a visão.
   if (estado.verComo) {
     estado.visaoRoot = visao;
@@ -240,10 +250,15 @@ export async function mudarVisaoRoot(visao) {
     return;
   }
   if (visao !== 'root') await prepararListaVerComo();
-  if (visao === 'cpj') {
+  if (visao === 'cpj' || visao === 'curimba') {
     let abas = PERFIS_PADRAO.find((p) => p.chave === 'corrente').abas;
     try { abas = (await api('GET', '/usuarios?lista=perfis')).find((p) => p.chave === 'corrente')?.abas || abas; } catch { /* usa o padrão */ }
     estado.permCorrente = permissoesDe('corrente', abas);
+  }
+  if (visao === 'consulentes') {
+    let abas = PERFIS_PADRAO.find((p) => p.chave === 'consulente').abas;
+    try { abas = (await api('GET', '/usuarios?lista=perfis')).find((p) => p.chave === 'consulente')?.abas || abas; } catch { /* usa o padrão */ }
+    estado.permConsulente = permissoesConsulente(abas);
   }
   estado.visaoRoot = visao;
   estado.confirm = null;
@@ -252,7 +267,7 @@ export async function mudarVisaoRoot(visao) {
     definirGiras(giras);
     estado.girasCompletas = true;
   } catch (e) { toast(e.message); }
-  if (visao === 'alunos' && estado.alunos === null) await carregarAlunos();
+  if ((visao === 'alunos' || visao === 'consulentes') && estado.alunos === null) await carregarAlunos();
   if (visao === 'curimba') estado.minhaCurimba = null;
   avisar();
 }

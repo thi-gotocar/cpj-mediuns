@@ -11,7 +11,7 @@
 // Toques salvam na hora; os textos salvam ao sair do campo. O root liga "Visível para todos"; desligado, só ele vê.
 // No card Banho, o root também liga e desliga o Orientador para todos (desligado, só ele vê).
 
-import { estado, avisar, carregarDiario, salvarDiaDiario, publicarDiario, orientadorDiario, acaoGaleriaDiario } from '../estado.js';
+import { estado, ehConsulente, avisar, carregarDiario, salvarDiaDiario, publicarDiario, orientadorDiario, acaoGaleriaDiario } from '../estado.js';
 import { esc, toast, hoje, dLong, dDM, pd } from '../util.js';
 import { linhaDaEntidade, LINHA_LABEL } from '/shared/regras.js';
 import {
@@ -46,7 +46,7 @@ const OLHO = (fechado) => `<svg width="18" height="18" viewBox="0 0 24 24" fill=
 // e só vale para a corrente e os alunos: o servidor só manda o amaci às turmas marcadas (ex-alunos nem entram no app),
 // e o consulente fica de fora aqui também.
 const giraDaAgenda = (data) => estado.giras[data] || null;
-const amaciNaAgenda = (data) => !estado.me?.consulente && (estado.eventos || []).some((e) => e.data === data && e.tipo === 'amaci');
+const amaciNaAgenda = (data) => !ehConsulente() && (estado.eventos || []).some((e) => e.data === data && e.tipo === 'amaci');
 const agendaTemGira = (data) => !!giraDaAgenda(data) || amaciNaAgenda(data) || (estado.eventos || []).some((e) => e.data === data && e.tipo === 'gira');
 const ehGira = (data, d = dadosDe(data)) => (typeof d.gira === 'boolean' ? d.gira : agendaTemGira(data));
 const completo = (b) => !!(b?.humor || b?.emo?.length || b?.energia);

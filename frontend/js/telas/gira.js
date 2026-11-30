@@ -279,7 +279,6 @@ function giraDaGeral() {
 
 export function render() {
   if (prefs.tab === 'agenda') return renderGira();
-  if (visaoAtiva() === 'curimba') return `<section class="panel geral">${cardAulaCurimba()}${cardSemana({ ocultarAvisos: true })}</section>`;
   // Quem não é da corrente (alunos, consulentes, grupo Oferenda) não tem a aba Gira: a fila de senhas aparece aqui no dia.
   if (visaoAtiva() === 'alunos' && estado.me?.aguardando) return `<section class="panel geral">${cardFilaGeral()}${cardAguardando()}${cardSemana()}${cardOracoes({ aluno: true })}</section>`;
   // Grupo Oferenda: os compromissos que o admin atribuiu (cardCompromissos só aparece com oferendas:doar ou :ver).

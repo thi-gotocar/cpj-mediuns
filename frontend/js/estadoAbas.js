@@ -497,9 +497,9 @@ export async function acaoAmaci(op, dados = {}) {
 // O root sempre; os outros (corrente e alunos), quando o root liga Visível para todos. É pessoal: não abre no Ver como
 // nem no acesso da curimba (sem pessoa).
 // Aba Pessoas (e o bloco Pessoas do Perfil, que segue a mesma regra): quem vê a corrente ou os alunos, fora das visões
-// Alunos e Curimba. O que dá para editar lá dentro continua pelas permissões de cada ação (e o servidor confere).
-export const vePessoas = () => (pode('pessoas:ver') || pode('alunos:ver')) && !['alunos', 'curimba'].includes(visaoAtiva());
-export const veDiario = () => !estado.me?.aguardando && !estado.verComo && estado.me?.grupo !== 'curimba' && visaoAtiva() !== 'curimba'
+// Alunos. O que dá para editar lá dentro continua pelas permissões de cada ação (e o servidor confere).
+export const vePessoas = () => (pode('pessoas:ver') || pode('alunos:ver')) && visaoAtiva() !== 'alunos';
+export const veDiario = () => !estado.me?.aguardando && !estado.verComo && estado.me?.grupo !== 'curimba'
   && (pode('usuarios:gerenciar') || !!estado.me?.diarioPublicada);
 export async function carregarDiario() {
   try { estado.diario = await api('GET', '/pessoas?lista=diario'); } catch (e) { estado.diario = { erro: e.message }; }
@@ -623,10 +623,10 @@ export async function acaoAsaas(op, dados = {}) {
 
 // ---------- aba Oráculo (agenda de consultas com o Oráculo de Maria Mulambo) ----------
 // Quem tem o Oráculo no perfil (Ver ou Editar) sempre vê; os outros, quando está Visível para todos. Fora da curimba.
-export const veOraculo = () => estado.me?.grupo !== 'curimba' && visaoAtiva() !== 'curimba'
+export const veOraculo = () => estado.me?.grupo !== 'curimba'
   && (pode('oraculo:ver') || pode('oraculo:gerenciar') || !!estado.me?.oraculoPublicado);
 // Sub-aba Admin do Oráculo: quem tem o Oráculo no perfil (Ver ou Editar; o root sempre).
-export const veOraculoAdmin = () => estado.me?.grupo !== 'curimba' && visaoAtiva() !== 'curimba' && (pode('oraculo:ver') || pode('oraculo:gerenciar'));
+export const veOraculoAdmin = () => estado.me?.grupo !== 'curimba' && (pode('oraculo:ver') || pode('oraculo:gerenciar'));
 // conferir: a tela esperando o pagamento pergunta ao ASAAS se o link já foi pago.
 export async function carregarOraculo(conferir = false) {
   try { estado.oraculo = await api('GET', '/oferendas?lista=oraculo' + (conferir ? '&conferir=1' : '')); } catch (e) {
