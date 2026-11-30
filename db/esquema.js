@@ -7382,8 +7382,10 @@ export const MIGRACOES = [
                     from festa_cobrancas c where c.festa = p ->> 'festa'), '[]'::jsonb))
    $$`,
   // p = { festa, itens: [{ id, customer, tipo, status, valor, vencimento, pagoEm, link, criado }], varridoAte?, links? }
+  // Antes devolvia void, e o db.rpc não lê resposta vazia: apaga e cria de novo devolvendo jsonb (v204).
+  `drop function if exists festa_salvar(jsonb)`,
   `create or replace function festa_salvar(p jsonb)
-   returns void language plpgsql as $$
+   returns jsonb language plpgsql as $$
    begin
      insert into festa_cobrancas (id, festa, customer, tipo, status, valor, vencimento, pago_em, link, criado)
      select i ->> 'id', p ->> 'festa', coalesce(i ->> 'customer', ''), i ->> 'tipo', i ->> 'status', coalesce((i ->> 'valor')::numeric, 0),
@@ -7397,6 +7399,7 @@ export const MIGRACOES = [
        varrido_ate = coalesce(nullif(p ->> 'varridoAte', '')::date, festa_leitura.varrido_ate),
        links = case when p ? 'links' then p -> 'links' else festa_leitura.links end,
        atualizado_em = now();
+     return '{}'::jsonb;
    end;
    $$`,
   // ================================================== v203: Festa de Iemanjá — interruptor, período e descrições
@@ -7417,8 +7420,10 @@ export const MIGRACOES = [
        from (select 1) um left join festa_leitura l on l.festa = p ->> 'festa'
    $$`,
   // p = { festa, ativo, de, ate, nomes, recomecar } — recomecar: período ou descrições mudaram; apaga o que foi lido.
+  // Antes devolvia void, e o db.rpc não lê resposta vazia: apaga e cria de novo devolvendo jsonb (v204).
+  `drop function if exists festa_config(jsonb)`,
   `create or replace function festa_config(p jsonb)
-   returns void language plpgsql as $$
+   returns jsonb language plpgsql as $$
    begin
      insert into festa_leitura (festa, ativo, de, ate, nomes)
      values (p ->> 'festa', (p ->> 'ativo')::boolean, (p ->> 'de')::date, (p ->> 'ate')::date, p -> 'nomes')
@@ -7427,6 +7432,7 @@ export const MIGRACOES = [
        delete from festa_cobrancas where festa = p ->> 'festa';
        update festa_leitura set varrido_ate = null, links = '{}'::jsonb, atualizado_em = null where festa = p ->> 'festa';
      end if;
+     return '{}'::jsonb;
    end;
    $$`,
 ];
