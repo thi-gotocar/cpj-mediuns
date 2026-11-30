@@ -12,9 +12,10 @@ const R = (v) => reais(centavos(v));
 const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 
-// festa: bloco aberto; festaSel: grupo → quadradinho aberto; festaCfg: Período e descrições aberto
-const ui = { festa: true, festaSel: {}, festaCfg: false };
-export function limpar() { ui.festa = true; ui.festaSel = {}; ui.festaCfg = false; }
+// aberto: bloco aberto em cada lugar (no Financeiro começa aberto; na sub-aba Iemanjá, minimizado, só com o status da pessoa
+// e o botão de pagar); festaSel: grupo → quadradinho aberto; festaCfg: Período e descrições aberto
+const ui = { aberto: { financeiro: true, iemanja: false }, festaSel: {}, festaCfg: false };
+export function limpar() { ui.aberto.financeiro = true; ui.festaSel = {}; ui.festaCfg = false; }
 
 // Festa de Iemanjá: corrente e alunos (e quem pagou sem estar no cadastro), cada grupo com os quadradinhos
 // Pago / Pendente / Sem link; tocar abre a lista daquela situação.
@@ -88,16 +89,27 @@ function configFesta(F) {
       <div class="cp-bts"><button class="btn primary" type="submit">Salvar</button></div>
     </form>` : ''}</div>`;
 }
-// Botão para pagar (só na sub-aba Iemanjá): abre a página do link de pagamento do ASAAS. Some para quem já consta como pago.
+// Status e botão para pagar (só na sub-aba Iemanjá). O link da festa abre a página do ASAAS, onde a pessoa preenche nome e CPF
+// e o ASAAS gera a cobrança dela; na leitura seguinte (até 10 min) ela aparece aqui como pendente, com a fatura para pagar
+// sem gerar outra, e paga, como pago. Sem CPF no Perfil, o pagamento não é ligado à pessoa: aviso para cadastrar.
 function pagarFesta(F) {
-  if (!F.pagar?.link) return '';
-  const sit = F.minha?.situacao;
-  if (sit === 'pago') return '<p class="muted" style="margin:0">✅ Seu pagamento da festa já consta como pago.</p>';
-  const valor = F.pagar.valor ? ' · ' + R(F.pagar.valor) : '';
-  return `<div style="display:grid;gap:6px">
-    ${sit === 'pendente' ? '<p class="muted" style="margin:0">⏳ Você já gerou uma cobrança da festa; falta pagar.</p>' : ''}
-    <a class="btn primary" href="${esc(F.pagar.link)}" target="_blank" rel="noopener" style="text-decoration:none"><span aria-hidden="true">💳</span> Pagar a festa${valor}</a>
-    <p class="muted" style="margin:0;font-size:.85rem">Abre a página de pagamento do ASAAS. Use o mesmo CPF do seu Perfil, para o seu nome aparecer como pago aqui.</p></div>`;
+  const M = F.minha;
+  const semCpf = M?.semCpf ? '<p class="muted" style="margin:0">⚠️ Você ainda não tem CPF no Perfil. Cadastre lá: sem ele, o seu pagamento não aparece aqui.</p>' : '';
+  if (M?.situacao === 'pago') return '<p style="margin:0">✅ Seu pagamento da festa já consta como pago.</p>';
+  const link = F.pagar?.link;
+  const valor = F.pagar?.valor ? ' · ' + R(F.pagar.valor) : '';
+  const btLink = (classe) => (link ? `<a class="btn ${classe}" href="${esc(link)}" target="_blank" rel="noopener" style="text-decoration:none"><span aria-hidden="true">💳</span> Pagar a festa${valor}</a>` : '');
+  if (M?.situacao === 'pendente') {
+    const faturas = M.faturas || [];
+    return `<div style="display:grid;gap:6px">${semCpf}
+      <p style="margin:0">⏳ Você já gerou a cobrança da festa; falta pagar.</p>
+      ${faturas.map((c) => `<a class="btn primary" href="${esc(c.link)}" target="_blank" rel="noopener" style="text-decoration:none"><span aria-hidden="true">💳</span> Pagar a cobrança gerada · ${TIPO[c.tipo]} ${R(c.valor)}</a>`).join('')}
+      ${faturas.length ? `<p class="muted" style="margin:0;font-size:.85rem">Abre a fatura que você já gerou${faturas[0].vencimento ? ' (vence ' + data(faturas[0].vencimento) + ')' : ''}: não precisa gerar outra.</p>` : btLink('primary')}</div>`;
+  }
+  if (!link) return semCpf;
+  return `<div style="display:grid;gap:6px">${M ? '<p style="margin:0">⬜ Você ainda não gerou o pagamento da festa.</p>' : ''}${semCpf}
+    ${btLink('primary')}
+    <p class="muted" style="margin:0;font-size:.85rem">Abre a página do ASAAS: preencha o nome e o mesmo CPF do seu Perfil e escolha como pagar. O ASAAS gera a sua cobrança; em até 10 minutos ela aparece aqui como pendente e, depois de paga, como pago.</p></div>`;
 }
 
 // onde: 'financeiro' (bloco ADMIN FINANCEIRO, com o interruptor e o Período e descrições) ou 'iemanja' (sub-aba Iemanjá das
@@ -112,17 +124,20 @@ export function cardFesta(onde) {
   if (F.erro) return `<div class="${card}"><div class="grp-h">${titulo}</div><p class="erro">${esc(F.erro)}</p><button class="btn" data-act="festaatualizar">Tentar de novo</button></div>`;
   // Desligada: quem não é admin vê só o botão de pagar (se houver); o admin vê o aviso (e, no Financeiro, o interruptor).
   if (F.desligado && !F.admin) return fin || !pagarFesta(F) ? '' : `<div class="${card}"><div class="grp-h">${titulo}</div>${pagarFesta(F)}</div>`;
-  const dobra = (resumo) => `<button class="grp-h dobra" data-act="festadobrar" aria-expanded="${ui.festa}">${titulo}
-    <span class="count">${resumo} <span class="seta" aria-hidden="true">${ui.festa ? '▾' : '▸'}</span></span></button>`;
+  const aberto = ui.aberto[onde];
+  const dobra = (resumo) => `<button class="grp-h dobra" data-act="festadobrar" data-onde="${onde}" aria-expanded="${aberto}">${titulo}
+    <span class="count">${resumo} <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>`;
+  // Minimizado: no Financeiro, só o cabeçalho; na sub-aba Iemanjá, também o status da pessoa e o botão de pagar.
+  const fechado = (cab) => `<div class="${card}">${cab}${fin ? '' : pagarFesta(F)}</div>`;
   if (F.desligado) {
     const cab = dobra('desligado');
-    if (!ui.festa) return `<div class="${card}">${cab}</div>`;
+    if (!aberto) return fechado(cab);
     return `<div class="${card}">${cab}${fin ? '' : pagarFesta(F)}<p class="muted" style="margin:0">Consultas ao ASAAS desligadas: ninguém vê a lista até ligar de novo${fin ? '' : ' (na aba Financeiro)'}.</p>${fin ? configFesta(F) : ''}</div>`;
   }
   const todas = [...F.pessoas, ...(F.fora || [])];
   const n = (k) => todas.filter((p) => p.situacao === k).length;
   const cab = dobra(`${plural(n('pago'), 'pago', 'pagos')} · ${plural(n('pendente'), 'pendente', 'pendentes')}`);
-  if (!ui.festa) return `<div class="${card}">${cab}</div>`;
+  if (!aberto) return fechado(cab);
   const grupos = gruposFesta(todas);
   const lendo = F.admin && !F.completo;
   return `<div class="${card}">${cab}
@@ -135,7 +150,7 @@ export function cardFesta(onde) {
 }
 
 export const cliques = {
-  festadobrar() { ui.festa = !ui.festa; avisar(); },
+  festadobrar(el) { const o = el.dataset.onde; ui.aberto[o] = !ui.aberto[o]; avisar(); },
   festaquadro(el) { const g = el.dataset.g; ui.festaSel[g] = ui.festaSel[g] === el.dataset.k ? null : el.dataset.k; avisar(); },
   // O admin lê o ASAAS na hora; os outros recebem a leitura guardada (vale 10 min).
   festaatualizar() { const admin = !!estado.festa?.admin; estado.festa = undefined; carregarFesta(admin); avisar(); },

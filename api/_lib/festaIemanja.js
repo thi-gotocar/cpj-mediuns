@@ -18,7 +18,8 @@
 //       parou, varridoAte, atualizadoEm, avisos, pessoas: [...], fora: [...] }; desligada: { admin: true, desligado: true, config,
 //       podeEditar }, sem chamar o ASAAS. Os outros: { admin: false, periodo, completo, atualizadoEm, pessoas: [{ grupo, turma?, nome,
 //       situacao }] } ou { admin: false, desligado: true }. Todos: pagar: { link, valor } | null (botão para pagar) e
-//       minha: { situacao } | null (de quem está vendo, se está no cadastro).
+//       minha: { situacao, semCpf, faturas: [{ tipo, valor, vencimento, link }] } | null — de quem está vendo, se está no
+//       cadastro: semCpf (sem CPF no Perfil, o pagamento não é ligado a ela) e as faturas das próprias cobranças pendentes.
 //   POST /api/oferendas { acao: 'festaIemanja', ativo, de, ate, integral, parcial, pagarLink, pagarValor } — salva; período ou descrição diferente
 //       apaga o que já foi lido e a próxima leitura recomeça do início do período.
 //   Salvar: ASAAS → Editar.
@@ -208,7 +209,12 @@ export async function festaIemanja(eu, query = {}) {
   const periodo = { de: cfg.de, ate: cfg.ate };
   // A situação de quem está vendo (para o botão de pagar sumir de quem já pagou).
   const minhaChave = eu.alunoId ? 'a:' + eu.alunoId : eu.pessoaId ? 'p:' + eu.pessoaId : null;
-  const minha = minhaChave && gente.some((g) => g.chave === minhaChave) ? { situacao: situacaoDe(deQuem.get(minhaChave) || []) } : null;
+  const eu_ = minhaChave && gente.find((g) => g.chave === minhaChave);
+  const minhas = (eu_ && deQuem.get(minhaChave)) || [];
+  const minha = eu_ ? {
+    situacao: situacaoDe(minhas), semCpf: !eu_.hash,
+    faturas: minhas.filter((c) => c.status === 'pendente' && c.link).map(({ tipo, valor, vencimento, link }) => ({ tipo, valor, vencimento, link })),
+  } : null;
   if (!admin) {
     return { ...base, periodo, minha, completo: varredura.completo, atualizadoEm, pessoas: gente.map(({ chave, grupo, turma, nome }) => ({
       grupo, ...(grupo === 'alunos' ? { turma: turma || '' } : {}), nome, situacao: situacaoDe(deQuem.get(chave) || []) })) };
