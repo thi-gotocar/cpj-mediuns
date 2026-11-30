@@ -7399,4 +7399,34 @@ export const MIGRACOES = [
        atualizado_em = now();
    end;
    $$`,
+  // ================================================== v203: Festa de Iemanjá — interruptor, período e descrições
+  // O admin desliga as consultas ao ASAAS ou troca o período e as descrições dos links. Sem valor gravado, vale o padrão do código.
+  `alter table festa_leitura add column if not exists ativo boolean not null default true`,
+  `alter table festa_leitura add column if not exists de date`,
+  `alter table festa_leitura add column if not exists ate date`,
+  `alter table festa_leitura add column if not exists nomes jsonb`,
+  // p = { festa } → { varridoAte, links, atualizadoEm, config: { ativo, de, ate, nomes }, cobrancas: [...] }
+  `create or replace function festa_ler(p jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'varridoAte', l.varrido_ate, 'links', coalesce(l.links, '{}'::jsonb), 'atualizadoEm', l.atualizado_em,
+       'config', jsonb_build_object('ativo', coalesce(l.ativo, true), 'de', l.de, 'ate', l.ate, 'nomes', l.nomes),
+       'cobrancas', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'customer', c.customer, 'tipo', c.tipo, 'status', c.status,
+                      'valor', c.valor::float8, 'vencimento', c.vencimento, 'pagoEm', c.pago_em, 'link', c.link) order by c.criado, c.id)
+                    from festa_cobrancas c where c.festa = p ->> 'festa'), '[]'::jsonb))
+       from (select 1) um left join festa_leitura l on l.festa = p ->> 'festa'
+   $$`,
+  // p = { festa, ativo, de, ate, nomes, recomecar } — recomecar: período ou descrições mudaram; apaga o que foi lido.
+  `create or replace function festa_config(p jsonb)
+   returns void language plpgsql as $$
+   begin
+     insert into festa_leitura (festa, ativo, de, ate, nomes)
+     values (p ->> 'festa', (p ->> 'ativo')::boolean, (p ->> 'de')::date, (p ->> 'ate')::date, p -> 'nomes')
+     on conflict (festa) do update set ativo = excluded.ativo, de = excluded.de, ate = excluded.ate, nomes = excluded.nomes;
+     if coalesce((p ->> 'recomecar')::boolean, false) then
+       delete from festa_cobrancas where festa = p ->> 'festa';
+       update festa_leitura set varrido_ate = null, links = '{}'::jsonb, atualizado_em = null where festa = p ->> 'festa';
+     end if;
+   end;
+   $$`,
 ];

@@ -5,7 +5,7 @@
 // Sem chamada nova: os atrasos vêm na abertura do app e o resto na mesma leitura da aba ASAAS (estado.asaas).
 // A Festa de Iemanjá é a exceção: lê os dois links da festa na conta A (GET ?lista=festaIemanja, estado.festa).
 
-import { estado, pode, carregarAsaas, carregarFesta, acaoAsaas, avisar } from '../estado.js';
+import { estado, pode, carregarAsaas, carregarFesta, salvarFesta, acaoAsaas, avisar } from '../estado.js';
 import { esc, toast } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
 import { cardAtrasos, cliquesAtrasos } from './giraAtrasos.js';
@@ -19,8 +19,9 @@ const badge = (s) => { const [t, c] = STATUS[s] || [s, '']; return `<span class=
 const editar = () => pode('asaas:editar');
 const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 
-const ui = { links: true, sel: {}, festa: true, festaSel: {} };   // links/festa: bloco aberto; sel/festaSel: grupo → quadradinho aberto
-export function limpar() { ui.links = true; ui.sel = {}; ui.festa = true; ui.festaSel = {}; limparAsaas(); }
+// links/festa: bloco aberto; sel/festaSel: grupo → quadradinho aberto; festaCfg: Período e descrições aberto
+const ui = { links: true, sel: {}, festa: true, festaSel: {}, festaCfg: false };
+export function limpar() { ui.links = true; ui.sel = {}; ui.festa = true; ui.festaSel = {}; ui.festaCfg = false; limparAsaas(); }
 
 // Junta em grupos mantendo a ordem em que aparecem (a lista já vem da mais nova para a mais antiga).
 function juntar(lista, chave) {
@@ -100,23 +101,46 @@ function grupoFesta(g, rot, ps) {
     }).join('')}</div>
     ${lista.length ? `<ul class="as-lista">${lista.map(linhaFesta).join('')}</ul>` : ''}</div>`;
 }
+// Interruptor das consultas e Período e descrições: só quem tem ASAAS → Editar (o servidor confere); os outros veem o período.
+function configFesta(F) {
+  const C = F.config;
+  const periodo = `Cobranças criadas de ${data(C.de)} a ${data(C.ate)}.`;
+  if (!F.podeEditar) return `<p class="muted" style="margin:0;font-size:.85rem">${periodo}</p>`;
+  return `<label class="of-sw"><input type="checkbox" role="switch" data-act="festaativo" ${C.ativo ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Consultar o ASAAS</b></label>
+    <div class="as-sub"><button type="button" class="as-sub-h" data-act="festacfg" aria-expanded="${ui.festaCfg}"><b>⚙️ Período e descrições</b>
+      <span class="as-sub-x">${data(C.de)} a ${data(C.ate)} <span class="seta" aria-hidden="true">${ui.festaCfg ? '▾' : '▸'}</span></span></button>
+    ${ui.festaCfg ? `<form class="as-sub-c" data-form="festacfg" autocomplete="off" style="display:grid;gap:8px;padding-top:10px">
+      <p class="muted" style="margin:0;font-size:.85rem">Período pela data em que a cobrança foi criada no ASAAS. Descrição: o nome do link de pagamento na conta A (vale também o começo da descrição da cobrança). Trocar o período ou uma descrição lê tudo de novo.</p>
+      <div class="as-datas"><label class="field">De<input type="date" name="de" value="${esc(C.de)}" required></label><label class="field">Até<input type="date" name="ate" value="${esc(C.ate)}" required></label></div>
+      <label class="field">Descrição do link Integral<input type="text" name="integral" value="${esc(C.nomes.integral)}" maxlength="120" required></label>
+      <label class="field">Descrição do link Pagamento Parcial<input type="text" name="parcial" value="${esc(C.nomes.parcial)}" maxlength="120" required></label>
+      <div class="cp-bts"><button class="btn primary" type="submit">Salvar</button></div>
+    </form>` : ''}</div>`;
+}
 function cardFesta() {
   const F = estado.festa;
   const titulo = '<h2><span aria-hidden="true">🌊</span> Festa de Iemanjá</h2>';
   if (F === null) { carregarFesta(); estado.festa = undefined; }
-  if (!F) return `<div class="card adm adm-financeiro"><div class="grp-h">${titulo}</div><p class="muted" style="margin:0">Consultando o ASAAS…</p></div>`;
+  if (!F) return `<div class="card adm adm-financeiro"><div class="grp-h">${titulo}</div><p class="muted" style="margin:0">Consultando…</p></div>`;
   if (F.erro) return `<div class="card adm adm-financeiro"><div class="grp-h">${titulo}</div><p class="erro">${esc(F.erro)}</p><button class="btn" data-act="festaatualizar">Tentar de novo</button></div>`;
+  const dobra = (resumo) => `<button class="grp-h dobra" data-act="festadobrar" aria-expanded="${ui.festa}">${titulo}
+    <span class="count">${resumo} <span class="seta" aria-hidden="true">${ui.festa ? '▾' : '▸'}</span></span></button>`;
+  if (F.desligado) {
+    const cab = dobra('desligado');
+    if (!ui.festa) return `<div class="card adm adm-financeiro">${cab}</div>`;
+    return `<div class="card adm adm-financeiro">${cab}<p class="muted" style="margin:0">Consultas ao ASAAS desligadas: o bloco não lê nada até ligar de novo.</p>${configFesta(F)}</div>`;
+  }
   const todas = [...F.pessoas, ...F.fora];
   const n = (k) => todas.filter((p) => p.situacao === k).length;
-  const cab = `<button class="grp-h dobra" data-act="festadobrar" aria-expanded="${ui.festa}">${titulo}
-    <span class="count">${plural(n('pago'), 'pago', 'pagos')} · ${plural(n('pendente'), 'pendente', 'pendentes')} <span class="seta" aria-hidden="true">${ui.festa ? '▾' : '▸'}</span></span></button>`;
+  const cab = dobra(`${plural(n('pago'), 'pago', 'pagos')} · ${plural(n('pendente'), 'pendente', 'pendentes')}`);
   if (!ui.festa) return `<div class="card adm adm-financeiro">${cab}</div>`;
   const grupos = FESTA_G.map(([g, rot]) => [g, rot, todas.filter((p) => p.grupo === g)]).filter(([g, , ps]) => g !== 'fora' || ps.length);
   return `<div class="card adm adm-financeiro">${cab}
     ${F.avisos.map((a) => `<p class="muted" style="margin:0">${esc(a)}</p>`).join('')}
     <div class="as-grupos">${grupos.map(([g, rot, ps]) => grupoFesta(g, rot, ps)).join('')}</div>
-    <p class="muted" style="margin:0;font-size:.85rem">${F.completo ? 'Consultado ' + quando(F.atualizadoEm) + '.' : `Lendo o ASAAS… cobranças até ${data(F.varridoAte || F.periodo.de)}.`} Cobranças criadas de ${data(F.periodo.de)} a ${data(F.periodo.ate)}.</p>
-    <div class="cp-bts"><button class="btn" data-act="festaatualizar"><span aria-hidden="true">↻</span> Atualizar</button></div></div>`;
+    <p class="muted" style="margin:0;font-size:.85rem">${F.completo ? 'Consultado ' + quando(F.atualizadoEm) + '.' : `Lendo o ASAAS… cobranças até ${data(F.varridoAte || F.periodo.de)}.`}</p>
+    <div class="cp-bts"><button class="btn" data-act="festaatualizar"><span aria-hidden="true">↻</span> Atualizar</button></div>
+    ${configFesta(F)}</div>`;
 }
 
 export function render() {
@@ -134,7 +158,30 @@ export const cliques = {
   festadobrar() { ui.festa = !ui.festa; avisar(); },
   festaquadro(el) { const g = el.dataset.g; ui.festaSel[g] = ui.festaSel[g] === el.dataset.k ? null : el.dataset.k; avisar(); },
   festaatualizar() { estado.festa = null; avisar(); },
+  festacfg() { ui.festaCfg = !ui.festaCfg; avisar(); },
   async fincancelar(el) { if (await acaoAsaas('cancelar', { id: el.dataset.id })) toast('Cobrança cancelada: os itens saíram do pedido e o estoque voltou.'); },
 };
 
-export const mudancas = { ...mudancasAsaas };
+export const mudancas = {
+  ...mudancasAsaas,
+  // Liga/desliga com o período e as descrições que já estão gravados.
+  async festaativo(t) {
+    const C = estado.festa?.config;
+    if (!C) return;
+    const r = await salvarFesta({ ativo: t.checked, de: C.de, ate: C.ate, integral: C.nomes.integral, parcial: C.nomes.parcial });
+    if (!r) t.checked = !t.checked;
+    else toast(t.checked ? 'Consultas ao ASAAS ligadas.' : 'Consultas ao ASAAS desligadas.');
+  },
+};
+
+// Período e descrições (o main.js manda o formulário data-form="festacfg" para cá).
+export async function enviar(form) {
+  const C = estado.festa?.config;
+  if (!C) return;
+  const de = form.elements.de.value;
+  const ate = form.elements.ate.value;
+  if (!de || !ate) { toast('Informe a data inicial e a final.'); return; }
+  if (de > ate) { toast('A data inicial é depois da final.'); return; }
+  const r = await salvarFesta({ ativo: C.ativo, de, ate, integral: form.elements.integral.value.trim(), parcial: form.elements.parcial.value.trim() });
+  if (r) { ui.festaCfg = false; toast(r.recomecou ? 'Salvo. A consulta recomeça do início do período.' : 'Salvo.'); avisar(); }
+}

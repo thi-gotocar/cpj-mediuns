@@ -593,6 +593,15 @@ export async function carregarFesta() {
     if (estado.festa.erro || estado.festa.completo || estado.festa.parou) return;
   }
 }
+// Interruptor, período e descrições da Festa de Iemanjá (ASAAS → Editar); depois lê de novo. → resposta, ou null se falhou.
+export async function salvarFesta(dados) {
+  try {
+    const r = await api('POST', '/oferendas', { acao: 'festaIemanja', ...dados });
+    estado.festa = null;
+    avisar();
+    return r;
+  } catch (e) { toast(e.message); return null; }
+}
 // Buscar (aba ASAAS): não guarda no estado; a tela guarda o resultado.
 export async function buscarAsaas({ tipo, q, conta, de, ate }) {
   const periodo = de && ate ? `&de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}` : '';
