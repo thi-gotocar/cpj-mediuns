@@ -2767,7 +2767,6 @@ div.pf-of-total{cursor:default}
 .fila-geral-t small{color:var(--muted);font-size:.88rem}
 .fila-geral .seta{font-size:1.6rem;color:var(--muted)}
 .fila-doa{display:grid;gap:12px;padding:12px 16px 16px;border-top:1px dashed color-mix(in srgb,var(--cor) 35%,var(--line))}
-.fila-geral.so-doa .fila-doa{border-top:0;padding-top:16px}
 .fila-doa-i{display:grid;gap:8px}
 .fila-doa-t{display:grid;min-width:0}
 .fila-doa-t small{color:var(--muted);font-size:.88rem}
@@ -2946,6 +2945,7 @@ button.am-vou-tg{text-decoration:underline dotted;text-underline-offset:3px}
 .vt-grupo{font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--gold)}
 .vt-nome{font-size:1rem;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
 .vt-bt{flex:none;min-height:40px;min-width:6.5rem}
+.vt-doa-c{--cor:var(--gold);gap:10px;padding:10px 2px 2px;border-top:0}
 
 /* Aba Geral → evento marcado "Mostrar na aba Geral" (ex.: a confraternização): ícone, data, nome, descrição, Vou / Não vou e + infos */
 .cvg{gap:12px;border-top:4px solid var(--accent);background:linear-gradient(180deg,var(--accent-soft),var(--surface) 70%)}

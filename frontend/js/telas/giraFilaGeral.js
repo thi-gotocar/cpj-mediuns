@@ -2,8 +2,8 @@
 // Oferenda): eles não têm a aba Gira. Aparece só quando há fila hoje (pergunta à mesma rota pública da página /fila)
 // e leva para /fila dentro do próprio app, já com o login (no iPhone, o app instalado não divide o login com o Safari).
 // Com senha, mostra a senha e quantas pessoas estão na frente.
-// Embaixo, o item de doação das Compras (caixinha Doação), para qualquer pessoa logada (sem senha e sem a aba
-// Compras): escolhe o valor (ou digita Outro valor), confirma e paga o Pix ali mesmo, sem ir para a aba Compras.
+// A doação (cardDoacaoVitrine) fica no topo da Geral, no formato da vitrine, para qualquer pessoa logada (sem senha e
+// sem a aba Compras): Doar abre os valores (ou Outro valor), confirma e paga o Pix ali mesmo, sem ir para a aba Compras.
 
 import { estado, avisar } from '../estado.js';
 import { api } from '../api.js';
@@ -110,24 +110,29 @@ function pagar() {
       <button type="button" class="btn small" data-act="filadoarfechar">Pagar depois</button></div></div>`).join('');
 }
 
-// A doação aparece sempre para todos (com fila ou sem): sem o bloco da fila, num card só dela.
-function soDoacao() {
-  const doacao = blocoDoacao();
-  return doacao ? `<div class="card fila-geral so-doa">${doacao}</div>` : '';
+// Doação no formato da vitrine (topo da Geral), para todos os logados, com fila ou sem: a foto do item (sem foto, 💛),
+// o grupo, a descrição e Doar, que abre ali mesmo os valores, a confirmação e o Pix.
+let doaAberta = null;        // item com os valores abertos
+function corpoDoacao(i) {
+  if (doa?.id === i.id && doa.etapa === 'pagar') return pagar();
+  if (doa?.id === i.id) return confirmar(i);
+  if (outro?.id === i.id) return campoOutro(i);
+  return `<p class="muted" style="margin:0;font-size:.88rem">Escolha um valor; o pagamento é pelo Pix.</p>
+    <span class="fila-doa-bs">${VALORES_DOACAO.map((v) => `<button type="button" class="btn small" data-act="filadoar" data-id="${esc(i.id)}" data-v="${v}">${R(v)}</button>`).join('')}
+      <button type="button" class="btn small" data-act="filadoaroutro" data-id="${esc(i.id)}">Outro valor</button></span>`;
 }
-
-function blocoDoacao() {
+export function cardDoacaoVitrine() {
+  if (!token() || emDemo()) return '';
   const L = doacoes();
   if (!L.length) return '';
-  return `<div class="fila-doa">${L.map((i) => {
-    let corpo;
-    if (doa?.id === i.id && doa.etapa === 'pagar') corpo = pagar();
-    else if (doa?.id === i.id) corpo = confirmar(i);
-    else if (outro?.id === i.id) corpo = campoOutro(i);
-    else corpo = `<span class="fila-doa-bs">${VALORES_DOACAO.map((v) => `<button type="button" class="btn small" data-act="filadoar" data-id="${esc(i.id)}" data-v="${v}">${R(v)}</button>`).join('')}
-        <button type="button" class="btn small" data-act="filadoaroutro" data-id="${esc(i.id)}">Outro valor</button></span>`;
-    return `<div class="fila-doa-i"><span class="fila-doa-t"><b>${esc(i.descricao)}</b><small>Quer doar? Escolha um valor; o pagamento é pelo Pix.</small></span>${corpo}</div>`;
-  }).join('')}</div>`;
+  return `<ul class="vt-lista vt-doa" aria-label="Doações">${L.map((i) => {
+    const src = i.fotoV ? `/api/oferendas?lista=guiaFoto&id=${encodeURIComponent(i.id)}&v=${encodeURIComponent(i.fotoV)}` : '';
+    const ab = doaAberta === i.id || doa?.id === i.id || outro?.id === i.id;
+    return `<li><div class="vt-l"><span class="vt-foto${src ? '' : ' vt-sem'}">${src ? `<img src="${src}" alt="" loading="lazy" decoding="async">` : '<span aria-hidden="true">💛</span>'}</span>
+      <span class="vt-txt">${i.grupo ? `<small class="vt-grupo">${esc(i.grupo)}</small>` : ''}<span class="vt-nome">${esc(i.descricao)}</span></span>
+      <button class="btn ${ab ? '' : 'primary '}small vt-bt" data-act="vitrinedoar" data-id="${esc(i.id)}" aria-expanded="${ab}">${ab ? 'Fechar' : 'Doar'}</button></div>
+      ${ab ? `<div class="fila-doa vt-doa-c">${corpoDoacao(i)}</div>` : ''}</li>`;
+  }).join('')}</ul>`;
 }
 
 // Valor digitado: aceita 25, 25,50 ou 1.250,00 (como nas Compras); vazio, a sugestão do item.
@@ -157,7 +162,7 @@ export function cardFilaGeral() {
   if (!g || Date.now() - g.em > VALIDADE_MS) buscar(data);
   const f = g?.fila;
   // Desligado pelo root (interruptor na sub-aba Fila): o bloco não aparece. Sem o bloco da fila, o consulente ainda vê a doação.
-  if (!f?.existe || f.encerrada || !f.blocoGeral) return soDoacao();
+  if (!f?.existe || f.encerrada || !f.blocoGeral) return '';
   const m = f.minha;
   let linha;
   if (m) {
@@ -173,20 +178,15 @@ export function cardFilaGeral() {
     linha = `<a class="fila-geral-l" href="/fila"><span class="fila-geral-ico" aria-hidden="true">🎟️</span>
       <span class="fila-geral-t"><b>Fila de senhas aberta</b><small>Pegue a sua senha para a gira de hoje.</small></span>
       <span class="seta" aria-hidden="true">›</span></a>`;
-  } else return soDoacao();
-  return `<div class="card fila-geral ${m ? m.tipo : ''}${m?.status === 'chamada' ? ' chamada' : ''}">${linha}${blocoDoacao()}</div>`;
+  } else return '';
+  return `<div class="card fila-geral ${m ? m.tipo : ''}${m?.status === 'chamada' ? ' chamada' : ''}">${linha}</div>`;
 }
 
 // Na Geral da corrente (que não vê o bloco acima): com a fila aberta hoje, o atalho para pegar senha para alguém
 // (consulente sem celular ou que não conseguiu). A senha fica no celular de quem pegou, que avisa quando chamar.
 // Não depende do interruptor do root. Com senha pega (para si ou para alguém), mostra a senha e quantos estão na frente.
-// Embaixo, sempre, o card da doação.
 export function cardFilaCorrente() {
-  if (!token() || emDemo()) return '';
-  return filaCorrente() + soDoacao();
-}
-function filaCorrente() {
-  if (!estado.me?.pessoaId) return '';
+  if (!token() || emDemo() || !estado.me?.pessoaId) return '';
   const data = hojeBR();
   const g = estado.filaGeral?.data === data && estado.filaGeral.sessao === token() ? estado.filaGeral : null;
   if (!g || Date.now() - g.em > VALIDADE_MS) buscar(data);
@@ -207,6 +207,15 @@ function filaCorrente() {
 }
 
 export const cliquesFilaGeral = {
+  // Doar (vitrine) abre e fecha os valores do item; fechar no meio do Pix é o mesmo que Pagar depois.
+  vitrinedoar(el) {
+    const id = el.dataset.id;
+    const aberto = doaAberta === id || doa?.id === id || outro?.id === id;
+    doaAberta = aberto ? null : id;
+    if (aberto || doa?.id !== id) doa = null;
+    if (aberto || outro?.id !== id) outro = null;
+    avisar();
+  },
   // Um valor pronto (ou o digitado no Outro valor) abre a confirmação aqui mesmo.
   filadoar(el) { outro = null; doa = { id: el.dataset.id, valor: Number(el.dataset.v), etapa: 'confirmar' }; avisar(); },
   filadoaroutro(el) {
@@ -257,7 +266,7 @@ export const cliquesFilaGeral = {
     if (doa) doa.atualizando = false;
     avisar();
   },
-  filadoarfechar() { doa = null; avisar(); },
+  filadoarfechar() { doa = null; doaAberta = null; avisar(); },
   filadoarcopiar(el) {
     const t = document.getElementById(el.dataset.cc);
     const txt = t?.value || '';

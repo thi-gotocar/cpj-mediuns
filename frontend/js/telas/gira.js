@@ -17,7 +17,7 @@ import { api } from '../api.js';
 import { blocoAusPrevia, avisoEntidade, contagemPresentes } from './giraInformacoes.js';
 import { duplasAbertas, botaoDobrar, acoesSorteio, tituloSorteio, confirmaSorteio, confirmaRemenajo, titDobra } from './giraEscala.js';
 import { cardConduta, cliquesConduta, mudancasConduta } from './giraConduta.js';
-import { cardFilaGeral, cardFilaCorrente, cliquesFilaGeral } from './giraFilaGeral.js';
+import { cardFilaGeral, cardFilaCorrente, cardDoacaoVitrine, cliquesFilaGeral } from './giraFilaGeral.js';
 import { cardAtrasos, cliquesAtrasos } from './giraAtrasos.js';
 import { cardAno, cliquesAno, mudancasAno } from './giraAno.js';
 import { montarNova, cliquesNova, fecharCompartilhar } from './giraNova.js';
@@ -280,16 +280,16 @@ function giraDaGeral() {
 export function render() {
   if (prefs.tab === 'agenda') return renderGira();
   // Quem não é da corrente (alunos, consulentes, grupo Oferenda) não tem a aba Gira: a fila de senhas aparece aqui no dia.
-  if (visaoAtiva() === 'alunos' && estado.me?.aguardando) return `<section class="panel geral">${cardFilaGeral()}${cardAguardando()}${cardSemana()}${cardOracoes({ aluno: true })}</section>`;
+  if (visaoAtiva() === 'alunos' && estado.me?.aguardando) return `<section class="panel geral">${cardDoacaoVitrine()}${cardFilaGeral()}${cardAguardando()}${cardSemana()}${cardOracoes({ aluno: true })}</section>`;
   // Grupo Oferenda: os compromissos que o admin atribuiu (cardCompromissos só aparece com oferendas:doar ou :ver).
-  if (visaoAtiva() === 'alunos') return `<section class="panel geral">${cardVitrine()}${cardEventosGeral()}${cardFilaGeral()}${cardAtrasos()}${cardAulaCurimba()}${cardCompromissos()}${cardSemana({ amaci: true })}${cardOracoes({ aluno: true })}</section>`;
+  if (visaoAtiva() === 'alunos') return `<section class="panel geral">${cardVitrine()}${cardDoacaoVitrine()}${cardEventosGeral()}${cardFilaGeral()}${cardAtrasos()}${cardAulaCurimba()}${cardCompromissos()}${cardSemana({ amaci: true })}${cardOracoes({ aluno: true })}</section>`;
   // O bloco da gira (Você nesta gira) mostra sempre a gira de hoje ou a próxima, ainda não encerrada, sem depender da
   // data escolhida no calendário da aba Gira. As ações do bloco (presença, ausência, entidade) gravam na data em uso,
   // então ela passa a ser a desta gira (a aba Gira volta para hoje ao abrir).
   const g = giraDaGeral();
   if (g && prefs.data !== g.data) prefs.data = g.data;
   const eu = g && estado.me?.pessoaId ? blocoEu(g) : '';
-  return `<section class="panel geral">${cardVitrine()}${cardEventosGeral()}${cardAtrasos()}${eu}${cardFilaCorrente()}${cardAulaCurimba()}${cardCompromissos()}${cardSemana({ amaci: true })}${cardOracoes()}${cardConduta()}</section>`;
+  return `<section class="panel geral">${cardVitrine()}${cardDoacaoVitrine()}${cardEventosGeral()}${cardAtrasos()}${eu}${cardFilaCorrente()}${cardAulaCurimba()}${cardCompromissos()}${cardSemana({ amaci: true })}${cardOracoes()}${cardConduta()}</section>`;
 }
 
 // Cadastro novo pelo login (aluno sem turma): boas-vindas enquanto a administração libera o acesso.

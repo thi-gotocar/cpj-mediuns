@@ -194,7 +194,8 @@ export function cardVitrine() {
   if (estado.verComo || !veGuiasCompras() || ((me.corrente || me.grupo === 'alunos') && !me.temSenha && visaoAtiva() !== 'root')) return '';
   if (estado.guias === null) { carregarVitrine(); return ''; }
   const itens = (estado.guias.grupos || []).filter((g) => g.visivel && g.aberto)
-    .flatMap((g) => g.itens.filter((i) => i.visivel && i.geral && (i.doacao || i.quantidade > 0)).map((i) => ({ i, grupo: g.descricao })));
+    // A doação tem bloco próprio, para todos (cardDoacaoVitrine, em giraFilaGeral.js).
+    .flatMap((g) => g.itens.filter((i) => i.visivel && i.geral && !i.doacao && i.quantidade > 0).map((i) => ({ i, grupo: g.descricao })));
   if (!itens.length) return '';
   return `<ul class="vt-lista" aria-label="Itens à venda">${itens.map(({ i, grupo }) => {
     const src = fotoVitrine(i);
