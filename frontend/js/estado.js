@@ -706,10 +706,10 @@ export function carregarOferendas({ naGeral = false } = {}) {
 }
 
 // ---------- blocos da aba Geral ----------
-// Seus compromissos, os eventos e a vitrine das Compras pedem os dados no mesmo desenho: o que for pedido nele vai num
+// Seus compromissos, os eventos, a vitrine das Compras e a Galeria pedem os dados no mesmo desenho: o que for pedido nele vai num
 // GET /oferendas?lista=geral só (uma função e uma conferência da sessão, em vez de três). Cada parte cumpre ou falha
 // como a rota própria; sozinha (ou no modo demonstração), vai pela rota própria.
-const ROTAS_GERAL = { oferendas: '/oferendas', convites: '/oferendas?lista=convites', guias: '/oferendas?lista=guias' };
+const ROTAS_GERAL = { oferendas: '/oferendas', convites: '/oferendas?lista=convites', guias: '/oferendas?lista=guias', galeria: '/pessoas?lista=galeria' };
 let geralJuntos = null;
 export function pedirNaGeral(parte) {
   if (emDemo()) return api('GET', ROTAS_GERAL[parte]);

@@ -2,8 +2,8 @@
 // No topo, "Como você está hoje?" com a faixa da semana (o botão Mês abre o calendário inteiro; ponto dourado: gira
 // registrada; lilás: dia comum com manhã e noite; 🌿: banho tomado; 🏋️: atividade física), a lua do dia, o Dia de gira e
 // os cuidados do dia em blocos de toque (preceito, atividade física, água e banho de ervas). Depois o Registro em
-// passos, um aberto por vez, o card Para hoje (Pílula de sabedoria e banhos para tomar), o ciclo, o Seu acompanhamento e
-// a Galeria de fotos (carrossel, curtidas, até 2 fotos por pessoa). O dia muda conforme a agenda (ou o interruptor "Dia de gira"): na gira, Chegada, Saída,
+// passos, um aberto por vez, o card Para hoje (Pílula de sabedoria e banhos para tomar), o ciclo e o Seu acompanhamento
+// (a Galeria de fotos foi para a aba Geral: giraGaleria.js). O dia muda conforme a agenda (ou o interruptor "Dia de gira"): na gira, Chegada, Saída,
 // Orientações do guia e Banho; no dia comum, Manhã, Fim do dia e Banho (com o Orientador, que sugere um banho quando o
 // estado é pesado). No fim, o bloco do root.
 // Cada check-in tem a escala de rostos (1 a 5), a energia (barra de 1 a 5, do vermelho ao verde) e, opcionais e
@@ -11,27 +11,25 @@
 // Toques salvam na hora; os textos salvam ao sair do campo. O root liga "Visível para todos"; desligado, só ele vê.
 // No card Banho, o root também liga e desliga o Orientador para todos (desligado, só ele vê).
 
-import { estado, ehConsulente, avisar, carregarDiario, salvarDiaDiario, publicarDiario, orientadorDiario, acaoGaleriaDiario } from '../estado.js';
+import { estado, ehConsulente, avisar, carregarDiario, salvarDiaDiario, publicarDiario, orientadorDiario } from '../estado.js';
 import { esc, toast, hoje, dLong, dDM, pd } from '../util.js';
 import { linhaDaEntidade, LINHA_LABEL } from '/shared/regras.js';
 import {
   EMOCOES, GRUPOS_EMOCOES, HUMOR, MAX_EMOCOES, GRUPOS_SENSACOES, SONO, LINHAS_DIARIO, TEMPERATURAS, AVISO_QUENTE, ERVAS_SUGESTOES, MAX_CONSELHO, MAX_REFLEXAO,
   ORIXAS_BANHO, ERVAS_APOSTILA, MAX_ERVAS_BANHO, litros, temperaturaDaErva, sugestaoOrientador, faseDaLua, deltaAxe, FLUXOS, GRUPOS_SINTOMAS, DORES_CICLO, resumoCiclo, ESCAPE, FATORES_CICLO, analiseCiclo,
-  acompanhamento, MIN_COMPARAR, GALERIA_POR_PESSOA, banhosParaTomar, DIAS_BANHO_PENDENTE,
+  acompanhamento, MIN_COMPARAR, banhosParaTomar, DIAS_BANHO_PENDENTE,
 } from '/shared/diario.js';
 import { BANHO_ORIXA } from '/shared/banhos.js';
 import { calendarioMes, mesMais } from '../calendario.js';
-import { abrirImagem, reduzirJpeg, base64 } from '../foto.js';
 
 // dia: data aberta; mes: mês do calendário; rasc: textos ainda não salvos por data; ouvindo: campo com o microfone ligado;
-// gal: foto escolhida para a galeria (base64), descrição e envio.
 // mesAberto: calendário do mês aberto no lugar da faixa da semana; passo: passo aberto do Registro por dia (0 = nenhum);
 // emoEd: sentimentos em edição ('data|campo'; fora disso, os escolhidos aparecem recolhidos com Trocar).
 // txtAberto: textos opcionais abertos ('data|campo'; vazios, ficam recolhidos num botão).
-// acomp: card Seu acompanhamento aberto; periodo: dias olhados para trás (PERIODOS); zoom: foto da galeria aberta em tela cheia.
-const ui = { dia: hoje(), mes: hoje().slice(0, 7), rasc: {}, ouvindo: null, gal: { foto: null, desc: '', enviando: false }, mesAberto: false, passo: {}, emoEd: new Set(), txtAberto: new Set(), cuid: null, acomp: false, periodo: 90, zoom: null };
+// acomp: card Seu acompanhamento aberto; periodo: dias olhados para trás (PERIODOS).
+const ui = { dia: hoje(), mes: hoje().slice(0, 7), rasc: {}, ouvindo: null, mesAberto: false, passo: {}, emoEd: new Set(), txtAberto: new Set(), cuid: null, acomp: false, periodo: 90 };
 let reconhecimento = null;
-export function limpar() { ui.dia = hoje(); ui.mes = ui.dia.slice(0, 7); ui.mesAberto = false; ui.passo = {}; ui.emoEd.clear(); ui.txtAberto.clear(); ui.cuid = null; ui.zoom = null; }
+export function limpar() { ui.dia = hoje(); ui.mes = ui.dia.slice(0, 7); ui.mesAberto = false; ui.passo = {}; ui.emoEd.clear(); ui.txtAberto.clear(); ui.cuid = null; }
 
 const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
 const LINHAS_OK = new Set(LINHAS_DIARIO.map(([k]) => k));
@@ -255,54 +253,13 @@ function cabecalho(D) {
   return `<div class="card di-cab"><p class="di-ola">${ehHoje ? `Olá${nome ? ', ' + esc(nome) : ''} 🤍` : 'Seu registro de'}</p>
     <h2>${ehHoje ? 'Como você está hoje?' : dLong(ui.dia)}</h2>
     <p class="muted di-data">${ehHoje ? `${dLong(ui.dia)} · ` : ''}<span title="${esc(textoLua)}"><span aria-hidden="true">${iconeLua}</span> ${nomeLua}</span></p>
-    <p class="di-priv"><span aria-hidden="true">🔒</span> <span><b>Seu diário é só seu.</b> Ninguém da Casa lê o que você registra aqui, nem a administração.${D.galeria ? ' Só as fotos que você põe na Galeria são vistas pelos outros.' : ''}</span></p>
+    <p class="di-priv"><span aria-hidden="true">🔒</span> <span><b>Seu diário é só seu.</b> Ninguém da Casa lê o que você registra aqui, nem a administração.</span></p>
     ${seletorDia(D)}
     <div class="di-cab-l"><label class="of-sw"><input type="checkbox" role="switch" data-act="digira" ${gira ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>${ehHoje ? 'Hoje é dia de gira' : 'Dia de gira'}</b>
       <span class="muted">${auto ? (amaciNaAgenda(ui.dia) && !giraDaAgenda(ui.dia) ? '(amaci na agenda)' : '(pela agenda)') : ''}</span></label>
       <button type="button" class="btn small" data-act="dimesabrir" aria-expanded="${ui.mesAberto}">${ui.mesAberto ? 'Semana' : 'Mês'}</button></div>
     <p class="muted di-lua-t">${esc(textoLua)}</p>
     ${cuidados(d)}</div>`;
-}
-
-// ---------- Galeria de fotos da corrente ----------
-// src: só no modo demo (a foto fica na memória da página).
-const fotoUrl = (f) => f.src || `/api/pessoas?lista=diarioFoto&id=${encodeURIComponent(f.id)}&v=${encodeURIComponent(f.v)}`;
-function galeria(D) {
-  if (!D.galeria) return '';
-  const L = D.galeria, g = ui.gal;
-  const podeSubir = L.filter((f) => f.minha).length < GALERIA_POR_PESSOA;
-  const subir = podeSubir && !g.foto ? `<label class="btn small di-gal-subir">📷 Subir foto<input type="file" accept="image/*" data-act="digalfoto" hidden></label>` : '';
-  // Vazia: só o título e o Subir foto, numa linha.
-  if (!L.length && !g.foto) return `<div class="card di-gal di-gal-vazia"><div class="grp-h"><h2>📸 Galeria da semana</h2>${subir}</div></div>`;
-  let h = `<div class="card di-gal"><div class="grp-h"><h2>📸 Galeria da semana${L.length ? ` <span class="count">${L.length}</span>` : ''}</h2>${subir}</div>
-    <p class="muted di-gal-sub">Até ${GALERIA_POR_PESSOA} fotos por pessoa. Cada foto fica 6 dias desde o envio.</p>`;
-  h += L.length ? `<div class="di-gal-l" role="list">${L.map((f) => {
-    const apagar = f.minha || D.root;
-    const conf = estado.confirm === 'dg:' + f.id;
-    return `<figure class="di-gal-i" role="listitem"><img class="di-gal-zoom" src="${fotoUrl(f)}" alt="${esc(f.descricao || 'Foto de ' + f.nome)}" loading="lazy" data-act="digalzoom" data-id="${f.id}" role="button" tabindex="0" aria-label="Ampliar a foto de ${esc(f.nome)}">
-      <figcaption><b>${esc(f.nome)}</b>${f.descricao ? `<span>${esc(f.descricao)}</span>` : ''}</figcaption>
-      <div class="di-gal-a"><button type="button" class="di-cur" data-act="dicurtir" data-id="${f.id}" aria-pressed="${f.curti}" aria-label="${f.curti ? 'Descurtir' : 'Curtir'}">${f.curti ? '❤️' : '🤍'} ${f.curtidas}</button>
-        ${apagar ? (conf ? `<button type="button" class="btn small danger" data-act="digalexcluir" data-id="${f.id}">Excluir?</button>`
-          : `<button type="button" class="btn small link" data-act="askdel" data-k="dg:${f.id}">Excluir</button>`) : ''}</div></figure>`;
-  }).join('')}</div>` : '<p class="muted" style="margin:0">Nenhuma foto nesta semana ainda.</p>';
-  if (podeSubir && g.foto) {
-    h += `<div class="di-gal-novo"><img class="di-gal-prev" src="data:image/jpeg;base64,${g.foto}" alt="Foto escolhida">
-        <p class="di-gal-aviso">👀 Esta foto e a descrição ficam visíveis para a corrente e os alunos.</p>
-        <label class="field">Descrição<input type="text" maxlength="200" data-diario="galdesc" placeholder="Opcional" value="${esc(g.desc)}"></label>
-        <div class="di-gal-bt"><button type="button" class="btn primary" data-act="digalenviar" ${g.enviando ? 'disabled' : ''}>${g.enviando ? 'Enviando…' : 'Confirmar'}</button>
-          <button type="button" class="btn" data-act="digalcancelar" ${g.enviando ? 'disabled' : ''}>Cancelar</button></div></div>`;
-  }
-  return h + '</div>';
-}
-
-// Foto da galeria em tela cheia (mesmo visual da aba Compras); tocar em qualquer lugar ou no ✕ fecha.
-function telaFotoGaleria(D) {
-  const f = ui.zoom && (D.galeria || []).find((x) => String(x.id) === ui.zoom);
-  if (!f) return '';
-  return `<div class="ft-luz" role="dialog" aria-modal="true" aria-label="Foto de ${esc(f.nome)}" data-act="digalzoomfechar">
-    <div class="ft-luz-topo"><span class="ft-luz-tit">${esc(f.nome)}</span><button type="button" class="btn small" data-act="digalzoomfechar" aria-label="Fechar">✕</button></div>
-    <div class="ft-luz-img"><img src="${fotoUrl(f)}" alt="${esc(f.descricao || 'Foto de ' + f.nome)}"></div>
-    <div class="ft-luz-rodape"><span>${esc(f.descricao || '')}</span></div></div>`;
 }
 
 function cardRoot(D) {
@@ -515,8 +472,8 @@ export function render() {
   if (D === null) { carregarDiario(); return '<div class="loading">Carregando o diário…</div>'; }
   if (D.erro) return `<section class="panel"><div class="card"><p class="erro">${esc(D.erro)}</p><button class="btn" data-act="direcarregar">Tentar de novo</button></div></section>`;
   if (ui.dia > hoje()) limpar();
-  // O Registro vem logo depois do Como você está hoje? (é o que a pessoa veio fazer); a Galeria fica no fim.
-  return `<section class="panel di-tela">${cabecalho(D)}${dia()}${paraHoje(D)}${cardCiclo(D)}${cardAcompanhamento(D)}${galeria(D)}${cardRoot(D)}${telaFotoGaleria(D)}</section>`;
+  // O Registro vem logo depois do Como você está hoje? (é o que a pessoa veio fazer).
+  return `<section class="panel di-tela">${cabecalho(D)}${dia()}${paraHoje(D)}${cardCiclo(D)}${cardAcompanhamento(D)}${cardRoot(D)}</section>`;
 }
 
 // ---------- ações ----------
@@ -537,7 +494,6 @@ function salvarTexto(campo) {
   salvar((d) => { d[campo] = v; if (campo === 'conselho' && !d.linha && linhaDoDia(data, d)) d.linha = linhaDoDia(data, d); }).then((ok) => { if (ok && ui.rasc[data]) delete ui.rasc[data][campo]; });
 }
 export function digitando(t) {
-  if (t.dataset.diario === 'galdesc') { ui.gal.desc = t.value; return; }
   (ui.rasc[ui.dia] ||= {})[t.dataset.diario] = t.value;
 }
 // Barra de energia enquanto arrasta: só a cor e o texto (salva ao soltar).
@@ -552,18 +508,6 @@ function mudarHabitos(muda) {
   return salvar((d) => { d.habitos = { ...(d.habitos || {}) }; muda(d.habitos); });
 }
 
-// ---------- galeria: a foto é reduzida no aparelho (maior lado 1280 px, JPEG até ~600 KB) ----------
-async function escolherFotoGaleria(arquivo) {
-  try {
-    let blob;
-    try { ({ blob } = await reduzirJpeg(await abrirImagem(arquivo), { lado: 1280, max: 600 * 1024, passo: 0.12 })); } catch (e) {
-      toast(e.message === 'foto grande demais' ? 'Foto grande demais.' : 'Não foi possível abrir essa foto.');
-      return;
-    }
-    ui.gal.foto = await base64(blob);
-    avisar();
-  } catch { toast('Não foi possível abrir essa foto.'); }
-}
 export async function addErva(form) {
   const el = form.querySelector('#di-erva');
   const nome = el.value.replace(/\s+/g, ' ').trim();
@@ -700,21 +644,6 @@ export const cliques = {
     const i = Number(el.dataset.i);
     mudarHabitos((h) => { h.ervas = (h.ervas || []).filter((_, j) => j !== i); });
   },
-  digalzoom(el) { ui.zoom = el.dataset.id; avisar(); },
-  digalzoomfechar() { ui.zoom = null; avisar(); },
-  dicurtir(el) { acaoGaleriaDiario('fotoCurtir', { id: el.dataset.id }); },
-  async digalexcluir(el) { if (await acaoGaleriaDiario('fotoExcluir', { id: el.dataset.id })) toast('Foto excluída.'); },
-  digalcancelar() { ui.gal = { foto: null, desc: '', enviando: false }; avisar(); },
-  async digalenviar() {
-    const g = ui.gal;
-    if (!g.foto || g.enviando) return;
-    g.enviando = true;
-    avisar();
-    const ok = await acaoGaleriaDiario('fotoEnviar', { foto: g.foto, descricao: g.desc });
-    ui.gal = ok ? { foto: null, desc: '', enviando: false } : { ...g, enviando: false };
-    if (ok) toast('Foto na galeria. 📸');
-    avisar();
-  },
   dirmerva(el) {
     const i = Number(el.dataset.i);
     salvar((d) => {
@@ -790,6 +719,5 @@ export const mudancas = {
     if (!e) return;
     mudarHabitos((h) => { h.ervas = [...new Set([...(h.ervas || []), e])].slice(0, MAX_ERVAS_BANHO); });
   },
-  digalfoto(t) { const f = t.files?.[0]; t.value = ''; if (f) escolherFotoGaleria(f); },
   ditexto(t) { if (ui.ouvindo !== t.dataset.diario) salvarTexto(t.dataset.diario); },
 };

@@ -19,6 +19,8 @@ import { duplasAbertas, botaoDobrar, acoesSorteio, tituloSorteio, confirmaSortei
 import { cardConduta, cliquesConduta, mudancasConduta } from './giraConduta.js';
 import { cardFilaGeral, cardFilaCorrente, cardDoacaoVitrine, cliquesFilaGeral } from './giraFilaGeral.js';
 import { cardAtrasos, cliquesAtrasos } from './giraAtrasos.js';
+import { cardGaleria, cliquesGaleria, mudancasGaleria } from './giraGaleria.js';
+export { digitarGaleria } from './giraGaleria.js';
 import { cardAno, cliquesAno, mudancasAno } from './giraAno.js';
 import { montarNova, cliquesNova, fecharCompartilhar } from './giraNova.js';
 import { cliquesTarefas, mudancasTarefas } from './giraTarefas.js';
@@ -282,7 +284,7 @@ export function render() {
   // Quem não é da corrente (alunos, consulentes, grupo Oferenda) não tem a aba Gira: a fila de senhas aparece aqui no dia.
   if (visaoAtiva() === 'alunos' && estado.me?.aguardando) return `<section class="panel geral">${cardDoacaoVitrine()}${cardFilaGeral()}${cardAguardando()}${cardSemana()}${cardOracoes({ aluno: true })}</section>`;
   // Grupo Oferenda: os compromissos que o admin atribuiu (cardCompromissos só aparece com oferendas:doar ou :ver).
-  if (visaoAtiva() === 'alunos') return `<section class="panel geral">${cardVitrine()}${cardDoacaoVitrine()}${cardEventosGeral()}${cardFilaGeral()}${cardAtrasos()}${cardCompromissos()}${cardSemana({ amaci: true })}${cardOracoes({ aluno: true })}${cardAulaCurimba()}</section>`;
+  if (visaoAtiva() === 'alunos') return `<section class="panel geral">${cardVitrine()}${cardDoacaoVitrine()}${cardEventosGeral()}${cardFilaGeral()}${cardAtrasos()}${cardCompromissos()}${cardSemana({ amaci: true })}${cardGaleria()}${cardOracoes({ aluno: true })}${cardAulaCurimba()}</section>`;
   // O bloco da gira (Você nesta gira) mostra sempre a gira de hoje ou a próxima, ainda não encerrada, sem depender da
   // data escolhida no calendário da aba Gira. As ações do bloco (presença, ausência, entidade) gravam na data em uso,
   // então ela passa a ser a desta gira (a aba Gira volta para hoje ao abrir).
@@ -290,7 +292,7 @@ export function render() {
   if (g && prefs.data !== g.data) prefs.data = g.data;
   const eu = g && estado.me?.pessoaId ? blocoEu(g) : '';
   // A gira (Você nesta gira) fica dentro do card 📅 Eventos, na data dela.
-  return `<section class="panel geral">${cardVitrine()}${cardDoacaoVitrine()}${cardEventosGeral()}${cardAtrasos()}${cardFilaCorrente()}${cardCompromissos()}${cardSemana({ amaci: true, gira: eu ? { g, html: eu } : null })}${cardOracoes()}${cardAulaCurimba()}${cardConduta()}</section>`;
+  return `<section class="panel geral">${cardVitrine()}${cardDoacaoVitrine()}${cardEventosGeral()}${cardAtrasos()}${cardFilaCorrente()}${cardCompromissos()}${cardSemana({ amaci: true, gira: eu ? { g, html: eu } : null })}${cardGaleria()}${cardOracoes()}${cardAulaCurimba()}${cardConduta()}</section>`;
 }
 
 // Cadastro novo pelo login (aluno sem turma): boas-vindas enquanto a administração libera o acesso.
@@ -540,6 +542,7 @@ export const cliques = {
   ...cliquesConduta,
   ...cliquesFilaGeral,
   ...cliquesAtrasos,
+  ...cliquesGaleria,
   ...cliquesAno,
   ...cliquesNova,
   ...cliquesTarefas,
@@ -871,6 +874,7 @@ function gravarRapida(c) {
 
 export const mudancas = {
   ...mudancasConduta,
+  ...mudancasGaleria,
   ...mudancasAno,
   ...mudancasTarefas,
   // “Não poderei ir” usa o valor de presença 'a' (Ausente) no cadastro da gira.

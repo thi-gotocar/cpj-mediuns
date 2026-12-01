@@ -2882,6 +2882,7 @@ button.am-vou-tg{text-decoration:underline dotted;text-underline-offset:3px}
 .geral .card.cur-gira.ok{--faixa:var(--ok)}.geral .card.cur-gira.medio{--faixa:var(--warn)}.geral .card.cur-gira.baixo{--faixa:var(--off)}
 .geral .card.ev-semana{--faixa:#2dd4bf}
 .geral .card.or-card{--faixa:#a78bfa}
+.geral .card.di-gal{--faixa:#fb923c}
 .geral .card.cd-card{--faixa:#64748b}
 .geral .card.at-meu{--faixa:var(--off)}
 .geral .card.aguardando{--faixa:var(--ok)}

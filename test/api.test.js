@@ -3145,47 +3145,58 @@ test('diário: só o root vê até ligar; cada um lê e grava só o seu, com os 
   await pub(false);
 });
 
-test('diário: cuidados do dia e Galeria de fotos (uma por pessoa, curtidas, exclusão)', async () => {
+test('diário: cuidados do dia', async () => {
   const pub = (publicada) => api('POST', '/api/pessoas', ADMIN, { acao: 'diario', op: 'publicar', publicada });
-  const ler = (tok) => api('GET', '/api/pessoas?lista=diario', tok);
   const op = (tok, b) => api('POST', '/api/pessoas', tok, { acao: 'diario', ...b });
   const ana = await tokenCorrente('Ana');
   await pub(true);
   const r = await op(ana, { op: 'salvar', data: '2024-03-05', dados: { habitos: { preceito: true, agua: true, litros: '1,5', banho: true, ervas: ['arruda', 'inventada'] } } });
   assert.deepEqual(r.json.dados, { habitos: { preceito: true, agua: true, litros: 1.5, banho: true, ervas: ['arruda'] } });
   await op(ana, { op: 'salvar', data: '2024-03-05', dados: {} });
+  assert.equal('galeria' in (await api('GET', '/api/pessoas?lista=diario', ana)).json, false, 'a Galeria saiu do Diário');
+  await pub(false);
+});
+
+test('Galeria de fotos da aba Geral (até 2 por pessoa, curtidas, exclusão), sem depender do Diário', async () => {
+  const ler = (tok) => api('GET', '/api/pessoas?lista=galeria', tok);
+  const op = (tok, b) => api('POST', '/api/pessoas', tok, { acao: 'galeria', ...b });
+  const ana = await tokenCorrente('Ana');
+  await api('POST', '/api/pessoas', ADMIN, { acao: 'diario', op: 'publicar', publicada: false });
 
   const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1)]).toString('base64');
-  assert.deepEqual((await ler(ana)).json.galeria, []);
+  assert.deepEqual((await ler(ana)).json, { root: false, fotos: [] });
   assert.equal((await op(ana, { op: 'fotoEnviar', foto: Buffer.alloc(200, 1).toString('base64') })).status, 400, 'só JPEG');
   const env = await op(ana, { op: 'fotoEnviar', foto: jpeg, descricao: '  Gira  linda ' });
   assert.equal(env.status, 200, JSON.stringify(env.json));
-  const [f] = env.json.galeria;
+  const [f] = env.json.fotos;
   assert.equal(f.descricao, 'Gira linda');
   assert.equal(f.minha, true);
   // Até 2 fotos por pessoa: a segunda entra, a terceira não; quem subiu exclui a sua.
   const seg = await op(ana, { op: 'fotoEnviar', foto: jpeg });
   assert.equal(seg.status, 200, JSON.stringify(seg.json));
-  assert.equal(seg.json.galeria.filter((x) => x.minha).length, 2);
+  assert.equal(seg.json.fotos.filter((x) => x.minha).length, 2);
   assert.equal((await op(ana, { op: 'fotoEnviar', foto: jpeg })).status, 400, 'até 2 fotos por pessoa');
-  assert.equal((await op(ana, { op: 'fotoExcluir', id: seg.json.galeria[0].id })).json.galeria.length, 1);
+  assert.equal((await op(ana, { op: 'fotoExcluir', id: seg.json.fotos[0].id })).json.fotos.length, 1);
   const img = await fetch(`${base}/api/pessoas?lista=diarioFoto&id=${f.id}&v=${f.v}`);
   assert.equal(img.headers.get('content-type'), 'image/jpeg');
   assert.match(img.headers.get('cache-control'), /public.*s-maxage/, 'a Vercel guarda a foto da galeria');
   assert.equal(Buffer.from(await img.arrayBuffer()).toString('base64'), jpeg);
-  assert.equal((await op(ADMIN, { op: 'fotoCurtir', id: f.id })).json.galeria[0].curtidas, 1);
-  const g = (await ler(ADMIN)).json.galeria[0];
-  assert.equal(g.curti, true);
-  assert.equal(g.minha, false);
-  assert.equal((await op(ADMIN, { op: 'fotoCurtir', id: f.id })).json.galeria[0].curtidas, 0, 'tocar de novo descurte');
+  assert.equal((await op(ADMIN, { op: 'fotoCurtir', id: f.id })).json.fotos[0].curtidas, 1);
+  const g = (await ler(ADMIN)).json;
+  assert.equal(g.root, true);
+  assert.equal(g.fotos[0].curti, true);
+  assert.equal(g.fotos[0].minha, false);
+  assert.equal((await op(ADMIN, { op: 'fotoCurtir', id: f.id })).json.fotos[0].curtidas, 0, 'tocar de novo descurte');
+  // Vai junto com os outros blocos da Geral, igual à rota própria.
+  assert.deepEqual((await api('GET', '/api/oferendas?lista=geral&partes=galeria', ana)).json.galeria, (await ler(ana)).json);
   // Cada foto fica 6 dias desde o envio: com 5 dias continua; passou de 6, some na próxima leitura.
   sql(`update diario_fotos set criado_em = now() - interval '5 days 23 hours' where id = '${f.id}'`);
-  assert.equal((await ler(ana)).json.galeria.length, 1);
+  assert.equal((await ler(ana)).json.fotos.length, 1);
   sql(`update diario_fotos set criado_em = now() - interval '6 days 1 minute' where id = '${f.id}'`);
-  assert.deepEqual((await ler(ana)).json.galeria, []);
-  const nova = (await op(ana, { op: 'fotoEnviar', foto: jpeg })).json.galeria[0];
+  assert.deepEqual((await ler(ana)).json.fotos, []);
+  const nova = (await op(ana, { op: 'fotoEnviar', foto: jpeg })).json.fotos[0];
   assert.equal((await op(ADMIN, { op: 'fotoExcluir', id: nova.id })).status, 200, 'o root apaga qualquer uma');
-  await pub(false);
+  assert.equal((await op(ADMIN, { op: 'outra' })).status, 400);
 });
 
 test('rota antiga /sortear e /remanejar (app da versão anterior) chega na ação pelo rewrite do vercel.json', async () => {

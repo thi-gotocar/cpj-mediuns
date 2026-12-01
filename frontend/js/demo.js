@@ -9,7 +9,7 @@ import { TIPOS_EVENTO } from '/shared/eventos.js';
 import { calcularPedidos } from '/shared/ervas.js';
 import { normalizarPerfil, contagemPerfis, pessoasPorOrixaCabeca } from '/shared/perfil.js';
 import { pctItens } from '/shared/iemanja.js';
-import { normalizarDia } from '/shared/diario.js';
+import { normalizarDia, GALERIA_POR_PESSOA } from '/shared/diario.js';
 
 import { DEMO_EMAIL, AVISO_DEMO } from './auth.js';
 import { criarCompras } from './demoCompras.js';
@@ -267,7 +267,7 @@ const diarioDias = [
   { data: dia(-2), dados: { antes: { humor: 2, emo: ['ansioso'], energia: 2, sono: 'agitado' }, depois: { humor: 4, emo: ['grato'], energia: 3 }, reflexao: 'Encontrei um amigo antigo bem quando pensava nele.',
     banho: { ervas: ['Camomila'], feito: true, origem: 'orientador' } } },
 ];
-// Galeria: fotos guardadas só na memória da página (src no lugar do link da API).
+// Galeria (aba Geral): fotos guardadas só na memória da página (src no lugar do link da API).
 const pixel = (cor) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="500"><rect width="400" height="500" fill="${cor}"/></svg>`)}`;
 const galeriaDemo = [
   { id: 'gd1', nome: 'Ana Souza', descricao: 'Gira de Ogum, que noite!', criadoEm: new Date().toISOString(), v: '1', curtidas: 3, curti: false, minha: false, src: pixel('#7cb85a') },
@@ -275,27 +275,31 @@ const galeriaDemo = [
 ];
 const diarioDemo = () => {
   if (vcAtual) throw new ErroDemo(403, 'O Diário é pessoal: não abre no "Ver como".');
-  return { publicada: diarioPublicado, orientador: diarioOrientador, root: true, dias: copia(diarioDias), galeria: copia(galeriaDemo) };
+  return { publicada: diarioPublicado, orientador: diarioOrientador, root: true, dias: copia(diarioDias) };
 };
-function acaoDiarioDemo(b) {
-  if (b.op === 'publicar') { diarioPublicado = !!b.publicada; return diarioDemo(); }
-  if (b.op === 'orientador') { diarioOrientador = !!b.visivel; return diarioDemo(); }
+const galeria = () => ({ root: true, fotos: copia(galeriaDemo) });
+function acaoGaleriaDemo(b) {
   if (b.op === 'fotoCurtir') {
     const f = galeriaDemo.find((x) => x.id === b.id);
     if (f) { f.curti = !f.curti; f.curtidas += f.curti ? 1 : -1; }
-    return { galeria: copia(galeriaDemo) };
+    return galeria();
   }
   if (b.op === 'fotoExcluir') {
     const i = galeriaDemo.findIndex((x) => x.id === b.id);
     if (i >= 0) galeriaDemo.splice(i, 1);
-    return { galeria: copia(galeriaDemo) };
+    return galeria();
   }
   if (b.op === 'fotoEnviar') {
-    if (galeriaDemo.some((x) => x.minha)) throw new ErroDemo(400, 'Você já tem uma foto na galeria: exclua a sua para subir outra.');
+    if (galeriaDemo.filter((x) => x.minha).length >= GALERIA_POR_PESSOA) throw new ErroDemo(400, `Você já tem ${GALERIA_POR_PESSOA} fotos na galeria: exclua uma para subir outra.`);
     galeriaDemo.unshift({ id: 'gd' + Date.now(), nome: 'Root', descricao: String(b.descricao || '').trim().slice(0, 200), criadoEm: new Date().toISOString(),
       v: '1', curtidas: 0, curti: false, minha: true, src: 'data:image/jpeg;base64,' + b.foto });
-    return { galeria: copia(galeriaDemo) };
+    return galeria();
   }
+  throw new ErroDemo(400, 'Ação inválida.');
+}
+function acaoDiarioDemo(b) {
+  if (b.op === 'publicar') { diarioPublicado = !!b.publicada; return diarioDemo(); }
+  if (b.op === 'orientador') { diarioOrientador = !!b.visivel; return diarioDemo(); }
   const dados = normalizarDia(b.dados);
   const i = diarioDias.findIndex((x) => x.data === b.data);
   if (i >= 0) diarioDias.splice(i, 1);
@@ -511,6 +515,7 @@ function lerGet(caminho, q) {
   if (mGira) return copia(giraDe(mGira[1]) || giraVazia(mGira[1]));
   if (caminho === '/pessoas') {
     if (!lista) return copia(db.pessoas);
+    if (lista === 'galeria') return galeria();
     if (lista === 'alunos') {
       // Cadastros pelo login (Criar cadastro): três novos, ainda sem destino, e um consulente.
       const cad = (n, nome, dias, celular, email) => ({ id: id(n), nome, em: new Date(Date.now() - dias * 864e5).toISOString(), celular, email });
@@ -632,6 +637,7 @@ function escrever(metodo, caminho, b) {
   if (caminho === '/oferendas' && b?.acao === 'asaas') return compras.acaoAsaas(b);
   if (caminho === '/oferendas' && b?.acao === 'iemanja') return acaoIemanja(b);
   if (caminho === '/pessoas' && b?.acao === 'diario') return acaoDiarioDemo(b);
+  if (caminho === '/pessoas' && b?.acao === 'galeria') return acaoGaleriaDemo(b);
   // Bloquear / liberar o acesso do aluno (Editar aluno): só esse campo funciona na demonstração.
   if (caminho === '/pessoas' && b?.acao === 'aluno' && 'bloqueado' in b && Object.keys(b).length === 3) {
     const a = db.alunos.find((x) => x.id === b.id);

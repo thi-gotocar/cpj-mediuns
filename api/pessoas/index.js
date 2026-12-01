@@ -21,9 +21,10 @@
 //                              · { op: 'orientacao', orixa, texto }  (só quem administra a aba; veja api/_lib/amaci.js)
 //                              · { op: 'presenca', eventoId, alunoId, status: 'p'|'f'|'' }  (só o admin root) → { presencaAdmin }
 //                              { acao: 'amaciPresenca', eventoId, lat?, lon? }  o aluno confirma a própria presença → { presenca }
-// GET  /api/pessoas?lista=diario  aba Diário: o diário de quem está logado · POST { acao: 'diario', op: 'salvar' | 'publicar' | 'foto…' }
-//      /api/pessoas?lista=diarioFoto&id=  foto da Galeria do Diário (sem sessão)
+// GET  /api/pessoas?lista=diario  aba Diário: o diário de quem está logado · POST { acao: 'diario', op: 'salvar' | 'publicar' | … }
 //                              (veja api/_lib/diario.js)
+// GET  /api/pessoas?lista=galeria  Galeria de fotos da aba Geral · POST { acao: 'galeria', op: 'foto…' }
+//      /api/pessoas?lista=diarioFoto&id=  uma foto da Galeria (sem sessão)  (veja api/_lib/galeria.js)
 import { rota, corpo, HttpError, validarData, validarId, hojeBR } from '../_lib/http.js';
 import { exigir } from '../_lib/sessao.js';
 import { db } from '../_lib/db.js';
@@ -32,7 +33,8 @@ import { contagemPerfis, pessoasPorOrixaCabeca } from '../../shared/perfil.js';
 import { pode } from '../../shared/permissoes.js';
 import { amaci, acaoAmaci, presencaAluno, presencaGeral } from '../_lib/amaci.js';
 import { dadosAluno, temDados, salvarDadosAluno, comExtras, cpfDoAluno, promoverAluno } from '../_lib/alunos.js';
-import { diario, acaoDiario, fotoGaleria } from '../_lib/diario.js';
+import { diario, acaoDiario } from '../_lib/diario.js';
+import { galeria, acaoGaleria, fotoGaleria } from '../_lib/galeria.js';
 
 const ACOES_ALUNOS = ['alunos', 'aluno', 'alunoCpf', 'excluirAluno', 'reativarAluno', 'apagarAluno', 'turma', 'excluirTurma', 'promoverAlunoCPJ'];
 const ACOES_CURIMBA = ['curimbaAluno', 'curimbaExcluirAluno', 'curimbaAula', 'curimbaExcluirAula', 'curimbaPresenca'];
@@ -116,6 +118,7 @@ export default rota({
     if (req.query.lista === 'amaci') return amaci(await exigir(req, 'amaci:ver'));
     if (req.query.lista === 'amaciPresenca') return presencaGeral(await exigir(req, 'amaci:ver'));
     if (req.query.lista === 'diario') return diario(await exigir(req));
+    if (req.query.lista === 'galeria') return galeria(await exigir(req));
     if (req.query.lista === 'curimba') {
       await exigir(req, 'curimba:ver');
       return db.rpc('curimba_estado');
@@ -141,6 +144,7 @@ export default rota({
     if (b.acao === 'amaci') return acaoAmaci(await exigir(req, 'amaci:editar'), b);
     if (b.acao === 'amaciPresenca') return presencaAluno(await exigir(req, 'amaci:ver'), b);
     if (b.acao === 'diario') return acaoDiario(await exigir(req), b);
+    if (b.acao === 'galeria') return acaoGaleria(await exigir(req), b);
     if (ACOES_ALUNOS.includes(b.acao)) {
       const eu = await exigir(req, 'alunos:editar');
       if (b.acao === 'promoverAlunoCPJ') await exigir(req, 'pessoas:editar');
