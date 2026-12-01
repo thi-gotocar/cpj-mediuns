@@ -174,7 +174,10 @@ export async function transparencia(eu, query) {
   if (!podeVer(eu, !!cfg.publicada)) throw new HttpError(403, 'O Painel da Transparência não está visível no momento.');
   const root = pode(eu, 'usuarios:gerenciar');
   const atual = mesAtual();
-  const inicio = MES.test(cfg.inicio || '') && cfg.inicio <= atual ? cfg.inicio : atual;
+  // Sem mês de início configurado: o primeiro mês com lançamento ou leitura do ASAAS (antes, era o atual, e o mês passado
+  // sumia na virada do mês).
+  const primeiro = [...E.meses, ...E.asaas].map((x) => x.mes).filter((m) => MES.test(m || '') && m <= atual).sort()[0];
+  const inicio = MES.test(cfg.inicio || '') && cfg.inicio <= atual ? cfg.inicio : primeiro || atual;
   const disponiveis = [];
   for (let m = atual; m >= inicio && disponiveis.length < 240; m = somarMes(m, -1)) disponiveis.push(m);
   const mes = MES.test(String(query.mes || '')) && disponiveis.includes(query.mes) ? query.mes : atual;
