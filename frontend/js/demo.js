@@ -159,6 +159,7 @@ const iemanja = {
 };
 const transportesIem = [
   { id: id(1340), eventoId: id(1301), descricao: 'Van 1 · saída 5h30', responsavelId: id(2), responsavel: 'Rafael Moura',
+    vagas: 12, valor: 50, detalhes: 'Saída 5h30 da casa, volta às 13h.',
     pessoas: [{ chave: EU_CHAVE, nome: 'Teste CPJ', lista: 'Corrente', pago: true, pulseira: false }, { chave: 'p:' + id(6), nome: 'Carla Mendes', lista: 'Corrente', pago: false, pulseira: false }] },
 ];
 function respostaIemanja() {

@@ -12,7 +12,7 @@ import { cardFesta, cliques as cliquesFesta } from './festaIemanja.js';
 
 // sel: o que está escolhido nos combos de Associar e Trocar (para um redesenho não apagar);
 // escolha: janela "de qual oferenda?" das listas de pessoas ou de itens.
-// novoTransp: formulário do "+ Novo transporte" aberto ({ descricao, responsavelId }).
+// novoTransp: formulário do transporte aberto ({ id?, descricao, responsavelId, vagas, valor, detalhes }); com id, edita aquele transporte.
 const ui = { abertos: new Set(), edit: null, janela: null, rascunho: {}, sel: {}, escolha: null, novoTransp: null };
 const val = (id) => document.getElementById(id)?.value ?? '';
 // A visão CPJ/Alunos do root mostra o que a corrente vê.
@@ -20,6 +20,7 @@ const comoAdmin = (ev) => ev.admin && (estado.me?.papel !== 'root' || estado.vis
 const souRoot = () => !!estado.iemanja?.root && estado.visaoRoot === 'root';
 
 const seta = (k) => `<span class="seta" aria-hidden="true">${ui.abertos.has(k) ? '▾' : '▸'}</span>`;
+const moeda = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const icone = (i, t) => `<span aria-hidden="true">${i}</span> ${t}`;
 const nomeGrupo = (g) => g.nome || `Grupo ${g.ordem}`;
 // Categorias do evento: valem para todas as oferendas (grupos) e dão a ordem dos itens.
@@ -342,8 +343,10 @@ function blocoTransporte(ev, adm) {
 function cardTransporte(ev, t, adm) {
   const k = 't:' + t.id;
   const aberto = ui.abertos.has(k);
-  const cab = `<button class="grp-h dobra iem-cab" data-act="iemdobra" data-k="${k}" aria-expanded="${aberto}"><span class="iem-tit"><b>${esc(t.descricao)}</b><small class="muted">${t.responsavel ? 'Responsável: ' + esc(t.responsavel) : 'Sem responsável'}</small></span><span class="of-res iem-pct"><b>${t.pessoas.length}</b></span>${seta(k)}</button>`;
-  if (!aberto) return `<div class="card iem-grupo">${cab}</div>`;
+  const cab = `<button class="grp-h dobra iem-cab" data-act="iemdobra" data-k="${k}" aria-expanded="${aberto}"><span class="iem-tit"><b>${esc(t.descricao)}</b><small class="muted">${t.responsavel ? 'Responsável: ' + esc(t.responsavel) : 'Sem responsável'}</small>${resumoVagas(t)}</span><span class="of-res iem-pct"><b>${t.pessoas.length}${t.vagas ? '/' + t.vagas : ''}</b></span>${seta(k)}</button>`;
+  const vaga = ev.encerradoEm ? '' : blocoVaga(ev, t);
+  if (ui.novoTransp?.id === t.id) return `<div class="card iem-grupo">${cab}${formTransporte()}</div>`;
+  if (!aberto) return `<div class="card iem-grupo">${cab}${vaga}</div>`;
   const kp = 'tp:' + t.id;   // presente = lista de pessoas fechada (começa aberta)
   const pessoasAbertas = !ui.abertos.has(kp);
   const st = (p, campo, sim, nao, cls) => {
@@ -358,27 +361,66 @@ function cardTransporte(ev, t, adm) {
   const add = adm ? `<div class="tr-add"><span class="ofg-tit">Adicionar pessoas</span>
       <div class="cp-bts"><button class="btn small" data-act="iemtrpuxar" data-t="${t.id}" data-g="corrente">${icone('＋', 'Corrente + curimba')}</button><button class="btn small" data-act="iemtrpuxar" data-t="${t.id}" data-g="alunos">${icone('＋', 'Alunos')}</button></div>
       <div class="iem-add"><input type="text" id="tr-nome-${t.id}" maxlength="60" placeholder="Ou digite o nome de uma pessoa" aria-label="Nome da pessoa"><button class="btn small primary" data-act="iemtrmanual" data-t="${t.id}">Adicionar</button></div></div>` : '';
-  return `<div class="card iem-grupo">${cab}${add}
+  const editar = adm ? `<div class="cp-bts"><button class="btn small" data-act="iemtreditar" data-t="${t.id}">${icone('✎', 'Editar transporte')}</button></div>` : '';
+  const det = t.detalhes ? `<p class="tr-det">${esc(t.detalhes)}</p>` : '';
+  return `<div class="card iem-grupo">${cab}${det}${vaga}${editar}${add}
     <div class="iem-mini"><button class="iem-itens-bt" data-act="iemdobra" data-k="${kp}" aria-expanded="${pessoasAbertas}"><span><span aria-hidden="true">👥</span> Pessoas <span class="iem-itens-n">${t.pessoas.length}</span></span><span class="iem-itens-acao">${pessoasAbertas ? 'Fechar ▾' : 'Ver pessoas ▸'}</span></button>
       ${pessoasAbertas ? (listas ? `<div class="iem-pg">${listas}</div>` : '<p class="muted" style="margin:0">Ninguém neste transporte ainda.</p>') : ''}</div></div>`;
 }
 
-// Formulário do "+ Novo transporte" (ADMIN OFERENDAS): descrição e responsável da corrente.
+// Linha pequena do cabeçalho: vagas e valor, quando o admin definiu.
+function resumoVagas(t) {
+  const partes = [];
+  if (t.vagas) partes.push(t.pessoas.length >= t.vagas ? 'Lotado' : `${t.vagas - t.pessoas.length} de ${t.vagas} vagas livres`);
+  if (t.valor != null) partes.push(t.valor > 0 ? moeda(t.valor) + ' por pessoa' : 'Gratuito');
+  return partes.length ? `<small class="muted">${partes.join(' · ')}</small>` : '';
+}
+
+// Pedir vaga: quem está logado pede uma vaga (até o limite, uma por evento) e desiste enquanto não pagou.
+function blocoVaga(ev, t) {
+  const eu = estado.iemanja.eu?.chave;
+  const minha = eu && t.pessoas.find((p) => p.chave === eu);
+  if (!minha && !t.vagas) return '';
+  if (minha) {
+    const sair = minha.candidato && !minha.pago ? `<button class="btn small" data-act="iemtrsair" data-t="${t.id}">Desistir da vaga</button>` : '';
+    return `<div class="tr-vaga"><span class="tr-vaga-ok">✓ Você está neste transporte${minha.pago ? ' · pago' : ''}</span>${sair}</div>`;
+  }
+  if ((ev.transportes || []).some((x) => x.pessoas.some((p) => p.chave === eu))) return '';
+  if (t.pessoas.length >= t.vagas) return '<div class="tr-vaga"><span class="muted">As vagas acabaram.</span></div>';
+  return `<div class="tr-vaga"><button class="btn small primary" data-act="iemtrvaga" data-t="${t.id}">${icone('🙋', 'Quero uma vaga')}</button></div>`;
+}
+
+// Formulário do transporte (ADMIN OFERENDAS): nome, responsável da corrente, vagas, valor e descrição.
+// Novo: em ⚙️ Configurações; editar: no próprio card do transporte.
 function formTransporte() {
   const C = estado.iemanja.candidatos;
   const N = ui.novoTransp;
   const pessoas = [...(C?.corrente || []), ...(C?.curimba || [])].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  return `<div class="iem-cfg-sec tr-form"><span class="ofg-tit">Novo transporte</span>
-    <label class="field">Descrição<input type="text" data-act="iemtrcampo" data-campo="descricao" maxlength="80" value="${esc(N.descricao || '')}" placeholder="Ex.: Van 1, Ônibus da manhã"></label>
+  return `<div class="iem-cfg-sec tr-form"><span class="ofg-tit">${N.id ? 'Editar transporte' : 'Novo transporte'}</span>
+    <label class="field">Nome<input type="text" data-act="iemtrcampo" data-campo="descricao" maxlength="80" value="${esc(N.descricao || '')}" placeholder="Ex.: Van 1, Ônibus da manhã"></label>
     <label class="field">Responsável<select data-act="iemtrcampo" data-campo="responsavelId"><option value="">— escolha da corrente —</option>${pessoas.map((p) => `<option value="${p.pessoaId}" ${p.pessoaId === N.responsavelId ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>
-    <div class="cp-bts"><button class="btn" data-act="iemnovotransp">Cancelar</button><button class="btn primary" data-act="iemtrcriar">Criar</button></div></div>`;
+    <div class="tr-num"><label class="field">Vagas<input type="number" inputmode="numeric" min="1" max="999" data-act="iemtrcampo" data-campo="vagas" value="${esc(N.vagas ?? '')}" placeholder="Ex.: 15"></label>
+      <label class="field">Valor por pessoa (R$)<input type="text" inputmode="decimal" data-act="iemtrcampo" data-campo="valor" maxlength="12" value="${esc(N.valor ?? '')}" placeholder="Ex.: 50,00"></label></div>
+    <p class="muted iem-dica">Com vagas, quem está logado pede uma vaga até lotar. Sem vagas, só o admin põe as pessoas.</p>
+    <label class="field">Descrição<textarea data-act="iemtrcampo" data-campo="detalhes" rows="3" maxlength="500" placeholder="Ex.: Saída 5h30 da casa, volta às 13h. Pagar no Pix do responsável.">${esc(N.detalhes || '')}</textarea></label>
+    <div class="cp-bts"><button class="btn" data-act="iemnovotransp">Cancelar</button><button class="btn primary" data-act="iemtrcriar">${N.id ? 'Salvar' : 'Criar'}</button></div></div>`;
+}
+
+// Valor digitado: aceita 50, 50,00 ou 1.250,00; vazio = sem valor. undefined = inválido.
+function valorTransporte(txt) {
+  let t = String(txt ?? '').replace(/\s|R\$/g, '');
+  if (!t) return null;
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  const n = Math.round(Number(t) * 100) / 100;
+  return Number.isFinite(n) && n >= 0 && n <= 100000 ? n : undefined;
 }
 
 // Bloco ADMIN OFERENDAS (⚙️ Configurações do evento): começa minimizado; abre sozinho enquanto edita ou cria um transporte.
 function blocoConfig(ev) {
   const k = 'cfg';
   const editando = ui.edit?.id === ev.id;
-  const aberto = ui.abertos.has(k) || editando || !!ui.novoTransp;
+  const novoTransp = !!ui.novoTransp && !ui.novoTransp.id;
+  const aberto = ui.abertos.has(k) || editando || novoTransp;
   const cab = `<button class="grp-h dobra" data-act="iemdobra" data-k="${k}" aria-expanded="${aberto}"><h2><span aria-hidden="true">⚙️</span> Configurações</h2><span class="count"><span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>`;
   if (!aberto) return `<div class="card adm adm-oferendas iem-cfg">${cab}</div>`;
   const dados = editando
@@ -392,8 +434,8 @@ function blocoConfig(ev) {
     <div class="cp-bts">${editando ? `<button class="btn" data-act="iemcancelar">${icone('✕', 'Cancelar')}</button><button class="btn primary" data-act="iemsalvar">${icone('✓', 'Salvar')}</button>` : `<button class="btn" data-act="iemeditar">${icone('✎', 'Editar')}</button>`}
       <button class="btn" data-act="iemjanela" data-t="encerrar">${icone('🔒', 'Encerrar')}</button></div>
     ${dados}
-    <div class="cp-bts"><button class="btn" data-act="iemjanela" data-t="novaOferenda">${icone('＋', 'Nova oferenda')}</button><button class="btn ${ui.novoTransp ? 'primary' : ''}" data-act="iemnovotransp" aria-pressed="${!!ui.novoTransp}">${icone('🚗', 'Novo transporte')}</button></div>
-    ${ui.novoTransp ? formTransporte() : ''}
+    <div class="cp-bts"><button class="btn" data-act="iemjanela" data-t="novaOferenda">${icone('＋', 'Nova oferenda')}</button><button class="btn ${novoTransp ? 'primary' : ''}" data-act="iemnovotransp" aria-pressed="${novoTransp}">${icone('🚗', 'Novo transporte')}</button></div>
+    ${novoTransp ? formTransporte() : ''}
     <div class="iem-wa-bts">${wa('iemescolherpessoas', 'Lista de pessoas')}${wa('iemescolheritens', 'Lista de itens')}</div></div>`;
 }
 
@@ -506,9 +548,11 @@ function textosJanela(j) {
     const resp = esc(responsaveisItem(i.todos ? { ...i, todosRotulo: TODOS_GRUPO } : i, true));
     return ['Confirmar entrega', `Confirma que <b>${esc(i.nome)}</b> foi entregue?${resp ? `<br><span class="muted">Responsáveis: ${resp}</span>` : ''}`, 'OK', 'primary', 'Cancelar'];
   }
-  if (j.t === 'excluirTransporte' || j.t === 'trRetirar') {
+  if (j.t === 'excluirTransporte' || j.t === 'trRetirar' || j.t === 'trVaga' || j.t === 'trSair') {
     const t = (eventoAberto()?.transportes || []).find((x) => x.id === j.tr);
     if (!t) return null;
+    if (j.t === 'trVaga') return ['Pedir uma vaga?', `Você entra na lista de <b>${esc(t.descricao)}</b>${t.valor > 0 ? ` (${esc(moeda(t.valor))} por pessoa)` : ''}.${t.responsavel ? `<br><span class="muted">O pagamento e a pulseira são com ${esc(t.responsavel)}.</span>` : ''}`, 'Quero a vaga', 'primary', 'Voltar'];
+    if (j.t === 'trSair') return ['Desistir da vaga?', `Você sai da lista de <b>${esc(t.descricao)}</b> e a vaga fica livre para outra pessoa.`, 'Desistir', 'danger', 'Voltar'];
     if (j.t === 'excluirTransporte') return ['Excluir este transporte?', `<b>${esc(t.descricao)}</b> e a lista de pessoas dele saem do evento. Não dá para desfazer.`, 'Excluir transporte', 'danger', 'Cancelar'];
     const p = t.pessoas.find((x) => x.chave === j.c);
     return p ? ['Tirar do transporte?', `Tirar <b>${esc(p.nome)}</b> de <b>${esc(t.descricao)}</b>?`, 'OK', 'danger', 'Cancelar'] : null;
@@ -589,6 +633,9 @@ export const cliques = {
     ui.janela = null;
     if (t === 'excluirTransporte') {
       if (await acaoIemanja('transporteExcluir', { id: eventoAberto().id, transporteId: ui.trocaPendente.tr })) { ui.sel.excluir = ''; toast('Transporte excluído.'); }
+    } else if (t === 'trVaga' || t === 'trSair') {
+      const sair = t === 'trSair';
+      if (await acaoIemanja('transporteVaga', { id: eventoAberto().id, transporteId: ui.trocaPendente.tr, sair })) toast(sair ? 'Você desistiu da vaga.' : 'Vaga garantida.');
     } else if (t === 'trRetirar') {
       await acaoIemanja('transportePessoa', { id: eventoAberto().id, transporteId: ui.trocaPendente.tr, chave: c, remover: true });
     } else if (t === 'trocar') {
@@ -676,15 +723,31 @@ export const cliques = {
   },
   iemdetsalvar(el) { return salvarDetalhes((detalhes) => acaoIemanja('detalhes', { id: el.dataset.id, detalhes })); },
   // ---------- Transporte ----------
-  iemnovotransp() { ui.novoTransp = ui.novoTransp ? null : { descricao: '', responsavelId: '' }; avisar(); },
+  iemnovotransp() { ui.novoTransp = ui.novoTransp ? null : { descricao: '', responsavelId: '', vagas: '', valor: '', detalhes: '' }; avisar(); },
+  iemtreditar(el) {
+    const t = (eventoAberto()?.transportes || []).find((x) => x.id === el.dataset.t);
+    if (!t) return;
+    ui.novoTransp = { id: t.id, descricao: t.descricao, responsavelId: t.responsavelId || '', vagas: t.vagas ?? '', valor: t.valor == null ? '' : String(t.valor).replace('.', ','), detalhes: t.detalhes || '' };
+    avisar();
+  },
   async iemtrcriar() {
     const N = ui.novoTransp || {};
-    const descricao = document.querySelector('[data-act="iemtrcampo"][data-campo="descricao"]')?.value ?? N.descricao;
-    const responsavelId = document.querySelector('[data-act="iemtrcampo"][data-campo="responsavelId"]')?.value ?? N.responsavelId;
-    if (!String(descricao || '').trim()) { toast('Informe a descrição do transporte.'); return; }
+    const campo = (c) => document.querySelector(`[data-act="iemtrcampo"][data-campo="${c}"]`)?.value ?? N[c];
+    const [descricao, responsavelId, vagas, detalhes] = ['descricao', 'responsavelId', 'vagas', 'detalhes'].map(campo);
+    const valor = valorTransporte(campo('valor'));
+    if (!String(descricao || '').trim()) { toast('Informe o nome do transporte.'); return; }
     if (!responsavelId) { toast('Escolha o responsável.'); return; }
-    if (await acaoIemanja('transporteSalvar', { id: eventoAberto().id, descricao, responsavelId })) { ui.novoTransp = null; toast('Transporte criado.'); avisar(); }
+    if (String(vagas || '').trim() && !(Number.isInteger(Number(vagas)) && Number(vagas) >= 1 && Number(vagas) <= 999)) { toast('Vagas: um número de 1 a 999.'); return; }
+    if (valor === undefined) { toast('Valor inválido. Ex.: 50,00'); return; }
+    const vg = String(vagas || '').trim() ? Number(vagas) : null;
+    if (await acaoIemanja('transporteSalvar', { id: eventoAberto().id, transporteId: N.id, descricao, responsavelId, vagas: vg, valor, detalhes })) {
+      toast(N.id ? 'Transporte salvo.' : 'Transporte criado.');
+      ui.novoTransp = null;
+      avisar();
+    }
   },
+  iemtrvaga(el) { ui.janela = { t: 'trVaga', tr: el.dataset.t }; avisar(); },
+  iemtrsair(el) { ui.janela = { t: 'trSair', tr: el.dataset.t }; avisar(); },
   async iemtrpuxar(el) {
     if (await acaoIemanja('transporteIncluir', { id: eventoAberto().id, transporteId: el.dataset.t, grupo: el.dataset.g })) toast(el.dataset.g === 'alunos' ? 'Alunos adicionados.' : 'Corrente e curimba adicionadas.');
   },

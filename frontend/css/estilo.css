@@ -2003,6 +2003,10 @@ section.panel.gi-tela{gap:12px}
 .iem-sec-c{display:grid;gap:10px;padding:4px 12px 12px}
 /* 🚗 Transporte */
 .tr-form{display:grid;gap:10px}
+.tr-num{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.tr-det{margin:0;white-space:pre-line;overflow-wrap:anywhere;font-size:.92rem}
+.tr-vaga{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.tr-vaga-ok{color:var(--ok);font-weight:700;font-size:.92rem}
 .tr-add{display:grid;gap:8px}
 .tr-lista{display:grid;gap:6px}
 .tr-p{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:6px 8px 6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
