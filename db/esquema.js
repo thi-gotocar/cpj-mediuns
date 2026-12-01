@@ -7495,8 +7495,9 @@ export const MIGRACOES = [
      return iemanja_transportes_listar();
    end;
    $$`,
-  // p = { transporteId, chave, nome, lista, sair? } — a própria pessoa pede uma vaga (uma por evento, até o limite)
-  // ou desiste da que pediu, enquanto não pagou. A trava na linha do transporte evita passar do limite com dois pedidos juntos.
+  // p = { transporteId, chave, chaveNome, nome, lista, sair? } — a própria pessoa pede uma vaga (uma por evento, até o limite)
+  // ou desiste da que pediu, enquanto não pagou. chaveNome: a chave de quando o admin a digitou pelo nome (Avulsos).
+  // A trava na linha do evento evita passar do limite ou pegar duas vagas com pedidos juntos.
   `create or replace function iemanja_transporte_vaga(p jsonb)
    returns jsonb language plpgsql as $$
    declare
@@ -7504,13 +7505,14 @@ export const MIGRACOES = [
    begin
      select * into t from iemanja_transportes where id = (p ->> 'transporteId')::uuid for update;
      if not found then raise exception 'Transporte não encontrado.'; end if;
+     perform 1 from iemanja_eventos where id = t.evento_id for update;
      if coalesce((p ->> 'sair')::boolean, false) then
        delete from iemanja_transporte_pessoas where transporte_id = t.id and chave = p ->> 'chave' and candidato and not pago;
        if not found then raise exception 'Não dá para desistir desta vaga por aqui: fale com o responsável do transporte.'; end if;
      else
        if t.vagas is null then raise exception 'Este transporte não está aberto para pedir vaga.'; end if;
        if exists (select 1 from iemanja_transporte_pessoas x join iemanja_transportes o on o.id = x.transporte_id
-                  where o.evento_id = t.evento_id and x.chave = p ->> 'chave') then
+                  where o.evento_id = t.evento_id and x.chave in (p ->> 'chave', p ->> 'chaveNome')) then
          raise exception 'Você já está num transporte deste evento.';
        end if;
        if (select count(*) from iemanja_transporte_pessoas where transporte_id = t.id) >= t.vagas then

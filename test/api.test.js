@@ -2373,6 +2373,11 @@ test('iemanjá: transporte — admin define vagas, valor e descrição; quem est
   // Uma vaga por evento: quem já está noutro transporte do evento não pede outra.
   r = await iem({ op: 'transporteSalvar', id: ev.id, descricao: 'Van 3', responsavelId: RESP(), vagas: 10 });
   const id3 = r.json.eventos.find((e) => e.id === ev.id).transportes.find((x) => x.descricao === 'Van 3').id;
+  // Já posto pelo admin pelo nome (Avulsos): também conta como já estar no transporte.
+  r = await iem({ op: 'transporteIncluir', id: ev.id, transporteId: id3, nome: minha.nome });
+  const avulso = tr(r, id3).pessoas.find((p) => p.lista === 'Avulsos');
+  assert.match((await iem({ op: 'transporteVaga', id: ev.id, transporteId: id3 }, USER)).json.erro, /já está/i);
+  await iem({ op: 'transportePessoa', id: ev.id, transporteId: id3, chave: avulso.chave, remover: true });
   await iem({ op: 'transporteVaga', id: ev.id, transporteId: id3 }, USER);
   assert.match((await iem({ op: 'transporteVaga', id: ev.id, transporteId: id }, USER)).json.erro, /outro|já está/i);
   // Evento oculto: quem não é admin nem vê, nem pede vaga.

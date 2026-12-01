@@ -123,7 +123,8 @@ export async function acaoIemanja(eu, b) {
     const [cad, onde] = [...c.corrente.map((x) => [x, 'Corrente']), ...c.curimba.map((x) => [x, 'Curimba']),
       ...c.turmas.flatMap((t) => t.pessoas.map((x) => [x, t.nome])), ...c.semTurma.map((x) => [x, 'Alunos sem turma'])]
       .find(([x]) => x.chave === chave) || [null, 'Avulsos'];
-    await db.rpc('iemanja_transporte_vaga', { transporteId: b.transporteId, chave, nome: cad?.nome || eu.nome, lista: onde, sair: b.sair === true });
+    const nome = cad?.nome || eu.nome;
+    await db.rpc('iemanja_transporte_vaga', { transporteId: b.transporteId, chave, chaveNome: 'n:' + normalizarNome(nome), nome, lista: onde, sair: b.sair === true });
     return devolver(lista);
   }
   if (!adminDe(eu, ev)) throw new HttpError(403, 'Só os admins deste evento fazem isso.');
