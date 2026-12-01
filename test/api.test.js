@@ -2025,7 +2025,7 @@ test('aluno com o acesso bloqueado: não entra e a sessão aberta cai; desbloque
   await api('POST', '/api/pessoas', ADMIN, { acao: 'excluirAluno', id });
 });
 
-test('gestão de conduta e risco: interruptor do root; só o root lê; quem abriu edita até ser lido e vê só a resposta publicada', async () => {
+test('gestão de conduta e risco: interruptor do root; só a comissão (root e Admin perfil) lê; quem abriu edita até ser lido e vê só a resposta publicada', async () => {
   const ana = await entrarComSenha('Ana');
   const lista = async (t) => (await api('GET', '/api/giras?lista=conduta', t)).json.relatos;
   const relato = (t, dados) => api('POST', '/api/giras', t, { acao: 'conduta', ...dados });
@@ -2054,12 +2054,23 @@ test('gestão de conduta e risco: interruptor do root; só o root lê; quem abri
   assert.ok(doRoot.find((c) => c.id === id).autorNome, 'root vê o nome');
   assert.equal((await api('POST', '/api/giras', USER, { acao: 'condutaLer', id })).status, 403);
   assert.equal((await api('POST', '/api/giras', USER, { acao: 'condutaResponder', id, resposta: 'x' })).status, 403);
-  assert.equal((await api('POST', '/api/giras', ADMIN, { acao: 'condutaResponder', id, resposta: 'antes de ler' })).status, 400, 'responder só depois de lido');
-  assert.ok((await api('POST', '/api/giras', ADMIN, { acao: 'condutaLer', id })).json.relatos.find((c) => c.id === id).lidoEm);
+  // O perfil Admin perfil também é da comissão: lê todos com o nome e responde; não liga o bloco nem exclui.
+  await api('POST', '/api/pessoas', ADMIN, { nome: 'Cd Comissao', funcao: 'senha' });
+  const comPessoa = (await api('GET', '/api/pessoas', ADMIN)).json.find((p) => p.nome === 'Cd Comissao');
+  assert.equal((await api('POST', '/api/usuarios', ADMIN, { pessoaId: comPessoa.id, email: 'cdcomissao@corrente.org', senha: 'senha-forte-7', papel: 'admin_perfil' })).status, 200);
+  const COM = (await api('POST', '/api/auth/entrar', null, { email: 'cdcomissao@corrente.org', senha: 'senha-forte-7' })).json.token;
+  const doCom = await lista(COM);
+  assert.equal(doCom.length, 2);
+  assert.ok(doCom.find((c) => c.id === id).autorNome, 'Admin perfil vê o nome');
+  assert.equal((await ativar(COM, false)).status, 403, 'só o root liga e desliga');
+  assert.equal((await api('POST', '/api/giras', COM, { acao: 'condutaExcluir', id })).status, 403, 'só o root exclui');
+  assert.equal((await api('POST', '/api/giras', COM, { acao: 'condutaResponder', id, resposta: 'antes de ler' })).status, 400, 'responder só depois de lido');
+  assert.ok((await api('POST', '/api/giras', COM, { acao: 'condutaLer', id })).json.relatos.find((c) => c.id === id).lidoEm);
   assert.equal((await relato(USER, { id, texto: 'depois de lido' })).status, 400, 'lido: não edita mais');
   // Rascunho: a pessoa não vê; publicada: vê e não muda mais.
   assert.equal((await api('POST', '/api/giras', ADMIN, { acao: 'condutaResponder', id, resposta: '', publicar: true })).status, 400);
-  await api('POST', '/api/giras', ADMIN, { acao: 'condutaResponder', id, resposta: 'Rascunho' });
+  await api('POST', '/api/giras', COM, { acao: 'condutaResponder', id, resposta: 'Rascunho' });
+  assert.equal((await lista(ADMIN)).find((c) => c.id === id).resposta, 'Rascunho', 'a comissão vê o mesmo rascunho');
   const semResposta = (await lista(USER))[0];
   assert.equal(semResposta.resposta, undefined);
   assert.ok(semResposta.lidoEm);
@@ -2086,6 +2097,7 @@ test('gestão de conduta e risco: interruptor do root; só o root lê; quem abri
   // Desligar esconde de novo da corrente; o root continua vendo tudo.
   assert.equal((await ativar(ADMIN, false)).json.relatos.length, 3);
   assert.deepEqual((await api('GET', '/api/giras?lista=conduta', USER)).json, { ativa: false, relatos: [] });
+  assert.equal((await lista(COM)).length, 3, 'desligado, a comissão continua vendo');
 });
 
 test('pedidos de guias: aba escondida até publicar; grupos, itens, pedir baixa o estoque, encerrar e novo número', async () => {

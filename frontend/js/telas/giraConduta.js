@@ -1,15 +1,17 @@
 // Gestão de Conduta e Risco (aba Geral, último bloco).
 // Corrente: abre relatos e vê os próprios (edita enquanto não foi lido) e a resposta publicada.
 // Relato novo pode ir sem identificação: o servidor grava sem autor, e ele não volta para a lista de quem mandou.
-// Admin root: vê todos com o nome, marca como lido e responde (rascunho até publicar). O servidor confere tudo.
-// Quem abriu cancela o envio enquanto não foi lido; o root exclui e compartilha qualquer relato.
-// Borda amarela = não lido, verde = lido. Na lista do root, "Não lidos" vem aberto e "Lidos" minimizado.
+// Comissão (admin root e perfil Admin perfil): vê todos com o nome, marca como lido, responde (rascunho até publicar)
+// e compartilha. Só o root liga o bloco e exclui. O servidor confere tudo.
+// Quem abriu cancela o envio enquanto não foi lido.
+// Borda amarela = não lido, verde = lido. Na lista da comissão, "Não lidos" vem aberto e "Lidos" minimizado.
 
 import { estado, pode, carregarConduta, acaoConduta, avisar } from '../estado.js';
 import { esc, toast } from '../util.js';
 import { ICONE_WHATS } from './giraComum.js';
 
 const ehRoot = () => pode('usuarios:gerenciar');
+const ehComissao = () => ehRoot() || estado.me?.papel === 'admin_perfil';
 const relatos = () => estado.conduta?.relatos || [];
 const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(', ', ' às ');
 const limitar = (txt) => txt.split('\n').slice(0, 10).join('\n');
@@ -50,7 +52,7 @@ function itemMeu(c) {
     ${c.resposta ? `<div class="cd-resp"><span class="cd-resp-t">Resposta da comissão · ${quando(c.publicadaEm)}</span><p class="cd-txt">${esc(c.resposta)}</p></div>` : ''}</div>`;
 }
 
-// Root: nome e data; "Não lido" vira "Lido" num toque; depois de lido, a resposta (rascunho até publicar).
+// Comissão: nome e data; "Não lido" vira "Lido" num toque; depois de lido, a resposta (rascunho até publicar).
 function itemRoot(c) {
   const lido = !!c.lidoEm;
   const marca = lido ? '<span class="cd-st lido">✓ Lido</span>'
@@ -75,13 +77,14 @@ function itemRoot(c) {
   const txt = `*Gestão de Conduta e Risco*\nDe: ${c.anonimo ? 'Sem identificação' : c.autorNome || '(sem nome)'}\nEm: ${quando(c.criadoEm)}\n\n${c.texto}`;
   const wa = `<a class="btn wa-bt cd-wa" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener"><span class="wa-ico" aria-hidden="true">${ICONE_WHATS}</span> Compartilhar</a>`;
   const exc = confirmar('cdexc:' + c.id, '<b>Excluir este relato?</b> Ele some para todos (inclusive para quem abriu) e não volta.', 'cdexcluir', c.id, 'Excluir');
-  const acoes = exc || `<span class="row cd-acoes">${wa}<button class="btn small" data-act="askdel" data-k="cdexc:${esc(c.id)}"><span aria-hidden="true">🗑️</span> Excluir</button></span>`;
+  const excluir = ehRoot() ? `<button class="btn small" data-act="askdel" data-k="cdexc:${esc(c.id)}"><span aria-hidden="true">🗑️</span> Excluir</button>` : '';
+  const acoes = exc || `<span class="row cd-acoes">${wa}${excluir}</span>`;
   return `<div class="cd-item ${lido ? 'lido' : 'novo'}"><div class="cd-topo">${c.anonimo ? '<b class="cd-nome cd-anon">Sem identificação</b>' : `<b class="cd-nome">${esc(c.autorNome || '(sem nome)')}</b>`}
       <span class="muted cd-quando">${quando(c.criadoEm)}${c.editadoEm ? ' · editado' : ''}</span>${marca}</div>
     <p class="cd-txt">${esc(c.texto)}</p>${acoes}${resp}</div>`;
 }
 
-// Root: dois blocos que minimizam; "Não lidos" começa aberto e "Lidos" minimizado.
+// Comissão: dois blocos que minimizam; "Não lidos" começa aberto e "Lidos" minimizado.
 function grupo(g, titulo, itens) {
   if (!itens.length) return '';
   const aberto = estado.cdGrupos?.[g] ?? g === 'nao';
@@ -94,15 +97,15 @@ export function cardConduta() {
   if (!estado.me || estado.me.grupo) return '';
   if (estado.conduta === null) carregarConduta();
   const L = relatos();
-  if (ehRoot()) {
+  if (ehComissao()) {
     const novos = L.filter((c) => !c.lidoEm).length;
     const ativa = !!estado.conduta?.ativa;
     // Interruptor (só o root): desligado, o bloco some para os outros; os relatos ficam guardados.
-    const sw = `<div class="gira-adm cd-sw"><label class="of-sw"><input type="checkbox" role="switch" data-act="cdativar" ${ativa ? 'checked' : ''} ${estado.conduta === null ? 'disabled' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Visível para todos</b></label>
+    const sw = !ehRoot() ? '' : `<div class="gira-adm cd-sw"><label class="of-sw"><input type="checkbox" role="switch" data-act="cdativar" ${ativa ? 'checked' : ''} ${estado.conduta === null ? 'disabled' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Visível para todos</b></label>
         <span class="muted">${ativa ? 'Ligado: a corrente vê o bloco e abre relatos.' : 'Desligado: só você vê este bloco.'}</span></div>`;
     return `<div class="card cd-card">${TITULO}${novos ? `<span class="cd-st aguarda">${novos} não lido${novos > 1 ? 's' : ''}</span>` : ''}</div>
       ${sw}
-      <p class="muted cd-intro">Relatos da corrente, com o nome de quem abriu (ou “Sem identificação”, quando a pessoa preferiu; esses não têm resposta). Só o admin root vê. Ao marcar como lido, a pessoa não edita mais; a resposta publicada aparece só para ela.</p>
+      <p class="muted cd-intro">Relatos da corrente, com o nome de quem abriu (ou “Sem identificação”, quando a pessoa preferiu; esses não têm resposta). Só a comissão (admin root e Admin perfil) vê.${ehRoot() || ativa ? '' : ' O bloco ainda não está visível para a corrente.'} Ao marcar como lido, a pessoa não edita mais; a resposta publicada aparece só para ela.</p>
       ${estado.cdForm === 'novo' ? formulario(null) : '<button class="btn cd-novo" data-act="cdnovo">＋ Abrir relato</button>'}
       ${estado.conduta === null ? '<div class="loading">Carregando…</div>' : L.length ? grupo('nao', 'Não lidos', L.filter((c) => !c.lidoEm)) + grupo('lido', 'Lidos', L.filter((c) => c.lidoEm)) : '<p class="muted" style="margin:0;font-size:.88rem">Nenhum relato.</p>'}</div>`;
   }

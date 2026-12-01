@@ -21,9 +21,9 @@
 // GET  /api/giras?lista=oracoes — orações (até 4 dias; toda sexta recomeça) — todos logados; aluno só as próprias  → [{ id, texto, criadoEm, expiraEm, apagar, reacoes, reagi }]
 // POST /api/giras  { acao: 'oracao', texto } (qualquer um logado) · { acao: 'excluirOracao', id } (quem pediu ou admin)
 //                  { acao: 'reagirOracao', id } (qualquer um logado; liga/desliga a 🕯️)  → orações
-// GET  /api/giras?lista=conduta — Gestão de Conduta e Risco: o root vê todos os relatos; os outros, só os próprios (e nada com o bloco desligado)
+// GET  /api/giras?lista=conduta — Gestão de Conduta e Risco: a comissão (root e Admin perfil) vê todos os relatos; os outros, só os próprios (e nada com o bloco desligado)
 // POST /api/giras  { acao: 'conduta', id?, texto, anonimo? } (qualquer um logado, com o bloco ligado; editar só o próprio e antes de lido; anonimo grava sem autor)
-//                  { acao: 'condutaLer', id } · { acao: 'condutaResponder', id, resposta, publicar? } · { acao: 'condutaAtivar', ativa } · { acao: 'condutaExcluir', id } (só o root)
+//                  { acao: 'condutaLer', id } · { acao: 'condutaResponder', id, resposta, publicar? } (comissão) · { acao: 'condutaAtivar', ativa } · { acao: 'condutaExcluir', id } (só o root)
 //                  { acao: 'condutaCancelar', id } (quem abriu, antes de lido: apaga o relato)
 // GET  /api/giras?lista=atrasos[&atualizar=1] — pagamentos em atraso da conta B do ASAAS: cada um os seus, o root todos (api/_lib/atrasos.js)
 //                  → { ativa, relatos }
