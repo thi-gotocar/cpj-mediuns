@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 207;  // v207: Festa de Iemanjá relê o período para achar o sinal (link OFERENDA MATA 08/11)
+export const VERSAO = 208;  // v208: Festa de Iemanjá lê a Oferenda Mata desde 01/10 e guarda os estornados

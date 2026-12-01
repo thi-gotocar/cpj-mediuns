@@ -7453,4 +7453,11 @@ export const MIGRACOES = [
   `update festa_leitura set varrido_ate = null, atualizado_em = null
      where festa = 'iemanja2026' and not exists (select 1 from sistema where chave = 'festa_sinal_releitura')`,
   `insert into sistema (chave, valor) values ('festa_sinal_releitura', '1') on conflict (chave) do nothing`,
+
+  // ================================================== v208: Festa de Iemanjá: Oferenda Mata desde 01/10 e estornados
+  // A leitura agora começa em 01/10 (cobranças da Mata de outubro) e guarda as estornadas desse link: uma vez só (marcador
+  // festa_sinal_releitura2), a leitura da festa recomeça do início.
+  `update festa_leitura set varrido_ate = null, atualizado_em = null
+     where festa = 'iemanja2026' and not exists (select 1 from sistema where chave = 'festa_sinal_releitura2')`,
+  `insert into sistema (chave, valor) values ('festa_sinal_releitura2', '1') on conflict (chave) do nothing`,
 ];

@@ -22,7 +22,7 @@
 //       minha: { situacao, semCpf, faturas: [{ tipo, valor, vencimento, link }], desconto: { link, valor } | null } | null — de quem
 //       está vendo, se está no cadastro: semCpf (sem CPF no Perfil, o pagamento não é ligado a ela), as faturas das próprias
 //       cobranças pendentes e, para quem só pagou o sinal, o link Parcial para pagar a diferença. Só o admin recebe sinal
-//       (quantas pessoas pagaram o sinal) e a situação diferenca na lista; para os outros, ela sai como pendente.
+//       (quantas pessoas pagaram o sinal), estornados (quantas tiveram cobrança do sinal estornada) e a situação diferenca na lista; para os outros, ela sai como pendente.
 //   POST /api/oferendas { acao: 'festaIemanja', ativo, de, ate, integral, parcial, pagarLink, pagarValor } — salva; período ou descrição diferente
 //       apaga o que já foi lido e a próxima leitura recomeça do início do período.
 //   Salvar: ASAAS → Editar.
@@ -43,10 +43,14 @@ const PADRAO = {
 const TIPOS = ['integral', 'parcial'];
 // Sinal: qualquer cobrança paga pelo link OFERENDA MATA 08/11 (conta A; sem olhar valor nem data; estornada não conta). Quem pagou tem o
 // abatimento e paga só a diferença pelo link Parcial da festa (hoje de R$ 70), cujo endereço e valor o app lê no ASAAS
-// (links._parcial). A lista é fixa: o nome do link fica aqui, fora da configuração, e só as cobranças pagas dele são guardadas
-// (tipo 'sinal'); as outras desse link não contam para a festa.
-const SINAL = { nome: 'OFERENDA MATA 08/11' };
+// (links._parcial). A lista é fixa: o nome do link e a data de início ficam aqui, fora da configuração. Desse link, o app guarda
+// as pagas e as estornadas (status 'estornado', só para o admin ver quantas e quem); as outras não contam para a festa.
+// A leitura começa no que vier antes: o início do período da festa ou SINAL.de (as cobranças da Mata começaram em outubro);
+// Integral e Parcial continuam valendo só a partir do início do período.
+const SINAL = { nome: 'OFERENDA MATA 08/11', de: '2026-10-01' };
+const ESTORNO = ['REFUNDED', 'REFUND_REQUESTED', 'REFUND_IN_PROGRESS', 'CHARGEBACK_REQUESTED', 'CHARGEBACK_DISPUTE', 'AWAITING_CHARGEBACK_REVERSAL'];
 const ehSinal = (c) => c.tipo === 'sinal' && c.status === 'pago';
+const inicioLeitura = (cfg) => [cfg.de, SINAL.de].sort()[0];
 const MAX_DIAS = 366;
 const MAX_NOME = 120;
 const PAGO = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'];
@@ -100,8 +104,10 @@ async function linksDaFesta(cfg) {
 function daFesta(pg, links, cfg) {
   const tipo = links[String(pg.paymentLink || '')] || tipoDoNome(pg.description, cfg);
   if (!tipo) return null;
-  const status = pg.deleted ? 'outro' : PAGO.includes(pg.status) ? 'pago' : PENDENTE.includes(pg.status) ? 'pendente' : 'outro';
-  if (tipo === 'sinal' && status !== 'pago') return null;
+  const status = pg.deleted ? 'outro' : PAGO.includes(pg.status) ? 'pago' : PENDENTE.includes(pg.status) ? 'pendente'
+    : tipo === 'sinal' && ESTORNO.includes(pg.status) ? 'estornado' : 'outro';
+  if (tipo === 'sinal' && status !== 'pago' && status !== 'estornado') return null;
+  if (tipo !== 'sinal' && String(pg.dateCreated || '').slice(0, 10) < cfg.de) return null;
   return { id: String(pg.id), customer: String(pg.customer || ''), tipo, status, valor: Number(pg.value) || 0,
     vencimento: pg.dueDate || null, pagoEm: pg.clientPaymentDate || pg.paymentDate || null,
     link: /^https:\/\//.test(pg.invoiceUrl || '') ? pg.invoiceUrl : '', criado: String(pg.dateCreated || '').slice(0, 10) || null };
@@ -171,7 +177,7 @@ async function lerAsaas(leitura, cfg, t0) {
     links = { ...links, ...linksNovos };
     if (!linksNovos._parcial) delete links._parcial;
   } catch (e) { avisos.push('Não deu para ler os links no ASAAS agora: ' + e.message); }
-  const varredura = await varrer(leitura.varridoAte || cfg.de, links, cfg, t0);
+  const varredura = await varrer(leitura.varridoAte || inicioLeitura(cfg), links, cfg, t0);
   // Só depois de chegar ao fim (no começo, a varredura tem prioridade e já traz a situação de cada cobrança que lê).
   const conferidas = varredura.completo ? await conferirPendentes(leitura.cobrancas, links, cfg, t0) : [];
   const novas = [...conferidas, ...varredura.itens];
@@ -212,7 +218,8 @@ export async function festaIemanja(eu, query = {}) {
 
   const porId = new Map(leitura.cobrancas.map((c) => [c.id, c]));
   novas.forEach((c) => porId.set(c.id, c));
-  const validas = [...porId.values()].filter((c) => c.status === 'pago' || c.status === 'pendente');
+  // Estornadas (só as do sinal são guardadas) entram para achar a pessoa, mas não mudam a situação (situacaoDe).
+  const validas = [...porId.values()].filter((c) => c.status === 'pago' || c.status === 'pendente' || c.status === 'estornado');
   const gente = await db.rpc('festa_gente');
   // Sem leitura do ASAAS neste pedido, os clientes saem só do que está guardado (ate: 0 não busca nenhum).
   const clientes = await clientesAsaas('A', validas.map((c) => c.customer), ler ? { ms: 3000, ate: t0 + CLIENTES_MS } : { ate: 0 });
@@ -246,6 +253,7 @@ export async function festaIemanja(eu, query = {}) {
     }) };
   }
   const sinal = [...deQuem.values()].filter((cs) => cs.some((c) => c.sinal)).length;
+  const estornados = [...deQuem.values()].filter((cs) => cs.some((c) => c.status === 'estornado')).length;
   const pessoas = gente.map(({ chave, grupo, turma, nome, celular }) => {
     const cs = deQuem.get(chave) || [];
     return { chave, grupo, ...(grupo === 'alunos' ? { turma: turma || '' } : {}), nome, celular, situacao: situacaoDe(cs), cobrancas: cs };
@@ -255,7 +263,7 @@ export async function festaIemanja(eu, query = {}) {
     return { chave, grupo: 'fora', ...f, situacao: situacaoDe(cs), cobrancas: cs };
   }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   return {
-    ...base, periodo, minha, sinal, completo: varredura.completo, parou: !!varredura.erro, varridoAte: varredura.varridoAte || leitura.varridoAte || null,
+    ...base, periodo, minha, sinal, estornados, completo: varredura.completo, parou: !!varredura.erro, varridoAte: varredura.varridoAte || leitura.varridoAte || null,
     atualizadoEm, avisos, pessoas, fora,
   };
 }

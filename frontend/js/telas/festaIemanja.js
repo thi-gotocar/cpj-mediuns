@@ -14,9 +14,9 @@ const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 
 // aberto: bloco aberto em cada lugar (no Financeiro começa aberto; na sub-aba Iemanjá, minimizado, só com o status da pessoa
 // e o botão de pagar); festaSel: grupo → quadradinho aberto; festaCfg: Período e descrições aberto
-// festaSinal: lista de quem pagou a Oferenda Mata (sinal) aberta
-const ui = { aberto: { financeiro: true, iemanja: false }, festaSel: {}, festaCfg: false, festaSinal: false };
-export function limpar() { ui.aberto.financeiro = true; ui.festaSel = {}; ui.festaCfg = false; ui.festaSinal = false; }
+// festaSinal: lista aberta do quadrado da Oferenda Mata ('pagos', 'estornados' ou null)
+const ui = { aberto: { financeiro: true, iemanja: false }, festaSel: {}, festaCfg: false, festaSinal: null };
+export function limpar() { ui.aberto.financeiro = true; ui.festaSel = {}; ui.festaCfg = false; ui.festaSinal = null; }
 
 // Festa de Iemanjá: corrente e alunos (e quem pagou sem estar no cadastro), cada grupo com os quadradinhos
 // Pago / Falta diferença (só o admin: pagou a Oferenda Mata, que vale de sinal, e falta o resto) / Pendente / Sem link; tocar abre a lista daquela situação.
@@ -58,8 +58,8 @@ const data = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pt-BR') :
 function linhaFesta(p) {
   const cs = p.cobrancas || [];
   return `<li>
-    <span class="as-l1"><b>${esc(p.nome)}</b>${cs.map((c) => `<span class="badge ${c.status === 'pago' ? 'pleno' : 'new'}">${TIPO[c.tipo]} · ${c.sinal ? 'sinal' : c.status === 'pago' ? 'pago' : 'pendente'}</span>`).join('')}</span>
-    ${cs.map((c) => `<span class="as-l2 muted">${TIPO[c.tipo]} ${R(c.valor)}${c.status === 'pago' && c.pagoEm ? ' · pago ' + data(c.pagoEm) : c.vencimento ? ' · vence ' + data(c.vencimento) : ''}${c.link ? ` · <a href="${esc(c.link)}" target="_blank" rel="noopener">fatura</a>` : ''}</span>`).join('')}</li>`;
+    <span class="as-l1"><b>${esc(p.nome)}</b>${cs.map((c) => `<span class="badge ${c.status === 'pago' ? 'pleno' : 'new'}">${TIPO[c.tipo]} · ${c.sinal ? 'sinal' : c.status === 'pago' ? 'pago' : c.status === 'estornado' ? 'estornado' : 'pendente'}</span>`).join('')}</span>
+    ${cs.map((c) => `<span class="as-l2 muted">${TIPO[c.tipo]} ${R(c.valor)}${c.status === 'estornado' ? ' · estornado' : c.status === 'pago' && c.pagoEm ? ' · pago ' + data(c.pagoEm) : c.vencimento ? ' · vence ' + data(c.vencimento) : ''}${c.link ? ` · <a href="${esc(c.link)}" target="_blank" rel="noopener">fatura</a>` : ''}</span>`).join('')}</li>`;
 }
 function grupoFesta(F, g, rot, ps) {
   const sel = ui.festaSel[g];
@@ -159,15 +159,21 @@ export function cardFesta(onde) {
   if (!aberto) return fechado(cab);
   const grupos = gruposFesta(todas);
   const lendo = F.admin && !F.completo;
-  // Só o admin: quantas pessoas pagaram o sinal (link OFERENDA MATA 08/11, sem estorno), já tenham pago a diferença ou não.
-  // Tocar abre a lista: nome, grupo e as cobranças (a do sinal e, se houver, a da diferença).
-  const pagaramSinal = todas.filter((p) => (p.cobrancas || []).some((c) => c.sinal)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  // Só o admin: quantas pessoas pagaram o sinal (link OFERENDA MATA 08/11, sem estorno), já tenham pago a diferença ou não,
+  // e quantas tiveram cobrança desse link estornada. Tocar abre a lista: nome, grupo e as cobranças.
+  const porNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
   const rotGrupo = (p) => (p.grupo === 'corrente' ? 'Corrente' : p.grupo === 'alunos' ? (p.turma ? `Alunos · ${p.turma}` : 'Alunos sem turma') : 'Fora do cadastro');
-  const textoSinal = [`*Festa de Iemanjá* · Pagaram a Oferenda Mata (${pagaramSinal.length})`,
-    ...pagaramSinal.map((p) => `• ${p.nome} (${rotGrupo(p)})${p.situacao === 'pago' ? ' — diferença paga' : ' — falta a diferença'}`)].join('\n');
-  const sinal = F.admin ? `<div class="pf-of-totais as-quadros dois"><button type="button" class="pf-of-total as-q-est${ui.festaSinal ? ' selecionado' : ''}" data-act="festasinal" aria-expanded="${ui.festaSinal}" ${pagaramSinal.length ? '' : 'disabled'}><b>${F.sinal || 0}</b><span>Pagaram a Oferenda Mata</span></button></div>
-    ${ui.festaSinal && pagaramSinal.length ? `<ul class="as-lista">${pagaramSinal.map((p) => linhaFesta(p).replace('<span class="as-l2', `<span class="as-l2 muted">${esc(rotGrupo(p))}</span><span class="as-l2`)).join('')}</ul>
-    <div class="cp-bts">${linkWhats(textoSinal, 'Enviar esta lista')}</div>` : ''}` : '';
+  const listas = {
+    pagos: todas.filter((p) => (p.cobrancas || []).some((c) => c.sinal)).sort(porNome),
+    estornados: todas.filter((p) => (p.cobrancas || []).some((c) => c.tipo === 'sinal' && c.status === 'estornado')).sort(porNome),
+  };
+  const QS = [['pagos', 'Pagaram a Oferenda Mata', 'as-q-est', F.sinal], ['estornados', 'Estornados', 'as-q-atr', F.estornados]];
+  const textoSinal = (k) => [`*Festa de Iemanjá* · ${k === 'pagos' ? 'Pagaram' : 'Estornados'} da Oferenda Mata (${listas[k].length})`,
+    ...listas[k].map((p) => `• ${p.nome} (${rotGrupo(p)})${k === 'estornados' ? '' : p.situacao === 'pago' ? ' — diferença paga' : ' — falta a diferença'}`)].join('\n');
+  const abertaSinal = ui.festaSinal && listas[ui.festaSinal].length ? ui.festaSinal : null;
+  const sinal = F.admin ? `<div class="pf-of-totais as-quadros dois">${QS.map(([k, r, cls, n]) => `<button type="button" class="pf-of-total ${cls}${abertaSinal === k ? ' selecionado' : ''}" data-act="festasinal" data-k="${k}" aria-expanded="${abertaSinal === k}" ${listas[k].length ? '' : 'disabled'}><b>${n || 0}</b><span>${r}</span></button>`).join('')}</div>
+    ${abertaSinal ? `<ul class="as-lista">${listas[abertaSinal].map((p) => linhaFesta(p).replace('<span class="as-l2', `<span class="as-l2 muted">${esc(rotGrupo(p))}</span><span class="as-l2`)).join('')}</ul>
+    <div class="cp-bts">${linkWhats(textoSinal(abertaSinal), 'Enviar esta lista')}</div>` : ''}` : '';
   return `<div class="${card}">${cab}
     ${fin ? '' : pagarFesta(F)}
     ${(F.avisos || []).map((a) => `<p class="muted" style="margin:0">${esc(a)}</p>`).join('')}
@@ -184,7 +190,7 @@ export const cliques = {
   // O admin lê o ASAAS na hora; os outros recebem a leitura guardada (vale 10 min).
   festaatualizar() { const admin = !!estado.festa?.admin; estado.festa = undefined; carregarFesta(admin); avisar(); },
   festacfg() { ui.festaCfg = !ui.festaCfg; avisar(); },
-  festasinal() { ui.festaSinal = !ui.festaSinal; avisar(); },
+  festasinal(el) { ui.festaSinal = ui.festaSinal === el.dataset.k ? null : el.dataset.k; avisar(); },
 };
 
 export const mudancas = {
