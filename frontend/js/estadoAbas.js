@@ -536,13 +536,13 @@ export async function salvarDiaDiario(data, dados) {
     avisar();
   }
 }
-// Galeria de fotos (aba Geral): corrente, alunos com turma e o root (o servidor confere de novo, em api/_lib/galeria.js).
+// Galeria de fotos (aba Geral): corrente (curimba também), alunos com turma (os de curimba também) e o root (o servidor confere de novo, em api/_lib/galeria.js).
 // Fora do "Ver como", como os convites e a vitrine.
 export const veGaleria = () => {
   const me = estado.me;
-  if (!me || estado.verComo || me.aguardando || me.grupoOferenda || ehConsulente() || me.grupo === 'curimba') return false;
-  // Root nas visões CPJ e Alunos: vê como esse público vê (o servidor responde pelo próprio root).
-  if (me.papel === 'root') return estado.visaoRoot !== 'curimba';
+  if (!me || estado.verComo || me.aguardando || me.grupoOferenda || ehConsulente()) return false;
+  // Root nas visões CPJ, Alunos e Curimba: vê como esse público vê (o servidor responde pelo próprio root).
+  if (me.papel === 'root') return true;
   return pode('usuarios:gerenciar') || me.grupo === 'alunos' || !!me.pessoaId;
 };
 // Vai junto com os outros blocos da Geral (pedirNaGeral). Sem permissão: { fotos: null } e o bloco não aparece.
