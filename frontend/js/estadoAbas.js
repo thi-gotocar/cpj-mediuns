@@ -541,6 +541,8 @@ export async function salvarDiaDiario(data, dados) {
 export const veGaleria = () => {
   const me = estado.me;
   if (!me || estado.verComo || me.aguardando || me.grupoOferenda || ehConsulente() || me.grupo === 'curimba') return false;
+  // Root nas visões CPJ e Alunos: vê como esse público vê (o servidor responde pelo próprio root).
+  if (me.papel === 'root') return estado.visaoRoot !== 'curimba';
   return pode('usuarios:gerenciar') || me.grupo === 'alunos' || !!me.pessoaId;
 };
 // Vai junto com os outros blocos da Geral (pedirNaGeral). Sem permissão: { fotos: null } e o bloco não aparece.
