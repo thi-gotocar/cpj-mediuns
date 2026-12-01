@@ -117,7 +117,7 @@ export async function acaoIemanja(eu, b) {
   if (b.op === 'transporteVaga') {
     if (!veEvento(eu, ev)) throw new HttpError(404, 'Evento não encontrado.');
     if (!transporteDe(b.transporteId)) throw new HttpError(404, 'Transporte não encontrado.');
-    if (!eu.pessoaId && !eu.alunoId) throw new HttpError(403, 'Só quem tem cadastro na casa pede uma vaga.');
+    if (eu.grupoOferenda || (!eu.pessoaId && !eu.alunoId)) throw new HttpError(403, 'Só quem tem cadastro na casa pede uma vaga.');
     const chave = chaveDe(eu);
     const c = await candidatos();
     const [cad, onde] = [...c.corrente.map((x) => [x, 'Corrente']), ...c.curimba.map((x) => [x, 'Curimba']),
