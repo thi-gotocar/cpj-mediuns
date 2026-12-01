@@ -7460,4 +7460,66 @@ export const MIGRACOES = [
   `update festa_leitura set varrido_ate = null, atualizado_em = null
      where festa = 'iemanja2026' and not exists (select 1 from sistema where chave = 'festa_sinal_releitura2')`,
   `insert into sistema (chave, valor) values ('festa_sinal_releitura2', '1') on conflict (chave) do nothing`,
+
+  // ================================================== v209: Transporte da Iemanjá: vagas, valor, descrição e pedir vaga
+  // vagas: limite de pessoas (null = ninguém pede vaga, só o admin põe na lista); valor por pessoa; detalhes: a descrição.
+  // candidato: a própria pessoa pediu a vaga (pode desistir enquanto não pagou).
+  `alter table iemanja_transportes add column if not exists vagas int check (vagas is null or vagas between 1 and 999)`,
+  `alter table iemanja_transportes add column if not exists valor numeric(10,2) check (valor is null or valor >= 0)`,
+  `alter table iemanja_transportes add column if not exists detalhes text not null default ''`,
+  `alter table iemanja_transporte_pessoas add column if not exists candidato boolean not null default false`,
+  `create or replace function iemanja_transportes_listar(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'eventoId', t.evento_id, 'descricao', t.descricao,
+       'responsavelId', t.responsavel_id, 'responsavel', coalesce((select pe.nome from pessoas pe where pe.id = t.responsavel_id), nullif(t.responsavel_nome, '')),
+       'vagas', t.vagas, 'valor', t.valor::float8, 'detalhes', t.detalhes,
+       'pessoas', (select coalesce(jsonb_agg(jsonb_build_object('chave', x.chave, 'nome', x.nome, 'lista', x.lista, 'pago', x.pago, 'pulseira', x.pulseira,
+                      'candidato', x.candidato) order by lower(x.nome)), '[]'::jsonb) from iemanja_transporte_pessoas x where x.transporte_id = t.id)
+     ) order by t.criado_em), '[]'::jsonb)
+     from iemanja_transportes t
+   $$`,
+  `create or replace function iemanja_transporte_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if nullif(p ->> 'id', '') is null then
+       insert into iemanja_transportes (evento_id, descricao, responsavel_id, responsavel_nome, vagas, valor, detalhes)
+       values ((p ->> 'eventoId')::uuid, p ->> 'descricao', nullif(p ->> 'responsavelId', '')::uuid, coalesce(p ->> 'responsavelNome', ''),
+               (p ->> 'vagas')::int, (p ->> 'valor')::numeric, coalesce(p ->> 'detalhes', ''));
+     else
+       update iemanja_transportes set descricao = p ->> 'descricao', responsavel_id = nullif(p ->> 'responsavelId', '')::uuid,
+              responsavel_nome = coalesce(p ->> 'responsavelNome', ''), vagas = (p ->> 'vagas')::int, valor = (p ->> 'valor')::numeric,
+              detalhes = coalesce(p ->> 'detalhes', '')
+       where id = (p ->> 'id')::uuid;
+       if not found then raise exception 'Transporte não encontrado.'; end if;
+     end if;
+     return iemanja_transportes_listar();
+   end;
+   $$`,
+  // p = { transporteId, chave, nome, lista, sair? } — a própria pessoa pede uma vaga (uma por evento, até o limite)
+  // ou desiste da que pediu, enquanto não pagou. A trava na linha do transporte evita passar do limite com dois pedidos juntos.
+  `create or replace function iemanja_transporte_vaga(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     t iemanja_transportes%rowtype;
+   begin
+     select * into t from iemanja_transportes where id = (p ->> 'transporteId')::uuid for update;
+     if not found then raise exception 'Transporte não encontrado.'; end if;
+     if coalesce((p ->> 'sair')::boolean, false) then
+       delete from iemanja_transporte_pessoas where transporte_id = t.id and chave = p ->> 'chave' and candidato and not pago;
+       if not found then raise exception 'Não dá para desistir desta vaga por aqui: fale com o responsável do transporte.'; end if;
+     else
+       if t.vagas is null then raise exception 'Este transporte não está aberto para pedir vaga.'; end if;
+       if exists (select 1 from iemanja_transporte_pessoas x join iemanja_transportes o on o.id = x.transporte_id
+                  where o.evento_id = t.evento_id and x.chave = p ->> 'chave') then
+         raise exception 'Você já está num transporte deste evento.';
+       end if;
+       if (select count(*) from iemanja_transporte_pessoas where transporte_id = t.id) >= t.vagas then
+         raise exception 'As vagas deste transporte acabaram.';
+       end if;
+       insert into iemanja_transporte_pessoas (transporte_id, chave, nome, lista, candidato)
+       values (t.id, p ->> 'chave', p ->> 'nome', coalesce(p ->> 'lista', 'Avulsos'), true);
+     end if;
+     return iemanja_transportes_listar();
+   end;
+   $$`,
 ];

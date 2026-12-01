@@ -2336,6 +2336,53 @@ test('iemanjá: transporte — admin cria, puxa a corrente, adiciona alguém, ma
   assert.equal(r.json.eventos.find((e) => e.id === ev.id).transportes.length, 0);
 });
 
+test('iemanjá: transporte — admin define vagas, valor e descrição; quem está logado pede a vaga até lotar e desiste enquanto não pagou', async () => {
+  const iem = (b, tok = ADMIN) => api('POST', '/api/oferendas', tok, { acao: 'iemanja', ...b });
+  const ev = (await api('GET', '/api/oferendas?lista=iemanja', ADMIN)).json.eventos.find((e) => !e.encerradoEm);
+  await iem({ op: 'visivel', id: ev.id, visivel: true });
+  const tr = (r, id) => r.json.eventos.find((e) => e.id === ev.id).transportes.find((x) => x.id === id);
+  assert.equal((await iem({ op: 'transporteSalvar', id: ev.id, descricao: 'Van 2', responsavelId: RESP(), vagas: 0 })).status, 400, 'vagas 0');
+  assert.equal((await iem({ op: 'transporteSalvar', id: ev.id, descricao: 'Van 2', responsavelId: RESP(), valor: -1 })).status, 400, 'valor negativo');
+  assert.equal((await iem({ op: 'transporteSalvar', id: ev.id, descricao: 'Van 2', responsavelId: RESP(), detalhes: 'x'.repeat(501) })).status, 400, 'descrição longa');
+  let r = await iem({ op: 'transporteSalvar', id: ev.id, descricao: 'Van 2', responsavelId: RESP() });
+  const id = r.json.eventos.find((e) => e.id === ev.id).transportes.find((x) => x.descricao === 'Van 2').id;
+  assert.deepEqual([tr(r, id).vagas, tr(r, id).valor, tr(r, id).detalhes], [null, null, '']);
+  // Sem vagas definidas, ninguém pede vaga; o USER não edita o transporte.
+  assert.equal((await iem({ op: 'transporteVaga', id: ev.id, transporteId: id }, USER)).status, 400);
+  assert.equal((await iem({ op: 'transporteSalvar', id: ev.id, transporteId: id, descricao: 'Van 2', responsavelId: RESP(), vagas: 5 }, USER)).status, 403);
+  r = await iem({ op: 'transporteSalvar', id: ev.id, transporteId: id, descricao: 'Van 2', responsavelId: RESP(), vagas: 1, valor: 45.5, detalhes: 'Saída 5h30  \nVolta 13h\n' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual([tr(r, id).vagas, tr(r, id).valor, tr(r, id).detalhes], [1, 45.5, 'Saída 5h30\nVolta 13h']);
+  // O USER vê o transporte e pede a vaga: entra marcado como candidato, com a chave dele.
+  r = await iem({ op: 'transporteVaga', id: ev.id, transporteId: id }, USER);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  const eu = r.json.eu.chave;
+  const minha = tr(r, id).pessoas.find((p) => p.chave === eu);
+  assert.deepEqual([!!minha.nome, minha.candidato, minha.pago], [true, true, false]);
+  assert.equal((await iem({ op: 'transporteVaga', id: ev.id, transporteId: id }, USER)).status, 400, 'já está');
+  // Lotado: nem o root (que também pode pedir vaga) entra; o admin ainda põe alguém à mão.
+  assert.match((await iem({ op: 'transporteVaga', id: ev.id, transporteId: id })).json.erro || '', /vagas|cadastro/);
+  // O USER não mexe no status dos outros; desiste enquanto não pagou, e depois de pago só o admin tira.
+  assert.equal((await iem({ op: 'transportePessoa', id: ev.id, transporteId: id, chave: eu, pago: true }, USER)).status, 403);
+  await iem({ op: 'transportePessoa', id: ev.id, transporteId: id, chave: eu, pago: true });
+  assert.equal((await iem({ op: 'transporteVaga', id: ev.id, transporteId: id, sair: true }, USER)).status, 400, 'pago não desiste');
+  await iem({ op: 'transportePessoa', id: ev.id, transporteId: id, chave: eu, pago: false });
+  r = await iem({ op: 'transporteVaga', id: ev.id, transporteId: id, sair: true }, USER);
+  assert.equal(r.status, 200);
+  assert.equal(tr(r, id).pessoas.length, 0);
+  // Uma vaga por evento: quem já está noutro transporte do evento não pede outra.
+  r = await iem({ op: 'transporteSalvar', id: ev.id, descricao: 'Van 3', responsavelId: RESP(), vagas: 10 });
+  const id3 = r.json.eventos.find((e) => e.id === ev.id).transportes.find((x) => x.descricao === 'Van 3').id;
+  await iem({ op: 'transporteVaga', id: ev.id, transporteId: id3 }, USER);
+  assert.match((await iem({ op: 'transporteVaga', id: ev.id, transporteId: id }, USER)).json.erro, /outro|já está/i);
+  // Evento oculto: quem não é admin nem vê, nem pede vaga.
+  await iem({ op: 'visivel', id: ev.id, visivel: false });
+  assert.equal((await iem({ op: 'transporteVaga', id: ev.id, transporteId: id3, sair: true }, USER)).status, 404);
+  await iem({ op: 'transporteExcluir', id: ev.id, transporteId: id });
+  await iem({ op: 'transporteExcluir', id: ev.id, transporteId: id3 });
+  await iem({ op: 'visivel', id: ev.id, visivel: ev.visivel });
+});
+
 test('ASAAS: Pedir gera o link de pagamento; só o webhook conferido no ASAAS marca como pago', async () => {
   // API do ASAAS falsa: o servidor roda neste processo, então o fetch para o ASAAS é trocado aqui.
   const fetchReal = globalThis.fetch;

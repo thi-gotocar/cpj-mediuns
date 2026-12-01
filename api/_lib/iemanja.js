@@ -113,6 +113,19 @@ export async function acaoIemanja(eu, b) {
     if (!dono.membros.some((m) => m.chave === chave)) throw new HttpError(403, 'Só quem é do grupo assume este item.');
     return devolver(await db.rpc('iemanja_assumir', { itemId: item.id, chave, nome: eu.nome, quantidade: quantidade(b.quantidade, 0) }));
   }
+  // Transporte: quem está logado e vê o evento pede uma vaga (até o limite) ou desiste da que pediu, enquanto não pagou.
+  if (b.op === 'transporteVaga') {
+    if (!veEvento(eu, ev)) throw new HttpError(404, 'Evento não encontrado.');
+    if (!transporteDe(b.transporteId)) throw new HttpError(404, 'Transporte não encontrado.');
+    if (!eu.pessoaId && !eu.alunoId) throw new HttpError(403, 'Só quem tem cadastro na casa pede uma vaga.');
+    const chave = chaveDe(eu);
+    const c = await candidatos();
+    const [cad, onde] = [...c.corrente.map((x) => [x, 'Corrente']), ...c.curimba.map((x) => [x, 'Curimba']),
+      ...c.turmas.flatMap((t) => t.pessoas.map((x) => [x, t.nome])), ...c.semTurma.map((x) => [x, 'Alunos sem turma'])]
+      .find(([x]) => x.chave === chave) || [null, 'Avulsos'];
+    await db.rpc('iemanja_transporte_vaga', { transporteId: b.transporteId, chave, nome: cad?.nome || eu.nome, lista: onde, sair: b.sair === true });
+    return devolver(lista);
+  }
   if (!adminDe(eu, ev)) throw new HttpError(403, 'Só os admins deste evento fazem isso.');
   // Bloco ADMIN ROOT: o sorteio (listas, tirar do sorteio, sortear, cancelar) é só do root, como associar e trocar.
   if (['listas', 'fora', 'sortear', 'cancelarSorteio', 'categorias'].includes(b.op) && !ehRoot(eu)) throw new HttpError(403, 'Só o admin root faz isso (bloco Configuração evento).');
@@ -255,7 +268,13 @@ export async function acaoIemanja(eu, b) {
       const resp = respId ? (await db.rpc('pessoas_listar', { id: respId })).find((p) => p.id === respId) : null;
       if (b.responsavelId && !resp) throw new HttpError(400, 'Responsável não encontrado na corrente.');
       if (!resp) throw new HttpError(400, 'Escolha o responsável.');
-      await db.rpc('iemanja_transporte_salvar', { id: b.transporteId || '', eventoId: ev.id, descricao, responsavelId: resp.id, responsavelNome: resp.nome });
+      const vagas = b.vagas === '' || b.vagas == null ? null : Number(b.vagas);
+      if (vagas !== null && !(Number.isInteger(vagas) && vagas >= 1 && vagas <= 999)) throw new HttpError(400, 'Vagas: um número de 1 a 999 (vazio = ninguém pede vaga).');
+      const valor = b.valor === '' || b.valor == null ? null : Math.round(Number(b.valor) * 100) / 100;
+      if (valor !== null && !(Number.isFinite(valor) && valor >= 0 && valor <= 100000)) throw new HttpError(400, 'Valor inválido.');
+      const detalhes = String(b.detalhes ?? '').replace(/\r/g, '').split('\n').map((l) => l.trim()).join('\n').trim();
+      if (detalhes.split('\n').length > 6 || detalhes.length > 500) throw new HttpError(400, 'A descrição pode ter até 6 linhas (500 letras).');
+      await db.rpc('iemanja_transporte_salvar', { id: b.transporteId || '', eventoId: ev.id, descricao, responsavelId: resp.id, responsavelNome: resp.nome, vagas, valor, detalhes });
       return devolver(lista);
     }
     case 'transporteExcluir':
