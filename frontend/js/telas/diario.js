@@ -572,7 +572,7 @@ export async function addErva(form) {
   if ((d.banho?.ervas || []).some((e) => e.toLowerCase() === nome.toLowerCase())) { el.value = ''; return; }
   if ((d.banho?.ervas || []).length >= 15) { toast('Máximo de 15 ervas no banho.'); return; }
   const gira = ehGira(ui.dia, d);
-  if (await salvar((x) => { x.banho = { ervas: [...(x.banho?.ervas || []), nome], feito: !!x.banho?.feito, origem: x.banho?.origem || (gira ? 'guia' : 'proprio') }; })) {
+  if (await salvar((x) => { x.banho = { ervas: [...(x.banho?.ervas || []), nome], feito: !!x.banho?.feito, origem: x.banho?.origem || (gira ? 'guia' : 'proprio'), ...(x.banho?.pulado ? { pulado: true } : {}) }; })) {
     document.getElementById('di-erva')?.focus();
   }
 }
