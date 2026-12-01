@@ -52,7 +52,7 @@ function textoResumo(F, grupos) {
   }
   return linhas.join('\n');
 }
-const TIPO = { integral: 'Integral', parcial: 'Parcial' };
+const TIPO = { integral: 'Integral', parcial: 'Parcial', sinal: 'Oferenda Mata' };
 const data = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pt-BR') : '');
 function linhaFesta(p) {
   const cs = p.cobrancas || [];

@@ -7446,4 +7446,11 @@ export const MIGRACOES = [
      return '{}'::jsonb;
    end;
    $$`,
+
+  // ================================================== v207: Festa de Iemanjá: sinal pelo link OFERENDA MATA 08/11
+  // A leitura guardada já tinha passado de novembro sem guardar as cobranças desse link: uma vez só (marcador
+  // festa_sinal_releitura), a leitura da festa recomeça do início do período (as cobranças guardadas ficam e são atualizadas).
+  `update festa_leitura set varrido_ate = null, atualizado_em = null
+     where festa = 'iemanja2026' and not exists (select 1 from sistema where chave = 'festa_sinal_releitura')`,
+  `insert into sistema (chave, valor) values ('festa_sinal_releitura', '1') on conflict (chave) do nothing`,
 ];

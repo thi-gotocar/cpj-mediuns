@@ -41,10 +41,12 @@ const PADRAO = {
   pagarLink: 'https://www.asaas.com/000/c/1xxqqjrca0525h40', pagarValor: 120,
 };
 const TIPOS = ['integral', 'parcial'];
-// Sinal: R$ 50 pagos pelo link Parcial em novembro/2026 (estornada não conta). Quem pagou tem o abatimento e paga só a
-// diferença pelo próprio link Parcial (hoje de R$ 70), cujo endereço e valor o app lê no ASAAS (links._parcial).
-const SINAL = { valor: 50, mes: '2026-11' };
-const ehSinal = (c) => c.tipo === 'parcial' && c.status === 'pago' && Number(c.valor) === SINAL.valor && String(c.pagoEm || '').startsWith(SINAL.mes);
+// Sinal: R$ 50 pagos em novembro/2026 pelo link OFERENDA MATA 08/11 (conta A; estornada não conta). Quem pagou tem o
+// abatimento e paga só a diferença pelo link Parcial da festa (hoje de R$ 70), cujo endereço e valor o app lê no ASAAS
+// (links._parcial). A lista é fixa: o nome do link fica aqui, fora da configuração, e só as cobranças pagas dele são guardadas
+// (tipo 'sinal'); as outras desse link não contam para a festa.
+const SINAL = { nome: 'OFERENDA MATA 08/11', valor: 50, mes: '2026-11' };
+const ehSinal = (c) => c.tipo === 'sinal' && c.status === 'pago' && Number(c.valor) === SINAL.valor && String(c.pagoEm || '').startsWith(SINAL.mes);
 const MAX_DIAS = 366;
 const MAX_NOME = 120;
 const PAGO = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'];
@@ -62,7 +64,7 @@ const VALIDADE_MS = 10 * 60 * 1000;
 
 // Sem acento, maiúsculas e espaços simples: "Festa de Iemanja 2026 -  integral" = "FESTA DE IEMANJÁ 2026 - Integral".
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
-const tipoDoNome = (s, cfg) => { const n = norm(s); return TIPOS.find((t) => n.startsWith(norm(cfg.nomes[t]))) || null; };
+const tipoDoNome = (s, cfg) => { const n = norm(s); return TIPOS.find((t) => n.startsWith(norm(cfg.nomes[t]))) || (n.startsWith(norm(SINAL.nome)) ? 'sinal' : null); };
 const dataValida = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T12:00:00Z')) && new Date(d + 'T12:00:00Z').toISOString().slice(0, 10) === d;
 // Link de pagamento do ASAAS (página do link: /c/<código>).
 const linkAsaas = (u) => /^https:\/\/(www|sandbox)\.asaas\.com\/[A-Za-z0-9/_-]+$/.test(u);
@@ -79,11 +81,12 @@ function configDe(c = {}) {
 }
 
 // → { id do link: tipo, _parcial?: { link, valor } } (uma busca por descrição). _parcial: o link Parcial ativo, para quem
-// pagou o sinal pagar a diferença.
+// pagou o sinal pagar a diferença. Lê também o link do sinal (tipo 'sinal').
 async function linksDaFesta(cfg) {
   const links = {};
-  await Promise.all(TIPOS.map(async (t) => {
-    const r = await chamarAsaas('ASAAS', 'GET', `/paymentLinks?name=${encodeURIComponent(cfg.nomes[t])}&includeDeleted=true&limit=100`, null, ESPERA_MS);
+  const nomes = { ...cfg.nomes, sinal: SINAL.nome };
+  await Promise.all([...TIPOS, 'sinal'].map(async (t) => {
+    const r = await chamarAsaas('ASAAS', 'GET', `/paymentLinks?name=${encodeURIComponent(nomes[t])}&includeDeleted=true&limit=100`, null, ESPERA_MS);
     for (const l of r?.data || []) {
       if (tipoDoNome(l.name, cfg) !== t) continue;
       links[String(l.id)] = t;
@@ -98,6 +101,7 @@ function daFesta(pg, links, cfg) {
   const tipo = links[String(pg.paymentLink || '')] || tipoDoNome(pg.description, cfg);
   if (!tipo) return null;
   const status = pg.deleted ? 'outro' : PAGO.includes(pg.status) ? 'pago' : PENDENTE.includes(pg.status) ? 'pendente' : 'outro';
+  if (tipo === 'sinal' && status !== 'pago') return null;
   return { id: String(pg.id), customer: String(pg.customer || ''), tipo, status, valor: Number(pg.value) || 0,
     vencimento: pg.dueDate || null, pagoEm: pg.clientPaymentDate || pg.paymentDate || null,
     link: /^https:\/\//.test(pg.invoiceUrl || '') ? pg.invoiceUrl : '', criado: String(pg.dateCreated || '').slice(0, 10) || null };
@@ -217,6 +221,7 @@ export async function festaIemanja(eu, query = {}) {
   const deQuem = new Map();   // chave da pessoa (ou 'c:<cliente>' de quem não está no cadastro) → cobranças
   const nomeFora = new Map();
   for (const { customer, criado, ...c } of validas) {
+    if (c.tipo === 'sinal' && !ehSinal(c)) continue;  // outro valor ou outro mês no link do sinal: não conta para a festa
     const cli = clientes.get(customer) || {};
     const g = porChave.get(cli.referencia) || (cli.cpfHash && porHash.get(cli.cpfHash)) || null;
     const k = g ? g.chave : 'c:' + customer;
