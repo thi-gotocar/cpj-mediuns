@@ -32,6 +32,7 @@ const SOB_DEMANDA = {
   financeiro: () => import('./telas/financeiro.js'),
   pedidos: () => import('./telas/pedidos.js'),
   diario: () => import('./telas/diario.js'),
+  gratidao: () => import('./telas/gratidao.js'),
   oraculo: () => import('./telas/oraculo.js'),
   oraculoAdm: () => import('./telas/oraculoAdmin.js'),
   transparencia: () => import('./telas/transparencia.js'),
@@ -86,6 +87,7 @@ const GRUPOS_ABAS = [
   { topo: 'agenda', subs: [['agenda', 'Gira'], ['fila', 'Fila'], ['ervas', 'Ervas'], ['hist', 'Histórico']] },
   { topo: 'guias', subs: [['guias', 'Compras'], ['pedidos', 'Pedidos'], ['asaas', 'ASAAS']] },
   { topo: 'oraculo', subs: [['oraculo', 'Oráculo'], ['oraculoAdm', 'Admin']] },
+  { topo: 'diario', subs: [['diario', 'Diário'], ['gratidao', 'Gratidão 21 dias']] },
 ];
 const grupoDa = (tab) => GRUPOS_ABAS.find((g) => g.subs.some(([k]) => k === tab));
 function barraSubabas(grupo, VE) {
@@ -157,6 +159,9 @@ function render() {
   if (visao === 'alunos' && estado.me.grupoOferenda) VE = { usuarios: false, asaas: false, financeiro: false, pedidos: false, transparencia: false, ervas: false, oferendas: veOferendas(), guias: false, amaci: false, hist: false, perfil: false, curimba: false, videos: false, fotos: false, diario: false, oraculo: veOraculo(), gira: true, agenda: false };
   // Aluno sem turma (cadastro novo pelo login): só a Geral, até a administração colocá-lo numa turma.
   if (visao === 'alunos' && estado.me.aguardando) VE = { usuarios: false, asaas: false, financeiro: false, pedidos: false, transparencia: false, ervas: false, oferendas: false, guias: false, amaci: false, hist: false, perfil: false, curimba: false, videos: false, fotos: false, diario: false, oraculo: veOraculo(), gira: true, agenda: false };
+  // Sub-aba Gratidão 21 dias: quem vê o Diário, se o root pôs no ar (o aviso vem com o diário; enquanto ele carrega,
+  // quem já estava nela continua nela).
+  VE.gratidao = VE.diario && (pode('usuarios:gerenciar') || !!estado.diario?.gratidao || (prefs.tab === 'gratidao' && !estado.diario?.dias));
   // Botão do topo de um grupo que a pessoa não vê (ex.: só o ASAAS, sem Compras): abre a primeira sub-aba que ela vê.
   const grupoAberto = grupoDa(prefs.tab);
   if (grupoAberto && prefs.tab === grupoAberto.topo && !VE[prefs.tab]) prefs.tab = grupoAberto.subs.find(([k]) => VE[k])?.[0] || prefs.tab;
@@ -306,6 +311,8 @@ tabs.addEventListener('click', (e) => {
   if (b.dataset.tab === 'gira' && veGaleria()) atualizarAoAbrir('galeria', '/pessoas?lista=galeria');
   // Diário: volta ao dia de hoje.
   if (b.dataset.tab === 'diario') { atualizarAoAbrir('diario', '/pessoas?lista=diario'); TELAS.diario?.limpar(); }
+  // Gratidão 21 dias: mesmo registro do Diário; volta ao dia de hoje.
+  if (b.dataset.tab === 'gratidao') { atualizarAoAbrir('diario', '/pessoas?lista=diario'); TELAS.gratidao?.limpar(); }
   // Oráculo: horários mudam a cada reserva; a tela volta ao calendário.
   if (b.dataset.tab === 'oraculo') { atualizarAoAbrir('oraculo', '/oferendas?lista=oraculo'); TELAS.oraculo?.limpar(); }
   // Oráculo → Admin: mesmos dados; volta à semana (o dia aberto fecha).
@@ -522,6 +529,7 @@ main.addEventListener('input', (e) => {
   if (prefs.tab === 'amaci' && e.target.id === 'am-ori') TELAS.amaci.digitando(e.target);
   // Diário: conselho e reflexão guardados enquanto digita (salvam ao sair do campo).
   if (prefs.tab === 'diario' && e.target.dataset.diario) TELAS.diario.digitando(e.target);
+  if (prefs.tab === 'gratidao' && e.target.dataset.grat) TELAS.gratidao.digitando(e.target);
   if (prefs.tab === 'gira' && e.target.dataset.galeria) gira.digitarGaleria(e.target);
   if (prefs.tab === 'diario' && e.target.dataset.act === 'dienslide') TELAS.diario.arrastando(e.target);
   if (prefs.tab === 'oferendas' && e.target.form?.querySelector('[data-previa]')) TELAS.oferendas?.atualizarPrevia(e.target.form);

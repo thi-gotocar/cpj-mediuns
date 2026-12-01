@@ -7524,4 +7524,18 @@ export const MIGRACOES = [
      return iemanja_transportes_listar();
    end;
    $$`,
+  // ================================================== v210: sub-aba Gratidão 21 dias (dentro do Diário)
+  // As gratidões ficam no próprio dia do diário (dados.gratidao). Aqui só o interruptor do root: começa desligado.
+  `create or replace function gratidao_publicada(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select to_jsonb(coalesce((select valor = 'true' from sistema where chave = 'gratidao_publicada'), false))
+   $$`,
+  `create or replace function gratidao_publicar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     insert into sistema (chave, valor) values ('gratidao_publicada', case when (p ->> 'publicada')::boolean then 'true' else 'false' end)
+     on conflict (chave) do update set valor = excluded.valor;
+     return gratidao_publicada();
+   end;
+   $$`,
 ];

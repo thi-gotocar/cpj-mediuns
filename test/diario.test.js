@@ -1,7 +1,7 @@
 // Testes das contas do Diário (sem banco): os painéis de Seu acompanhamento.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { acompanhamento, energiaDoDia, MIN_COMPARAR } from '../shared/diario.js';
+import { acompanhamento, energiaDoDia, MIN_COMPARAR, jornadaGratidao } from '../shared/diario.js';
 
 const giraEm = new Set(['2026-11-01', '2026-11-08', '2026-11-15']);
 const opcoes = (ate = '2026-11-20') => ({
@@ -121,4 +121,29 @@ test('banhos para tomar: só os da última semana, sem os tomados e os de "não 
   assert.deepEqual(banhosParaTomar(dias, '2026-12-01').map((x) => x.data), ['2026-12-01', '2026-11-25']);
   assert.deepEqual(normalizarDia({ banho: { ervas: ['Arruda'], pulado: true } }), { banho: { ervas: ['Arruda'], feito: false, origem: 'guia', pulado: true } });
   assert.deepEqual(normalizarDia({ banho: { ervas: ['Arruda'], feito: true, pulado: true } }), { banho: { ervas: ['Arruda'], feito: true, origem: 'guia' } }, 'tomado vale mais que pulado');
+});
+
+test('gratidão 21 dias: jornada do último início, estados dos dias e dias seguidos', () => {
+  assert.equal(jornadaGratidao([{ data: '2026-11-20', dados: { gratidao: ['a'] } }], '2026-12-01'), null, 'sem início não há jornada');
+  const dias = [
+    { data: '2026-10-01', dados: { gratidaoInicio: true, gratidao: ['velha'] } },                   // jornada anterior
+    { data: '2026-11-25', dados: { gratidaoInicio: true, gratidao: ['a', 'b', 'c'] } },
+    { data: '2026-11-26', dados: { gratidao: ['a'] } },
+    { data: '2026-11-28', dados: { gratidao: ['x', 'y', 'z'] } },
+    { data: '2026-11-29', dados: { gratidao: ['x', '', 'z'] } },
+    { data: '2026-11-30', dados: { gratidao: ['q', 'w', 'e'] } },
+  ];
+  const J = jornadaGratidao(dias, '2026-12-01');
+  assert.equal(J.inicio, '2026-11-25');
+  assert.equal(J.fim, '2026-12-15');
+  assert.equal(J.diaHoje, 7);
+  assert.deepEqual(J.dias.slice(0, 8).map((x) => x.estado), ['completo', 'parcial', 'vazio', 'completo', 'parcial', 'completo', 'vazio', 'futuro']);
+  assert.deepEqual([J.completos, J.registrados, J.total, J.seguidos], [3, 5, 12, 3], 'hoje em branco: os seguidos contam até ontem');
+  assert.equal(jornadaGratidao(dias, '2026-12-16').terminou, true);
+});
+
+test('gratidão: guarda a posição dos campos e tira os vazios do fim', () => {
+  assert.deepEqual(normalizarDia({ gratidao: [' a ', '', 'c', 'd'], gratidaoInicio: true }), { gratidao: ['a', '', 'c'], gratidaoInicio: true });
+  assert.deepEqual(normalizarDia({ gratidao: ['a', ' ', ''], gratidaoInicio: 'sim' }), { gratidao: ['a'] });
+  assert.deepEqual(normalizarDia({ gratidao: ['', ''] }), {});
 });

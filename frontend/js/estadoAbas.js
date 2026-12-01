@@ -576,6 +576,14 @@ export async function orientadorDiario(visivel) {
     return true;
   } catch (e) { toast(e.message); avisar(); return false; }
 }
+// Gratidão 21 dias (sub-aba do Diário): o root liga e desliga para todos.
+export async function publicarGratidao(publicada) {
+  try {
+    estado.diario = await api('POST', '/pessoas', { acao: 'diario', op: 'gratidao', publicada });
+    avisar();
+    return true;
+  } catch (e) { toast(e.message); avisar(); return false; }
+}
 export const veTransparencia = () => !estado.me?.grupo && (pode('transparencia:ver') || pode('transparencia:editar') || !!estado.me?.transparenciaPublicada);
 export async function carregarTransparencia(mes = '', atualizar = false) {
   const q = new URLSearchParams({ lista: 'transparencia', ...(mes ? { mes } : {}), ...(atualizar ? { atualizar: '1' } : {}) });

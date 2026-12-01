@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 209;  // v209: Transporte da Iemanjá com vagas, valor e descrição; a pessoa pede a vaga
+export const VERSAO = 210;  // v210: sub-aba Gratidão 21 dias (interruptor do root)

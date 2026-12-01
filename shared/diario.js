@@ -278,6 +278,49 @@ export const MAX_CONSELHO = 2000;
 export const MAX_REFLEXAO = 1000;
 export const MAX_ERVAS = 15;
 
+// Gratidão 21 dias (sub-aba do Diário): três gratidões por dia, por 21 dias a partir do dia em que a pessoa começa
+// (gratidaoInicio gravado nesse dia). Recomeçar marca um novo início; o que foi escrito antes continua nos dias.
+// Cada campo guarda a sua posição (o 1º e o 3º preenchidos ficam [a, '', c]); vazios no fim caem fora.
+export const DIAS_GRATIDAO = 21;
+export const ITENS_GRATIDAO = 3;
+export const MAX_GRATIDAO = 280;
+function gratidoes(v) {
+  if (!Array.isArray(v)) return undefined;
+  const L = v.slice(0, ITENS_GRATIDAO).map((t) => texto(t, MAX_GRATIDAO) || '');
+  while (L.length && !L.at(-1)) L.pop();
+  return L.length ? L : undefined;
+}
+export const gratidoesDoDia = (dados) => (dados?.gratidao || []).filter(Boolean);
+// A jornada que vale hoje (a do último início até hoje), ou null se a pessoa nunca começou.
+//   dias: [{ n (1 a 21), data, itens, estado: 'completo' | 'parcial' | 'vazio' | 'futuro' }]
+//   diaHoje: o número de hoje na jornada (passa de 21 quando ela acabou) · terminou: passou do 21º dia
+//   completos (dias com as 3) · registrados (com pelo menos 1) · total (gratidões escritas)
+//   seguidos: dias seguidos com gratidão até hoje (ou até ontem, se hoje ainda está em branco)
+export function jornadaGratidao(dias, hoje) {
+  const porData = new Map((dias || []).map((x) => [x.data, x.dados || {}]));
+  const inicio = [...porData].filter(([d, x]) => x.gratidaoInicio && d <= hoje).map(([d]) => d).sort().at(-1);
+  if (!inicio) return null;
+  const mais = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
+  const diaHoje = Math.round((Date.parse(hoje) - Date.parse(inicio)) / 864e5) + 1;
+  const lista = Array.from({ length: DIAS_GRATIDAO }, (_, i) => {
+    const data = mais(inicio, i);
+    const itens = gratidoesDoDia(porData.get(data));
+    const estado = data > hoje ? 'futuro' : itens.length >= ITENS_GRATIDAO ? 'completo' : itens.length ? 'parcial' : 'vazio';
+    return { n: i + 1, data, itens, estado };
+  });
+  const feitos = lista.filter((x) => x.itens.length);
+  let seguidos = 0;
+  const ate = Math.min(diaHoje, DIAS_GRATIDAO);
+  let i = ate - 1;
+  if (i >= 0 && lista[i].data === hoje && !lista[i].itens.length) i--;   // hoje ainda em branco: conta até ontem
+  for (; i >= 0 && lista[i].itens.length; i--) seguidos++;
+  return {
+    inicio, fim: lista.at(-1).data, diaHoje, terminou: diaHoje > DIAS_GRATIDAO, dias: lista,
+    completos: lista.filter((x) => x.estado === 'completo').length, registrados: feitos.length,
+    total: feitos.reduce((s, x) => s + x.itens.length, 0), seguidos,
+  };
+}
+
 // Só os campos conhecidos, com os valores válidos; o resto cai fora. Dia sem nada: {}.
 //   gira: true|false (só quando a pessoa mudou; sem ele vale a agenda)
 //   antes: { humor (1 a 5, rostos), emo: [até 3], energia, sono }  · depois: { humor, emo, energia, sensacao }
@@ -286,6 +329,7 @@ export const MAX_ERVAS = 15;
 //   banho: { ervas: [..], feito, origem: 'guia' | 'orientador' | 'proprio' (anotado pela pessoa num dia comum) }
 //   ciclo: { menstruada: true, fluxo } | { escape: true } | {} — e, em qualquer dia, sintomas: [..], dor, remedio
 //   cicloFator: a situação do ciclo a partir deste dia (FATORES_CICLO)
+//   gratidao: [até 3 textos, na posição de cada campo] · gratidaoInicio: true (dia 1 de uma jornada da Gratidão 21 dias)
 export function normalizarDia(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return {};
   const ervas = Array.isArray(d.banho?.ervas)
@@ -300,6 +344,8 @@ export function normalizarDia(d) {
     linha: umDe(d.linha, LINHAS_DIARIO),
     conselho: texto(d.conselho, MAX_CONSELHO),
     reflexao: texto(d.reflexao, MAX_REFLEXAO),
+    gratidao: gratidoes(d.gratidao),
+    gratidaoInicio: d.gratidaoInicio === true ? true : undefined,
     banho: ervas.length ? { ervas, feito: d.banho.feito === true, origem: ['orientador', 'proprio'].includes(d.banho.origem) ? d.banho.origem : 'guia',
       ...(d.banho.feito !== true && d.banho.pulado === true ? { pulado: true } : {}) } : undefined,
   }) || {};
