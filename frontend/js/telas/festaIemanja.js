@@ -18,9 +18,10 @@ const ui = { aberto: { financeiro: true, iemanja: false }, festaSel: {}, festaCf
 export function limpar() { ui.aberto.financeiro = true; ui.festaSel = {}; ui.festaCfg = false; }
 
 // Festa de Iemanjá: corrente e alunos (e quem pagou sem estar no cadastro), cada grupo com os quadradinhos
-// Pago / Pendente / Sem link; tocar abre a lista daquela situação.
-const FESTA_Q = [['pago', 'Pago', 'as-q-ok'], ['pendente', 'Pendente', 'as-q-pend'], ['sem', 'Sem link', 'as-q-canc']];
-const SIT_TXT = { pago: ['✅', 'Pagos'], pendente: ['⏳', 'Pendentes'], sem: ['⬜', 'Sem link'] };
+// Pago / Falta diferença (só o admin: pagou o sinal de R$ 50 e falta o resto) / Pendente / Sem link; tocar abre a lista daquela situação.
+const FESTA_Q = [['pago', 'Pago', 'as-q-ok'], ['diferenca', 'Falta diferença', 'as-q-est'], ['pendente', 'Pendente', 'as-q-pend'], ['sem', 'Sem link', 'as-q-canc']];
+const SIT_TXT = { pago: ['✅', 'Pagos'], diferenca: ['🟠', 'Falta a diferença'], pendente: ['⏳', 'Pendentes'], sem: ['⬜', 'Sem link'] };
+const situacoes = (F, g) => FESTA_Q.map(([k]) => k).filter((k) => (k !== 'diferenca' || F.admin) && (k !== 'sem' || g !== 'fora'));
 // Grupos na ordem da tela: Corrente, os alunos por turma (sem turma por último) e, se houver, Fora do cadastro.
 // → [[chave, rótulo, pessoas]]; a chave guarda o quadradinho aberto de cada grupo.
 function gruposFesta(todas) {
@@ -44,7 +45,7 @@ function textoResumo(F, grupos) {
   const linhas = [`*Festa de Iemanjá* (cobranças de ${data(F.periodo.de)} a ${data(F.periodo.ate)})`];
   for (const [g, rot, ps] of grupos) {
     linhas.push('', `*${rot}*`);
-    for (const k of g === 'fora' ? ['pago', 'pendente'] : ['pago', 'pendente', 'sem']) {
+    for (const k of situacoes(F, g)) {
       const nomes = ps.filter((p) => p.situacao === k).map((p) => p.nome);
       linhas.push(`${SIT_TXT[k][0]} ${SIT_TXT[k][1]} (${nomes.length})${nomes.length ? ': ' + nomes.join(', ') : ''}`);
     }
@@ -56,15 +57,16 @@ const data = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pt-BR') :
 function linhaFesta(p) {
   const cs = p.cobrancas || [];
   return `<li>
-    <span class="as-l1"><b>${esc(p.nome)}</b>${cs.map((c) => `<span class="badge ${c.status === 'pago' ? 'pleno' : 'new'}">${TIPO[c.tipo]} · ${c.status === 'pago' ? 'pago' : 'pendente'}</span>`).join('')}</span>
+    <span class="as-l1"><b>${esc(p.nome)}</b>${cs.map((c) => `<span class="badge ${c.status === 'pago' ? 'pleno' : 'new'}">${TIPO[c.tipo]} · ${c.sinal ? 'sinal' : c.status === 'pago' ? 'pago' : 'pendente'}</span>`).join('')}</span>
     ${cs.map((c) => `<span class="as-l2 muted">${TIPO[c.tipo]} ${R(c.valor)}${c.status === 'pago' && c.pagoEm ? ' · pago ' + data(c.pagoEm) : c.vencimento ? ' · vence ' + data(c.vencimento) : ''}${c.link ? ` · <a href="${esc(c.link)}" target="_blank" rel="noopener">fatura</a>` : ''}</span>`).join('')}</li>`;
 }
-function grupoFesta(g, rot, ps) {
+function grupoFesta(F, g, rot, ps) {
   const sel = ui.festaSel[g];
-  const qs = g === 'fora' ? FESTA_Q.filter(([k]) => k !== 'sem') : FESTA_Q;
+  const ks = situacoes(F, g);
+  const qs = FESTA_Q.filter(([k]) => ks.includes(k));
   const lista = sel ? ps.filter((p) => p.situacao === sel) : [];
   return `<div class="as-grupo"><div class="as-grupo-h"><b>${esc(rot)}</b><span class="muted">${plural(ps.length, 'pessoa', 'pessoas')}</span></div>
-    <div class="pf-of-totais as-quadros ${qs.length === 3 ? 'tres' : 'dois'}">${qs.map(([k, r, cls]) => {
+    <div class="pf-of-totais as-quadros ${qs.length === 4 ? '' : qs.length === 3 ? 'tres' : 'dois'}">${qs.map(([k, r, cls]) => {
       const n = ps.filter((p) => p.situacao === k).length;
       return `<button type="button" class="pf-of-total ${cls}${sel === k ? ' selecionado' : ''}" data-act="festaquadro" data-g="${esc(g)}" data-k="${k}" aria-expanded="${sel === k}" aria-label="${esc(rot)}: ${n} ${r.toLowerCase()}" ${n ? '' : 'disabled'}><b>${n}</b><span>${r}</span></button>`;
     }).join('')}</div>
@@ -103,6 +105,17 @@ function pagarFesta(F) {
     return `<div style="display:grid;gap:6px"><p style="margin:0">✅ Seu pagamento da festa já consta como pago.</p>
       ${link ? `${btLink('', 'Pagar para outra pessoa')}
       <p class="muted" style="margin:0;font-size:.85rem">Na página do ASAAS, preencha o nome e o CPF da outra pessoa (se ela for da corrente ou aluna, o mesmo CPF do Perfil dela). Com o seu CPF, o pagamento conta para você.</p>` : ''}</div>`;
+  }
+  // Pagou o sinal (R$ 50 pelo link Parcial em novembro): paga só a diferença pelo link Parcial (desconto), ou a fatura já gerada.
+  if (M?.situacao === 'diferenca') {
+    const faturas = M.faturas || [];
+    const d = M.desconto;
+    return `<div style="display:grid;gap:6px">${semCpf}
+      <p style="margin:0">🟠 Você pagou o sinal de R$ 50,00; falta só a diferença.</p>
+      ${faturas.length ? faturas.map((c) => `<a class="btn primary" href="${esc(c.link)}" target="_blank" rel="noopener" style="text-decoration:none"><span aria-hidden="true">💳</span> Pagar a cobrança gerada · ${TIPO[c.tipo]} ${R(c.valor)}</a>`).join('')
+        : d ? `<a class="btn primary" href="${esc(d.link)}" target="_blank" rel="noopener" style="text-decoration:none"><span aria-hidden="true">💳</span> Pagar a diferença${d.valor ? ' · ' + R(d.valor) : ''}</a>
+      <p class="muted" style="margin:0;font-size:.85rem">Link com o desconto do sinal. Na página do ASAAS, preencha o nome e o mesmo CPF do seu Perfil.</p>`
+        : '<p class="muted" style="margin:0;font-size:.85rem">O link para pagar a diferença ainda não foi lido do ASAAS. Tente de novo mais tarde.</p>'}</div>`;
   }
   if (M?.situacao === 'pendente') {
     const faturas = M.faturas || [];
@@ -145,10 +158,13 @@ export function cardFesta(onde) {
   if (!aberto) return fechado(cab);
   const grupos = gruposFesta(todas);
   const lendo = F.admin && !F.completo;
+  // Só o admin: quantas pessoas pagaram o sinal (R$ 50 pelo link Parcial em novembro, sem estorno), já tenham pago a diferença ou não.
+  const sinal = F.admin ? `<div class="pf-of-totais as-quadros dois"><div class="pf-of-total as-q-est" style="cursor:default"><b>${F.sinal || 0}</b><span>Pagaram R$ 50 em novembro</span></div></div>` : '';
   return `<div class="${card}">${cab}
     ${fin ? '' : pagarFesta(F)}
     ${(F.avisos || []).map((a) => `<p class="muted" style="margin:0">${esc(a)}</p>`).join('')}
-    <div class="as-grupos">${grupos.map(([g, rot, ps]) => grupoFesta(g, rot, ps)).join('')}</div>
+    ${sinal}
+    <div class="as-grupos">${grupos.map(([g, rot, ps]) => grupoFesta(F, g, rot, ps)).join('')}</div>
     <p class="muted" style="margin:0;font-size:.85rem">${lendo ? `Lendo o ASAAS… cobranças até ${data(F.varridoAte || F.periodo.de)}.` : F.atualizadoEm ? `Consultado ${quando(F.atualizadoEm)}${F.completo ? '' : ' (ainda lendo o ASAAS)'}.` : 'Ainda não consultado no ASAAS.'}${fin ? '' : ` Pagamentos dos links da festa feitos de ${data(F.periodo.de)} a ${data(F.periodo.ate)}.`}</p>
     <div class="cp-bts"><button class="btn" data-act="festaatualizar"><span aria-hidden="true">↻</span> Atualizar</button>${linkWhats(textoResumo(F, grupos), 'Enviar resumo')}</div>
     ${fin ? configFesta(F) : ''}</div>`;

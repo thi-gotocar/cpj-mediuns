@@ -7,7 +7,8 @@
 // semanas a partir de onde parou (festa_leitura.varrido_ate), guarda as cobranças da festa (festa_cobrancas) e confere de
 // novo as pendentes. Enquanto não chegar ao fim do período (ou a hoje), a resposta vem com completo: false e a tela pede de novo.
 // A pessoa é achada pela referência do cliente que o app criou ('p:'/'a:') ou pelo hash do CPF (nada é decifrado).
-// Situação de cada pessoa: pago (alguma cobrança paga), pendente (gerou e não pagou) ou sem link (nem gerou).
+// Situação de cada pessoa: pago (alguma cobrança paga), diferenca (só pagou o sinal: veja SINAL), pendente (gerou e não pagou)
+// ou sem link (nem gerou).
 // Cache: a leitura guardada vale 10 minutos (VALIDADE_MS); dentro dela, a resposta sai só do banco. Vencida, o primeiro pedido
 // reserva a leitura (festa_reservar, 30 s) e lê o ASAAS; os outros, ao mesmo tempo, recebem o que está guardado. O Atualizar
 // do admin (?atualizar=1) lê sempre.
@@ -18,8 +19,10 @@
 //       parou, varridoAte, atualizadoEm, avisos, pessoas: [...], fora: [...] }; desligada: { admin: true, desligado: true, config,
 //       podeEditar }, sem chamar o ASAAS. Os outros: { admin: false, periodo, completo, atualizadoEm, pessoas: [{ grupo, turma?, nome,
 //       situacao }] } ou { admin: false, desligado: true }. Todos: pagar: { link, valor } | null (botão para pagar) e
-//       minha: { situacao, semCpf, faturas: [{ tipo, valor, vencimento, link }] } | null — de quem está vendo, se está no
-//       cadastro: semCpf (sem CPF no Perfil, o pagamento não é ligado a ela) e as faturas das próprias cobranças pendentes.
+//       minha: { situacao, semCpf, faturas: [{ tipo, valor, vencimento, link }], desconto: { link, valor } | null } | null — de quem
+//       está vendo, se está no cadastro: semCpf (sem CPF no Perfil, o pagamento não é ligado a ela), as faturas das próprias
+//       cobranças pendentes e, para quem só pagou o sinal, o link Parcial para pagar a diferença. Só o admin recebe sinal
+//       (quantas pessoas pagaram o sinal) e a situação diferenca na lista; para os outros, ela sai como pendente.
 //   POST /api/oferendas { acao: 'festaIemanja', ativo, de, ate, integral, parcial, pagarLink, pagarValor } — salva; período ou descrição diferente
 //       apaga o que já foi lido e a próxima leitura recomeça do início do período.
 //   Salvar: ASAAS → Editar.
@@ -38,6 +41,10 @@ const PADRAO = {
   pagarLink: 'https://www.asaas.com/000/c/1xxqqjrca0525h40', pagarValor: 120,
 };
 const TIPOS = ['integral', 'parcial'];
+// Sinal: R$ 50 pagos pelo link Parcial em novembro/2026 (estornada não conta). Quem pagou tem o abatimento e paga só a
+// diferença pelo próprio link Parcial (hoje de R$ 70), cujo endereço e valor o app lê no ASAAS (links._parcial).
+const SINAL = { valor: 50, mes: '2026-11' };
+const ehSinal = (c) => c.tipo === 'parcial' && c.status === 'pago' && Number(c.valor) === SINAL.valor && String(c.pagoEm || '').startsWith(SINAL.mes);
 const MAX_DIAS = 366;
 const MAX_NOME = 120;
 const PAGO = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'];
@@ -71,12 +78,17 @@ function configDe(c = {}) {
   };
 }
 
-// → { id do link: tipo } (uma busca por descrição).
+// → { id do link: tipo, _parcial?: { link, valor } } (uma busca por descrição). _parcial: o link Parcial ativo, para quem
+// pagou o sinal pagar a diferença.
 async function linksDaFesta(cfg) {
   const links = {};
   await Promise.all(TIPOS.map(async (t) => {
     const r = await chamarAsaas('ASAAS', 'GET', `/paymentLinks?name=${encodeURIComponent(cfg.nomes[t])}&includeDeleted=true&limit=100`, null, ESPERA_MS);
-    for (const l of r?.data || []) if (tipoDoNome(l.name, cfg) === t) links[String(l.id)] = t;
+    for (const l of r?.data || []) {
+      if (tipoDoNome(l.name, cfg) !== t) continue;
+      links[String(l.id)] = t;
+      if (t === 'parcial' && !l.deleted && l.active !== false && /^https:\/\//.test(l.url || '')) links._parcial = { link: l.url, valor: Number(l.value) || 0 };
+    }
   }));
   return links;
 }
@@ -141,15 +153,20 @@ async function conferirPendentes(guardadas, links, cfg, t0) {
   return lidas.filter(Boolean);
 }
 
-const situacaoDe = (cs) => (cs.some((c) => c.status === 'pago') ? 'pago' : cs.some((c) => c.status === 'pendente') ? 'pendente' : 'sem');
+const situacaoDe = (cs) => (cs.some((c) => c.status === 'pago' && !c.sinal) ? 'pago' : cs.some((c) => c.sinal) ? 'diferenca'
+  : cs.some((c) => c.status === 'pendente') ? 'pendente' : 'sem');
 
-// Lê o ASAAS a partir do que está guardado. → { novas, varredura, avisos }
+// Lê o ASAAS a partir do que está guardado. → { novas, varredura, avisos, links }
 async function lerAsaas(leitura, cfg, t0) {
   if (!process.env.ASAAS_API_KEY) throw new HttpError(400, 'A conta A do ASAAS não está configurada na Vercel.');
   const avisos = [];
   let links = leitura.links || {};
   let linksNovos = null;
-  try { linksNovos = await linksDaFesta(cfg); links = { ...links, ...linksNovos }; } catch (e) { avisos.push('Não deu para ler os links no ASAAS agora: ' + e.message); }
+  try {
+    linksNovos = await linksDaFesta(cfg);
+    links = { ...links, ...linksNovos };
+    if (!linksNovos._parcial) delete links._parcial;
+  } catch (e) { avisos.push('Não deu para ler os links no ASAAS agora: ' + e.message); }
   const varredura = await varrer(leitura.varridoAte || cfg.de, links, cfg, t0);
   // Só depois de chegar ao fim (no começo, a varredura tem prioridade e já traz a situação de cada cobrança que lê).
   const conferidas = varredura.completo ? await conferirPendentes(leitura.cobrancas, links, cfg, t0) : [];
@@ -159,7 +176,7 @@ async function lerAsaas(leitura, cfg, t0) {
   if (varredura.erro) avisos.push(varredura.erro);
   const achados = new Set(Object.values(links));
   TIPOS.filter((t) => !achados.has(t)).forEach((t) => avisos.push(`Link "${cfg.nomes[t]}" não encontrado no ASAAS; valem só as cobranças com essa descrição.`));
-  return { novas, varredura, avisos };
+  return { novas, varredura, avisos, links };
 }
 
 export async function festaIemanja(eu, query = {}) {
@@ -183,8 +200,9 @@ export async function festaIemanja(eu, query = {}) {
   let varredura = { completo: chegou(leitura.varridoAte), varridoAte: leitura.varridoAte || null, erro: '' };
   let avisos = [];
   let atualizadoEm = leitura.atualizadoEm || null;
+  let links = leitura.links || {};
   if (ler) {
-    ({ novas, varredura, avisos } = await lerAsaas(leitura, cfg, t0));
+    ({ novas, varredura, avisos, links } = await lerAsaas(leitura, cfg, t0));
     atualizadoEm = new Date().toISOString();
   }
 
@@ -204,21 +222,26 @@ export async function festaIemanja(eu, query = {}) {
     const k = g ? g.chave : 'c:' + customer;
     if (!g) nomeFora.set(k, { nome: cli.nome || 'Cliente ainda não lido do ASAAS', celular: cli.telefone || '' });
     if (!deQuem.has(k)) deQuem.set(k, []);
-    deQuem.get(k).push(c);
+    deQuem.get(k).push(ehSinal(c) ? { ...c, sinal: true } : c);
   }
   const periodo = { de: cfg.de, ate: cfg.ate };
   // A situação de quem está vendo (para o botão de pagar sumir de quem já pagou).
   const minhaChave = eu.alunoId ? 'a:' + eu.alunoId : eu.pessoaId ? 'p:' + eu.pessoaId : null;
   const eu_ = minhaChave && gente.find((g) => g.chave === minhaChave);
   const minhas = (eu_ && deQuem.get(minhaChave)) || [];
+  const minhaSit = situacaoDe(minhas);
   const minha = eu_ ? {
-    situacao: situacaoDe(minhas), semCpf: !eu_.hash,
+    situacao: minhaSit, semCpf: !eu_.hash,
     faturas: minhas.filter((c) => c.status === 'pendente' && c.link).map(({ tipo, valor, vencimento, link }) => ({ tipo, valor, vencimento, link })),
+    desconto: minhaSit === 'diferenca' && links._parcial ? links._parcial : null,
   } : null;
   if (!admin) {
-    return { ...base, periodo, minha, completo: varredura.completo, atualizadoEm, pessoas: gente.map(({ chave, grupo, turma, nome }) => ({
-      grupo, ...(grupo === 'alunos' ? { turma: turma || '' } : {}), nome, situacao: situacaoDe(deQuem.get(chave) || []) })) };
+    return { ...base, periodo, minha, completo: varredura.completo, atualizadoEm, pessoas: gente.map(({ chave, grupo, turma, nome }) => {
+      const sit = situacaoDe(deQuem.get(chave) || []);
+      return { grupo, ...(grupo === 'alunos' ? { turma: turma || '' } : {}), nome, situacao: sit === 'diferenca' ? 'pendente' : sit };
+    }) };
   }
+  const sinal = [...deQuem.values()].filter((cs) => cs.some((c) => c.sinal)).length;
   const pessoas = gente.map(({ chave, grupo, turma, nome, celular }) => {
     const cs = deQuem.get(chave) || [];
     return { chave, grupo, ...(grupo === 'alunos' ? { turma: turma || '' } : {}), nome, celular, situacao: situacaoDe(cs), cobrancas: cs };
@@ -228,7 +251,7 @@ export async function festaIemanja(eu, query = {}) {
     return { chave, grupo: 'fora', ...f, situacao: situacaoDe(cs), cobrancas: cs };
   }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   return {
-    ...base, periodo, minha, completo: varredura.completo, parou: !!varredura.erro, varridoAte: varredura.varridoAte || leitura.varridoAte || null,
+    ...base, periodo, minha, sinal, completo: varredura.completo, parou: !!varredura.erro, varridoAte: varredura.varridoAte || leitura.varridoAte || null,
     atualizadoEm, avisos, pessoas, fora,
   };
 }
