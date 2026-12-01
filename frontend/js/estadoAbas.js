@@ -2,7 +2,7 @@
 // ervas, compras, amaci, diário, transparência e ASAAS). O estado.js reexporta tudo daqui: as telas continuam
 // importando de './estado.js'.
 
-import { estado, avisar, visaoAtiva, pode, nome, girasLista, carregarTudo, pedirNaGeral } from './estado.js';
+import { estado, avisar, visaoAtiva, pode, nome, girasLista, carregarTudo, pedirNaGeral, ehConsulente } from './estado.js';
 import { api } from './api.js';
 import { token } from './auth.js';
 import { definirConfig } from '/shared/config.js';
@@ -536,11 +536,27 @@ export async function salvarDiaDiario(data, dados) {
     avisar();
   }
 }
-// Galeria de fotos do Diário: op = fotoEnviar | fotoExcluir | fotoCurtir; o servidor devolve a galeria inteira.
-export async function acaoGaleriaDiario(op, dados = {}) {
+// Galeria de fotos (aba Geral): corrente (curimba também), alunos com turma (os de curimba também) e o root (o servidor confere de novo, em api/_lib/galeria.js).
+// Fora do "Ver como", como os convites e a vitrine.
+export const veGaleria = () => {
+  const me = estado.me;
+  if (!me || estado.verComo || me.aguardando || me.grupoOferenda || ehConsulente()) return false;
+  // Root nas visões CPJ, Alunos e Curimba: vê como esse público vê (o servidor responde pelo próprio root).
+  if (me.papel === 'root') return true;
+  return pode('usuarios:gerenciar') || me.grupo === 'alunos' || !!me.pessoaId;
+};
+// Vai junto com os outros blocos da Geral (pedirNaGeral). Sem permissão: { fotos: null } e o bloco não aparece.
+let galeriaBuscando = false;
+export async function carregarGaleria() {
+  if (galeriaBuscando) return;
+  galeriaBuscando = true;
+  try { estado.galeria = await pedirNaGeral('galeria'); } catch { estado.galeria = { fotos: null }; } finally { galeriaBuscando = false; }
+  avisar();
+}
+// op = fotoEnviar | fotoExcluir | fotoCurtir; o servidor devolve a galeria inteira.
+export async function acaoGaleria(op, dados = {}) {
   try {
-    const r = await api('POST', '/pessoas', { acao: 'diario', op, ...dados });
-    if (estado.diario?.dias) estado.diario = { ...estado.diario, galeria: r.galeria };
+    estado.galeria = await api('POST', '/pessoas', { acao: 'galeria', op, ...dados });
     return true;
   } catch (e) { toast(e.message); return false; } finally { avisar(); }
 }
