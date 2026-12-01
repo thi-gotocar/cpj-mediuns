@@ -41,12 +41,12 @@ const PADRAO = {
   pagarLink: 'https://www.asaas.com/000/c/1xxqqjrca0525h40', pagarValor: 120,
 };
 const TIPOS = ['integral', 'parcial'];
-// Sinal: R$ 50 pagos em novembro/2026 pelo link OFERENDA MATA 08/11 (conta A; estornada não conta). Quem pagou tem o
+// Sinal: qualquer cobrança paga pelo link OFERENDA MATA 08/11 (conta A; sem olhar valor nem data; estornada não conta). Quem pagou tem o
 // abatimento e paga só a diferença pelo link Parcial da festa (hoje de R$ 70), cujo endereço e valor o app lê no ASAAS
 // (links._parcial). A lista é fixa: o nome do link fica aqui, fora da configuração, e só as cobranças pagas dele são guardadas
 // (tipo 'sinal'); as outras desse link não contam para a festa.
-const SINAL = { nome: 'OFERENDA MATA 08/11', valor: 50, mes: '2026-11' };
-const ehSinal = (c) => c.tipo === 'sinal' && c.status === 'pago' && Number(c.valor) === SINAL.valor && String(c.pagoEm || '').startsWith(SINAL.mes);
+const SINAL = { nome: 'OFERENDA MATA 08/11' };
+const ehSinal = (c) => c.tipo === 'sinal' && c.status === 'pago';
 const MAX_DIAS = 366;
 const MAX_NOME = 120;
 const PAGO = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'];
@@ -221,7 +221,6 @@ export async function festaIemanja(eu, query = {}) {
   const deQuem = new Map();   // chave da pessoa (ou 'c:<cliente>' de quem não está no cadastro) → cobranças
   const nomeFora = new Map();
   for (const { customer, criado, ...c } of validas) {
-    if (c.tipo === 'sinal' && !ehSinal(c)) continue;  // outro valor ou outro mês no link do sinal: não conta para a festa
     const cli = clientes.get(customer) || {};
     const g = porChave.get(cli.referencia) || (cli.cpfHash && porHash.get(cli.cpfHash)) || null;
     const k = g ? g.chave : 'c:' + customer;

@@ -18,7 +18,7 @@ const ui = { aberto: { financeiro: true, iemanja: false }, festaSel: {}, festaCf
 export function limpar() { ui.aberto.financeiro = true; ui.festaSel = {}; ui.festaCfg = false; }
 
 // Festa de Iemanjá: corrente e alunos (e quem pagou sem estar no cadastro), cada grupo com os quadradinhos
-// Pago / Falta diferença (só o admin: pagou o sinal de R$ 50 e falta o resto) / Pendente / Sem link; tocar abre a lista daquela situação.
+// Pago / Falta diferença (só o admin: pagou a Oferenda Mata, que vale de sinal, e falta o resto) / Pendente / Sem link; tocar abre a lista daquela situação.
 const FESTA_Q = [['pago', 'Pago', 'as-q-ok'], ['diferenca', 'Falta diferença', 'as-q-est'], ['pendente', 'Pendente', 'as-q-pend'], ['sem', 'Sem link', 'as-q-canc']];
 const SIT_TXT = { pago: ['✅', 'Pagos'], diferenca: ['🟠', 'Falta a diferença'], pendente: ['⏳', 'Pendentes'], sem: ['⬜', 'Sem link'] };
 const situacoes = (F, g) => FESTA_Q.map(([k]) => k).filter((k) => (k !== 'diferenca' || F.admin) && (k !== 'sem' || g !== 'fora'));
@@ -106,12 +106,12 @@ function pagarFesta(F) {
       ${link ? `${btLink('', 'Pagar para outra pessoa')}
       <p class="muted" style="margin:0;font-size:.85rem">Na página do ASAAS, preencha o nome e o CPF da outra pessoa (se ela for da corrente ou aluna, o mesmo CPF do Perfil dela). Com o seu CPF, o pagamento conta para você.</p>` : ''}</div>`;
   }
-  // Pagou o sinal (R$ 50 pelo link Parcial em novembro): paga só a diferença pelo link Parcial (desconto), ou a fatura já gerada.
+  // Pagou o sinal (link OFERENDA MATA 08/11): paga só a diferença pelo link Parcial (desconto), ou a fatura já gerada.
   if (M?.situacao === 'diferenca') {
     const faturas = M.faturas || [];
     const d = M.desconto;
     return `<div style="display:grid;gap:6px">${semCpf}
-      <p style="margin:0">🟠 Você pagou o sinal de R$ 50,00; falta só a diferença.</p>
+      <p style="margin:0">🟠 Seu pagamento da Oferenda Mata vale como sinal; falta só a diferença.</p>
       ${faturas.length ? faturas.map((c) => `<a class="btn primary" href="${esc(c.link)}" target="_blank" rel="noopener" style="text-decoration:none"><span aria-hidden="true">💳</span> Pagar a cobrança gerada · ${TIPO[c.tipo]} ${R(c.valor)}</a>`).join('')
         : d ? `<a class="btn primary" href="${esc(d.link)}" target="_blank" rel="noopener" style="text-decoration:none"><span aria-hidden="true">💳</span> Pagar a diferença${d.valor ? ' · ' + R(d.valor) : ''}</a>
       <p class="muted" style="margin:0;font-size:.85rem">Link com o desconto do sinal. Na página do ASAAS, preencha o nome e o mesmo CPF do seu Perfil.</p>`
@@ -158,8 +158,8 @@ export function cardFesta(onde) {
   if (!aberto) return fechado(cab);
   const grupos = gruposFesta(todas);
   const lendo = F.admin && !F.completo;
-  // Só o admin: quantas pessoas pagaram o sinal (R$ 50 pelo link Parcial em novembro, sem estorno), já tenham pago a diferença ou não.
-  const sinal = F.admin ? `<div class="pf-of-totais as-quadros dois"><div class="pf-of-total as-q-est" style="cursor:default"><b>${F.sinal || 0}</b><span>Pagaram R$ 50 em novembro</span></div></div>` : '';
+  // Só o admin: quantas pessoas pagaram o sinal (link OFERENDA MATA 08/11, sem estorno), já tenham pago a diferença ou não.
+  const sinal = F.admin ? `<div class="pf-of-totais as-quadros dois"><div class="pf-of-total as-q-est" style="cursor:default"><b>${F.sinal || 0}</b><span>Pagaram a Oferenda Mata</span></div></div>` : '';
   return `<div class="${card}">${cab}
     ${fin ? '' : pagarFesta(F)}
     ${(F.avisos || []).map((a) => `<p class="muted" style="margin:0">${esc(a)}</p>`).join('')}
