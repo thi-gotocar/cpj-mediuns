@@ -3187,6 +3187,9 @@ test('Galeria de fotos da aba Geral (até 2 por pessoa, curtidas, exclusão), se
   assert.equal(g.fotos[0].curti, true);
   assert.equal(g.fotos[0].minha, false);
   assert.equal((await op(ADMIN, { op: 'fotoCurtir', id: f.id })).json.fotos[0].curtidas, 0, 'tocar de novo descurte');
+  const anaId = cadastroPorNome('pessoas', 'Ana')[0];
+  const vc = await fetch(base + '/api/pessoas?lista=galeria', { headers: { Authorization: 'Bearer ' + ADMIN, 'X-Ver-Como': 'p:' + anaId } });
+  assert.equal(vc.status, 403, 'as curtidas de cada um não aparecem no Ver como');
   // Vai junto com os outros blocos da Geral, igual à rota própria.
   assert.deepEqual((await api('GET', '/api/oferendas?lista=geral&partes=galeria', ana)).json.galeria, (await ler(ana)).json);
   // Cada foto fica 6 dias desde o envio: com 5 dias continua; passou de 6, some na próxima leitura.
