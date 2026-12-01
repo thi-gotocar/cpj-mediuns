@@ -379,8 +379,8 @@ function resumoVagas(t) {
 // Pedir vaga: quem está logado pede uma vaga (até o limite, uma por evento) e desiste enquanto não pagou.
 function blocoVaga(ev, t) {
   const eu = estado.iemanja.eu?.chave;
-  if (!eu || !t.vagas) return '';
-  const minha = t.pessoas.find((p) => p.chave === eu);
+  const minha = eu && t.pessoas.find((p) => p.chave === eu);
+  if (!minha && !t.vagas) return '';
   if (minha) {
     const sair = minha.candidato && !minha.pago ? `<button class="btn small" data-act="iemtrsair" data-t="${t.id}">Desistir da vaga</button>` : '';
     return `<div class="tr-vaga"><span class="tr-vaga-ok">✓ Você está neste transporte${minha.pago ? ' · pago' : ''}</span>${sair}</div>`;
