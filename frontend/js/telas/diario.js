@@ -1,13 +1,13 @@
 // Aba Diário: o registro pessoal de cada dia (regras em shared/diario.js; servidor em api/_lib/diario.js).
 // No topo, "Como você está hoje?" com a faixa da semana (o botão Mês abre o calendário inteiro; ponto dourado: gira
 // registrada; lilás: dia comum com manhã e noite; 🌿: banho tomado; 🏋️: atividade física), a lua do dia, o Dia de gira e
-// os cuidados do dia em blocos de toque (preceito, atividade física, água e banho de ervas). Depois a Galeria de fotos
-// (carrossel, curtidas, uma foto por pessoa), o card Para hoje (Pílula de sabedoria e banhos para tomar) e o Registro em
-// passos, um aberto por vez. O dia muda conforme a agenda (ou o interruptor "Dia de gira"): na gira, Chegada, Saída,
+// os cuidados do dia em blocos de toque (preceito, atividade física, água e banho de ervas). Depois o Registro em
+// passos, um aberto por vez, o card Para hoje (Pílula de sabedoria e banhos para tomar), o ciclo, o Seu acompanhamento e
+// a Galeria de fotos (carrossel, curtidas, até 2 fotos por pessoa). O dia muda conforme a agenda (ou o interruptor "Dia de gira"): na gira, Chegada, Saída,
 // Orientações do guia e Banho; no dia comum, Manhã, Fim do dia e Banho (com o Orientador, que sugere um banho quando o
 // estado é pesado). No fim, o bloco do root.
-// Cada check-in tem a escala de rostos (1 a 5), as emoções em dois grupos (leve e densa; até 3) e a energia (barra de
-// 1 a 5, do vermelho ao verde).
+// Cada check-in tem a escala de rostos (1 a 5), a energia (barra de 1 a 5, do vermelho ao verde) e, opcionais e
+// recolhidas num botão, as emoções em dois grupos (leve e densa; até 3).
 // Toques salvam na hora; os textos salvam ao sair do campo. O root liga "Visível para todos"; desligado, só ele vê.
 // No card Banho, o root também liga e desliga o Orientador para todos (desligado, só ele vê).
 
@@ -17,7 +17,7 @@ import { linhaDaEntidade, LINHA_LABEL } from '/shared/regras.js';
 import {
   EMOCOES, GRUPOS_EMOCOES, HUMOR, MAX_EMOCOES, GRUPOS_SENSACOES, SONO, LINHAS_DIARIO, TEMPERATURAS, AVISO_QUENTE, ERVAS_SUGESTOES, MAX_CONSELHO, MAX_REFLEXAO,
   ORIXAS_BANHO, ERVAS_APOSTILA, MAX_ERVAS_BANHO, litros, temperaturaDaErva, sugestaoOrientador, faseDaLua, deltaAxe, FLUXOS, GRUPOS_SINTOMAS, DORES_CICLO, resumoCiclo, ESCAPE, FATORES_CICLO, analiseCiclo,
-  acompanhamento, MIN_COMPARAR, GALERIA_POR_PESSOA,
+  acompanhamento, MIN_COMPARAR, GALERIA_POR_PESSOA, banhosParaTomar, DIAS_BANHO_PENDENTE,
 } from '/shared/diario.js';
 import { BANHO_ORIXA } from '/shared/banhos.js';
 import { calendarioMes, mesMais } from '../calendario.js';
@@ -27,10 +27,11 @@ import { abrirImagem, reduzirJpeg, base64 } from '../foto.js';
 // gal: foto escolhida para a galeria (base64), descrição e envio.
 // mesAberto: calendário do mês aberto no lugar da faixa da semana; passo: passo aberto do Registro por dia (0 = nenhum);
 // emoEd: sentimentos em edição ('data|campo'; fora disso, os escolhidos aparecem recolhidos com Trocar).
+// txtAberto: textos opcionais abertos ('data|campo'; vazios, ficam recolhidos num botão).
 // acomp: card Seu acompanhamento aberto; periodo: dias olhados para trás (PERIODOS); zoom: foto da galeria aberta em tela cheia.
-const ui = { dia: hoje(), mes: hoje().slice(0, 7), rasc: {}, ouvindo: null, gal: { foto: null, desc: '', enviando: false }, mesAberto: false, passo: {}, emoEd: new Set(), cuid: null, acomp: false, periodo: 90, zoom: null };
+const ui = { dia: hoje(), mes: hoje().slice(0, 7), rasc: {}, ouvindo: null, gal: { foto: null, desc: '', enviando: false }, mesAberto: false, passo: {}, emoEd: new Set(), txtAberto: new Set(), cuid: null, acomp: false, periodo: 90, zoom: null };
 let reconhecimento = null;
-export function limpar() { ui.dia = hoje(); ui.mes = ui.dia.slice(0, 7); ui.mesAberto = false; ui.passo = {}; ui.emoEd.clear(); ui.cuid = null; ui.zoom = null; }
+export function limpar() { ui.dia = hoje(); ui.mes = ui.dia.slice(0, 7); ui.mesAberto = false; ui.passo = {}; ui.emoEd.clear(); ui.txtAberto.clear(); ui.cuid = null; ui.zoom = null; }
 
 const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
 const LINHAS_OK = new Set(LINHAS_DIARIO.map(([k]) => k));
@@ -82,7 +83,7 @@ function emocoes(campo, marcadas = []) {
     return `<div class="di-emo-rec">${sel.map(([, t]) => `<span class="di-chip" aria-pressed="true">${t}</span>`).join('')}<button type="button" class="btn link small" data-act="diemotrocar" data-campo="${campo}">Trocar</button>${olho}</div>
       ${oculta ? '' : `<ul class="di-emo-sel">${sel.map(([, t, x]) => `<li><b>${t}</b> · ${x}</li>`).join('')}</ul>`}`;
   }
-  const pronto = marcadas.length ? `<button type="button" class="btn small di-emo-pronto" data-act="diemopronto" data-campo="${campo}">Pronto</button>` : '';
+  const pronto = marcadas.length || ui.emoEd.has(chave) ? `<button type="button" class="btn small di-emo-pronto" data-act="diemopronto" data-campo="${campo}">Pronto</button>` : '';
   const grupos = GRUPOS_EMOCOES.map((g, i) => `<div class="di-grupo di-grupo-${g.k}"><p class="di-grupo-h"><b>${g.k === 'leve' ? '☀️' : '🌧️'} ${g.titulo}${i === 0 ? olho : ''}</b>${oculta ? '' : `<span>${g.sub}</span>`}</p>
     <div class="di-chips">${g.itens.map(([k, t]) => {
       const on = marcadas.includes(k);
@@ -90,6 +91,13 @@ function emocoes(campo, marcadas = []) {
     }).join('')}</div></div>`).join('');
   const sel = EMOCOES.filter(([k]) => marcadas.includes(k));
   return `${grupos}${sel.length && !oculta ? `<ul class="di-emo-sel">${sel.map(([, t, x]) => `<li><b>${t}</b> · ${x}</li>`).join('')}</ul>` : ''}${pronto}`;
+}
+// Sentimentos: opcionais. Sem nenhum escolhido, ficam recolhidos num botão (o check-in fica em rosto e energia).
+function sentimentos(campo, marcadas = []) {
+  if (!marcadas.length && !ui.emoEd.has(ui.dia + '|' + campo)) {
+    return `<button type="button" class="btn small di-mais" data-act="diemotrocar" data-campo="${campo}">＋ O que você sente? <span class="muted">(opcional)</span></button>`;
+  }
+  return `<p class="di-rot">O que você sente? <span class="muted">(até ${MAX_EMOCOES})</span></p>${emocoes(campo, marcadas)}`;
 }
 // Energia: barra de 1 (vermelho) a 5 (verde). Sem marcação, o pino fica apagado no meio até a pessoa tocar.
 const NIVEL_ENERGIA = ['', 'Muito baixa', 'Baixa', 'Média', 'Boa', 'Alta'];
@@ -101,8 +109,12 @@ function energia(campo, valor) {
     <div class="di-en-leg muted"><span>baixa</span><span>alta</span></div></div>`;
 }
 // fixo: o campo mostra até 4 linhas e rola o resto (o conselho do guia pode ter umas 20 linhas).
-function campoTexto(campo, rotulo, valor, max, voz, fixo = false) {
+// recolher: vazio, o campo fica num botão até a pessoa tocar.
+function campoTexto(campo, rotulo, valor, max, voz, fixo = false, recolher = false) {
   const v = ui.rasc[ui.dia]?.[campo] ?? valor ?? '';
+  if (recolher && !v && ui.ouvindo !== campo && !ui.txtAberto.has(ui.dia + '|' + campo)) {
+    return `<button type="button" class="btn small di-mais" data-act="ditxtabrir" data-campo="${campo}">＋ ${rotulo}</button>`;
+  }
   const mic = voz && SR ? `<button type="button" class="btn small di-mic${ui.ouvindo === campo ? ' ouvindo' : ''}" data-act="divoz" data-campo="${campo}">${ui.ouvindo === campo ? '⏹ Parar' : '🎤 Falar'}</button>` : '';
   const linhas = fixo ? 4 : Math.min(8, Math.max(3, v.split('\n').length + 1));
   return `<label class="field di-txt${fixo ? ' di-txt-fixo' : ''}"><span class="di-txt-h">${rotulo}${mic}</span>
@@ -260,6 +272,8 @@ function galeria(D) {
   const L = D.galeria, g = ui.gal;
   const podeSubir = L.filter((f) => f.minha).length < GALERIA_POR_PESSOA;
   const subir = podeSubir && !g.foto ? `<label class="btn small di-gal-subir">📷 Subir foto<input type="file" accept="image/*" data-act="digalfoto" hidden></label>` : '';
+  // Vazia: só o título e o Subir foto, numa linha.
+  if (!L.length && !g.foto) return `<div class="card di-gal di-gal-vazia"><div class="grp-h"><h2>📸 Galeria da semana</h2>${subir}</div></div>`;
   let h = `<div class="card di-gal"><div class="grp-h"><h2>📸 Galeria da semana${L.length ? ` <span class="count">${L.length}</span>` : ''}</h2>${subir}</div>
     <p class="muted di-gal-sub">Até ${GALERIA_POR_PESSOA} fotos por pessoa. Cada foto fica 6 dias desde o envio.</p>`;
   h += L.length ? `<div class="di-gal-l" role="list">${L.map((f) => {
@@ -297,7 +311,8 @@ function cardRoot(D) {
     <p class="muted" style="margin:0;font-size:.85rem">${D.publicada ? 'A corrente e os alunos veem a aba (cada um, só o próprio diário).' : 'Desligado: só o root vê esta aba.'}</p></div>`;
 }
 
-// Para hoje: a Pílula de sabedoria (um conselho do guia de um dia anterior; troca a cada dia) e os banhos para tomar.
+// Para hoje: a Pílula de sabedoria (um conselho do guia de um dia anterior; troca a cada dia) e os banhos para tomar
+// (os da última semana; Tomei ou Não vou tomar tiram da lista).
 function paraHoje(D) {
   let pil = '';
   const L = D.dias.filter((x) => x.dados.conselho && x.data < hoje());
@@ -308,11 +323,12 @@ function paraHoje(D) {
     const t = c.dados.conselho.length > 280 ? c.dados.conselho.slice(0, 280).trimEnd() + '…' : c.dados.conselho;
     pil = `<div class="di-pilula"><p class="eyebrow">💊 Pílula de sabedoria</p><p class="di-pilula-t">Em ${dDM(c.data)}, ${esc(quem)} aconselhou: <q>${esc(t)}</q></p></div>`;
   }
-  const B = D.dias.filter((x) => x.dados.banho?.ervas?.length && !x.dados.banho.feito).sort((a, b) => b.data.localeCompare(a.data));
-  const ban = B.length ? `<div class="di-pend"><p class="eyebrow">🌿 Banhos para tomar · ${B.length}</p>
+  const B = banhosParaTomar(D.dias, hoje());
+  const ban = B.length ? `<div class="di-pend"><p class="eyebrow">🌿 Banhos para tomar · ${B.length} <span class="muted">(últimos ${DIAS_BANHO_PENDENTE} dias)</span></p>
     <div class="di-pend-l" data-rolar="4">${B.map((x) => `<div class="di-pend-i"><div><b>${esc(x.dados.banho.ervas.join(', '))}</b>
       <span class="muted">${dDM(x.data)} · ${ORIGEM[x.dados.banho.origem] || ORIGEM.guia}</span></div>
-      <button class="btn small" data-act="ditomei" data-d="${x.data}">Tomei</button></div>`).join('')}</div></div>` : '';
+      <span class="di-pend-bt"><button class="btn small" data-act="ditomei" data-d="${x.data}">Tomei</button>
+        <button class="btn small link" data-act="dipular" data-d="${x.data}">Não vou tomar</button></span></div>`).join('')}</div></div>` : '';
   let cic = '';
   if (!dadosDe(hoje()).ciclo?.menstruada) {
     const R = resumoCiclo(D.dias, hoje());
@@ -470,21 +486,21 @@ function dia() {
   const A = d.antes || {}, P = d.depois || {};
   const B = d.banho || { ervas: [] };
   const c1 = `<p class="di-rot">${gira ? 'Como você está chegando?' : 'Como você acordou?'}</p>${rostos('antes.humor', A.humor)}
-    <p class="di-rot">O que você sente? <span class="muted">(até ${MAX_EMOCOES})</span></p>${emocoes('antes.emo', A.emo)}
+    <p class="di-rot">Energia ${gira ? 'física e espiritual' : 'da manhã'}</p>${energia('antes.energia', A.energia)}
     ${gira ? '' : `<p class="di-rot">Sono e sonhos</p>${chips('antes.sono', SONO, A.sono)}`}
-    <p class="di-rot">Energia ${gira ? 'física e espiritual' : 'da manhã'}</p>${energia('antes.energia', A.energia)}`;
+    ${sentimentos('antes.emo', A.emo)}`;
   const c2 = `<p class="di-rot">${gira ? 'Como você está saindo?' : 'Como você está encerrando o dia?'}</p>${rostos('depois.humor', P.humor)}
-    <p class="di-rot">O que você sente? <span class="muted">(até ${MAX_EMOCOES})</span></p>${emocoes('depois.emo', P.emo)}
     <p class="di-rot">Energia ${gira ? 'depois do trabalho' : 'da noite'}</p>${energia('depois.energia', P.energia)}
-    ${gira ? `<p class="di-rot">Sensação</p>${GRUPOS_SENSACOES.map((g) => `<div class="di-sens"><span class="muted">${g.titulo}</span>${chips('depois.sensacao', g.itens, P.sensacao)}</div>`).join('')}`
-      : campoTexto('reflexao', 'Reflexão, gratidão ou sincronicidades (opcional)', d.reflexao, MAX_REFLEXAO, true)}
+    ${gira ? `<p class="di-rot">Sensação</p>${GRUPOS_SENSACOES.map((g) => `<div class="di-sens"><span class="muted">${g.titulo}</span>${chips('depois.sensacao', g.itens, P.sensacao)}</div>`).join('')}` : ''}
+    ${sentimentos('depois.emo', P.emo)}
+    ${gira ? '' : campoTexto('reflexao', 'Reflexão, gratidão ou sincronicidades (opcional)', d.reflexao, MAX_REFLEXAO, true, false, true)}
     ${termometro(d, gira)}`;
   const c3 = `<label class="field">Linha / falange<select data-act="dilinha"><option value="">—</option>${LINHAS_DIARIO.map(([k, t]) => `<option value="${k}" ${k === linha ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       ${campoTexto('conselho', 'Conselho do guia', d.conselho, MAX_CONSELHO, true, true)}`;
   const c4 = banho(d, gira);
-  const rBanho = B.ervas.length ? `${B.ervas.join(', ')}${B.feito ? ' · tomado' : ''}` : 'Nenhuma erva anotada';
-  const lista = [[1, gira ? 'Antes · Chegada' : 'Manhã', resumoCheck(A, gira ? 'Emoção, sentimentos e energia' : 'Emoção, sono e energia'), completo(A), c1],
-    [2, gira ? 'Depois · Saída' : 'Fim do dia', resumoCheck(P, gira ? 'Emoção, energia, sensação e Termômetro de Axé' : 'Emoção, energia e reflexão'), completo(P), c2]];
+  const rBanho = B.ervas.length ? `${B.ervas.join(', ')}${B.feito ? ' · tomado' : B.pulado ? ' · não vou tomar' : ''}` : 'Nenhuma erva anotada';
+  const lista = [[1, gira ? 'Antes · Chegada' : 'Manhã', resumoCheck(A, gira ? 'Emoção e energia' : 'Emoção, energia e sono'), completo(A), c1],
+    [2, gira ? 'Depois · Saída' : 'Fim do dia', resumoCheck(P, gira ? 'Emoção, energia, sensação e Termômetro de Axé' : 'Emoção e energia'), completo(P), c2]];
   if (gira) lista.push([3, 'Orientações do guia', d.conselho ? `${linha && LINHA_LABEL[linha] ? LINHA_LABEL[linha] + ' · ' : ''}conselho anotado` : (linha && LINHA_LABEL[linha]) || 'Linha e conselho do guia', !!d.conselho, c3]);
   lista.push([4, gira ? 'Banho recomendado pelo guia' : 'Banho', rBanho, !!B.feito, c4]);
   // Passo aberto: o que a pessoa escolheu ou, sem escolha, o primeiro que falta.
@@ -499,8 +515,8 @@ export function render() {
   if (D === null) { carregarDiario(); return '<div class="loading">Carregando o diário…</div>'; }
   if (D.erro) return `<section class="panel"><div class="card"><p class="erro">${esc(D.erro)}</p><button class="btn" data-act="direcarregar">Tentar de novo</button></div></section>`;
   if (ui.dia > hoje()) limpar();
-  // A Galeria de fotos vem logo depois do Como você está hoje? (segundo card).
-  return `<section class="panel di-tela">${cabecalho(D)}${galeria(D)}${paraHoje(D)}${dia()}${cardCiclo(D)}${cardAcompanhamento(D)}${cardRoot(D)}${telaFotoGaleria(D)}</section>`;
+  // O Registro vem logo depois do Como você está hoje? (é o que a pessoa veio fazer); a Galeria fica no fim.
+  return `<section class="panel di-tela">${cabecalho(D)}${dia()}${paraHoje(D)}${cardCiclo(D)}${cardAcompanhamento(D)}${galeria(D)}${cardRoot(D)}${telaFotoGaleria(D)}</section>`;
 }
 
 // ---------- ações ----------
@@ -715,7 +731,20 @@ export const cliques = {
     const d = copia(dadosDe(el.dataset.d));
     if (!d.banho) return;
     d.banho.feito = true;
+    delete d.banho.pulado;
     salvarDiaDiario(el.dataset.d, d).then((ok) => { if (ok) toast('Banho marcado como tomado. 🌿'); });
+  },
+  dipular(el) {
+    const d = copia(dadosDe(el.dataset.d));
+    if (!d.banho) return;
+    d.banho.pulado = true;
+    salvarDiaDiario(el.dataset.d, d).then((ok) => { if (ok) toast('Banho tirado da lista.'); });
+  },
+  ditxtabrir(el) {
+    const campo = el.dataset.campo;
+    ui.txtAberto.add(ui.dia + '|' + campo);
+    avisar();
+    setTimeout(() => document.getElementById('di-' + campo)?.focus(), 0);
   },
   divoz(el) { if (SR) ouvir(el.dataset.campo); },
 };
@@ -741,7 +770,7 @@ export const mudancas = {
     salvar((d) => { if (t.checked === auto) delete d.gira; else d.gira = t.checked; });
   },
   dilinha(t) { salvar((d) => { if (t.value) d.linha = t.value; else delete d.linha; }); },
-  difeito(t) { salvar((d) => { if (d.banho) d.banho.feito = t.checked; }); },
+  difeito(t) { salvar((d) => { if (d.banho) { d.banho.feito = t.checked; if (t.checked) delete d.banho.pulado; } }); },
   // Energia: salva o valor ao soltar (o toque sem arrastar também marca: ver main.js).
   dienslide(t) {
     const [g, k] = t.dataset.campo.split('.');

@@ -111,3 +111,14 @@ test('ciclo: sintomas, dor e remédio valem em qualquer dia e não contam como m
   const dias = [...menstruada('2026-10-01', 5), { data: '2026-10-27', dados: { ciclo: { sintomas: ['irritabilidade'] } } }, ...menstruada('2026-10-29', 5)];
   assert.deepEqual(analiseCiclo(dias, '2026-11-10').ciclos.map((c) => c.inicio), ['2026-10-29', '2026-10-01']);
 });
+
+// ---------- banhos para tomar ----------
+import { banhosParaTomar } from '../shared/diario.js';
+
+test('banhos para tomar: só os da última semana, sem os tomados e os de "não vou tomar"', () => {
+  const b = (data, banho) => ({ data, dados: { banho: { ervas: ['Alecrim'], ...banho } } });
+  const dias = [b('2026-11-24', {}), b('2026-11-25', {}), b('2026-11-28', { pulado: true }), b('2026-11-29', { feito: true }), b('2026-12-01', {}), b('2026-12-02', {})];
+  assert.deepEqual(banhosParaTomar(dias, '2026-12-01').map((x) => x.data), ['2026-12-01', '2026-11-25']);
+  assert.deepEqual(normalizarDia({ banho: { ervas: ['Arruda'], pulado: true } }), { banho: { ervas: ['Arruda'], feito: false, origem: 'guia', pulado: true } });
+  assert.deepEqual(normalizarDia({ banho: { ervas: ['Arruda'], feito: true, pulado: true } }), { banho: { ervas: ['Arruda'], feito: true, origem: 'guia' } }, 'tomado vale mais que pulado');
+});

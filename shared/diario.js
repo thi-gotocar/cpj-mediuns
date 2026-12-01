@@ -300,8 +300,19 @@ export function normalizarDia(d) {
     linha: umDe(d.linha, LINHAS_DIARIO),
     conselho: texto(d.conselho, MAX_CONSELHO),
     reflexao: texto(d.reflexao, MAX_REFLEXAO),
-    banho: ervas.length ? { ervas, feito: d.banho.feito === true, origem: ['orientador', 'proprio'].includes(d.banho.origem) ? d.banho.origem : 'guia' } : undefined,
+    banho: ervas.length ? { ervas, feito: d.banho.feito === true, origem: ['orientador', 'proprio'].includes(d.banho.origem) ? d.banho.origem : 'guia',
+      ...(d.banho.feito !== true && d.banho.pulado === true ? { pulado: true } : {}) } : undefined,
   }) || {};
+}
+
+// Banhos para tomar (card Para hoje): anotados nos últimos DIAS_BANHO_PENDENTE dias (contando hoje), sem "tomei" nem
+// "não vou tomar" (pulado), do mais recente. Os mais antigos saem da lista, mas ficam no registro do dia.
+export const DIAS_BANHO_PENDENTE = 7;
+export function banhosParaTomar(dias, hoje) {
+  const [y, m, dd] = hoje.split('-').map(Number);
+  const desde = new Date(Date.UTC(y, m - 1, dd - DIAS_BANHO_PENDENTE + 1)).toISOString().slice(0, 10);
+  return (dias || []).filter((x) => x.dados?.banho?.ervas?.length && !x.dados.banho.feito && !x.dados.banho.pulado && x.data >= desde && x.data <= hoje)
+    .sort((a, b) => b.data.localeCompare(a.data));
 }
 
 // Delta de Axé: energia depois menos antes (null sem os dois).
