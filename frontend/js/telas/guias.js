@@ -94,7 +94,7 @@ function cartaoItem(i, fechado) {
   if (i.link) {
     return `<div class="gi-card">${fotoItem(i, 'gi-foto gi-card-foto', true)}
     <div class="gi-info"><b>${esc(i.descricao)}${seloCpj(i)}</b><span class="muted gi-disp">Pagamento pelo link do ASAAS</span></div>
-    <a class="btn primary gi-pedir" href="${esc(i.link)}" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">Pagar${Number(i.valor) > 0 ? ' · ' + R(i.valor) : ''}</a></div>`;
+    <a class="btn primary gi-pedir" href="${esc(i.link)}" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">Quero participar${Number(i.valor) > 0 ? ' · ' + R(i.valor) : ''}</a></div>`;
   }
   const esgotado = i.quantidade < 1;
   return `<div class="gi-card">${fotoItem(i, 'gi-foto gi-card-foto', true)}

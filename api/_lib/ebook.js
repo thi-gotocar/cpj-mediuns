@@ -110,10 +110,11 @@ function dadosProduto(b) {
   const link = tipo === 'link' ? String(b.link ?? '').trim() : '';
   if (tipo === 'link' && !LINK_ASAAS.test(link)) throw new HttpError(400, 'Cole o link de pagamento do ASAAS (https://www.asaas.com/...).');
   const d = { tipo, link, visivel: b.visivel === true, popup: b.popup === true };
+  // Descrição: a digitada; no link, vazia vale a do link no ASAAS (salvar, abaixo).
+  d.descricao = String(b.descricao ?? '').replace(/\r/g, '').trim();
+  if (d.descricao.length > PDF_DESCRICAO_MAX) throw new HttpError(400, `A descrição pode ter até ${PDF_DESCRICAO_MAX} letras.`);
   if (tipo !== 'link') {
     d.titulo = texto(b.titulo, 'o título', 2, PDF_TITULO_MAX);
-    d.descricao = String(b.descricao ?? '').replace(/\r/g, '').trim();
-    if (d.descricao.length > PDF_DESCRICAO_MAX) throw new HttpError(400, `A descrição pode ter até ${PDF_DESCRICAO_MAX} letras.`);
     d.valor = null;
     if (tipo === 'pdf') {
       d.valor = Math.round(Number(String(b.valor ?? '').replace(',', '.')) * 100) / 100;
@@ -188,7 +189,10 @@ export async function acaoEbook(eu, b, res) {
   switch (b.op) {
     case 'salvar': {
       const d = dadosProduto(b);
-      if (d.tipo === 'link') Object.assign(d, await dadosDoLink(d.link));
+      if (d.tipo === 'link') {
+        const l = await dadosDoLink(d.link);
+        Object.assign(d, l, { descricao: d.descricao || l.descricao });
+      }
       return db.rpc('ebook_produto_salvar', { ...(b.id ? { id: validarId(b.id, 'PDF') } : {}), ...d });
     }
     case 'excluir': return db.rpc('ebook_produto_excluir', { id: validarId(b.id, 'PDF') });

@@ -25,7 +25,7 @@ const produto = (id) => estado.ebook?.produtos?.find((p) => p.id === id);
 // já criado no ASAAS; o valor só aparece) e Aviso (só o popup, sem cobrança).
 const TIPOS = [['pdf', 'PDF'], ['link', 'Link de pagamento'], ['aviso', 'Aviso']];
 const tipoDe = (p) => p?.tipo || 'pdf';
-const btLink = (p, cls = 'eb-cta') => `<a class="${cls}" href="${esc(p.link)}" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">Pagar${p.valor ? ' · ' + moeda(p.valor) : ''}</a>`;
+const btLink = (p, cls = 'eb-cta') => `<a class="${cls}" href="${esc(p.link)}" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">Quero participar</a>`;   // o valor já aparece acima do botão
 
 // Descrição: a primeira parte é o texto; as linhas que começam com "- " viram tópicos.
 function partesDescricao(d) {
@@ -123,7 +123,7 @@ function anuncio(p) {
   const preco = t === 'pdf' ? `<p class="eb-preco"><b>${moeda(p.valor)}</b>${p.paginas ? ` · PDF de ${p.paginas} página${p.paginas === 1 ? '' : 's'}` : ''}</p>`
     : t === 'link' && p.valor ? `<p class="eb-preco"><b>${moeda(p.valor)}</b></p>` : '';
   return `<div class="eb-anuncio">
-    ${p.capa && t !== 'pdf' ? `<img class="eb-logo" src="${capaUrl(p.capa)}" alt="" width="72" height="72" style="object-fit:cover;border-radius:12px">` : '<img class="eb-logo" src="/icon-192.png" alt="Casa do Pai João" width="72" height="72">'}
+    ${p.capa ? `<img class="eb-pop-foto" src="${capaUrl(p.capa)}" alt="">` : '<img class="eb-logo" src="/icon-192.png" alt="Casa do Pai João" width="72" height="72">'}
     ${t === 'pdf' ? '<p class="eb-pre">E-book · Guia de estudos</p>' : ''}
     <h2 class="eb-tit" id="eb-tit">${tituloPopup(p.titulo)}</h2>
     ${texto ? `<p class="eb-sub">${esc(texto)}</p>` : ''}
@@ -146,7 +146,7 @@ export function renderPopup() {
     ? `<div class="eb-corpo"><h2 class="eb-tit eb-tit-p" id="eb-tit">${tituloPopup(p.titulo)}</h2>${E.erro ? `<p class="eb-aviso">${esc(E.erro)}</p>` : etapaCompra(E, p, true)}</div>`
     : anuncio(p);
   return `<div class="modal-fundo eb-fundo" data-tela="ebook" role="dialog" aria-modal="true" aria-labelledby="eb-tit">
-    <div class="eb-pop${ui.comprando ? ' eb-comprando' : ''}"><button class="eb-x" type="button" data-act="ebfechar" aria-label="Fechar">×</button>${corpo}</div></div>`;
+    <div class="eb-pop${ui.comprando ? ' eb-comprando' : ''}${tipoDe(p) === 'pdf' ? '' : ' eb-simples'}"><button class="eb-x" type="button" data-act="ebfechar" aria-label="Fechar">×</button>${corpo}</div></div>`;
 }
 
 // ---------- aba Compras: 📚 PDFs ----------
@@ -202,10 +202,10 @@ function formPdf(A) {
     <label class="field">Tipo<select data-act="ebtipo" ${comCompra ? 'disabled' : ''}>${TIPOS.map(([k, r]) => `<option value="${k}" ${k === t ? 'selected' : ''}>${r}</option>`).join('')}</select>
       <small class="muted">${t === 'pdf' ? 'O app gera o Pix com o valor e libera o download do PDF.' : t === 'link' ? 'O botão abre o link de pagamento que você já criou no ASAAS (o app não confere o pagamento). Vira também um item do grupo Axé nas Compras.' : 'Só o popup ao abrir o app, sem cobrança.'}${comCompra ? ' Com compras, o tipo não muda.' : ''}</small></label>
     ${t === 'link' ? `<label class="field">Link de pagamento do ASAAS<input type="url" id="pdf-link" name="link" required maxlength="300" value="${esc(atual?.link || '')}" placeholder="https://www.asaas.com/c/..."></label>
-    <p class="muted" style="margin:0;font-size:.85rem">O título, a descrição e o valor vêm do próprio link no ASAAS: cada Salvar lê de novo.${tipoDe(atual) === 'link' ? `<br>Agora: <b>${esc(atual.titulo)}</b>${atual.valor ? ' · ' + moeda(atual.valor) : ''}${atual.descricao ? ' · ' + esc(atual.descricao) : ''}` : ''}</p>`
-    : `<label class="field">Título<input type="text" id="pdf-titulo" name="titulo" required maxlength="${PDF_TITULO_MAX}" value="${esc(atual?.titulo || '')}"></label>
-    <label class="field">Descrição<textarea id="pdf-descricao" name="descricao" rows="4" maxlength="${PDF_DESCRICAO_MAX}">${esc(atual?.descricao || '')}</textarea>
-      <small class="muted">Linhas que começam com "- " viram tópicos.</small></label>`}
+    <p class="muted" style="margin:0;font-size:.85rem">O título e o valor vêm do próprio link no ASAAS: cada Salvar lê de novo.${tipoDe(atual) === 'link' ? `<br>Agora: <b>${esc(atual.titulo)}</b>${atual.valor ? ' · ' + moeda(atual.valor) : ''}` : ''}</p>`
+    : `<label class="field">Título<input type="text" id="pdf-titulo" name="titulo" required maxlength="${PDF_TITULO_MAX}" value="${esc(atual?.titulo || '')}"></label>`}
+    <label class="field">Descrição${t === 'link' ? ' (aparece no pop up)' : ''}<textarea id="pdf-descricao" name="descricao" rows="4" maxlength="${PDF_DESCRICAO_MAX}">${esc(atual?.descricao || '')}</textarea>
+      <small class="muted">Linhas que começam com "- " viram tópicos.${t === 'link' ? ' Vazia, vale a descrição do link no ASAAS.' : ''}</small></label>
     ${t === 'pdf' ? `<label class="field">Valor (R$)<input type="text" id="pdf-valor" name="valor" required inputmode="decimal" maxlength="9" value="${atual?.valor ? String(atual.valor).replace('.', ',') : ''}" placeholder="19,00"></label>` : ''}
     <div class="eb-adm-capa">${capaAgora ? `<img src="${capaUrl(capaAgora)}" alt="Capa">` : '<span class="eb-capa"><span aria-hidden="true">📕</span></span>'}
       <span class="eb-adm-capa-b"><label class="btn small">${capaAgora ? 'Trocar a capa' : 'Escolher a capa'}<input type="file" accept="image/*" data-act="ebcapa" hidden></label>

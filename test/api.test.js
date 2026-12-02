@@ -4291,6 +4291,8 @@ test('PDFs (v195): root cadastra o PDF e envia o arquivo; compra pelo ASAAS e do
     assert.equal(itemAxe(), 'Rifa da festa|25.00|t|https://www.asaas.com/c/abc123', 'item no grupo Axé');
     assert.equal((await eb(ADMIN, { op: 'salvar', id: lk.id, tipo: 'link', link: 'https://www.asaas.com/c/abc123', visivel: false })).status, 200);
     assert.equal(itemAxe().split('|')[2], 'f', 'Visível acompanha');
+    r = await eb(ADMIN, { op: 'salvar', id: lk.id, tipo: 'link', link: 'https://www.asaas.com/c/abc123', descricao: 'Texto do pop up' });
+    assert.equal(r.json.produtos.find((x) => x.id === lk.id).descricao, 'Texto do pop up', 'a descrição digitada vale sobre a do ASAAS');
     r = await eb(ADMIN, { op: 'salvar', tipo: 'aviso', titulo: 'Gira cancelada', popup: true });
     const av = r.json.produtos.find((x) => x.id === r.json.id);
     assert.equal(av.popup && av.visivel, true, 'o aviso vai para o popup sem arquivo nem valor');

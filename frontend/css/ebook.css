@@ -8,6 +8,11 @@
 .eb-x:focus-visible{outline:2px solid #f1cf78;outline-offset:2px}
 .eb-anuncio{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:22px 22px 26px;min-height:min(620px,calc(100dvh - 24px))}
 .eb-logo{width:72px;height:72px;border-radius:50%;filter:invert(1) sepia(1) saturate(2.4) hue-rotate(-8deg) brightness(.95);mix-blend-mode:screen}
+/* Foto do Cadastro de pop up: no lugar do logo, grande e sem o filtro dourado do logo. */
+.eb-pop-foto{display:block;width:100%;max-height:min(300px,38dvh);object-fit:contain;border-radius:12px}
+/* Link de pagamento e aviso: sem a arte do e-book (cortina, cartola e rosa) e sem a altura reservada para ela. */
+.eb-pop.eb-simples{background:#120508 linear-gradient(180deg,#1c0a0e,#0b0204)}
+.eb-simples .eb-anuncio{min-height:0;padding-top:56px}
 .eb-pre{margin:4px 0 0;font-size:.72rem;letter-spacing:.22em;text-transform:uppercase;color:#f1cf78}
 .eb-tit{margin:0;font-family:var(--f-display);font-weight:700;font-size:1.9rem;line-height:1.05;color:#fff4e2;text-shadow:0 2px 12px rgba(0,0,0,.7)}
 .eb-tit span{display:block;font-style:italic;font-weight:500;font-size:1.35rem;color:#f1cf78}
