@@ -840,6 +840,20 @@ export function escalaDaGira(g) {
   return { ...g, presenca };
 }
 
+// Escala travada: a função do dia mudou (ex.: foi para o Suporte). Diferente da falta, é escolha do admin:
+// a pessoa sai só das duplas que não combinam mais com a função nova; o resto da escala fica como está.
+// Devolve { pares, passes } quando algo muda; senão, {}.
+export function duplasDaFuncao(pessoas, g, id) {
+  const p = (pessoas || []).find((x) => x.id === id);
+  if (!p) return {};
+  const fn = funcaoNaGira(p, g);
+  const ok = presente(p, g);
+  const atende = ok && (fn === 'medium' || fn === 'extra');
+  const pares = (g.pares || []).filter((x) => (x.m !== id || atende) && (x.c !== id || cambonaHoje(p, g)));
+  const passes = (g.passes || []).filter((x) => (x.m !== id || (ok && fn === 'medium')) && (x.c !== id || (ok && fn === 'passe')));
+  return pares.length === (g.pares || []).length && passes.length === (g.passes || []).length ? {} : { pares, passes };
+}
+
 // Encerrar a gira: todo presente precisa aparecer na escala.
 // Quem estava para cambonar (ou médium de passe) e não ficou com nenhum médium vai para o Suporte.
 // Quem ainda está com a presença pendente (não pode encerrar a gira assim).

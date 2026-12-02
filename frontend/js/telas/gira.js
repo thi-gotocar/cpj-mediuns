@@ -1,6 +1,6 @@
 // Tela "Gira": data, entidade, presença, duplas e exportação.
 
-import { FUNCOES, STATUS, opcoesGira, giraEspecial, nomeGira, tituloGira, tituloAutomaticoGira, contaNaPresenca, pendentesDaGira, ORIXAS, temOrixa, proximaTurma, status, presencaDe, papelDe, daGira, foraDaLinha, licencaEm, presente, cambonaHoje, paresPorMedium, escalaDaGira, custos, pessoasDaGira, linhaDaEntidade, entidadeNova } from '/shared/regras.js';
+import { FUNCOES, STATUS, opcoesGira, giraEspecial, nomeGira, tituloGira, tituloAutomaticoGira, contaNaPresenca, pendentesDaGira, ORIXAS, temOrixa, proximaTurma, status, presencaDe, papelDe, daGira, foraDaLinha, licencaEm, presente, cambonaHoje, paresPorMedium, escalaDaGira, duplasDaFuncao, custos, pessoasDaGira, linhaDaEntidade, entidadeNova } from '/shared/regras.js';
 import { estado, prefs, salvarPrefs, pode, visaoAtiva, pessoasOrd, pessoasComSaidas, nome, nomeNaGira, girasLista, historicoCompleto, giraAtual, editarGira, sortear, remanejar, encerrarGira, reabrirGira, cancelarSorteio, declararAusencia, acaoAusPrevia, carregarFila, salvarDiaGira, salvarRecadoCorrente, publicarEscala, travarEscala, acaoOracoes, doarItem, escolherEntidade, avisar } from '../estado.js';
 import { esc, dLong, dDM, pd, toast, baixar, hoje, podeCompartilharImagem, compartilharImagem, ajustarRolagem } from '../util.js';
 import { textoWhats } from '../exportar.js';
@@ -119,7 +119,7 @@ function blocoFuncoes(ps, g, temDuplas) {
   const p = r && vem.find((x) => x.id === r.id);
   const nomeDe = (x, papel) => opcoesPapel(x).find(([k]) => k === papel)?.[1] || STATUS[papel] || papel;
   const muda = p && (r.papel === 'aus' || r.papel !== papelDe(p, g));
-  const aviso = muda && temDuplas ? `<small class="muted fn-nota">${g.travada ? 'Escala travada: as duplas não mudam.' : 'A escala já foi sorteada: as duplas são refeitas (Remanejar faltas).'}</small>` : '';
+  const aviso = muda && temDuplas ? `<small class="muted fn-nota">${g.travada ? (r.papel === 'aus' ? 'Escala travada: as duplas não mudam.' : 'Escala travada: a pessoa sai só das duplas que não cabem na função nova; o resto não muda.') : 'A escala já foi sorteada: as duplas são refeitas (Remanejar faltas).'}</small>` : '';
   const combo = `<div class="warnbox pres-rap fn-rap"><select class="pr-pessoa" data-act="fnpessoa" aria-label="Pessoa para trocar a função nesta gira">
       <option value="">&lt;escolha a pessoa&gt;</option>${vem.map((x) => `<option value="${x.id}" ${x.id === p?.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>
     ${p ? `<span class="pr-ctl"><select data-act="fnpapel" aria-label="Função de ${esc(p.nome)} nesta gira">${htmlPapel(p, r.papel)}
@@ -161,10 +161,12 @@ async function gravarFuncao(id, papel) {
     if (pr[id] === 'sup' || pr[id] === 'na') pr[id] = 'p';   // formato antigo
   }
   const temDuplas = (g.pares || []).length || (g.passes || []).length;
-  editarGira({ papeis: pa, presenca: pr });
+  // Travada: ausência não muda a escala; a troca de função tira a pessoa só das duplas que não cabem mais.
+  const duplas = temDuplas && g.travada && papel !== 'aus' ? duplasDaFuncao(estado.pessoas, { ...g, papeis: pa, presenca: pr }, id) : {};
+  editarGira({ papeis: pa, presenca: pr, ...duplas });
   const fn = papel === 'aus' ? 'Ausente' : opcoesPapel(p).find(([k]) => k === papel)?.[1] || papel;
   if (temDuplas && !g.travada) { await remanejar(`${p.nome}: ${fn} nesta gira. Escala refeita.`); return; }
-  toast(`${p.nome}: ${fn} nesta gira.${temDuplas ? ' A escala está travada e não mudou.' : ''}`);
+  toast(`${p.nome}: ${fn} nesta gira.${!temDuplas ? '' : duplas.pares ? ' Saiu da dupla; o resto da escala (travada) não mudou.' : ' A escala está travada e não mudou.'}`);
   avisar();
 }
 
@@ -869,7 +871,9 @@ function gravarRapida(c) {
   if ((c.valor === 'f' || c.valor === 'a') && !g.travada) delete pa[c.id];
   const mudouFuncao = c.papel !== papelDe(p, g);
   const temDuplas = (g.pares || []).length || (g.passes || []).length;
-  editarGira({ presenca: pr, papeis: pa });
+  // Travada: falta e ausência não mudam a escala; a troca de função tira a pessoa só das duplas que não cabem mais.
+  const duplas = mudouFuncao && temDuplas && g.travada && c.valor !== 'f' && c.valor !== 'a' ? duplasDaFuncao(estado.pessoas, { ...g, presenca: pr, papeis: pa }, c.id) : {};
+  editarGira({ presenca: pr, papeis: pa, ...duplas });
   // Mudou a função do dia (ex.: Suporte) com a escala sorteada e sem trava: refaz as duplas para ela sair delas.
   if (mudouFuncao && temDuplas && !g.travada) { remanejar(`${p.nome}: ${STATUS[c.valor]}. Escala refeita.`); return; }
   toast(`${p.nome}: ${STATUS[c.valor]}.`);
@@ -902,7 +906,9 @@ export const mudancas = {
     const pr = { ...(g.presenca || {}) };
     if (pr[t.dataset.id] === 'sup' || pr[t.dataset.id] === 'na') pr[t.dataset.id] = 'p';   // formato antigo
     const temDuplas = (g.pares || []).length || (g.passes || []).length;
-    editarGira({ papeis: pa, presenca: pr });
+    // Travada: a pessoa sai só das duplas que não cabem mais na função nova.
+    const duplas = p && temDuplas && g.travada ? duplasDaFuncao(estado.pessoas, { ...g, papeis: pa, presenca: pr }, p.id) : {};
+    editarGira({ papeis: pa, presenca: pr, ...duplas });
     if (p && temDuplas && !g.travada) { remanejar(`${p.nome}: função do dia mudou. Escala refeita.`); return; }
     avisar();
   },
