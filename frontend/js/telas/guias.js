@@ -589,7 +589,11 @@ async function fazer(op, dados) {
   if (ui.ocupado) return false;
   ui.ocupado = op;
   avisar();
-  try { return await acaoGuias(op, dados); } finally { ui.ocupado = null; avisar(); }
+  try {
+    const r = await acaoGuias(op, dados);
+    if (r) estado.doacoesGeral = null;   // o bloco de doação da Geral lê de novo (item, grupo ou "Na aba Geral" mudou)
+    return r;
+  } finally { ui.ocupado = null; avisar(); }
 }
 // Ação de um botão de confirmar: a confirmação fica na tela (com o carregando) até o servidor responder.
 async function confirmado(k, op, dados) {

@@ -153,12 +153,13 @@ const booleano = (v, oque) => {
 // Qualquer pessoa logada doa: sem senha, sem a aba Compras no perfil e mesmo com a aba desligada (doar em nome de
 // outra pessoa não tira nada de ninguém). Só os itens de doação visíveis, num grupo visível e com o pedido aberto;
 // o resto das Compras (venda, pedidos, painel) continua com as travas de sempre. O Pix é o mesmo (conta B).
+// Só entram os itens de doação marcados "Na aba Geral" (o interruptor do cadastro do item).
 // GET ?lista=doacoes → { itens: [{ id, descricao, valor, grupo, fotoV }], pix, pixPrecisaCpf?, cobrancas? }
 // POST { acao: 'guias', op: 'doar', itemId, valor, cpf? } → o mesmo, com aviso se o ASAAS falhou.
 export async function respostaDoacoes(eu) {
   const t = await db.rpc('guias_tela', { chave: chavePessoa(eu), admin: false });
   const itens = t.estado.grupos.filter((g) => g.visivel && g.aberto)
-    .flatMap((g) => g.itens.filter((i) => i.doacao && podeVerItem(eu, i)).map((i) => ({ id: i.id, descricao: i.descricao, valor: Number(i.valor), grupo: g.descricao, fotoV: i.fotoV || null })));
+    .flatMap((g) => g.itens.filter((i) => i.doacao && i.geral && podeVerItem(eu, i)).map((i) => ({ id: i.id, descricao: i.descricao, valor: Number(i.valor), grupo: g.descricao, fotoV: i.fotoV || null })));
   return { itens, ...pixDe(t.ativo, t.minhas) };
 }
 

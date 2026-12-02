@@ -3574,7 +3574,7 @@ test('doação pelo bloco da fila: qualquer logado doa (sem senha, sem a aba Com
   const gu = (tok, b) => api('POST', '/api/oferendas', tok, { acao: 'guias', ...b });
   let G = (await gu(ADMIN, { op: 'grupo', descricao: 'Doações da fila' })).json;
   const g = G.grupos.find((x) => x.descricao === 'Doações da fila');
-  G = (await gu(ADMIN, { op: 'item', grupoId: g.id, descricao: 'Doação para a casa (fila)', quantidade: 0, valor: '20', visivel: true, cpj: false, doacao: true })).json;
+  G = (await gu(ADMIN, { op: 'item', grupoId: g.id, descricao: 'Doação para a casa (fila)', quantidade: 0, valor: '20', visivel: true, cpj: false, doacao: true, geral: true })).json;
   G = (await gu(ADMIN, { op: 'item', grupoId: g.id, descricao: 'Vela da fila', quantidade: 5, valor: '10', visivel: true, cpj: false, doacao: false })).json;
   const itens = G.grupos.find((x) => x.id === g.id).itens;
   const doacao = itens.find((i) => i.doacao), vela = itens.find((i) => !i.doacao);
@@ -3586,6 +3586,11 @@ test('doação pelo bloco da fila: qualquer logado doa (sem senha, sem a aba Com
   assert.equal(L.status, 200, JSON.stringify(L.json));
   assert.ok(L.json.itens.some((i) => i.id === doacao.id && i.valor === 20));
   assert.ok(!L.json.itens.some((i) => i.id === vela.id), 'só itens de doação');
+  // Sem "Na aba Geral", a doação não aparece nem aceita doar por aqui.
+  await gu(ADMIN, { op: 'item', id: doacao.id, geral: false });
+  assert.ok(!(await api('GET', '/api/oferendas?lista=doacoes', TOK)).json.itens.some((i) => i.id === doacao.id), 'respeita o Na aba Geral');
+  assert.equal((await gu(TOK, { op: 'doar', itemId: doacao.id, valor: 10 })).status, 400);
+  await gu(ADMIN, { op: 'item', id: doacao.id, geral: true });
 
   assert.equal((await gu(TOK, { op: 'doar', itemId: doacao.id, valor: 0 })).status, 400);
   assert.equal((await gu(TOK, { op: 'doar', itemId: vela.id, valor: 10 })).status, 400, 'item que não é doação');
