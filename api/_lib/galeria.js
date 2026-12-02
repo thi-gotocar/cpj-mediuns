@@ -20,11 +20,10 @@ export const GALERIA_FOTO_MAX = 900 * 1024;
 export const GALERIA_DESCRICAO_MAX = 200;
 
 function exigirGaleria(eu) {
-  // As curtidas são de cada um: o root não as vê pelo "Ver como".
-  if (eu.verComo) throw new HttpError(403, 'A Galeria não abre no "Ver como".');
   if (!veGaleria(eu)) throw new HttpError(403, 'A Galeria de fotos é só da corrente e dos alunos.');
 }
-const resposta = (eu, fotos) => ({ root: ehRoot(eu), fotos });
+// As curtidas são de cada um: no "Ver como" o root vê as fotos e os totais, mas não o que a pessoa curtiu.
+const resposta = (eu, fotos) => ({ root: ehRoot(eu), fotos: eu.verComo ? fotos.map((f) => ({ ...f, curti: false })) : fotos });
 
 export async function galeria(eu) {
   exigirGaleria(eu);

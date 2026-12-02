@@ -12,7 +12,7 @@
 // No card Banho, o root também liga e desliga o Orientador para todos (desligado, só ele vê).
 
 import { estado, ehConsulente, avisar, carregarDiario, salvarDiaDiario, publicarDiario, orientadorDiario } from '../estado.js';
-import { esc, toast, hoje, dLong, dDM, pd } from '../util.js';
+import { esc, toast, hoje, dLong, dDM, pd, quadroPrivado } from '../util.js';
 import { linhaDaEntidade, LINHA_LABEL } from '/shared/regras.js';
 import {
   EMOCOES, GRUPOS_EMOCOES, HUMOR, MAX_EMOCOES, GRUPOS_SENSACOES, SONO, LINHAS_DIARIO, TEMPERATURAS, AVISO_QUENTE, ERVAS_SUGESTOES, MAX_CONSELHO, MAX_REFLEXAO,
@@ -471,6 +471,7 @@ export function render() {
   const D = estado.diario;
   if (D === null) { carregarDiario(); return '<div class="loading">Carregando o diário…</div>'; }
   if (D.erro) return `<section class="panel"><div class="card"><p class="erro">${esc(D.erro)}</p><button class="btn" data-act="direcarregar">Tentar de novo</button></div></section>`;
+  if (D.privado) return quadroPrivado(estado.me?.nome);
   if (ui.dia > hoje()) limpar();
   // O Registro vem logo depois do Como você está hoje? (é o que a pessoa veio fazer).
   return `<section class="panel di-tela">${cabecalho(D)}${dia()}${paraHoje(D)}${cardCiclo(D)}${cardAcompanhamento(D)}${cardRoot(D)}</section>`;

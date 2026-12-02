@@ -6,7 +6,7 @@
 // No fim, o interruptor do root: "Visível para todos" põe a sub-aba no ar; desligado, só ele vê.
 
 import { estado, avisar, carregarDiario, salvarDiaDiario, publicarGratidao } from '../estado.js';
-import { esc, toast, hoje, dLong, dDM } from '../util.js';
+import { esc, toast, hoje, dLong, dDM, quadroPrivado } from '../util.js';
 import { DIAS_GRATIDAO, ITENS_GRATIDAO, MAX_GRATIDAO, jornadaGratidao } from '/shared/diario.js';
 
 // dia: dia aberto da jornada; rasc: textos ainda não salvos (data → { posição: texto }); todas: lista inteira aberta;
@@ -154,6 +154,7 @@ export function render() {
   const D = estado.diario;
   if (D === null) { carregarDiario(); return '<div class="loading">Carregando…</div>'; }
   if (D.erro) return `<section class="panel"><div class="card"><p class="erro">${esc(D.erro)}</p><button class="btn" data-act="grrecarregar">Tentar de novo</button></div></section>`;
+  if (D.privado) return quadroPrivado(estado.me?.nome);
   const J = jornadaGratidao(D.dias, hoje());
   if (!J) return `<section class="panel gr-tela">${apresentacao(null)}${cardRoot(D)}</section>`;
   // Dia aberto fora da jornada (ou depois de hoje): volta para hoje ou, com a jornada acabada, para o último dia.

@@ -1,5 +1,6 @@
 // Aba Diário: o registro pessoal de cada dia (regras e campos em shared/diario.js). Cada pessoa lê e grava só o
-// próprio diário, pela chave da sessão; nem o root lê o dos outros (no "Ver como", a aba não abre). Só o root vê a aba
+// próprio diário, pela chave da sessão; nem o root lê o dos outros (no "Ver como", a aba aparece com privado: true e
+// sem os dias, para a tela mostrar o quadro desfocado). Só o root vê a aba
 // até ligar "Visível para todos". Acesso da curimba (login do grupo, sem pessoa) não tem diário.
 //
 //   GET  /api/pessoas?lista=diario  → { publicada, orientador, gratidao, root, dias: [{ data, dados }] }
@@ -22,15 +23,15 @@ const ehRoot = (eu) => pode(eu, 'usuarios:gerenciar');
 
 async function exigirDiario(eu) {
   if (eu.grupo && eu.grupo !== 'alunos') throw new HttpError(403, 'Este acesso não tem diário.');
-  if (eu.verComo) throw new HttpError(403, 'O Diário é pessoal: não abre no "Ver como".');
   const publicada = !!(await db.rpc('diario_publicada'));
   if (!publicada && !ehRoot(eu)) throw new HttpError(403, 'A aba Diário não está disponível no momento.');
   return publicada;
 }
 
 export async function diario(eu) {
-  const [publicada, orientador, gratidao, dias] = await Promise.all([exigirDiario(eu), db.rpc('diario_orientador'), db.rpc('gratidao_publicada'), db.rpc('diario_listar', { chave: chavePessoa(eu) })]);
-  return { publicada, orientador: orientador !== false, gratidao: !!gratidao, root: ehRoot(eu), dias };
+  const [publicada, orientador, gratidao, dias] = await Promise.all([exigirDiario(eu), db.rpc('diario_orientador'), db.rpc('gratidao_publicada'),
+    eu.verComo ? [] : db.rpc('diario_listar', { chave: chavePessoa(eu) })]);
+  return { publicada, orientador: orientador !== false, gratidao: !!gratidao, root: ehRoot(eu), dias, ...(eu.verComo ? { privado: true } : {}) };
 }
 
 export async function acaoDiario(eu, b) {

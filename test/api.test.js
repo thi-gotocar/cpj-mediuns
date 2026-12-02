@@ -3198,6 +3198,11 @@ test('diário: só o root vê até ligar; cada um lê e grava só o seu, com os 
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.deepEqual(r.json.dados, { antes: { emo: ['ansioso'] }, banho: { ervas: ['arruda'], feito: false, origem: 'guia' } });
   assert.equal((await salvar(ana, '2999-01-01', { antes: { emo: 'paz' } })).status, 400, 'dia que ainda não chegou');
+  const vcDiario = await fetch(base + '/api/pessoas?lista=diario', { headers: { Authorization: 'Bearer ' + ADMIN, 'X-Ver-Como': 'p:' + cadastroPorNome('pessoas', 'Ana')[0] } });
+  const jv = await vcDiario.json();
+  assert.equal(vcDiario.status, 200, JSON.stringify(jv));
+  assert.equal(jv.privado, true);
+  assert.deepEqual(jv.dias, [], 'no Ver como o diário vem fechado, sem os dias');
   // Ciclo: só com menstruada; fluxo e sintomas só os da lista.
   const c = await salvar(ana, '2024-03-03', { ciclo: { menstruada: true, fluxo: 'forte', sintomas: ['colica', 'xx', 'colica'] } });
   assert.deepEqual(c.json.dados, { ciclo: { menstruada: true, fluxo: 'forte', sintomas: ['colica'] } });
@@ -3252,8 +3257,13 @@ test('Galeria de fotos da aba Geral (até 2 por pessoa, curtidas, exclusão), se
   assert.equal(g.fotos[0].minha, false);
   assert.equal((await op(ADMIN, { op: 'fotoCurtir', id: f.id })).json.fotos[0].curtidas, 0, 'tocar de novo descurte');
   const anaId = cadastroPorNome('pessoas', 'Ana')[0];
+  await op(ana, { op: 'fotoCurtir', id: f.id });
   const vc = await fetch(base + '/api/pessoas?lista=galeria', { headers: { Authorization: 'Bearer ' + ADMIN, 'X-Ver-Como': 'p:' + anaId } });
-  assert.equal(vc.status, 403, 'as curtidas de cada um não aparecem no Ver como');
+  assert.equal(vc.status, 200, 'no Ver como a galeria aparece');
+  const fv = (await vc.json()).fotos.find((x) => x.id === f.id);
+  assert.equal(fv.curtidas, 1);
+  assert.equal(fv.curti, false, 'as curtidas de cada um não aparecem no Ver como');
+  await op(ana, { op: 'fotoCurtir', id: f.id });
   // Vai junto com os outros blocos da Geral, igual à rota própria.
   assert.deepEqual((await api('GET', '/api/oferendas?lista=geral&partes=galeria', ana)).json.galeria, (await ler(ana)).json);
   // Cada foto fica 6 dias desde o envio: com 5 dias continua; passou de 6, some na próxima leitura.

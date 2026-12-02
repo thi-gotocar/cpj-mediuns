@@ -123,7 +123,7 @@ function anuncio(p) {
 }
 export function renderPopup() {
   const id = ui.comprando || estado.me?.ebook?.destaque;
-  if (ui.fechado || !id || estado.verComo) return '';
+  if (ui.fechado || !id) return '';
   const E = estado.ebook;
   if (!E) { carregarEbook(); return ''; }
   const p = produto(id);

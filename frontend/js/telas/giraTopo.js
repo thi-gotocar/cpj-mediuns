@@ -43,7 +43,7 @@ export function cardSemana({ ocultarAvisos = false, amaci = false, gira = null }
   const cadAberto = cadastra && !!estado.evCadastro;
   const btCad = cadastra ? `<button class="btn small evs-cad" data-act="evcadastro" aria-expanded="${cadAberto}">${cadAberto ? 'Fechar' : '＋ Evento'}</button>` : '';
   // 📲 no cabeçalho abre, no fim do card, o link para assinar os eventos no calendário do celular.
-  const btCal = estado.verComo ? '' : `<button class="btn small evs-cal-ico${estado.evsCal ? ' ativo' : ''}" data-act="evscal" aria-expanded="${!!estado.evsCal}" title="Pôr os eventos no calendário do celular" aria-label="Pôr os eventos no calendário do celular">📲</button>`;
+  const btCal = `<button class="btn small evs-cal-ico${estado.evsCal ? ' ativo' : ''}" data-act="evscal" aria-expanded="${!!estado.evsCal}" title="Pôr os eventos no calendário do celular" aria-label="Pôr os eventos no calendário do celular">📲</button>`;
   return `<div class="card ev-semana"><div class="grp-h"><h2 class="evs-tit"><span aria-hidden="true">📅</span> Eventos</h2><span class="or-cab-d">${niver}${btCad}${btCal}${evs.length ? `<span class="evs-qtd">${evs.length}</span>` : ''}</span></div>
     ${cadAberto ? `<div class="evs-cadastro ev-grupo" data-tela="eventos">${blocosEventos(true)}${blocoTipos()}</div>` : ''}
     ${lista.length ? `<div class="evs-lista">${lista.map((e) => { if (e === itemGira) return gira.html; if (destaque.has(e.id)) return caixaAmaci(e, hj); const [k, rot] = tipo(e); return `<div class="evs-l${e.data === hj ? ' hoje' : ''}">
@@ -174,7 +174,6 @@ export function cardCompromissos() {
 const cvgAbertos = new Set();
 export function alternarCvg(id) { if (cvgAbertos.has(id)) cvgAbertos.delete(id); else cvgAbertos.add(id); }
 export function cardEventosGeral() {
-  if (estado.verComo) return '';
   const C = estado.cvGeral;
   if (C == null) { carregarCvGeral(); return ''; }
   const hj = hoje();
@@ -208,7 +207,7 @@ const ICONES_VITRINE = [[/doa/i, '💛'], [/guia|colar|conta/i, '📿'], [/roupa
 const iconeVitrine = (i, grupo) => (i.doacao ? '💛' : ICONES_VITRINE.find(([re]) => re.test(grupo))?.[1] || '🛍️');
 export function cardVitrine() {
   const me = estado.me || {};
-  if (estado.verComo || !veGuiasCompras() || ((me.corrente || me.grupo === 'alunos') && !me.temSenha && visaoAtiva() !== 'root')) return '';
+  if (!veGuiasCompras() || ((me.corrente || me.grupo === 'alunos') && !me.temSenha && visaoAtiva() !== 'root')) return '';
   if (estado.guias === null) { carregarVitrine(); return ''; }
   const itens = (estado.guias.grupos || []).filter((g) => g.visivel && g.aberto)
     // A doação tem bloco próprio, para todos (cardDoacaoVitrine, em giraFilaGeral.js).

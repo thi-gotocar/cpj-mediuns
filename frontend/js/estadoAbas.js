@@ -494,12 +494,12 @@ export async function acaoAmaci(op, dados = {}) {
 // ---------- Painel da Transparência ----------
 // Quem edita sempre vê; quem tem Ver no perfil também; a corrente (não alunos nem curimba), quando está visível.
 // ---------- aba Diário ----------
-// O root sempre; os outros (corrente e alunos), quando o root liga Visível para todos. É pessoal: não abre no Ver como
-// nem no acesso da curimba (sem pessoa).
+// O root sempre; os outros (corrente e alunos), quando o root liga Visível para todos. É pessoal: no Ver como aparece
+// fechado (o servidor manda privado, sem os dias); o acesso da curimba (sem pessoa) não tem.
 // Aba Pessoas (e o bloco Pessoas do Perfil, que segue a mesma regra): quem vê a corrente ou os alunos, fora das visões
 // Alunos. O que dá para editar lá dentro continua pelas permissões de cada ação (e o servidor confere).
 export const vePessoas = () => (pode('pessoas:ver') || pode('alunos:ver')) && visaoAtiva() !== 'alunos';
-export const veDiario = () => !estado.me?.aguardando && !estado.verComo && estado.me?.grupo !== 'curimba'
+export const veDiario = () => !estado.me?.aguardando && estado.me?.grupo !== 'curimba'
   && (pode('usuarios:gerenciar') || !!estado.me?.diarioPublicada);
 export async function carregarDiario() {
   try { estado.diario = await api('GET', '/pessoas?lista=diario'); } catch (e) { estado.diario = { erro: e.message }; }
@@ -537,10 +537,10 @@ export async function salvarDiaDiario(data, dados) {
   }
 }
 // Galeria de fotos (aba Geral): corrente (curimba também), alunos com turma (os de curimba também) e o root (o servidor confere de novo, em api/_lib/galeria.js).
-// Fora do "Ver como", como os convites e a vitrine.
+// No "Ver como", o servidor manda as fotos sem as curtidas da pessoa.
 export const veGaleria = () => {
   const me = estado.me;
-  if (!me || estado.verComo || me.aguardando || me.grupoOferenda || ehConsulente()) return false;
+  if (!me || me.aguardando || me.grupoOferenda || ehConsulente()) return false;
   // Root nas visões CPJ, Alunos e Curimba: vê como esse público vê (o servidor responde pelo próprio root).
   if (me.papel === 'root') return true;
   return pode('usuarios:gerenciar') || me.grupo === 'alunos' || !!me.pessoaId;
