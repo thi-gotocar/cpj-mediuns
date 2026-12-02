@@ -4,6 +4,7 @@
 // mesmo ui. Os cliques entram pelo financeiro.js e pelo iemanja.js; o formulário (data-form="festacfg"), pelo main.js.
 
 import { estado, carregarFesta, salvarFesta, avisar } from '../estado.js';
+import { api } from '../api.js';
 import { esc, toast } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
 import { ICONE_WHATS } from './giraComum.js';
@@ -134,6 +135,8 @@ function pagarFesta(F) {
 // onde: 'financeiro' (bloco ADMIN FINANCEIRO, com o interruptor e o Período e descrições) ou 'iemanja' (sub-aba Iemanjá das
 // Oferendas, para todos). Quem não é admin recebe do servidor só nome, grupo, turma e situação.
 export function cardFesta(onde) {
+  // Veio só a resposta curta da aba Geral (bloco fora da Geral): aqui precisa da lista inteira.
+  if (estado.festa?.soGeral) estado.festa = null;
   const F = estado.festa;
   const fin = onde === 'financeiro';
   const card = fin ? 'card adm adm-financeiro' : 'card';
@@ -151,7 +154,7 @@ export function cardFesta(onde) {
   if (F.desligado) {
     const cab = dobra('desligado');
     if (!aberto) return fechado(cab);
-    return `<div class="${card}">${cab}${fin ? '' : pagarFesta(F)}<p class="muted" style="margin:0">Consultas ao ASAAS desligadas: ninguém vê a lista até ligar de novo${fin ? '' : ' (na aba Financeiro)'}.</p>${fin ? configFesta(F) : ''}</div>`;
+    return `<div class="${card}">${cab}${fin ? '' : pagarFesta(F)}<p class="muted" style="margin:0">Consultas ao ASAAS desligadas: ninguém vê a lista até ligar de novo${fin ? '' : ' (na aba Financeiro)'}.</p>${fin ? configFesta(F) : swGeral(F)}</div>`;
   }
   const todas = [...F.pessoas, ...(F.fora || [])];
   const n = (k) => todas.filter((p) => p.situacao === k).length;
@@ -181,7 +184,27 @@ export function cardFesta(onde) {
     <div class="as-grupos">${grupos.map(([g, rot, ps]) => grupoFesta(F, g, rot, ps)).join('')}</div>
     <p class="muted" style="margin:0;font-size:.85rem">${lendo ? `Lendo o ASAAS… cobranças até ${data(F.varridoAte || F.periodo.de)}.` : F.atualizadoEm ? `Consultado ${quando(F.atualizadoEm)}${F.completo ? '' : ' (ainda lendo o ASAAS)'}.` : 'Ainda não consultado no ASAAS.'}${fin ? '' : ` Pagamentos dos links da festa feitos de ${data(F.periodo.de)} a ${data(F.periodo.ate)}.`}</p>
     <div class="cp-bts"><button class="btn" data-act="festaatualizar"><span aria-hidden="true">↻</span> Atualizar</button>${linkWhats(textoResumo(F, grupos), 'Enviar resumo')}</div>
-    ${fin ? configFesta(F) : ''}</div>`;
+    ${fin ? configFesta(F) : swGeral(F)}</div>`;
+}
+
+// Sub-aba Iemanjá, quem edita o ASAAS: o bloco aparece também na aba Geral (só para quem deve, com o botão de pagar).
+const swGeral = (F) => (F.podeEditar ? `<label class="of-sw"><input type="checkbox" role="switch" data-act="festageral" ${F.geral ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Mostrar na aba Geral</b> <span class="muted">— só para quem deve, com o botão de pagar</span></label>` : '');
+
+// Aba Geral (com o interruptor ligado): uma linha no jeito das doações, só para quem está no cadastro e ainda deve
+// (não gerou, gerou e não pagou, ou falta a diferença do sinal), com o botão que abre a fatura ou o link de pagar.
+const GERAL_SIT = { sem: 'Você ainda não pagou', pendente: 'Cobrança gerada, falta pagar', diferenca: 'Falta pagar a diferença' };
+export function cardFestaGeral() {
+  if (estado.me?.consulente || estado.me?.grupoOferenda) return '';
+  const F = estado.festa;
+  if (F === null) { estado.festa = undefined; carregarFesta(false, true); return ''; }
+  const M = F?.minha;
+  if (!F || F.erro || F.desligado || !F.geral || !M || !GERAL_SIT[M.situacao]) return '';
+  const fatura = (M.faturas || [])[0];
+  const alvo = fatura ? { link: fatura.link, valor: fatura.valor } : M.situacao === 'diferenca' ? M.desconto : F.pagar;
+  if (!alvo?.link) return '';
+  return `<ul class="vt-lista vt-doa" aria-label="Festa de Iemanjá"><li><div class="vt-l"><span class="vt-foto vt-sem"><span aria-hidden="true">🌊</span></span>
+      <span class="vt-txt"><small class="vt-grupo">${GERAL_SIT[M.situacao]}</small><span class="vt-nome">Festa de Iemanjá${alvo.valor ? ' · ' + R(alvo.valor) : ''}</span></span>
+      <a class="btn primary small vt-bt" href="${esc(alvo.link)}" target="_blank" rel="noopener" style="text-decoration:none">Pagar</a></div></li></ul>`;
 }
 
 export const cliques = {
@@ -194,6 +217,16 @@ export const cliques = {
 };
 
 export const mudancas = {
+  // Mostrar na aba Geral (sub-aba Iemanjá).
+  async festageral(t) {
+    const geral = t.checked;
+    try {
+      await api('POST', '/oferendas', { acao: 'festaGeral', geral });
+      if (estado.festa) estado.festa = { ...estado.festa, geral };
+      toast(geral ? 'A festa aparece na aba Geral para quem deve.' : 'A festa saiu da aba Geral.');
+      avisar();
+    } catch (e) { t.checked = !geral; toast(e.message); }
+  },
   // Liga/desliga com o período e as descrições que já estão gravados.
   async festaativo(t) {
     const C = estado.festa?.config;

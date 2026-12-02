@@ -613,9 +613,10 @@ export async function carregarAsaas() {
 // vier completo (e sem erro), pede de novo, até 15 vezes seguidas; o que já foi lido aparece no meio do caminho.
 // forcar (Atualizar do admin): lê o ASAAS na hora, sem esperar a leitura guardada vencer (10 min).
 // Quem não é admin pede uma vez só: o servidor devolve a leitura guardada ou faz uma leitura curta.
-export async function carregarFesta(forcar = false) {
+// geral: pedido da aba Geral (com o bloco fora da Geral, o servidor não lê nada e responde soGeral).
+export async function carregarFesta(forcar = false, geral = false) {
   for (let i = 0; i < 15; i++) {
-    try { estado.festa = await api('GET', '/oferendas?lista=festaIemanja' + (forcar && i === 0 ? '&atualizar=1' : '')); } catch (e) { estado.festa = { erro: e.message }; }
+    try { estado.festa = await api('GET', '/oferendas?lista=festaIemanja' + (forcar && i === 0 ? '&atualizar=1' : '') + (geral ? '&geral=1' : '')); } catch (e) { estado.festa = { erro: e.message }; }
     avisar();
     if (!estado.festa.admin || estado.festa.erro || estado.festa.completo || estado.festa.parou) return;
   }

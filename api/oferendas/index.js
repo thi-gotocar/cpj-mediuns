@@ -31,7 +31,7 @@ import { PAGAMENTO_KEYS, ENTREGA_KEYS, grupoOferendaValido, abasOcultas, temAbaP
 import { respostaIemanja, acaoIemanja } from '../_lib/iemanja.js';
 import { respostaGuias, acaoGuias, fotoGuia, respostaPedidos, respostaDoacoes } from '../_lib/guias.js';
 import { webhookAsaas, respostaAsaas, acaoAsaas, buscaAsaas } from '../_lib/asaas.js';
-import { festaIemanja, acaoFesta } from '../_lib/festaIemanja.js';
+import { festaIemanja, acaoFesta, acaoFestaGeral } from '../_lib/festaIemanja.js';
 import { respostaOraculo, acaoOraculo, avisarPagos, agendaIcs } from '../_lib/oraculo.js';
 import { respostaConvites, acaoConvites } from '../_lib/convites.js';
 import { respostaEbook, respostaEbookAdmin, acaoEbook } from '../_lib/ebook.js';
@@ -142,6 +142,7 @@ export default rota({
     if (b.acao === 'guias') return acaoGuias(await exigir(req), b);
     if (b.acao === 'asaas') return acaoAsaas(await exigir(req), b);
     if (b.acao === 'festaIemanja') return acaoFesta(await exigir(req), b);   // aba Financeiro: interruptor, período e descrições
+    if (b.acao === 'festaGeral') return acaoFestaGeral(await exigir(req), b);   // sub-aba Iemanjá: bloco da festa também na aba Geral
     if (b.acao === 'oraculo') return acaoOraculo(await exigir(req), b);
     if (b.acao === 'convites') return acaoConvites(await exigir(req), b);
     if (b.acao === 'ebook') return acaoEbook(await exigir(req), b, res);

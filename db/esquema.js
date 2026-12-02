@@ -7538,4 +7538,27 @@ export const MIGRACOES = [
      return gratidao_publicada();
    end;
    $$`,
+  // ================================================== v211: Festa de Iemanjá também na aba Geral
+  // geral: interruptor "Mostrar na aba Geral" (sub-aba Iemanjá; começa desligado). Na Geral, só quem deve vê, com o botão de pagar.
+  `alter table festa_leitura add column if not exists geral boolean not null default false`,
+  `create or replace function festa_ler(p jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'varridoAte', l.varrido_ate, 'links', coalesce(l.links, '{}'::jsonb), 'atualizadoEm', l.atualizado_em,
+       'config', jsonb_build_object('ativo', coalesce(l.ativo, true), 'de', l.de, 'ate', l.ate, 'nomes', l.nomes,
+                   'pagarLink', l.pagar_link, 'pagarValor', l.pagar_valor::float8, 'geral', coalesce(l.geral, false)),
+       'cobrancas', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'customer', c.customer, 'tipo', c.tipo, 'status', c.status,
+                      'valor', c.valor::float8, 'vencimento', c.vencimento, 'pagoEm', c.pago_em, 'link', c.link) order by c.criado, c.id)
+                    from festa_cobrancas c where c.festa = p ->> 'festa'), '[]'::jsonb))
+       from (select 1) um left join festa_leitura l on l.festa = p ->> 'festa'
+   $$`,
+  // p = { festa, geral }
+  `create or replace function festa_geral(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     insert into festa_leitura (festa, geral) values (p ->> 'festa', (p ->> 'geral')::boolean)
+     on conflict (festa) do update set geral = excluded.geral;
+     return '{}'::jsonb;
+   end;
+   $$`,
 ];

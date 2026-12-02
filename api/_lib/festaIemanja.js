@@ -23,6 +23,8 @@
 //       está vendo, se está no cadastro: semCpf (sem CPF no Perfil, o pagamento não é ligado a ela), as faturas das próprias
 //       cobranças pendentes e, para quem só pagou o sinal, o link Parcial para pagar a diferença. Só o admin recebe sinal
 //       (quantas pessoas pagaram o sinal), estornados (quantas tiveram cobrança do sinal estornada) e a situação diferenca na lista; para os outros, ela sai como pendente.
+//   GET ...&geral=1 (aba Geral): com o bloco fora da Geral, só { admin, pagar, geral: false, soGeral: true }.
+//   POST /api/oferendas { acao: 'festaGeral', geral } — o bloco aparece também na aba Geral (só para quem deve, com o botão de pagar).
 //   POST /api/oferendas { acao: 'festaIemanja', ativo, de, ate, integral, parcial, pagarLink, pagarValor } — salva; período ou descrição diferente
 //       apaga o que já foi lido e a próxima leitura recomeça do início do período.
 //   Salvar: ASAAS → Editar.
@@ -81,6 +83,8 @@ function configDe(c = {}) {
     nomes: { ...PADRAO.nomes, ...Object.fromEntries(TIPOS.filter((t) => c.nomes?.[t]).map((t) => [t, c.nomes[t]])) },
     // Sem nada gravado vale o padrão; gravado vazio ('') tira o botão.
     pagarLink: c.pagarLink ?? PADRAO.pagarLink, pagarValor: c.pagarValor ?? PADRAO.pagarValor,
+    // geral: o bloco aparece também na aba Geral, só para quem deve (começa desligado).
+    geral: c.geral === true,
   };
 }
 
@@ -197,7 +201,9 @@ export async function festaIemanja(eu, query = {}) {
   const cfg = configDe(leitura.config);
   // pagar: o botão para a pessoa pagar (link fixo do ASAAS, o mesmo para todos).
   const pagar = cfg.pagarLink ? { link: cfg.pagarLink, valor: cfg.pagarValor || 0 } : null;
-  const base = admin ? { admin: true, config: cfg, podeEditar: pode(eu, 'asaas:editar'), pagar } : { admin: false, pagar };
+  const base = admin ? { admin: true, config: cfg, podeEditar: pode(eu, 'asaas:editar'), pagar, geral: cfg.geral } : { admin: false, pagar, geral: cfg.geral };
+  // Pedido da aba Geral (?geral=1) com o bloco fora da Geral: responde só isso, sem ler nada (soGeral: as outras abas pedem de novo).
+  if (query.geral === '1' && !cfg.geral) return { ...base, soGeral: true };
   if (!cfg.ativo) return { ...base, desligado: true };
 
   const fim = [hojeBR(), cfg.ate].sort()[0];
@@ -293,4 +299,12 @@ export async function acaoFesta(eu, b) {
   const recomecar = antes.de !== de || antes.ate !== ate || TIPOS.some((t) => norm(antes.nomes[t]) !== norm(nomes[t]));
   await db.rpc('festa_config', { festa: FESTA, ativo: b.ativo, de, ate, nomes, pagarLink, pagarValor, recomecar });
   return { ok: true, recomecou: recomecar };
+}
+
+// Interruptor "Mostrar na aba Geral" (sub-aba Iemanjá; ASAAS → Editar).
+export async function acaoFestaGeral(eu, b) {
+  if (!pode(eu, 'asaas:editar')) throw new HttpError(403, 'Seu perfil só pode olhar a aba ASAAS.');
+  if (typeof b.geral !== 'boolean') throw new HttpError(400, 'Informe se o bloco aparece na aba Geral.');
+  await db.rpc('festa_geral', { festa: FESTA, geral: b.geral });
+  return { ok: true, geral: b.geral };
 }

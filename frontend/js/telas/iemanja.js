@@ -8,7 +8,7 @@ import { gerarImagemPessoas, gerarImagemOferenda, gerarImagemResumo } from '../i
 import { dataBR, faixaPct, textoEntrega, qtdTxt, qtdAntes, situacao, arred, passoLevar, responsaveisItem } from '/shared/oferendas.js';
 import { U, Dia, camposItem, listaItens, textoCompartilhar, blocoDetalhes, salvarDetalhes } from './oferendaComum.js';
 import { ICONE_WHATS } from './giraComum.js';
-import { cardFesta, cliques as cliquesFesta } from './festaIemanja.js';
+import { cardFesta, cliques as cliquesFesta, mudancas as mudancasFesta } from './festaIemanja.js';
 
 // sel: o que está escolhido nos combos de Associar e Trocar (para um redesenho não apagar);
 // escolha: janela "de qual oferenda?" das listas de pessoas ou de itens.
@@ -870,6 +870,7 @@ export async function enviar(form) {
 }
 
 export const mudancas = {
+  ...mudancasFesta,
   iemtrcampo(t) { if (ui.novoTransp) ui.novoTransp[t.dataset.campo] = t.value; },
   // Combos de Associar e Trocar (bloco ADMIN ROOT): guarda a escolha; trocar a primeira pessoa limpa a segunda.
   iemsel(t) {
