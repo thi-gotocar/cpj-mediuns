@@ -18,6 +18,13 @@ export function esc(s) {
 }
 
 let toastT;
+// Bloco privado no "Ver como" do root (o Diário): o quadro aparece no lugar, desfocado, sem nenhum dado da pessoa.
+export function quadroPrivado(nome) {
+  const linhas = [90, 60, 75, 40, 85, 55].map((w) => `<span class="vc-pv-l" style="width:${w}%"></span>`).join('');
+  return `<section class="panel"><div class="card vc-privado" role="note"><div class="vc-pv-fundo" aria-hidden="true">${linhas}</div>
+    <div class="vc-pv-msg"><span class="vc-pv-ico" aria-hidden="true">🔒</span><b>Conteúdo privado${nome ? ' de ' + esc(nome) : ''}</b><span class="muted">O diário é só da pessoa: no "Ver como" ele aparece fechado.</span></div></div></section>`;
+}
+
 export function toast(m) {
   const t = document.getElementById('toast');
   t.textContent = m;

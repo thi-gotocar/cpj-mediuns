@@ -224,10 +224,14 @@ aoMudar(render);
 // Popup de destaque de um PDF (ligado no cadastro de PDFs da aba Compras): por cima de qualquer aba, para todos; o
 // módulo só é baixado quando há destaque.
 function popupEbook() {
-  if (!estado.me?.ebook?.destaque || estado.verComo) return '';
+  if (!estado.me?.ebook?.destaque) return '';
   if (!TELAS.ebook) { telaDe('ebook').then(render).catch(() => {}); return ''; }
   return TELAS.ebook.renderPopup();
 }
+
+// "Ver como" do root: a tela é a da pessoa, mas o que grava (ou abre o link pessoal do calendário) só avisa.
+const SO_OLHAR = new Set(['vitrinecomprar', 'cvgresp', 'galcurtir', 'galenviar', 'galexcluir', 'ebcomprar', 'ebpagar', 'evscal']);
+const avisoSoOlhar = () => toast('Vendo como outra pessoa: só para olhar.');
 
 // ---------- início ----------
 async function iniciar() {
@@ -408,9 +412,11 @@ main.addEventListener('click', async (e) => {
   if (e.target.closest('[data-conta="esqueci"]')) { telaLogin = 'esqueci'; erroLogin = ''; render(); return; }
   // Diário: tocar na barra de energia sem arrastar também marca (o change não dispara quando o valor não muda).
   if (prefs.tab === 'diario' && e.target.dataset.act === 'dienslide') { TELAS.diario.mudancas.dienslide(e.target); return; }
+  if (estado.verComo && e.target.closest('.di-gal-subir')) { e.preventDefault(); avisoSoOlhar(); return; }
   const el = e.target.closest('[data-act]');
   if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
   const a = el.dataset.act;
+  if (estado.verComo && SO_OLHAR.has(a)) { avisoSoOlhar(); return; }
   if (a === 'askdel') { estado.confirm = el.dataset.k; render(); return; }
   estado.confirm = null;
   if (a === 'goto') { prefs.tab = el.dataset.tab; salvarPrefs(); render(); window.scrollTo(0, 0); return; }
