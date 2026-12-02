@@ -31,7 +31,7 @@ function partesDescricao(d) {
 // fechado: o × do popup (volta na próxima abertura). comprando: o PDF do popup em que a pessoa tocou em Comprar (o popup
 // segue até o download). janela: o PDF com a janela de compra aberta. confirmar: id do PDF
 // com o "download é uma vez só" à vista. mais: PDFs com a descrição inteira aberta. edit: o PDF em edição (root).
-const ui = { fechado: null, comprando: null, janela: null, enviando: false, baixando: false, confirmar: null, mais: new Set(), ultimo: {},
+const ui = { fechado: new Set(), comprando: null, janela: null, enviando: false, baixando: false, confirmar: null, mais: new Set(), ultimo: {},
   admAberto: false, edit: null, capa: undefined, envio: null, excluir: null };
 
 // ---------- conferência do pagamento (com o Pix à vista, por até 10 min; ritmo em conferirPagamentoAos) ----------
@@ -125,7 +125,7 @@ function anuncio(p) {
 const quemVe = () => String(estado.verComo || '');
 export function renderPopup() {
   const id = ui.comprando || estado.me?.ebook?.destaque;
-  if (ui.fechado === quemVe() || !id) return '';
+  if (ui.fechado.has(quemVe()) || !id) return '';
   const E = estado.ebook;
   if (!E) { carregarEbook(); return ''; }
   const p = produto(id);
@@ -258,7 +258,7 @@ async function enviando(fn) {
 }
 
 export const cliques = {
-  ebfechar: () => { ui.fechado = quemVe(); ui.comprando = null; ui.confirmar = null; conferir(false); avisar(); },
+  ebfechar: () => { ui.fechado.add(quemVe()); ui.comprando = null; ui.confirmar = null; conferir(false); avisar(); },
   ebcomprar: (el) => { ui.comprando = el.dataset.id; if (estado.ebook?.erro) estado.ebook = null; avisar(); },
   ebabrir: (el) => { ui.janela = el.dataset.id; ui.confirmar = null; avisar(); },
   ebjanelafechar: () => { ui.janela = null; ui.confirmar = null; conferir(false); avisar(); },
