@@ -946,6 +946,7 @@ body.deslogado .rodape{display:none}
 .evs-sem{font-size:.66rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
 .evs-data b{font:700 1rem var(--f-display);font-variant-numeric:tabular-nums}
 .evs-nome{flex:1 1 auto;min-width:0;font-weight:600;overflow-wrap:break-word}
+.evs-conv{display:block;padding:2px 0 0;min-height:0;font-weight:600}
 .evs-l.hoje{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 10%,var(--bg))}
 .evs-l.hoje .evs-data{background:var(--gold);color:var(--surface)}
 /* aba Eventos */
@@ -3046,14 +3047,8 @@ button.am-vou-tg{text-decoration:underline dotted;text-underline-offset:3px}
 .cvg-bt.vou.sel{background:var(--ok);border-color:var(--ok);color:var(--accent-ink)}
 .cvg-bt.nao.sel{background:var(--off-soft);border-color:var(--off);color:var(--off)}
 .cvg-st{margin:0;font-size:.88rem;text-align:center}
-.cvg-st.vou{color:var(--ok);font-weight:700}
 .cvg-st.nao{color:var(--muted)}
 .cvg-mais{justify-self:center}
-.cvg-min{gap:4px;padding-top:12px;padding-bottom:6px}
-.cvg-min .cvg-ico{width:40px;height:40px;font-size:1.3rem}
-.cvg-min .cvg-tit{flex:1}
-.cvg-min .cvg-nome{font-size:1.05rem}
-.cvg-vou{flex:none;padding:4px 10px;border-radius:999px;background:var(--ok);color:var(--accent-ink);font-size:.85rem;font-weight:700}
 .cv-desc{margin:0;white-space:pre-line;line-height:1.45}
 .cv-desc-campo textarea{resize:vertical}
 .cv-geral-sw{margin-left:auto}

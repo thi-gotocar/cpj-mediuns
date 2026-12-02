@@ -48,10 +48,19 @@ export function cardSemana({ ocultarAvisos = false, amaci = false, gira = null }
     ${cadAberto ? `<div class="evs-cadastro ev-grupo" data-tela="eventos">${blocosEventos(true)}${blocoTipos()}</div>` : ''}
     ${lista.length ? `<div class="evs-lista">${lista.map((e) => { if (e === itemGira) return gira.html; if (destaque.has(e.id)) return caixaAmaci(e, hj); const [k, rot] = tipo(e); return `<div class="evs-l${e.data === hj ? ' hoje' : ''}">
         <span class="evs-data"><span class="evs-sem">${semana(e.data)}</span><b>${dataCurta(e.data)}</b></span>
-        <span class="evs-nome">${e.niver ? '<span class="evs-niver" aria-hidden="true">🎈🎂</span> ' : ''}${esc(e.nome)}</span>
+        <span class="evs-nome">${e.niver ? '<span class="evs-niver" aria-hidden="true">🎈🎂</span> ' : ''}${esc(e.nome)}${verConvite(e)}</span>
         <span class="evs-tipo ${k}">${rot}</span></div>`; }).join('')}</div>`
       : '<p class="muted" style="margin:0;font-size:.88rem">Nenhum evento cadastrado.</p>'}
     ${mais}${estado.verComo ? '' : calendarioCelular()}</div>`;
+}
+
+// Evento com convite na sub-aba Eventos na mesma data (ex.: a confraternização): "Ver mais ›" abre o convite lá
+// (o mesmo + infos do bloco do convite). Usa os convites já lidos para a Geral; sem eles, não aparece.
+function verConvite(e) {
+  if (e.niver || e.orixa) return '';
+  const cs = (estado.cvGeral?.eventos || []).filter((c) => c.data === e.data);
+  const c = cs.find((x) => x.nome.trim().toLowerCase() === String(e.nome).trim().toLowerCase()) || cs[0];
+  return c ? `<button type="button" class="btn link small evs-conv" data-act="cvgmais" data-id="${esc(c.id)}">Ver mais ›</button>` : '';
 }
 
 // No fim do card (aberto pelo 📲 do cabeçalho, com ou sem o Ver mais): assinar os eventos no calendário do celular (o link é de quem está logado: alunos veem os da turma).
@@ -170,9 +179,7 @@ export function cardCompromissos() {
 // Eventos da sub-aba Eventos marcados "Mostrar na aba Geral" (ex.: a confraternização), de hoje em diante: um bloco
 // com ícone, data, nome, a descrição do evento, Vou / Não vou (só quem é da corrente responde) e + infos, que abre o
 // evento na aba Eventos. Quem não vê a sub-aba Eventos não vê o bloco.
-// Quem já confirmou (Vou) vê o convite compacto (data, nome e ✓ Vou); Ver mais abre o card inteiro (cvgAbertos).
-const cvgAbertos = new Set();
-export function alternarCvg(id) { if (cvgAbertos.has(id)) cvgAbertos.delete(id); else cvgAbertos.add(id); }
+// Quem já confirmou (Vou) não vê mais o bloco aqui (o evento continua na sub-aba Eventos).
 export function cardEventosGeral() {
   const C = estado.cvGeral;
   if (C == null) { carregarCvGeral(); return ''; }
@@ -180,21 +187,15 @@ export function cardEventosGeral() {
   return (C.eventos || []).filter((e) => e.geral && e.data >= hj).map((e) => {
     const minha = C.eu && e.pessoas.find((p) => p.chave === C.eu.chave);
     const r = minha?.resposta === 'desisti' ? 'nao' : minha?.resposta || '';
+    if (r === 'vou') return '';
     const quando = e.data === hj ? 'Hoje' : dLong(e.data).replace(/^./, (c) => c.toUpperCase());
-    if (r === 'vou' && !cvgAbertos.has(e.id)) {
-      return `<div class="card cvg cvg-min"><div class="cvg-top"><span class="cvg-ico" aria-hidden="true">🎉</span>
-        <div class="cvg-tit"><p class="cvg-data">${esc(quando)}</p><h2 class="cvg-nome">${esc(e.nome)}</h2></div>
-        <span class="cvg-vou">✓ Vou</span></div>
-        <button type="button" class="btn link cvg-mais" data-act="cvgver" data-id="${e.id}" aria-expanded="false">Ver mais</button></div>`;
-    }
     const bt = (k, rot) => `<button type="button" class="btn cvg-bt ${k}${r === k ? ' sel' : ''}" data-act="cvgresp" data-id="${e.id}" data-v="${k}" aria-pressed="${r === k}">${rot}</button>`;
-    const status = r === 'vou' ? '<p class="cvg-st vou">✓ Presença confirmada. Te esperamos!</p>' : r === 'nao' ? '<p class="cvg-st nao">Você avisou que não vai.</p>' : '';
+    const status = r === 'nao' ? '<p class="cvg-st nao">Você avisou que não vai.</p>' : '';
     return `<div class="card cvg"><div class="cvg-top"><span class="cvg-ico" aria-hidden="true">🎉</span>
         <div class="cvg-tit"><p class="cvg-data">${esc(quando)}</p><h2 class="cvg-nome">${esc(e.nome)}</h2></div></div>
       ${e.descricao ? `<p class="cvg-desc">${esc(e.descricao)}</p>` : ''}
       ${C.eu ? `<div class="cvg-bts">${bt('vou', '🙌 Vou')}${bt('nao', 'Não vou')}</div>${status}` : ''}
-      <button type="button" class="btn link cvg-mais" data-act="cvgmais" data-id="${e.id}">+ infos</button>
-      ${r === 'vou' ? `<button type="button" class="btn link cvg-mais" data-act="cvgver" data-id="${e.id}" aria-expanded="true">Ver menos</button>` : ''}</div>`;
+      <button type="button" class="btn link cvg-mais" data-act="cvgmais" data-id="${e.id}">+ infos</button></div>`;
   }).join('');
 }
 

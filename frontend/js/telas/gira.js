@@ -12,7 +12,7 @@ import { aniversariantesDoDia, rotuloTipo } from '/shared/eventos.js';
 import { htmlStatus, abertos, cabDobra, caixaPendente, ICONE_WHATS } from './giraComum.js';
 import { blocoEu } from './giraEu.js';
 import { sugAbertas, blocoSugestao } from './giraSugestao.js';
-import { cardSemana, cardOracoes, cardAulaCurimba, cardCompromissos, cardVitrine, cardEventosGeral, alternarCvg, linkEventosCal } from './giraTopo.js';
+import { cardSemana, cardOracoes, cardAulaCurimba, cardCompromissos, cardVitrine, cardEventosGeral, linkEventosCal } from './giraTopo.js';
 import { api } from '../api.js';
 import { blocoAusPrevia, avisoEntidade, contagemPresentes } from './giraInformacoes.js';
 import { duplasAbertas, botaoDobrar, acoesSorteio, tituloSorteio, confirmaSorteio, confirmaRemenajo, titDobra } from './giraEscala.js';
@@ -720,7 +720,6 @@ export const cliques = {
       toast(el.dataset.v === 'vou' ? 'Que bom! Você está na lista.' : 'Anotado: você não vai.');
     } catch (e) { toast(e.message); } finally { estado.cvgEnviando = false; avisar(); }
   },
-  cvgver(el) { alternarCvg(el.dataset.id); avisar(); },
   cvgmais(el) {
     Object.assign(estado, { cvAbrir: el.dataset.id, ofAbaConvites: true });
     const aba = document.querySelector('[data-tab="oferendas"]');
