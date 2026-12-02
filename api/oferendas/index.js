@@ -94,7 +94,7 @@ async function respostaOferendas(eu, oferendas, abas, total, anteriores) {
 // Blocos da aba Geral (Seus compromissos, eventos e vitrine das Compras), que eram três pedidos logo depois da abertura:
 // vão num só, com uma conferência da sessão. ?partes=oferendas,convites,guias diz quais o app quer; cada parte responde
 // como a rota própria, e a que falha (sem permissão, sub-aba oculta) volta { erro } sem derrubar as outras.
-const PARTES_GERAL = { convites: respostaConvites, guias: respostaGuias, galeria };
+const PARTES_GERAL = { convites: respostaConvites, guias: respostaGuias, galeria, festa: (eu) => festaIemanja(eu, { geral: '1' }) };
 async function respostaGeral(req) {
   const partes = new Set(String(req.query.partes || '').split(','));
   const [eu, ...leitura] = await exigirComLeitura(req, null, () => (partes.has('oferendas') ? leiturasOferendas(false) : []));

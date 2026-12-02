@@ -615,8 +615,14 @@ export async function carregarAsaas() {
 // Quem não é admin pede uma vez só: o servidor devolve a leitura guardada ou faz uma leitura curta.
 // geral: pedido da aba Geral (com o bloco fora da Geral, o servidor não lê nada e responde soGeral).
 export async function carregarFesta(forcar = false, geral = false) {
+  // Aba Geral: um pedido só, junto com os outros blocos da Geral (o servidor não lê o ASAAS por aqui).
+  if (geral) {
+    try { estado.festa = await pedirNaGeral('festa'); } catch (e) { estado.festa = { erro: e.message }; }
+    avisar();
+    return;
+  }
   for (let i = 0; i < 15; i++) {
-    try { estado.festa = await api('GET', '/oferendas?lista=festaIemanja' + (forcar && i === 0 ? '&atualizar=1' : '') + (geral ? '&geral=1' : '')); } catch (e) { estado.festa = { erro: e.message }; }
+    try { estado.festa = await api('GET', '/oferendas?lista=festaIemanja' + (forcar && i === 0 ? '&atualizar=1' : '')); } catch (e) { estado.festa = { erro: e.message }; }
     avisar();
     if (!estado.festa.admin || estado.festa.erro || estado.festa.completo || estado.festa.parou) return;
   }

@@ -23,7 +23,8 @@
 //       está vendo, se está no cadastro: semCpf (sem CPF no Perfil, o pagamento não é ligado a ela), as faturas das próprias
 //       cobranças pendentes e, para quem só pagou o sinal, o link Parcial para pagar a diferença. Só o admin recebe sinal
 //       (quantas pessoas pagaram o sinal), estornados (quantas tiveram cobrança do sinal estornada) e a situação diferenca na lista; para os outros, ela sai como pendente.
-//   GET ...&geral=1 (aba Geral): com o bloco fora da Geral, só { admin, pagar, geral: false, soGeral: true }.
+//   GET ...&geral=1 (aba Geral, no lote ?lista=geral&partes=festa): com o bloco fora da Geral, só { admin, pagar, geral: false,
+//       soGeral: true }; ligado, a resposta de sempre, mas só com o que está guardado (nunca lê o ASAAS).
 //   POST /api/oferendas { acao: 'festaGeral', geral } — o bloco aparece também na aba Geral (só para quem deve, com o botão de pagar).
 //   POST /api/oferendas { acao: 'festaIemanja', ativo, de, ate, integral, parcial, pagarLink, pagarValor } — salva; período ou descrição diferente
 //       apaga o que já foi lido e a próxima leitura recomeça do início do período.
@@ -211,7 +212,9 @@ export async function festaIemanja(eu, query = {}) {
   const fresca = !!leitura.atualizadoEm && Date.now() - Date.parse(leitura.atualizadoEm) < VALIDADE_MS && chegou(leitura.varridoAte);
   const forcar = admin && query.atualizar === '1';
   let ler = forcar;
-  if (!fresca && !forcar) ler = !!(await db.rpc('festa_reservar', { festa: FESTA }))?.ok;
+  // Aba Geral (vai no lote dos blocos da Geral): nunca lê o ASAAS, para não segurar o lote; usa o que está guardado,
+  // que a sub-aba Iemanjá e o Financeiro atualizam (leitura de 10 em 10 min).
+  if (!fresca && !forcar && query.geral !== '1') ler = !!(await db.rpc('festa_reservar', { festa: FESTA }))?.ok;
   let novas = [];
   let varredura = { completo: chegou(leitura.varridoAte), varridoAte: leitura.varridoAte || null, erro: '' };
   let avisos = [];
