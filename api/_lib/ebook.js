@@ -3,7 +3,7 @@
 //   GET  /api/oferendas?lista=ebookAdmin           root: todos os PDFs (arquivo, Visível, Destaque) e as compras de cada um
 //   POST /api/oferendas { acao: 'ebook', op, produtoId, ... }
 //     todos: pagar { produtoId, nome, email, cpf? } · cancelar { produtoId } (antes de pagar) · baixar { produtoId } → o PDF, uma vez
-//     root:  salvar { id?, titulo, descricao, valor, visivel, popup, capa? } · excluir { id } · liberar { id } (mais um download)
+//     root:  salvar { id?, tipo ('pdf' | 'link' | 'aviso'), titulo, descricao, valor, link, visivel, popup, capa? } · excluir { id } · liberar { id } (mais um download)
 //            pdfParte { produtoId, versao, parte, dados (base64) } · pdfUsar { produtoId, versao, partes, nome }
 // Comprar segue a aba Compras: precisa ver a aba (perfil e "Aba visível para todos"), salvo o PDF em destaque no popup
 // (para todos, como o e-book); quem entra pelo nome precisa ter senha.
@@ -13,7 +13,7 @@ import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
 import { chavePessoa } from '../../shared/ervas.js';
 import { EBOOK_PARTE, EBOOK_MAX, PDF_TITULO_MAX, PDF_DESCRICAO_MAX, PDF_VALOR_MAX, PDF_CAPA_MAX, emailValidoEbook, textosMarca, arquivoPdf } from '../../shared/ebook.js';
-import { configurado as asaasConfigurado, cobrarAvulso, conferirPagamento, cancelarNoAsaas, conferirReservas } from './asaas.js';
+import { configurado as asaasConfigurado, cobrarAvulso, conferirPagamento, cancelarNoAsaas, conferirReservas, chamarAsaas } from './asaas.js';
 import { semSenha } from './guias.js';
 import { marcarPdf, paginasPdf, ErroPdf } from './ebookPdf.js';
 
@@ -99,19 +99,55 @@ export async function respostaEbookAdmin(eu) {
   return db.rpc('ebook_admin');
 }
 
+// Cadastro de pop up: tipo 'pdf' (o app cobra o valor), 'link' (o botão abre um link de pagamento já criado no ASAAS;
+// título, descrição e valor vêm do próprio link, lidos no ASAAS a cada salvar, e o banco cria/atualiza o item dele no
+// grupo Axé das Compras) ou 'aviso' (só o popup, sem cobrança).
+const TIPOS = ['pdf', 'link', 'aviso'];
+const LINK_ASAAS = /^https:\/\/(www\.|sandbox\.)?asaas\.com\/[A-Za-z0-9/_-]+$/;
 function dadosProduto(b) {
-  const titulo = texto(b.titulo, 'o título', 2, PDF_TITULO_MAX);
-  const descricao = String(b.descricao ?? '').replace(/\r/g, '').trim();
-  if (descricao.length > PDF_DESCRICAO_MAX) throw new HttpError(400, `A descrição pode ter até ${PDF_DESCRICAO_MAX} letras.`);
-  const valor = Math.round(Number(String(b.valor ?? '').replace(',', '.')) * 100) / 100;
-  if (!Number.isFinite(valor) || valor < 1 || valor > PDF_VALOR_MAX) throw new HttpError(400, 'Informe o valor (de R$ 1,00 a R$ 10.000,00).');
-  const d = { titulo, descricao, valor, visivel: b.visivel === true, popup: b.popup === true };
+  const tipo = b.tipo ?? 'pdf';
+  if (!TIPOS.includes(tipo)) throw new HttpError(400, 'Tipo inválido.');
+  const link = tipo === 'link' ? String(b.link ?? '').trim() : '';
+  if (tipo === 'link' && !LINK_ASAAS.test(link)) throw new HttpError(400, 'Cole o link de pagamento do ASAAS (https://www.asaas.com/...).');
+  const d = { tipo, link, visivel: b.visivel === true, popup: b.popup === true };
+  if (tipo !== 'link') {
+    d.titulo = texto(b.titulo, 'o título', 2, PDF_TITULO_MAX);
+    d.descricao = String(b.descricao ?? '').replace(/\r/g, '').trim();
+    if (d.descricao.length > PDF_DESCRICAO_MAX) throw new HttpError(400, `A descrição pode ter até ${PDF_DESCRICAO_MAX} letras.`);
+    d.valor = null;
+    if (tipo === 'pdf') {
+      d.valor = Math.round(Number(String(b.valor ?? '').replace(',', '.')) * 100) / 100;
+      if (!Number.isFinite(d.valor) || d.valor < 1 || d.valor > PDF_VALOR_MAX) throw new HttpError(400, 'Informe o valor (de R$ 1,00 a R$ 10.000,00).');
+    }
+  }
   if ('capa' in b) {
     const capa = String(b.capa ?? '');
     if (capa && (capa.length > PDF_CAPA_MAX || !/^[A-Za-z0-9+/]+=*$/.test(capa))) throw new HttpError(400, 'Capa inválida.');
     d.capa = capa;
   }
   return d;
+}
+
+// Título, descrição e valor do link de pagamento (GET /paymentLinks/<código>; o código vem depois de /c/ no endereço).
+// Procura na conta A e, se não achar, na B (quando ligada).
+async function dadosDoLink(link) {
+  const id = (link.match(/\/c\/([A-Za-z0-9_-]+)/) || [])[1];
+  if (!id) throw new HttpError(400, 'Não achei o código no link (o endereço do link de pagamento tem /c/<código>).');
+  const contas = ['ASAAS', 'ASAAS2'].filter((c) => process.env[c + '_API_KEY']);
+  if (!contas.length) throw new HttpError(503, 'O ASAAS não está configurado na Vercel.');
+  let l = null;
+  for (const conta of contas) {
+    try { l = await chamarAsaas(conta, 'GET', `/paymentLinks/${encodeURIComponent(id)}`, null, 5000); } catch (e) {
+      if (e.status === 502) throw e;
+    }
+    if (l?.id) break;
+  }
+  if (!l?.id || l.deleted) throw new HttpError(400, 'Não achei este link de pagamento no ASAAS.');
+  if (l.active === false) throw new HttpError(400, 'Este link de pagamento está desativado no ASAAS.');
+  const titulo = String(l.name || '').replace(/\s+/g, ' ').trim().slice(0, PDF_TITULO_MAX);
+  if (titulo.length < 2) throw new HttpError(400, 'O link de pagamento está sem nome no ASAAS.');
+  const v = Math.round(Number(l.value) * 100) / 100;
+  return { titulo, descricao: String(l.description || '').replace(/\r/g, '').trim().slice(0, PDF_DESCRICAO_MAX), valor: v > 0 ? v : null };
 }
 
 const VERSAO = /^[0-9a-z]{8,32}$/;
@@ -150,7 +186,11 @@ export async function acaoEbook(eu, b, res) {
   }
   if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root pode fazer isso.');
   switch (b.op) {
-    case 'salvar': return db.rpc('ebook_produto_salvar', { ...(b.id ? { id: validarId(b.id, 'PDF') } : {}), ...dadosProduto(b) });
+    case 'salvar': {
+      const d = dadosProduto(b);
+      if (d.tipo === 'link') Object.assign(d, await dadosDoLink(d.link));
+      return db.rpc('ebook_produto_salvar', { ...(b.id ? { id: validarId(b.id, 'PDF') } : {}), ...d });
+    }
     case 'excluir': return db.rpc('ebook_produto_excluir', { id: validarId(b.id, 'PDF') });
     case 'liberar': return db.rpc('ebook_liberar', { id: validarId(b.id, 'Compra') });
     case 'pdfParte': {

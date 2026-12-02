@@ -7561,4 +7561,163 @@ export const MIGRACOES = [
      return '{}'::jsonb;
    end;
    $$`,
+  // ================================================== v212: Cadastro de pop up — PDF, link de pagamento ou aviso
+  // tipo 'pdf' (como antes: o app cobra o valor e o download sai com a marca), 'link' (sem arquivo: o botão abre um link
+  // de pagamento já criado no ASAAS; o valor é só mostrado, e pode ficar vazio) ou 'aviso' (sem arquivo nem cobrança: só o
+  // popup). Pronto para ligar Visível e Destaque: o PDF com arquivo; o link com o link; o aviso sempre (e só no popup).
+  `alter table ebook_produtos add column if not exists tipo text not null default 'pdf' check (tipo in ('pdf', 'link', 'aviso'))`,
+  `alter table ebook_produtos add column if not exists link text not null default ''`,
+  `alter table ebook_produtos alter column valor drop not null`,
+  `create or replace function ebook_pronto(x ebook_produtos)
+   returns boolean language sql immutable as $$
+     select case x.tipo when 'pdf' then x.pdf is not null when 'link' then x.link <> '' else true end
+   $$`,
+  `create or replace function ebook_produto_json(x ebook_produtos, admin boolean)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object('id', x.id, 'tipo', x.tipo, 'titulo', x.titulo, 'descricao', x.descricao, 'valor', x.valor, 'capa', x.capa,
+       'link', nullif(x.link, ''), 'paginas', (x.pdf ->> 'paginas')::int, 'temPdf', x.pdf is not null, 'visivel', x.visivel, 'popup', x.popup)
+       || case when admin then jsonb_build_object('cobranca', x.cobranca, 'pdf', x.pdf - 'versao') else '{}'::jsonb end
+   $$`,
+  `create or replace function ebook_me(p jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'destaque', (select x.id from ebook_produtos x where x.popup and x.visivel and ebook_pronto(x)
+                      and not exists (select 1 from ebook_compras c where c.produto_id = x.id and c.chave = p ->> 'chave' and c.status = 'paga')
+                    order by x.ordem, x.criado_em limit 1),
+       'comprou', exists (select 1 from ebook_compras where chave = p ->> 'chave' and status <> 'cancelada'))
+   $$`,
+  // Na lista: os PDFs e links à venda; o aviso só vem quando está no popup (a tela não o põe na lista das Compras).
+  `create or replace function ebook_tela(p jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'contato', ebook_contato(p ->> 'chave'),
+       'cliente', exists (select 1 from asaas_clientes where chave = p ->> 'chave' and conta = 'A'),
+       'cpf', exists (select 1 from pessoas_cpf where left(p ->> 'chave', 2) = 'p:' and pessoa_id::text = substr(p ->> 'chave', 3))
+           or exists (select 1 from alunos_cpf where left(p ->> 'chave', 2) = 'a:' and aluno_id::text = substr(p ->> 'chave', 3)),
+       'produtos', coalesce((select jsonb_agg(ebook_produto_json(x, false) || jsonb_build_object('compra', ebook_json(c, true)) order by x.ordem, x.criado_em)
+          from ebook_produtos x left join ebook_compras c on c.produto_id = x.id and c.chave = p ->> 'chave' and c.status <> 'cancelada'
+         where (x.visivel and ebook_pronto(x) and (x.tipo <> 'aviso' or x.popup)) or c.id is not null), '[]'::jsonb))
+   $$`,
+  // Compra só de PDF (link e aviso não passam pelo app).
+  `create or replace function ebook_dados(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v ebook_compras%rowtype;
+   begin
+     select * into v from ebook_compras where chave = p ->> 'chave' and produto_id = (p ->> 'produtoId')::uuid and status <> 'cancelada' for update;
+     if not found then
+       if not exists (select 1 from ebook_produtos where id = (p ->> 'produtoId')::uuid and tipo = 'pdf' and visivel and pdf is not null) then
+         raise exception using errcode = 'SM404', message = 'Este PDF não está à venda.';
+       end if;
+       insert into ebook_compras (chave, produto_id, nome, email) values (p ->> 'chave', (p ->> 'produtoId')::uuid, p ->> 'nome', p ->> 'email') returning * into v;
+     elsif v.status = 'paga' then
+       raise exception 'Você já comprou este PDF. Ele está na aba Compras.';
+     else
+       update ebook_compras set nome = p ->> 'nome', email = p ->> 'email' where id = v.id;
+     end if;
+     return jsonb_build_object('id', v.id);
+   end;
+   $$`,
+  // Link de pagamento do pop up vira também um item do grupo Axé das Compras (o grupo com esse nome, sem diferença de
+  // maiúscula e acento): título, capa, valor e Visível acompanham o pop up a cada salvar; o botão do item abre o link
+  // (guias_itens.link) e não gera pedido (quantidade 0). Trocar o tipo ou excluir o pop up apaga o item (se não tiver pedido).
+  `alter table guias_itens add column if not exists link text not null default ''`,
+  `alter table ebook_produtos add column if not exists item_id uuid references guias_itens(id) on delete set null`,
+  `create or replace function ebook_item_axe(p_id uuid)
+   returns void language plpgsql as $$
+   declare
+     x ebook_produtos%rowtype;
+     v_grupo uuid;
+     v_item uuid;
+   begin
+     select * into x from ebook_produtos where id = p_id;
+     if not found then return; end if;
+     v_item := x.item_id;
+     if v_item is not null and not exists (select 1 from guias_itens where id = v_item) then v_item := null; end if;
+     if x.tipo <> 'link' then
+       if v_item is not null then
+         delete from guias_itens where id = v_item and not exists (select 1 from guias_linhas where item_id = v_item);
+         update ebook_produtos set item_id = null where id = x.id;
+       end if;
+       return;
+     end if;
+     select id into v_grupo from guias_grupos
+      where translate(lower(btrim(descricao)), 'áàâãéêíóôõúç', 'aaaaeeiooouc') = 'axe' order by criado_em limit 1;
+     if v_grupo is null then raise exception 'Crie o grupo Axé na aba Compras: o link de pagamento entra como item dele.'; end if;
+     if v_item is null then
+       insert into guias_itens (grupo_id, descricao, foto, quantidade, valor, visivel, link)
+       values (v_grupo, left(x.titulo, 120), x.capa, 0, coalesce(x.valor, 0), x.visivel, x.link) returning id into v_item;
+       update ebook_produtos set item_id = v_item where id = x.id;
+     else
+       update guias_itens set descricao = left(x.titulo, 120), foto = x.capa, quantidade = 0, valor = coalesce(x.valor, 0),
+         visivel = x.visivel, link = x.link where id = v_item;
+     end if;
+   end;
+   $$`,
+  `create or replace function ebook_produto_excluir(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_item uuid := (select item_id from ebook_produtos where id = (p ->> 'id')::uuid);
+   begin
+     if exists (select 1 from ebook_compras where produto_id = (p ->> 'id')::uuid and status <> 'cancelada') then
+       raise exception 'Este PDF já tem compras: desligue o Visível para tirar da venda.';
+     end if;
+     delete from asaas_cobrancas where ebook_id in (select id from ebook_compras where produto_id = (p ->> 'id')::uuid) and status <> 'paga';
+     delete from ebook_produtos where id = (p ->> 'id')::uuid;
+     if v_item is not null then delete from guias_itens where id = v_item and not exists (select 1 from guias_linhas where item_id = v_item); end if;
+     return ebook_admin();
+   end;
+   $$`,
+  `create or replace function guias_estado(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'publicada', guias_publicada(),
+       'grupos', (select coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'descricao', g.descricao, 'visivel', g.visivel,
+           'aberto', guia_pedido_do_grupo(g.id),
+           'itens', (select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'descricao', i.descricao,
+                       'fotoV', i.foto_v, 'quantidade', i.quantidade,
+                       'valor', i.valor, 'visivel', i.visivel, 'cpj', i.cpj, 'doacao', i.doacao, 'geral', i.geral,
+                       'link', nullif(i.link, '')) order by i.criado_em), '[]'::jsonb)
+                     from guias_itens i where i.grupo_id = g.id)) order by g.criado_em), '[]'::jsonb)
+                  from guias_grupos g),
+       'pedidos', (select coalesce(jsonb_agg(jsonb_build_object('numero', pe.numero, 'criadoEm', pe.criado_em, 'encerradoEm', pe.encerrado_em,
+           'grupos', (select coalesce(jsonb_agg(jsonb_build_object('grupoId', pg.grupo_id, 'criadoEm', pg.criado_em, 'encerradoEm', pg.encerrado_em)), '[]'::jsonb)
+                      from guias_pedido_grupos pg where pg.pedido = pe.numero),
+           'linhas', (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'itemId', l.item_id, 'grupoId', l.grupo_id, 'descricao', l.descricao, 'valor', l.valor,
+                       'quantidade', l.quantidade, 'chave', l.chave, 'nome', l.nome, 'ok', l.ok, 'criadoEm', l.criado_em,
+                       'pago', l.pago_em is not null,
+                       'pix', case when l.pago_em is not null then null when c.status = 'criando' then 'pendente' else c.status end) order by lower(l.nome), l.criado_em), '[]'::jsonb)
+                      from guias_linhas l left join asaas_cobrancas c on c.id = l.cobranca_id
+                     where l.pedido = pe.numero and (not (p ? 'chave') or l.chave = p ->> 'chave'))) order by pe.numero desc), '[]'::jsonb)
+                   from guias_pedidos pe
+                  where not (p ? 'chave') or exists (select 1 from guias_linhas l2 where l2.pedido = pe.numero and l2.chave = p ->> 'chave')))
+   $$`,
+  // p = { id?, tipo, titulo, descricao, valor (null no link sem valor e no aviso), link, visivel, popup, capa? ('' apaga) }.
+  // O tipo não muda em PDF com compra. O aviso só existe no popup: Visível acompanha o Destaque.
+  `create or replace function ebook_produto_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v_id uuid := nullif(p ->> 'id', '')::uuid;
+     v_tipo text := coalesce(nullif(p ->> 'tipo', ''), 'pdf');
+   begin
+     if v_id is null then
+       insert into ebook_produtos (tipo, titulo, descricao, valor, link, ordem) values (v_tipo, p ->> 'titulo', p ->> 'descricao',
+         nullif(p ->> 'valor', '')::numeric, coalesce(p ->> 'link', ''), coalesce((select max(ordem) + 1 from ebook_produtos), 0)) returning id into v_id;
+     else
+       if exists (select 1 from ebook_produtos where id = v_id and tipo <> v_tipo)
+          and exists (select 1 from ebook_compras where produto_id = v_id and status <> 'cancelada') then
+         raise exception 'Este PDF já tem compras: o tipo não muda.';
+       end if;
+       update ebook_produtos set tipo = v_tipo, titulo = p ->> 'titulo', descricao = p ->> 'descricao', valor = nullif(p ->> 'valor', '')::numeric,
+         link = coalesce(p ->> 'link', '') where id = v_id;
+       if not found then raise exception using errcode = 'SM404', message = 'Item não encontrado.'; end if;
+     end if;
+     if p ? 'capa' then update ebook_produtos set capa = nullif(p ->> 'capa', '') where id = v_id; end if;
+     update ebook_produtos x set
+       popup = coalesce((p ->> 'popup')::boolean, false) and ebook_pronto(x),
+       visivel = case when v_tipo = 'aviso' then coalesce((p ->> 'popup')::boolean, false)
+                      else coalesce((p ->> 'visivel')::boolean, false) and ebook_pronto(x) end
+      where id = v_id;
+     perform ebook_item_axe(v_id);
+     return ebook_admin() || jsonb_build_object('id', v_id);
+   end;
+   $$`,
 ];

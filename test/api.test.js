@@ -4197,6 +4197,7 @@ test('PDFs (v195): root cadastra o PDF e envia o arquivo; compra pelo ASAAS e do
       return json(200, { id, value: b.value, dueDate: b.dueDate, invoiceUrl: 'https://sandbox.asaas.com/i/' + id, externalReference: b.externalReference, billingType: 'PIX' });
     }
     if (op.method === 'GET' && caminho.endsWith('/pixQrCode')) return json(200, { payload: '00020126EBOOK', encodedImage: 'iVBORw0KGgo=' });
+    if (op.method === 'GET' && caminho === '/paymentLinks/abc123') return json(200, { id: 'abc123', name: 'Rifa da festa', description: 'Ajude a casa', value: 25, active: true });
     if (op.method === 'GET' && caminho.startsWith('/payments/')) { const id = caminho.split('/')[2]; return json(200, { id, status: falso.status, value: falso.valores[id] }); }
     return json(404, { errors: [{ description: 'não encontrado' }] });
   };
@@ -4269,6 +4270,34 @@ test('PDFs (v195): root cadastra o PDF e envia o arquivo; compra pelo ASAAS e do
     // Outro PDF: compra separada; sem compra, exclui.
     r = await eb(ADMIN, { op: 'salvar', titulo: 'Outro PDF', valor: 5 });
     assert.equal((await eb(ADMIN, { op: 'excluir', id: r.json.id })).status, 200);
+    // Cadastro de pop up: link de pagamento (sem arquivo; título, descrição e valor lidos do link no ASAAS; vira item do
+    // grupo Axé; não se compra pelo app) e aviso (só o popup).
+    assert.equal((await eb(ADMIN, { op: 'salvar', tipo: 'link', link: 'https://exemplo.com/x' })).status, 400, 'só link do ASAAS');
+    assert.equal((await eb(ADMIN, { op: 'salvar', tipo: 'link', link: 'https://www.asaas.com/c/naoexiste' })).status, 400, 'link que o ASAAS não acha');
+    const semAxe = !sql(`select 1 from guias_grupos where translate(lower(btrim(descricao)), 'áàâãéêíóôõúç', 'aaaaeeiooouc') = 'axe' limit 1`);
+    if (semAxe) {
+      assert.equal((await eb(ADMIN, { op: 'salvar', tipo: 'link', link: 'https://www.asaas.com/c/abc123' })).status, 400, 'sem o grupo Axé');
+      await api('POST', '/api/oferendas', ADMIN, { acao: 'guias', op: 'grupo', descricao: 'Axé' });
+    }
+    r = await eb(ADMIN, { op: 'salvar', tipo: 'link', titulo: 'ignorado', link: 'https://www.asaas.com/c/abc123', visivel: true });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    const lk = r.json.produtos.find((x) => x.id === r.json.id);
+    assert.equal(lk.visivel, true, 'o link liga sem arquivo');
+    assert.deepEqual([lk.titulo, lk.descricao, Number(lk.valor)], ['Rifa da festa', 'Ajude a casa', 25], 'vem do link no ASAAS');
+    const tela = (await api('GET', '/api/oferendas?lista=ebook', ADMIN)).json;
+    assert.equal(tela.produtos.find((x) => x.id === lk.id)?.link, 'https://www.asaas.com/c/abc123');
+    assert.equal((await eb(ADMIN, { op: 'pagar', produtoId: lk.id, nome: 'Root Teste', email: 'root@exemplo.com' })).status, 404, 'link não se compra pelo app');
+    const itemAxe = () => sql(`select descricao || '|' || valor || '|' || visivel || '|' || link from guias_itens where id = (select item_id from ebook_produtos where id = '${lk.id}')`);
+    assert.equal(itemAxe(), 'Rifa da festa|25.00|t|https://www.asaas.com/c/abc123', 'item no grupo Axé');
+    assert.equal((await eb(ADMIN, { op: 'salvar', id: lk.id, tipo: 'link', link: 'https://www.asaas.com/c/abc123', visivel: false })).status, 200);
+    assert.equal(itemAxe().split('|')[2], 'f', 'Visível acompanha');
+    r = await eb(ADMIN, { op: 'salvar', tipo: 'aviso', titulo: 'Gira cancelada', popup: true });
+    const av = r.json.produtos.find((x) => x.id === r.json.id);
+    assert.equal(av.popup && av.visivel, true, 'o aviso vai para o popup sem arquivo nem valor');
+    assert.ok(!(await api('GET', '/api/oferendas?lista=ebook', ADMIN)).json.produtos.some((x) => x.id === av.id && !x.popup));
+    const idItem = sql(`select item_id from ebook_produtos where id = '${lk.id}'`);
+    for (const id of [lk.id, av.id]) assert.equal((await eb(ADMIN, { op: 'excluir', id })).status, 200);
+    assert.equal(sql(`select count(*) from guias_itens where id = '${idItem}'`), '0', 'excluir o pop up tira o item do Axé');
     // Uma cobrança só, e ela não aparece no Pix das Compras (asaas_minhas).
     assert.equal(sql(`select count(*) from asaas_cobrancas where ebook_id is not null`), '1');
     const chave = sql(`select chave from ebook_compras where status = 'paga'`);

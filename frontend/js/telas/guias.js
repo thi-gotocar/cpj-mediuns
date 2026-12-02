@@ -90,6 +90,12 @@ function cartaoItem(i, fechado) {
       <div class="gi-doa-outro"><label class="gi-doa-v"><span>Outro: R$</span><input type="text" inputmode="decimal" data-guia="doacao" data-id="${i.id}" maxlength="10" placeholder="${esc(Number(i.valor) > 0 ? valorCampo(i.valor) : '0,00')}" value="${esc(ui.doa[i.id] || '')}" aria-label="Outro valor de doação para ${esc(i.descricao)}" ${fechado ? 'disabled' : ''}></label>
         <button class="btn primary small" data-act="guiadoar" data-id="${i.id}" ${fechado ? 'disabled' : ''}>Doar</button></div></div>`;
   }
+  // Link de pagamento (vem do Cadastro de pop up, no grupo Axé): o botão abre o link do ASAAS; não há pedido nem estoque.
+  if (i.link) {
+    return `<div class="gi-card">${fotoItem(i, 'gi-foto gi-card-foto', true)}
+    <div class="gi-info"><b>${esc(i.descricao)}${seloCpj(i)}</b><span class="muted gi-disp">Pagamento pelo link do ASAAS</span></div>
+    <a class="btn primary gi-pedir" href="${esc(i.link)}" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">Pagar${Number(i.valor) > 0 ? ' · ' + R(i.valor) : ''}</a></div>`;
+  }
   const esgotado = i.quantidade < 1;
   return `<div class="gi-card">${fotoItem(i, 'gi-foto gi-card-foto', true)}
     <div class="gi-info"><b>${esc(i.descricao)}${seloCpj(i)}</b>
@@ -298,7 +304,7 @@ function grupoAdmin(g) {
       <button class="btn primary" type="submit">${rot('grupo', 'Salvar', 'Salvando…')}</button><button type="button" class="btn" data-act="guiarenomear" data-id="">Cancelar</button></form>`;
   }
   h += g.itens.length ? `<div class="gi-lista">${g.itens.map((i) => `<div class="gi-item gi-adm${i.visivel ? '' : ' oculto'}">${fotoItem(i, 'gi-foto', true)}
-      <div class="gi-info"><b>${esc(i.descricao)}${seloCpj(i)}${i.doacao ? ' <span class="badge new" title="Cobrado na conta B do ASAAS">Doação</span>' : ''}${i.geral ? ' <span class="badge pleno" title="Também aparece na aba Geral">Na Geral</span>' : ''}</b><span class="gi-valor">${i.doacao ? (Number(i.valor) > 0 ? `${R(i.valor)} <small class="muted">sugerido</small>` : 'Valor livre') : R(i.valor)}</span><span class="muted gi-disp">${i.doacao ? 'Doação · sem estoque' : plural(i.quantidade, 'disponível', 'disponíveis')}</span>
+      <div class="gi-info"><b>${esc(i.descricao)}${seloCpj(i)}${i.doacao ? ' <span class="badge new" title="Cobrado na conta B do ASAAS">Doação</span>' : ''}${i.geral ? ' <span class="badge pleno" title="Também aparece na aba Geral">Na Geral</span>' : ''}</b><span class="gi-valor">${i.doacao ? (Number(i.valor) > 0 ? `${R(i.valor)} <small class="muted">sugerido</small>` : 'Valor livre') : R(i.valor)}</span><span class="muted gi-disp">${i.link ? 'Link de pagamento · vem do Cadastro de pop up' : i.doacao ? 'Doação · sem estoque' : plural(i.quantidade, 'disponível', 'disponíveis')}</span>
         <label class="of-sw"><input type="checkbox" role="switch" data-act="guiaitemvis" data-id="${i.id}" ${i.visivel ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><span class="muted">Visível</span></label>
         <label class="of-sw"><input type="checkbox" role="switch" data-act="guiaitemgeral" data-id="${i.id}" ${i.geral ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><span class="muted">Na aba Geral</span></label></div>
       <div class="gi-acao gi-acao-adm"><button class="btn small" data-act="guiaeditaritem" data-id="${i.id}" aria-label="Editar ${esc(i.descricao)}">✎</button>

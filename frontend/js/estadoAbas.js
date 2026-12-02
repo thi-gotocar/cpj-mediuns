@@ -712,8 +712,11 @@ export async function acaoEbookAdmin(op, dados = {}) {
     if (r?.produtos) {
       estado.ebookAdmin = r;
       estado.ebook = null;   // a lista à venda muda junto
-      const d = r.produtos.find((p) => p.popup && p.visivel && p.pdf);
+      // Pronto para o popup como no banco (ebook_pronto): PDF com arquivo, link com o link, aviso sempre.
+      const d = r.produtos.find((p) => p.popup && p.visivel && (p.tipo === 'aviso' || (p.tipo === 'link' ? !!p.link : !!p.pdf)));
       if (estado.me) estado.me = { ...estado.me, ebook: { ...(estado.me.ebook || {}), destaque: d?.id || null } };
+      // O link de pagamento é também um item do grupo Axé: as Compras (já abertas) leem de novo.
+      if ((op === 'salvar' || op === 'excluir') && estado.guias) carregarGuias();
     }
     return r;
   } catch (e) { toast(e.message); return null; } finally { avisar(); }
