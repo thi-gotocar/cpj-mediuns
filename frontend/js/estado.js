@@ -10,7 +10,7 @@ import { abaValida } from '/shared/visitas.js';
 import { hoje, toast } from './util.js';
 // As chamadas das abas (usuários … ASAAS) ficam em estadoAbas.js; as telas continuam importando tudo daqui.
 export * from './estadoAbas.js';
-import { carregarAlunos } from './estadoAbas.js';
+import { carregarAlunos, esquecerVitrine } from './estadoAbas.js';
 
 export const estado = {
   me: null,            // { id, nome, email, papel, permissoes }
@@ -200,6 +200,7 @@ function limparListasDaPessoa() {
     anamnese: null, fotosPessoa: {}, curimba: null, minhaCurimba: null, videos: null, fotos: null, conduta: null, atrasos: null, usuarios: null,
     perfisCfg: null, senhas: null, eventosTipos: null, stPerfis: null, ervasHist: null, img: null, confirm: null,
     cvGeral: null, galeria: null, diario: null, ebook: null });
+  esquecerVitrine();
 }
 
 // Root vendo o app como uma pessoa do cadastro, com os dados reais dela (só leitura; o servidor recusa gravações).

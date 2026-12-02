@@ -409,6 +409,7 @@ export async function carregarCvGeral() {
 // Vitrine da aba Geral: as mesmas compras, buscadas uma vez e em silêncio (sem a aba ou sem senha, o card só não aparece).
 // Uma vez por login (outra pessoa que entra no mesmo aparelho busca a dela).
 let vitrineDe = null;
+export const esquecerVitrine = () => { vitrineDe = null; };
 export async function carregarVitrine() {
   const quem = JSON.stringify([estado.me?.id, estado.me?.pessoaId, estado.me?.alunoId, estado.me?.nome]);
   if (vitrineDe === quem) return;
