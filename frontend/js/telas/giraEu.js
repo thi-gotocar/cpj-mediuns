@@ -21,9 +21,9 @@ export function blocoEu(g) {
       ? `<button type="button" class="eu-avatar" data-act="eufoto" data-id="${p.id}" aria-label="Ver sua foto de perfil"><img src="${F[p.id]}" alt=""></button>`
       : `<span class="eu-avatar" aria-hidden="true"><span>${esc(iniciais(p.nome))}</span></span>`;
   };
-  const identidade = (convertido = '', possivel = false) => `<div class="eu-identidade">${foto()}<div class="eu-identidade-dados">
+  const identidade = (convertido = '', possivel = false, rotulo = ROTULO_FUNCAO[p.funcao] || p.funcao) => `<div class="eu-identidade">${foto()}<div class="eu-identidade-dados">
     <div class="eu-nome"><b>${esc(p.nome)}</b></div>
-    <div class="eu-tags">${possivel ? '<span class="muted eu-poss">Possivelmente:</span>' : ''}<span class="tag">${ROTULO_FUNCAO[p.funcao] || p.funcao}</span>${convertido}</div>
+    <div class="eu-tags">${possivel ? '<span class="muted eu-poss">Possivelmente:</span>' : ''}<span class="tag">${rotulo}</span>${convertido}</div>
   </div></div>`;
   // Caixa de destaque dentro do card 📅 Eventos da Geral, no lugar da linha da gira: a "folhinha" da data, o nome da gira
   // (igual ao da aba Gira) e, embaixo, em quantos dias e o orixá.
@@ -150,8 +150,9 @@ export function blocoEu(g) {
     ? `<label class="eu-aus eu-ent"><span class="muted">Qual entidade vai atender?</span>
         <select id="eu-ent" data-act="minhaentidade" aria-label="Entidade que você vai atender nesta gira"><option value="">— escolha —</option>${linhasParaEscolher(g).map(([k, l]) => `<option value="${k}" ${k === escolhida ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`
     : '';
-  const convertido = funcao !== p.funcao && st !== 'lic' ? ` <span class="badge rep">hoje: ${ROTULO_FUNCAO[funcao] || funcao}</span>` : '';
-  return caixa(`${identidade(convertido + selo, !sorteado && !['medium', 'cambone'].includes(p.funcao))}
+  // No Suporte, a tag mostra a função do dia (não a do cadastro) e o selo "hoje: …" some.
+  const convertido = funcao !== p.funcao && st !== 'lic' && st !== 'sup' ? ` <span class="badge rep">hoje: ${ROTULO_FUNCAO[funcao] || funcao}</span>` : '';
+  return caixa(`${identidade(convertido + selo, st !== 'sup' && !sorteado && !['medium', 'cambone'].includes(p.funcao), st === 'sup' ? 'Suporte' : undefined)}
     ${comboEntidade}
     ${(funcao === 'medium' || funcao === 'extra') && st !== 'lic' && guiaNaGira(p, g) ? `<div class="eu-l eu-guia"><span class="muted">Guia de atendimento:</span> <b>${esc(guiaNaGira(p, g))}</b></div>` : ''}
     ${L.join('')}`);

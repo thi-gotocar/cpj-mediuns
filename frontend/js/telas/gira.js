@@ -867,7 +867,11 @@ function gravarRapida(c) {
     if (pr[c.id] === 'sup' || pr[c.id] === 'na') pr[c.id] = 'p';   // formato antigo
   }
   if ((c.valor === 'f' || c.valor === 'a') && !g.travada) delete pa[c.id];
+  const mudouFuncao = c.papel !== papelDe(p, g);
+  const temDuplas = (g.pares || []).length || (g.passes || []).length;
   editarGira({ presenca: pr, papeis: pa });
+  // Mudou a função do dia (ex.: Suporte) com a escala sorteada e sem trava: refaz as duplas para ela sair delas.
+  if (mudouFuncao && temDuplas && !g.travada) { remanejar(`${p.nome}: ${STATUS[c.valor]}. Escala refeita.`); return; }
   toast(`${p.nome}: ${STATUS[c.valor]}.`);
   avisar();
 }
@@ -886,7 +890,7 @@ export const mudancas = {
   },
   minhaentidade(t) { t.blur(); escolherEntidade(t.value); },
   // Função na gira: a do cadastro (volta para Presente, ou Pendente antes do dia), Suporte ou Não atende.
-  // Não mexe na presença.
+  // Não mexe na presença. Com a escala sorteada e sem trava, refaz as duplas (quem foi ao Suporte sai delas).
   papel(t) {
     t.blur();
     const g = giraAtual();
@@ -897,7 +901,9 @@ export const mudancas = {
     else pa[t.dataset.id] = t.value;
     const pr = { ...(g.presenca || {}) };
     if (pr[t.dataset.id] === 'sup' || pr[t.dataset.id] === 'na') pr[t.dataset.id] = 'p';   // formato antigo
+    const temDuplas = (g.pares || []).length || (g.passes || []).length;
     editarGira({ papeis: pa, presenca: pr });
+    if (p && temDuplas && !g.travada) { remanejar(`${p.nome}: função do dia mudou. Escala refeita.`); return; }
     avisar();
   },
   // Caixa amarela: escolher a pessoa já traz o status e a função atuais dela.
