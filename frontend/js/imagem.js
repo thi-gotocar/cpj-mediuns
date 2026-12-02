@@ -7,7 +7,7 @@
 
 import { recadoDaGira } from '/shared/config.js';
 import { paresPorMedium, escalaDaGira, guiaNaGira, pessoasDe, temRetrato } from '/shared/regras.js';
-import { gruposExtras, cabecalhoGira, foraDaGira, idsAniversariantes } from './exportar.js';
+import { gruposExtras, cabecalhoGira, foraDaGira, idsAniversariantes, escalaRemanejada } from './exportar.js';
 import { quebrar, retangulo, carregarLogo, gerarPng } from './canvas.js';
 
 const C = {
@@ -50,7 +50,7 @@ function desenhar(ctx, cadastro, g, desenhar, giras = [], logo = null) {
   const nome = (id) => ps.find((p) => p.id === id)?.nome || '(removido)';
   const { lista, semPasse } = paresPorMedium(pessoas, escalaDaGira(g));
   const cab = cabecalhoGira(g);
-  const grupos = gruposExtras(pessoas, g, giras);
+  const grupos = gruposExtras(pessoas, g, giras, (n) => n + ' ↻');
   const grupo = (k) => grupos.find((x) => x[2] === k);
   const { ausentes, faltas } = foraDaGira(pessoas, g);
   const faltou = new Set(faltas);
@@ -75,8 +75,8 @@ function desenhar(ctx, cadastro, g, desenhar, giras = [], logo = null) {
   const senha = grupo('senha') ? grupo('senha')[1].join(', ') : '';
   if (senha) linhas.push([{ k: 'SENHA', vl: quebrar(ctx, senha, tw - KW) }]);
   const altLinha = (l) => Math.max(...l.map((it) => it.vl.length)) * 20;
-  // Escala com remanejamento (faltas de última hora): aviso no cabeçalho e os remanejados destacados na lista.
-  const remanejada = lista.some((x) => x.cams.some((p) => p.remanejado) || x.passes.some((p) => p.remanejado));
+  // Escala com remanejamento (mudanças de última hora): aviso no cabeçalho e os remanejados destacados na lista.
+  const remanejada = escalaRemanejada(lista, g);
   const hh = Math.max(PH + tl.length * 26 + 2 + linhas.reduce((a, l) => a + altLinha(l), 0) + (remanejada ? 26 : 0) + PH, logo ? 2 * PH + 2 * R : 0) + 3;
   if (desenhar) {
     const gr = ctx.createLinearGradient(0, 0, W, hh);

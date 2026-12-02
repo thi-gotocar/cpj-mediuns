@@ -7734,4 +7734,50 @@ export const MIGRACOES = [
      return cartas_publicada();
    end;
    $$`,
+  // ================================================== v214: quem trocou de função com a escala publicada
+  // Lista de ids (shared/regras.js): a escala marca essas pessoas com ↻ / 🔄 e avisa "Escala remanejada".
+  `alter table giras add column if not exists trocados jsonb not null default '[]'::jsonb`,
+  `create or replace function gira_json(d date)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'data', g.data,
+       'entidade', g.entidade,
+       'entidadeNome', g.entidade_nome,
+       'titulo', g.titulo,
+       'encerrada', g.encerrada,
+       'suporteAuto', g.suporte_auto,
+       'atendimentos', g.atendimentos,
+       'participantes', g.participantes,
+       'limpeza', g.limpeza,
+       'orixa', g.orixa,
+       'evento', g.evento,
+       'pendentePadrao', g.pendente_padrao,
+       'publicada', coalesce(g.publicada, false),
+       'travada', g.travada,
+       'trocados', g.trocados,
+       'recado', g.recado,
+       'papeis', g.papeis,
+       'atende', g.atende,
+       'retrato', g.retrato,
+       'atualizadoEm', g.atualizado_em,
+       'presenca', coalesce((select jsonb_object_agg(pr.pessoa_id, pr.status)
+                             from presencas pr where pr.gira_data = g.data), '{}'::jsonb),
+       'pares', coalesce((select jsonb_agg(jsonb_build_object('m', du.medium_id, 'c', du.pessoa_id,
+                                 'fixo', du.fixo, 'remanejado', du.remanejado) order by du.id)
+                          from duplas du where du.gira_data = g.data and du.tipo = 'cambone'), '[]'::jsonb),
+       'passes', coalesce((select jsonb_agg(jsonb_build_object('m', du.medium_id, 'c', du.pessoa_id,
+                                  'fixo', du.fixo, 'remanejado', du.remanejado) order by du.id)
+                           from duplas du where du.gira_data = g.data and du.tipo = 'passe'), '[]'::jsonb)
+     )
+     from giras g where g.data = d;
+   $$`,
+  `create or replace function gira_trocados(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     update giras set trocados = coalesce(p -> 'trocados', '[]'::jsonb), atualizado_em = now()
+       where data = (p ->> 'data')::date;
+     if not found then raise exception 'Gira não encontrada.'; end if;
+     return gira_json((p ->> 'data')::date);
+   end;
+   $$`,
 ];

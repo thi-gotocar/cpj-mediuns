@@ -145,6 +145,10 @@ function blocoFuncoes(ps, g, temDuplas) {
     ${fora}</div>`;
 }
 
+// Escala publicada: quem troca de função fica marcado (↻ / 🔄 na escala), como quem entra no Remanejar faltas.
+const marcaTroca = (g, id) => (g.publicada && ((g.pares || []).length || (g.passes || []).length) && !(g.trocados || []).includes(id)
+  ? { trocados: [...(g.trocados || []), id] } : {});
+
 // Grava a função do dia (como o 2º combo da presença) ou a ausência ('aus': presença Ausente, que tira a troca do dia,
 // como na Presença) e, com a escala já sorteada e sem trava, refaz as duplas.
 async function gravarFuncao(id, papel) {
@@ -163,7 +167,7 @@ async function gravarFuncao(id, papel) {
   const temDuplas = (g.pares || []).length || (g.passes || []).length;
   // Travada: ausência não muda a escala; a troca de função tira a pessoa só das duplas que não cabem mais.
   const duplas = temDuplas && g.travada && papel !== 'aus' ? duplasDaFuncao(estado.pessoas, { ...g, papeis: pa, presenca: pr }, id) : {};
-  editarGira({ papeis: pa, presenca: pr, ...duplas });
+  editarGira({ papeis: pa, presenca: pr, ...duplas, ...(papel === 'aus' ? {} : marcaTroca(g, id)) });
   const fn = papel === 'aus' ? 'Ausente' : opcoesPapel(p).find(([k]) => k === papel)?.[1] || papel;
   if (temDuplas && !g.travada) { await remanejar(`${p.nome}: ${fn} nesta gira. Escala refeita.`); return; }
   toast(`${p.nome}: ${fn} nesta gira.${!temDuplas ? '' : duplas.pares ? ' Saiu da dupla; o resto da escala (travada) não mudou.' : ' A escala está travada e não mudou.'}`);
@@ -483,11 +487,13 @@ function renderGira() {
       h += `</div>`;
     }
     const sup = ps.filter((p) => status(p, g) === 'sup');
+    // Trocou de função com a escala publicada: o mesmo selo de quem entrou no remanejamento.
+    const trocou = (p) => ((g.trocados || []).includes(p.id) ? ' <span class="badge re">remanejado</span>' : '');
     // Suporte: cada pessoa com o botão Falta também (admin).
     if (sup.length) {
       h += `<div class="grp"><div class="grp-h"><h3>Suporte</h3><span class="count">${sup.length}</span></div>${editar && !passada && !manual
-        ? `<div class="sup-lista">${sup.map((p) => `<div class="sup-l"><span>${esc(p.nome)}</span>${botaoFalta(p.id)}</div>${confirmaFalta(p.id)}`).join('')}</div>`
-        : `<p style="margin:0">${sup.map((p) => esc(p.nome)).join(', ')}</p>`}</div>`;
+        ? `<div class="sup-lista">${sup.map((p) => `<div class="sup-l"><span>${esc(p.nome)}${trocou(p)}</span>${botaoFalta(p.id)}</div>${confirmaFalta(p.id)}`).join('')}</div>`
+        : `<p style="margin:0">${sup.map((p) => esc(p.nome) + trocou(p)).join(', ')}</p>`}</div>`;
     }
     // Admin: Faltaram e Ausentes ficam só em Quem não vem.
     return h + `${semTitulo ? '' : blocosFora(ps, g)}${ajuste || semTitulo ? '' : botaoDobrar(true)}</div>`;
@@ -873,7 +879,7 @@ function gravarRapida(c) {
   const temDuplas = (g.pares || []).length || (g.passes || []).length;
   // Travada: falta e ausência não mudam a escala; a troca de função tira a pessoa só das duplas que não cabem mais.
   const duplas = mudouFuncao && temDuplas && g.travada && c.valor !== 'f' && c.valor !== 'a' ? duplasDaFuncao(estado.pessoas, { ...g, presenca: pr, papeis: pa }, c.id) : {};
-  editarGira({ presenca: pr, papeis: pa, ...duplas });
+  editarGira({ presenca: pr, papeis: pa, ...duplas, ...(mudouFuncao && c.valor !== 'f' && c.valor !== 'a' ? marcaTroca(g, c.id) : {}) });
   // Mudou a função do dia (ex.: Suporte) com a escala sorteada e sem trava: refaz as duplas para ela sair delas.
   if (mudouFuncao && temDuplas && !g.travada) { remanejar(`${p.nome}: ${STATUS[c.valor]}. Escala refeita.`); return; }
   toast(`${p.nome}: ${STATUS[c.valor]}.`);
@@ -908,7 +914,7 @@ export const mudancas = {
     const temDuplas = (g.pares || []).length || (g.passes || []).length;
     // Travada: a pessoa sai só das duplas que não cabem mais na função nova.
     const duplas = p && temDuplas && g.travada ? duplasDaFuncao(estado.pessoas, { ...g, papeis: pa, presenca: pr }, p.id) : {};
-    editarGira({ papeis: pa, presenca: pr, ...duplas });
+    editarGira({ papeis: pa, presenca: pr, ...duplas, ...(p ? marcaTroca(g, p.id) : {}) });
     if (p && temDuplas && !g.travada) { remanejar(`${p.nome}: função do dia mudou. Escala refeita.`); return; }
     avisar();
   },

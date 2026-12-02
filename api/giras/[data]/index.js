@@ -1,5 +1,5 @@
 // GET    /api/giras/:data
-// PUT    /api/giras/:data   { entidade?, titulo?, presenca?, papeis?, pares?, passes?, atendimentos?, participantes?, encerrada?, limpeza?, orixa?, evento? } (só substitui o que vier)
+// PUT    /api/giras/:data   { entidade?, titulo?, presenca?, papeis?, pares?, passes?, trocados?, atendimentos?, participantes?, encerrada?, limpeza?, orixa?, evento? } (só substitui o que vier)
 //                            (gira nova: quem tinha ausência antecipada na data já entra Ausente)
 //                            (atendimentos + encerrada: true = cadastrar uma gira antiga já encerrada, sem escala: só o root)
 // POST   /api/giras/:data   { acao: 'publicar', publicada?: false } → a escala fica visível para todos (ou volta a ficar só para os admins)
@@ -38,6 +38,12 @@ function validarDuplas(lista, nome) {
     fixo: !!d.fixo,
     remanejado: !!d.remanejado,
   }));
+}
+
+// Quem trocou de função com a escala publicada (marcado na escala com ↻ / 🔄).
+function validarTrocados(lista) {
+  if (!Array.isArray(lista) || lista.length > 500) throw new HttpError(400, 'Lista de trocas de função inválida.');
+  return [...new Set(lista.map((id) => validarId(id, 'Pessoa')))];
 }
 
 function validarPresenca(o) {
@@ -251,6 +257,7 @@ export default rota({
     if ('papeis' in b) p.papeis = validarPapeis(b.papeis);
     if ('pares' in b) p.pares = validarDuplas(b.pares, 'cambones');
     if ('passes' in b) p.passes = validarDuplas(b.passes, 'médiuns de passe');
+    if ('trocados' in b) p.trocados = validarTrocados(b.trocados);
     if ('atendimentos' in b) p.atendimentos = validarAtendimentos(b.atendimentos);
     if ('limpeza' in b) {
       if (b.limpeza === null || b.limpeza === '') p.limpeza = null;
@@ -279,6 +286,7 @@ export default rota({
     const chamadas = [{ funcao: 'gira_salvar', p }];
     if ('entidadeNome' in p) chamadas.push({ funcao: 'gira_entidade_nome', p: { data, nome: p.entidadeNome } });
     if ('titulo' in p) chamadas.push({ funcao: 'gira_titulo', p: { data, titulo: p.titulo } });
+    if ('trocados' in p) chamadas.push({ funcao: 'gira_trocados', p: { data, trocados: p.trocados } });
     if (nova) chamadas.push({ funcao: 'ausencias_previas_usar', p: { data } });
     if (mudaEvento) chamadas.push({ funcao: 'gira_evento', p: { data, usuario: perfil.id, evento: b.evento } });
     if (participantes !== undefined) chamadas.push({ funcao: 'gira_participantes', p: { data, usuario: perfil.id, participantes } });
@@ -315,6 +323,8 @@ export default rota({
       if (Object.keys(gira?.suporteAuto || {}).length) {
         gira = await db.rpc('gira_salvar', { data, usuario: quem.id, papeis: desfazerAuto(gira), suporteAuto: {} });
       }
+      // As marcas de troca de função eram da escala apagada.
+      if (gira?.trocados?.length) gira = await db.rpc('gira_trocados', { data, trocados: [] });
       return { gira, mensagem: 'Sorteio cancelado: as duplas foram apagadas.' };
     }
     if (b.acao === 'encerrar' || b.acao === 'reabrir') return encerrarOuReabrir(req, b);

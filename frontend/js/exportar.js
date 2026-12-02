@@ -52,15 +52,22 @@ export const idsAniversariantes = (pessoas, g) => new Set(quemFazAniversario(pes
 // Nome de quem não vai (ausência/falta) no texto do WhatsApp: ❌ e riscado.
 const riscar = (nomes, naoVao = []) => nomes.map((n) => (naoVao.includes(n) ? `❌ ~${n}~` : n));
 
-export function gruposExtras(pessoas, g, giras = []) {
+// marca: como mostrar quem trocou de função com a escala publicada (g.trocados): 🔄 no texto, ↻ na imagem.
+export function gruposExtras(pessoas, g, giras = [], marca = (n) => n) {
   const ps = ordenarPessoas(pessoasDaGira(pessoas, g));
   const usados = new Set((g.pares || []).map((p) => p.c));
+  const trocados = new Set(g.trocados || []);
+  const nm = (p) => (trocados.has(p.id) ? marca(p.nome) : p.nome);
   return [
-    ['Senha', ps.filter((p) => presente(p, g) && p.funcao === 'senha').map((p) => p.nome), 'senha'],
-    ['Suporte', ps.filter((p) => status(p, g) === 'sup').map((p) => p.nome), 'suporte'],
-    ['Cambones de apoio', ps.filter((p) => cambonaHoje(p, g) && !usados.has(p.id)).map((p) => p.nome), 'apoio'],
+    ['Senha', ps.filter((p) => presente(p, g) && p.funcao === 'senha').map(nm), 'senha'],
+    ['Suporte', ps.filter((p) => status(p, g) === 'sup').map(nm), 'suporte'],
+    ['Cambones de apoio', ps.filter((p) => cambonaHoje(p, g) && !usados.has(p.id)).map(nm), 'apoio'],
   ].filter((x) => x[1].length).concat(gruposLimpeza(pessoas, g, giras));
 }
+
+// Escala remanejada: alguém entrou numa dupla ou trocou de função depois de publicar.
+export const escalaRemanejada = (lista, g) => (g.trocados || []).length > 0
+  || lista.some((x) => x.cams.some((p) => p.remanejado) || x.passes.some((p) => p.remanejado));
 
 // Cabeçalho da escala (texto e imagem): "Sábado, 07/11/2026" e "Gira de Caboclo · Orixá Ogum".
 export function cabecalhoGira(g) {
@@ -77,14 +84,14 @@ export function textoWhats(pessoas, g, fmt, giras = []) {
   const nome = (id) => ps.find((p) => p.id === id)?.nome || '(removido)';
   const { lista, semPasse } = paresPorMedium(pessoas, escalaDaGira(g));
   const cab = cabecalhoGira(g);
-  const grupos = gruposExtras(pessoas, g, giras);
+  const grupos = gruposExtras(pessoas, g, giras, (n) => '🔄 ' + n);
   const grupo = (k) => grupos.find((x) => x[2] === k);
   // Cabeçalho: orixá numa linha, a gira na de baixo e a senha logo depois.
   const L = ['📜 *ESCALA DA GIRA*', `🗓️ *${cab.dia}, ${cab.data}*`];
   if (cab.orixa) L.push(`👑 *Orixá:* ${cab.orixa}`);
   if (cab.gira) L.push(`🕯️ *${cab.gira}*`);
   if (grupo('senha')) L.push(`${ICONE.senha} *Senha:* ${grupo('senha')[1].join(', ')}`);
-  if (lista.some((x) => x.cams.some((p) => p.remanejado) || x.passes.some((p) => p.remanejado))) L.push('🔄 *Escala remanejada* (faltas de última hora)');
+  if (escalaRemanejada(lista, g)) L.push('🔄 *Escala remanejada* (mudanças de última hora)');
   // Recado do admin logo depois do cabeçalho; ausências e faltas no fim (como na aba Gira).
   const recado = recadoDaGira(g);
   if (recado) L.push('', '📢 *Recado:*', ...recado.split('\n'));
