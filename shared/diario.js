@@ -4,6 +4,7 @@
 
 import { LINHAS } from './regras.js';
 import { BANHO_ORIXA, BANHO_GUIA } from './banhos.js';
+import { cartaValida } from './cartas.js';
 
 // Galeria de fotos: quantas fotos cada pessoa pode ter ao mesmo tempo (o banco confere de novo: diario_foto_salvar).
 export const GALERIA_POR_PESSOA = 2;
@@ -330,6 +331,7 @@ export function jornadaGratidao(dias, hoje) {
 //   ciclo: { menstruada: true, fluxo } | { escape: true } | {} — e, em qualquer dia, sintomas: [..], dor, remedio
 //   cicloFator: a situação do ciclo a partir deste dia (FATORES_CICLO)
 //   gratidao: [até 3 textos, na posição de cada campo] · gratidaoInicio: true (dia 1 de uma jornada da Gratidão 21 dias)
+//   carta: id da Carta do dia tirada ('linha:n', shared/cartas.js)
 export function normalizarDia(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return {};
   const ervas = Array.isArray(d.banho?.ervas)
@@ -346,6 +348,7 @@ export function normalizarDia(d) {
     reflexao: texto(d.reflexao, MAX_REFLEXAO),
     gratidao: gratidoes(d.gratidao),
     gratidaoInicio: d.gratidaoInicio === true ? true : undefined,
+    carta: cartaValida(d.carta),
     banho: ervas.length ? { ervas, feito: d.banho.feito === true, origem: ['orientador', 'proprio'].includes(d.banho.origem) ? d.banho.origem : 'guia',
       ...(d.banho.feito !== true && d.banho.pulado === true ? { pulado: true } : {}) } : undefined,
   }) || {};

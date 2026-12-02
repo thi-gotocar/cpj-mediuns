@@ -7720,4 +7720,18 @@ export const MIGRACOES = [
      return ebook_admin() || jsonb_build_object('id', v_id);
    end;
    $$`,
+  // ================================================== v213: Carta do dia (aba Diário, dia de gira)
+  // A carta tirada fica no próprio dia do diário (dados.carta). Aqui só o interruptor do root: começa desligado.
+  `create or replace function cartas_publicada(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select to_jsonb(coalesce((select valor = 'true' from sistema where chave = 'cartas_publicada'), false))
+   $$`,
+  `create or replace function cartas_publicar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     insert into sistema (chave, valor) values ('cartas_publicada', case when (p ->> 'publicada')::boolean then 'true' else 'false' end)
+     on conflict (chave) do update set valor = excluded.valor;
+     return cartas_publicada();
+   end;
+   $$`,
 ];

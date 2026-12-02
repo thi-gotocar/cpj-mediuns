@@ -577,6 +577,14 @@ export async function orientadorDiario(visivel) {
     return true;
   } catch (e) { toast(e.message); avisar(); return false; }
 }
+// Carta do dia (Diário, dia de gira): o root liga e desliga para todos.
+export async function publicarCartas(publicada) {
+  try {
+    estado.diario = await api('POST', '/pessoas', { acao: 'diario', op: 'cartas', publicada });
+    avisar();
+    return true;
+  } catch (e) { toast(e.message); avisar(); return false; }
+}
 // Gratidão 21 dias (sub-aba do Diário): o root liga e desliga para todos.
 export async function publicarGratidao(publicada) {
   try {

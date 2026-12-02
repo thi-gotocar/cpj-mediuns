@@ -8,9 +8,12 @@
 //                     { acao: 'diario', op: 'publicar', publicada }    (só o root) → o mesmo do GET
 //                     { acao: 'diario', op: 'orientador', visivel }    (só o root) → o mesmo do GET
 //                     { acao: 'diario', op: 'gratidao', publicada }    (só o root) → o mesmo do GET
+//                     { acao: 'diario', op: 'cartas', publicada }      (só o root) → o mesmo do GET
 // orientador: o Orientador (sugestão de banho no card Banho) aparece para todos; desligado, só o root vê.
 // gratidao: a sub-aba Gratidão 21 dias está no ar; desligada, só o root vê, e o salvar de quem não é root mantém as
 // gratidões que já estavam gravadas no dia (não dá para escrever nem apagar por fora da tela).
+// cartas: a Carta do dia (dia de gira) está no ar; desligada, só o root vê, e o salvar de quem não é root mantém a
+// carta que já estava no dia.
 import { HttpError, validarData, validarId, hojeBR } from './http.js';
 import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
@@ -18,6 +21,7 @@ import { chavePessoa } from '../../shared/ervas.js';
 import { normalizarDia } from '../../shared/diario.js';
 
 const CAMPOS_GRATIDAO = ['gratidao', 'gratidaoInicio'];
+const CAMPOS_CARTAS = ['carta'];
 
 const ehRoot = (eu) => pode(eu, 'usuarios:gerenciar');
 
@@ -29,9 +33,9 @@ async function exigirDiario(eu) {
 }
 
 export async function diario(eu) {
-  const [publicada, orientador, gratidao, dias] = await Promise.all([exigirDiario(eu), db.rpc('diario_orientador'), db.rpc('gratidao_publicada'),
-    eu.verComo ? [] : db.rpc('diario_listar', { chave: chavePessoa(eu) })]);
-  return { publicada, orientador: orientador !== false, gratidao: !!gratidao, root: ehRoot(eu), dias, ...(eu.verComo ? { privado: true } : {}) };
+  const [publicada, orientador, gratidao, cartas, dias] = await Promise.all([exigirDiario(eu), db.rpc('diario_orientador'), db.rpc('gratidao_publicada'),
+    db.rpc('cartas_publicada'), eu.verComo ? [] : db.rpc('diario_listar', { chave: chavePessoa(eu) })]);
+  return { publicada, orientador: orientador !== false, gratidao: !!gratidao, cartas: !!cartas, root: ehRoot(eu), dias, ...(eu.verComo ? { privado: true } : {}) };
 }
 
 export async function acaoDiario(eu, b) {
@@ -53,15 +57,25 @@ export async function acaoDiario(eu, b) {
     await db.rpc('gratidao_publicar', { publicada: b.publicada });
     return diario(eu);
   }
+  if (b.op === 'cartas') {
+    if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root muda a visibilidade da Carta do dia.');
+    if (typeof b.publicada !== 'boolean') throw new HttpError(400, 'Informe se a Carta do dia fica visível para todos.');
+    await db.rpc('cartas_publicar', { publicada: b.publicada });
+    return diario(eu);
+  }
   if (b.op !== 'salvar') throw new HttpError(400, 'Ação inválida.');
   await exigirDiario(eu);
   const data = validarData(String(b.data || ''));
   if (data > hojeBR()) throw new HttpError(400, 'O diário não aceita dias que ainda não chegaram.');
   const dados = normalizarDia(b.dados);
-  // Gratidão fora do ar: quem não é root não mexe nela (fica o que já estava gravado no dia).
-  if (!ehRoot(eu) && !(await db.rpc('gratidao_publicada'))) {
-    const antes = ((await db.rpc('diario_listar', { chave: chavePessoa(eu) })) || []).find((x) => x.data === data)?.dados || {};
-    for (const k of CAMPOS_GRATIDAO) { if (k in antes) dados[k] = antes[k]; else delete dados[k]; }
+  // Gratidão ou Carta do dia fora do ar: quem não é root não mexe nelas (fica o que já estava gravado no dia).
+  if (!ehRoot(eu)) {
+    const [gratidao, cartas] = await Promise.all([db.rpc('gratidao_publicada'), db.rpc('cartas_publicada')]);
+    const travados = [...(gratidao ? [] : CAMPOS_GRATIDAO), ...(cartas ? [] : CAMPOS_CARTAS)];
+    if (travados.length) {
+      const antes = ((await db.rpc('diario_listar', { chave: chavePessoa(eu) })) || []).find((x) => x.data === data)?.dados || {};
+      for (const k of travados) { if (k in antes) dados[k] = antes[k]; else delete dados[k]; }
+    }
   }
   return db.rpc('diario_salvar', { chave: chavePessoa(eu), data, dados });
 }

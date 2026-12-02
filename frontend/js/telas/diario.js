@@ -10,9 +10,11 @@
 // recolhidas num botão, as emoções em dois grupos (leve e densa; até 3).
 // Toques salvam na hora; os textos salvam ao sair do campo. O root liga "Visível para todos"; desligado, só ele vê.
 // No card Banho, o root também liga e desliga o Orientador para todos (desligado, só ele vê).
+// Dia de gira: a Carta do dia (3 cartas viradas; a escolhida mostra uma mensagem da linha da gira). O root liga para todos.
 
-import { estado, ehConsulente, avisar, carregarDiario, salvarDiaDiario, publicarDiario, orientadorDiario } from '../estado.js';
+import { estado, ehConsulente, avisar, carregarDiario, salvarDiaDiario, publicarDiario, orientadorDiario, publicarCartas } from '../estado.js';
 import { esc, toast, hoje, dLong, dDM, pd, quadroPrivado } from '../util.js';
+import { cartaDe, tirarCarta, baralhoDe, CARTAS_POR_TIRAGEM } from '/shared/cartas.js';
 import { linhaDaEntidade, LINHA_LABEL } from '/shared/regras.js';
 import {
   EMOCOES, GRUPOS_EMOCOES, HUMOR, MAX_EMOCOES, GRUPOS_SENSACOES, SONO, LINHAS_DIARIO, TEMPERATURAS, AVISO_QUENTE, ERVAS_SUGESTOES, MAX_CONSELHO, MAX_REFLEXAO,
@@ -27,7 +29,8 @@ import { calendarioMes, mesMais } from '../calendario.js';
 // emoEd: sentimentos em edição ('data|campo'; fora disso, os escolhidos aparecem recolhidos com Trocar).
 // txtAberto: textos opcionais abertos ('data|campo'; vazios, ficam recolhidos num botão).
 // acomp: card Seu acompanhamento aberto; periodo: dias olhados para trás (PERIODOS).
-const ui = { dia: hoje(), mes: hoje().slice(0, 7), rasc: {}, ouvindo: null, mesAberto: false, passo: {}, emoEd: new Set(), txtAberto: new Set(), cuid: null, acomp: false, periodo: 90 };
+// cartaVirou: data em que a carta acabou de ser tirada (a animação de virar só roda nessa hora).
+const ui = { dia: hoje(), mes: hoje().slice(0, 7), rasc: {}, ouvindo: null, mesAberto: false, passo: {}, emoEd: new Set(), txtAberto: new Set(), cuid: null, acomp: false, periodo: 90, cartaVirou: null };
 let reconhecimento = null;
 export function limpar() { ui.dia = hoje(); ui.mes = ui.dia.slice(0, 7); ui.mesAberto = false; ui.passo = {}; ui.emoEd.clear(); ui.txtAberto.clear(); ui.cuid = null; }
 
@@ -268,6 +271,28 @@ function cardRoot(D) {
     <p class="muted" style="margin:0;font-size:.85rem">${D.publicada ? 'A corrente e os alunos veem a aba (cada um, só o próprio diário).' : 'Desligado: só o root vê esta aba.'}</p></div>`;
 }
 
+// Carta do dia: só no dia de gira, com a Carta no ar (ou para o root). Sem carta, 3 viradas para a pessoa escolher;
+// com carta, a mensagem (da linha da gira; sem linha, do baralho Geral).
+function cartaDoDia(D) {
+  const d = dadosDe(ui.dia);
+  if (!ehGira(ui.dia, d) || !(D.cartas || D.root)) return '';
+  const chave = D.root ? `<label class="of-sw"><input type="checkbox" role="switch" data-act="dicartas" ${D.cartas ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Carta do dia visível para todos</b></label>
+    ${D.cartas ? '' : '<p class="muted" style="margin:0;font-size:.85rem">Desligado: só o root vê a Carta do dia.</p>'}` : '';
+  const C = cartaDe(d.carta);
+  let corpo;
+  if (C) {
+    const titulo = C.linha === 'geral' ? 'Mensagem de fé' : `Mensagem da linha de ${LINHA_LABEL[C.linha] || C.linha}`;
+    corpo = `<div class="di-carta-aberta${ui.cartaVirou === ui.dia ? ' vira' : ''}"><p class="di-carta-l">${esc(titulo)}</p>
+      <p class="di-carta-t">${esc(C.texto)}</p></div>`;
+  } else {
+    const linha = linhaDoDia(ui.dia, d);
+    const de = baralhoDe(linha) === 'geral' ? '' : ` da linha de ${esc(LINHA_LABEL[linha])}`;
+    corpo = `<p class="muted di-carta-p">Concentre-se, faça uma prece e escolha uma carta${de}.</p>
+      <div class="di-cartas">${Array.from({ length: CARTAS_POR_TIRAGEM }, (_, i) => `<button type="button" class="di-carta" data-act="dicarta" aria-label="Escolher a carta ${i + 1}"><span aria-hidden="true">✦</span></button>`).join('')}</div>`;
+  }
+  return `<div class="card di-carta-card"><p class="eyebrow">🃏 Carta do dia</p>${corpo}${chave}</div>`;
+}
+
 // Para hoje: a Pílula de sabedoria (um conselho do guia de um dia anterior; troca a cada dia) e os banhos para tomar
 // (os da última semana; Tomei ou Não vou tomar tiram da lista).
 function paraHoje(D) {
@@ -474,7 +499,7 @@ export function render() {
   if (D.privado) return quadroPrivado(estado.me?.nome);
   if (ui.dia > hoje()) limpar();
   // O Registro vem logo depois do Como você está hoje? (é o que a pessoa veio fazer).
-  return `<section class="panel di-tela">${cabecalho(D)}${dia()}${paraHoje(D)}${cardCiclo(D)}${cardAcompanhamento(D)}${cardRoot(D)}</section>`;
+  return `<section class="panel di-tela">${cabecalho(D)}${dia()}${cartaDoDia(D)}${paraHoje(D)}${cardCiclo(D)}${cardAcompanhamento(D)}${cardRoot(D)}</section>`;
 }
 
 // ---------- ações ----------
@@ -677,6 +702,14 @@ export const cliques = {
     setTimeout(() => document.getElementById('di-' + campo)?.focus(), 0);
   },
   divoz(el) { if (SR) ouvir(el.dataset.campo); },
+  // Carta do dia: tira uma carta do baralho do dia (evita as que a pessoa já recebeu) e grava no dia.
+  dicarta() {
+    const d = dadosDe(ui.dia);
+    if (d.carta) return;
+    const ja = (estado.diario?.dias || []).map((x) => x.dados?.carta).filter(Boolean);
+    ui.cartaVirou = ui.dia;
+    salvar((x) => { x.carta = tirarCarta(linhaDoDia(ui.dia, x), ja); });
+  },
 };
 
 export const mudancas = {
@@ -689,6 +722,10 @@ export const mudancas = {
   },
   async dipub(t) {
     if (await publicarDiario(t.checked)) toast(t.checked ? 'Diário visível para todos.' : 'Diário: só o root vê.');
+    else t.checked = !t.checked;
+  },
+  async dicartas(t) {
+    if (await publicarCartas(t.checked)) toast(t.checked ? 'Carta do dia visível para todos.' : 'Carta do dia: só o root vê.');
     else t.checked = !t.checked;
   },
   async diori(t) {

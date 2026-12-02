@@ -147,3 +147,25 @@ test('gratidão: guarda a posição dos campos e tira os vazios do fim', () => {
   assert.deepEqual(normalizarDia({ gratidao: ['a', ' ', ''], gratidaoInicio: 'sim' }), { gratidao: ['a'] });
   assert.deepEqual(normalizarDia({ gratidao: ['', ''] }), {});
 });
+
+import { CARTAS, tirarCarta, cartaDe, cartaValida } from '../shared/cartas.js';
+import { normalizarDia as normalizarDiaCarta } from '../shared/diario.js';
+
+test('carta do dia: baralho da linha, Geral sem linha e evita as já tiradas', () => {
+  assert.match(tirarCarta('caboclo', [], 0), /^caboclo:/);
+  assert.match(tirarCarta('', [], 0.5), /^geral:/);
+  assert.match(tirarCarta('exus-pombagira', [], 0.5), /^geral:/);   // linha sem baralho próprio
+  const quase = CARTAS.eres.slice(1).map(([n]) => `eres:${n}`);
+  assert.equal(tirarCarta('eres', quase, 0.9), `eres:${CARTAS.eres[0][0]}`);
+  const todas = CARTAS.eres.map(([n]) => `eres:${n}`);
+  assert.match(tirarCarta('eres', todas, 0.99), /^eres:/);            // baralho esgotado: volta a valer qualquer uma
+});
+
+test('carta do dia: só ids do baralho ficam gravados', () => {
+  assert.equal(cartaValida('cigano:2'), 'cigano:2');
+  assert.equal(cartaValida('cigano:999'), undefined);
+  assert.deepEqual(normalizarDiaCarta({ carta: 'cigano:2' }), { carta: 'cigano:2' });
+  assert.deepEqual(normalizarDiaCarta({ carta: '<b>x</b>' }), {});
+  assert.equal(cartaDe('cigano:999'), null);
+  assert.equal(cartaDe('cigano:2').linha, 'cigano');
+});

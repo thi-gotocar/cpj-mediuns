@@ -3058,3 +3058,22 @@ button.am-vou-tg{text-decoration:underline dotted;text-underline-offset:3px}
 .vc-pv-l{display:block;height:14px;border-radius:7px;background:color-mix(in srgb,var(--ink) 25%,transparent)}
 .vc-pv-msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;padding:16px}
 .vc-pv-ico{font-size:1.8rem}
+/* Diário: Carta do dia (3 cartas viradas; a escolhida vira e mostra a mensagem) */
+.di-carta-card{display:grid;gap:10px;background:linear-gradient(165deg,color-mix(in srgb,var(--gold) 14%,var(--surface)) 0%,var(--surface) 75%)}
+.di-carta-card .eyebrow{margin:0}
+.di-carta-p{margin:0;font-size:.92rem}
+.di-cartas{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.di-carta{aspect-ratio:2/3;border-radius:12px;border:1px solid color-mix(in srgb,var(--gold) 55%,var(--line));cursor:pointer;color:var(--gold);font-size:1.6rem;
+  background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--gold) 10%,var(--surface)) 0 8px,var(--surface) 8px 16px);
+  box-shadow:inset 0 0 0 5px var(--surface),inset 0 0 0 6px color-mix(in srgb,var(--gold) 40%,transparent)}
+.di-carta:active{transform:translateY(2px)}
+.di-carta-aberta{border-radius:14px;border:1px solid color-mix(in srgb,var(--gold) 55%,var(--line));padding:18px 16px;text-align:center;display:grid;gap:8px;
+  background:color-mix(in srgb,var(--gold) 8%,var(--surface))}
+.di-carta-l{margin:0;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--gold)}
+.di-carta-t{margin:0;font-family:var(--f-display);font-size:1.15rem;font-style:italic;line-height:1.5}
+@media (prefers-reduced-motion:no-preference){
+  .di-carta{transition:transform .15s,border-color .15s}
+  .di-carta:hover{transform:translateY(-3px);border-color:var(--gold)}
+  .di-carta-aberta.vira{animation:di-vira .6s ease-out}
+  @keyframes di-vira{from{transform:perspective(600px) rotateY(90deg);opacity:.3}to{transform:none;opacity:1}}
+}
