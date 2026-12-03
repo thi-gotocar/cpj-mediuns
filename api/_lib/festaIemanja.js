@@ -25,6 +25,8 @@
 //       (quantas pessoas pagaram o sinal), estornados (quantas tiveram cobrança do sinal estornada) e a situação diferenca na lista; para os outros, ela sai como pendente.
 //   GET ...&geral=1 (aba Geral, no lote ?lista=geral&partes=festa): com o bloco fora da Geral, só { admin, pagar, geral: false,
 //       soGeral: true }; ligado, a resposta de sempre, mas só com o que está guardado (nunca lê o ASAAS).
+//   POST /api/oferendas { acao: 'festaDinheiro', chave, pago } — marca/desmarca quem pagou em dinheiro (vale como pago; admin
+//       recebe dinheiro: true na pessoa).
 //   POST /api/oferendas { acao: 'festaGeral', geral } — o bloco aparece também na aba Geral (só para quem deve, com o botão de pagar).
 //   POST /api/oferendas { acao: 'festaIemanja', ativo, de, ate, integral, parcial, pagarLink, pagarValor } — salva; período ou descrição diferente
 //       apaga o que já foi lido e a próxima leitura recomeça do início do período.
@@ -168,7 +170,8 @@ async function conferirPendentes(guardadas, links, cfg, t0) {
   return lidas.filter(Boolean);
 }
 
-const situacaoDe = (cs) => (cs.some((c) => c.status === 'pago' && !c.sinal) ? 'pago' : cs.some((c) => c.sinal) ? 'diferenca'
+// emDinheiro: o admin marcou que a pessoa pagou (em geral, a diferença do sinal) em dinheiro; vale como pago.
+const situacaoDe = (cs, emDinheiro = false) => (emDinheiro || cs.some((c) => c.status === 'pago' && !c.sinal) ? 'pago' : cs.some((c) => c.sinal) ? 'diferenca'
   : cs.some((c) => c.status === 'pendente') ? 'pendente' : 'sem');
 
 // Lê o ASAAS a partir do que está guardado. → { novas, varredura, avisos, links }
@@ -230,6 +233,7 @@ export async function festaIemanja(eu, query = {}) {
   // Estornadas (só as do sinal são guardadas) entram para achar a pessoa, mas não mudam a situação (situacaoDe).
   const validas = [...porId.values()].filter((c) => c.status === 'pago' || c.status === 'pendente' || c.status === 'estornado');
   const gente = await db.rpc('festa_gente');
+  const dinheiro = new Set(leitura.dinheiro || []);
   // Sem leitura do ASAAS neste pedido, os clientes saem só do que está guardado (ate: 0 não busca nenhum).
   const clientes = await clientesAsaas('A', validas.map((c) => c.customer), ler ? { ms: 3000, ate: t0 + CLIENTES_MS } : { ate: 0 });
   const porChave = new Map(gente.map((g) => [g.chave, g]));
@@ -249,7 +253,7 @@ export async function festaIemanja(eu, query = {}) {
   const minhaChave = eu.alunoId ? 'a:' + eu.alunoId : eu.pessoaId ? 'p:' + eu.pessoaId : null;
   const eu_ = minhaChave && gente.find((g) => g.chave === minhaChave);
   const minhas = (eu_ && deQuem.get(minhaChave)) || [];
-  const minhaSit = situacaoDe(minhas);
+  const minhaSit = situacaoDe(minhas, dinheiro.has(minhaChave));
   const minha = eu_ ? {
     situacao: minhaSit, semCpf: !eu_.hash,
     faturas: minhas.filter((c) => c.status === 'pendente' && c.link).map(({ tipo, valor, vencimento, link }) => ({ tipo, valor, vencimento, link })),
@@ -257,7 +261,7 @@ export async function festaIemanja(eu, query = {}) {
   } : null;
   if (!admin) {
     return { ...base, periodo, minha, completo: varredura.completo, atualizadoEm, pessoas: gente.map(({ chave, grupo, turma, nome }) => {
-      const sit = situacaoDe(deQuem.get(chave) || []);
+      const sit = situacaoDe(deQuem.get(chave) || [], dinheiro.has(chave));
       return { grupo, ...(grupo === 'alunos' ? { turma: turma || '' } : {}), nome, situacao: sit === 'diferenca' ? 'pendente' : sit };
     }) };
   }
@@ -265,7 +269,8 @@ export async function festaIemanja(eu, query = {}) {
   const estornados = [...deQuem.values()].filter((cs) => cs.some((c) => c.status === 'estornado')).length;
   const pessoas = gente.map(({ chave, grupo, turma, nome, celular }) => {
     const cs = deQuem.get(chave) || [];
-    return { chave, grupo, ...(grupo === 'alunos' ? { turma: turma || '' } : {}), nome, celular, situacao: situacaoDe(cs), cobrancas: cs };
+    return { chave, grupo, ...(grupo === 'alunos' ? { turma: turma || '' } : {}), nome, celular, situacao: situacaoDe(cs, dinheiro.has(chave)),
+      ...(dinheiro.has(chave) ? { dinheiro: true } : {}), cobrancas: cs };
   });
   const fora = [...nomeFora.entries()].map(([chave, f]) => {
     const cs = deQuem.get(chave);
@@ -302,6 +307,18 @@ export async function acaoFesta(eu, b) {
   const recomecar = antes.de !== de || antes.ate !== ate || TIPOS.some((t) => norm(antes.nomes[t]) !== norm(nomes[t]));
   await db.rpc('festa_config', { festa: FESTA, ativo: b.ativo, de, ate, nomes, pagarLink, pagarValor, recomecar });
   return { ok: true, recomecou: recomecar };
+}
+
+// Pago em dinheiro (sub-aba Iemanjá e Financeiro; ASAAS → Editar): marca ou desmarca uma pessoa do cadastro.
+// { chave: 'p:<id>' | 'a:<id>', pago } → { ok, dinheiro: [chaves] }
+export async function acaoFestaDinheiro(eu, b) {
+  if (!pode(eu, 'asaas:editar')) throw new HttpError(403, 'Seu perfil só pode olhar a aba ASAAS.');
+  if (typeof b.pago !== 'boolean') throw new HttpError(400, 'Informe se marca ou desmarca.');
+  const chave = String(b.chave || '');
+  if (!/^[pa]:[0-9a-f-]{36}$/i.test(chave)) throw new HttpError(400, 'Escolha uma pessoa do cadastro.');
+  if (b.pago && !(await db.rpc('festa_gente')).some((g) => g.chave === chave)) throw new HttpError(400, 'Pessoa não encontrada no cadastro.');
+  const r = await db.rpc('festa_dinheiro', { festa: FESTA, chave, pago: b.pago });
+  return { ok: true, dinheiro: r?.dinheiro || [] };
 }
 
 // Interruptor "Mostrar na aba Geral" (sub-aba Iemanjá; ASAAS → Editar).

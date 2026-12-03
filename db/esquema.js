@@ -7780,4 +7780,34 @@ export const MIGRACOES = [
      return gira_json((p ->> 'data')::date);
    end;
    $$`,
+  // ================================================== v215: Festa de Iemanjá — diferença paga em dinheiro
+  // dinheiro: chaves ('p:<id>'/'a:<id>') de quem o admin marcou como pago em dinheiro; para o app, a pessoa fica Pago.
+  `alter table festa_leitura add column if not exists dinheiro jsonb not null default '[]'::jsonb`,
+  `create or replace function festa_ler(p jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'varridoAte', l.varrido_ate, 'links', coalesce(l.links, '{}'::jsonb), 'atualizadoEm', l.atualizado_em,
+       'config', jsonb_build_object('ativo', coalesce(l.ativo, true), 'de', l.de, 'ate', l.ate, 'nomes', l.nomes,
+                   'pagarLink', l.pagar_link, 'pagarValor', l.pagar_valor::float8, 'geral', coalesce(l.geral, false)),
+       'dinheiro', coalesce(l.dinheiro, '[]'::jsonb),
+       'cobrancas', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'customer', c.customer, 'tipo', c.tipo, 'status', c.status,
+                      'valor', c.valor::float8, 'vencimento', c.vencimento, 'pagoEm', c.pago_em, 'link', c.link) order by c.criado, c.id)
+                    from festa_cobrancas c where c.festa = p ->> 'festa'), '[]'::jsonb))
+       from (select 1) um left join festa_leitura l on l.festa = p ->> 'festa'
+   $$`,
+  // p = { festa, chave, pago } — pago true acrescenta a chave (sem repetir); false tira. → { dinheiro }
+  `create or replace function festa_dinheiro(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare d jsonb;
+   begin
+     insert into festa_leitura (festa) values (p ->> 'festa') on conflict (festa) do nothing;
+     update festa_leitura set dinheiro = case
+         when (p ->> 'pago')::boolean then
+           case when dinheiro ? (p ->> 'chave') then dinheiro else dinheiro || jsonb_build_array(p ->> 'chave') end
+         else dinheiro - (p ->> 'chave') end
+       where festa = p ->> 'festa'
+       returning dinheiro into d;
+     return jsonb_build_object('dinheiro', d);
+   end;
+   $$`,
 ];

@@ -15,9 +15,9 @@ const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 
 // aberto: bloco aberto em cada lugar (no Financeiro começa aberto; na sub-aba Iemanjá, minimizado, só com o status da pessoa
 // e o botão de pagar); festaSel: grupo → quadradinho aberto; festaCfg: Período e descrições aberto
-// festaSinal: lista aberta do quadrado da Oferenda Mata ('pagos', 'estornados' ou null)
-const ui = { aberto: { financeiro: true, iemanja: false }, festaSel: {}, festaCfg: false, festaSinal: null };
-export function limpar() { ui.aberto.financeiro = true; ui.festaSel = {}; ui.festaCfg = false; ui.festaSinal = null; }
+// festaSinal: lista aberta do quadrado da Oferenda Mata ('pagos', 'estornados' ou null); festaDin: Pagos em dinheiro aberto
+const ui = { aberto: { financeiro: true, iemanja: false }, festaSel: {}, festaCfg: false, festaSinal: null, festaDin: false };
+export function limpar() { ui.aberto.financeiro = true; ui.festaSel = {}; ui.festaCfg = false; ui.festaSinal = null; ui.festaDin = false; }
 
 // Festa de Iemanjá: corrente e alunos (e quem pagou sem estar no cadastro), cada grupo com os quadradinhos
 // Pago / Falta diferença (só o admin: pagou a Oferenda Mata, que vale de sinal, e falta o resto) / Pendente / Sem link; tocar abre a lista daquela situação.
@@ -59,7 +59,7 @@ const data = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pt-BR') :
 function linhaFesta(p) {
   const cs = p.cobrancas || [];
   return `<li>
-    <span class="as-l1"><b>${esc(p.nome)}</b>${cs.map((c) => `<span class="badge ${c.status === 'pago' ? 'pleno' : 'new'}">${TIPO[c.tipo]} · ${c.sinal ? 'sinal' : c.status === 'pago' ? 'pago' : c.status === 'estornado' ? 'estornado' : 'pendente'}</span>`).join('')}</span>
+    <span class="as-l1"><b>${esc(p.nome)}</b>${p.dinheiro ? '<span class="badge pleno">💵 pago em dinheiro</span>' : ''}${cs.map((c) => `<span class="badge ${c.status === 'pago' ? 'pleno' : 'new'}">${TIPO[c.tipo]} · ${c.sinal ? 'sinal' : c.status === 'pago' ? 'pago' : c.status === 'estornado' ? 'estornado' : 'pendente'}</span>`).join('')}</span>
     ${cs.map((c) => `<span class="as-l2 muted">${TIPO[c.tipo]} ${R(c.valor)}${c.status === 'estornado' ? ' · estornado' : c.status === 'pago' && c.pagoEm ? ' · pago ' + data(c.pagoEm) : c.vencimento ? ' · vence ' + data(c.vencimento) : ''}${c.link ? ` · <a href="${esc(c.link)}" target="_blank" rel="noopener">fatura</a>` : ''}</span>`).join('')}</li>`;
 }
 function grupoFesta(F, g, rot, ps) {
@@ -93,6 +93,46 @@ function configFesta(F) {
       <div class="cp-bts"><button class="btn primary" type="submit">Salvar</button></div>
     </form>` : ''}</div>`;
 }
+// 💵 Pagos em dinheiro (quem tem ASAAS → Editar): escolher uma pessoa do cadastro e marcar como paga (em geral, a diferença
+// do sinal paga em dinheiro). Marcada, vale como Pago: sai do Falta diferença e dos pendentes, e a aba Geral não cobra mais.
+// ✕ desmarca (marcada sem querer). Quem falta pagar a diferença vem primeiro no seletor.
+function dinheiroFesta(F) {
+  if (!F.podeEditar) return '';
+  const marcados = F.pessoas.filter((p) => p.dinheiro);
+  const livres = F.pessoas.filter((p) => !p.dinheiro);
+  const rot = (p) => `${p.nome} (${p.grupo === 'corrente' ? 'Corrente' : p.turma ? p.turma : 'Aluno'})`;
+  const opcoes = (ps) => ps.map((p) => `<option value="${esc(p.chave)}">${esc(rot(p))}</option>`).join('');
+  const dif = livres.filter((p) => p.situacao === 'diferenca');
+  const outros = livres.filter((p) => p.situacao !== 'diferenca');
+  return `<div class="as-sub festa-din"><button type="button" class="as-sub-h" data-act="festadin" aria-expanded="${ui.festaDin}"><b>💵 Pagos em dinheiro</b>
+      <span class="as-sub-x">${marcados.length} <span class="seta" aria-hidden="true">${ui.festaDin ? '▾' : '▸'}</span></span></button>
+    ${ui.festaDin ? `<div class="as-sub-c" style="display:grid;gap:8px;padding-top:10px">
+      <p class="muted" style="margin:0;font-size:.85rem">Quem pagou a diferença (ou a festa) em dinheiro. Marcada, a pessoa conta como paga e não recebe mais cobrança de pendência.</p>
+      <label class="field">Pessoa<select data-festa-din-sel><option value="">Escolha…</option>
+        ${dif.length ? `<optgroup label="Falta a diferença">${opcoes(dif)}</optgroup>` : ''}
+        ${outros.length ? `<optgroup label="${dif.length ? 'Demais pessoas' : 'Pessoas'}">${opcoes(outros)}</optgroup>` : ''}</select></label>
+      <div class="cp-bts"><button type="button" class="btn primary" data-act="festadinmarcar">Marcar como pago</button></div>
+      ${marcados.length ? `<ul class="as-lista">${marcados.map((p) => `<li><span class="as-l1"><b>${esc(p.nome)}</b><span class="muted">${esc(p.grupo === 'corrente' ? 'Corrente' : p.turma || 'Aluno')}</span>
+        <button type="button" class="btn small" data-act="festadintirar" data-chave="${esc(p.chave)}" aria-label="Excluir ${esc(p.nome)} dos pagos em dinheiro">✕ Excluir</button></span></li>`).join('')}</ul>`
+        : '<p class="muted" style="margin:0">Ninguém marcado ainda.</p>'}
+    </div>` : ''}</div>`;
+}
+// Marca/desmarca no servidor e ajusta a lista guardada sem ler o ASAAS de novo (a situação volta a sair das cobranças).
+async function marcarDinheiro(chave, pago) {
+  try {
+    await api('POST', '/oferendas', { acao: 'festaDinheiro', chave, pago });
+    const p = estado.festa?.pessoas?.find((x) => x.chave === chave);
+    if (p) {
+      const cs = p.cobrancas || [];
+      if (pago) p.dinheiro = true; else delete p.dinheiro;
+      p.situacao = pago || cs.some((c) => c.status === 'pago' && !c.sinal) ? 'pago' : cs.some((c) => c.sinal) ? 'diferenca'
+        : cs.some((c) => c.status === 'pendente') ? 'pendente' : 'sem';
+    }
+    toast(pago ? `${p?.nome || 'Pessoa'} marcada como paga em dinheiro.` : `${p?.nome || 'Pessoa'} saiu dos pagos em dinheiro.`);
+    avisar();
+  } catch (e) { toast(e.message); }
+}
+
 // Status e botão para pagar (só na sub-aba Iemanjá). O link da festa abre a página do ASAAS, onde a pessoa preenche nome e CPF
 // e o ASAAS gera a cobrança dela; na leitura seguinte (até 10 min) ela aparece aqui como pendente, com a fatura para pagar
 // sem gerar outra, e paga, como pago. Sem CPF no Perfil, o pagamento não é ligado à pessoa: aviso para cadastrar.
@@ -182,6 +222,7 @@ export function cardFesta(onde) {
     ${(F.avisos || []).map((a) => `<p class="muted" style="margin:0">${esc(a)}</p>`).join('')}
     ${sinal}
     <div class="as-grupos">${grupos.map(([g, rot, ps]) => grupoFesta(F, g, rot, ps)).join('')}</div>
+    ${dinheiroFesta(F)}
     <p class="muted" style="margin:0;font-size:.85rem">${lendo ? `Lendo o ASAAS… cobranças até ${data(F.varridoAte || F.periodo.de)}.` : F.atualizadoEm ? `Consultado ${quando(F.atualizadoEm)}${F.completo ? '' : ' (ainda lendo o ASAAS)'}.` : 'Ainda não consultado no ASAAS.'}${fin ? '' : ` Pagamentos dos links da festa feitos de ${data(F.periodo.de)} a ${data(F.periodo.ate)}.`}</p>
     <div class="cp-bts"><button class="btn" data-act="festaatualizar"><span aria-hidden="true">↻</span> Atualizar</button>${linkWhats(textoResumo(F, grupos), 'Enviar resumo')}</div>
     ${fin ? configFesta(F) : swGeral(F)}</div>`;
@@ -214,6 +255,17 @@ export const cliques = {
   festaatualizar() { const admin = !!estado.festa?.admin; estado.festa = undefined; carregarFesta(admin); avisar(); },
   festacfg() { ui.festaCfg = !ui.festaCfg; avisar(); },
   festasinal(el) { ui.festaSinal = ui.festaSinal === el.dataset.k ? null : el.dataset.k; avisar(); },
+  festadin() { ui.festaDin = !ui.festaDin; avisar(); },
+  festadinmarcar(el) {
+    const chave = el.closest('.festa-din')?.querySelector('[data-festa-din-sel]')?.value;
+    if (!chave) { toast('Escolha a pessoa.'); return; }
+    return marcarDinheiro(chave, true);
+  },
+  festadintirar(el) {
+    const p = estado.festa?.pessoas?.find((x) => x.chave === el.dataset.chave);
+    if (!confirm(`Tirar ${p?.nome || 'esta pessoa'} dos pagos em dinheiro? Ela volta para a situação das cobranças do ASAAS.`)) return;
+    return marcarDinheiro(el.dataset.chave, false);
+  },
 };
 
 export const mudancas = {
