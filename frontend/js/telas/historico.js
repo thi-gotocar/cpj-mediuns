@@ -70,7 +70,7 @@ function cardEstatisticas(todas, ps) {
       if (st === 'a') a++;
       if (st === 'f') f++;
     });
-    return { p, pres, a, f, base };
+    return { p, pres, a, f, fa: a + f, base };
   });
   // Tocar no nome mostra gira a gira o que contou para a pessoa (para conferir uma falta, por exemplo).
   const ROT = ROT_PRESENCA;
@@ -94,7 +94,7 @@ function cardEstatisticas(todas, ps) {
     return `<div class="st-det-p">${linhas.map(linhaDet).join('')}
       ${fora ? `<span class="muted">${fora} gira${fora > 1 ? 's' : ''} antes da entrada (${dShort(p.entrada)}) não conta${fora > 1 ? 'm' : ''}.</span>` : ''}</div>`;
   };
-  const ranking = (k, titulo, cor, lista, linha) => {
+  const ranking = (k, titulo, cor, lista, linha, det = null) => {
     const limiteInicial = k === 'pres' ? 10 : 5;
     const ordenada = k === 'pres'
       ? [...lista].sort((a, b) => b.pres - a.pres
@@ -104,13 +104,24 @@ function cardEstatisticas(todas, ps) {
     const ver = ordenada.slice(0, mais[k] ? lista.length : limiteInicial);
     const aberto = estado.stPessoa;
     return `<div class="st-bloco"><h3>${titulo}</h3>
-      ${lista.length ? `<ol class="st-lista">${ver.map((x, i) => `<li>${pos(i)}<button class="st-nome st-nome-bt" data-act="stpessoa" data-k="${k}:${x.p.id}" title="Ver gira a gira">${esc(x.p.nome)}</button>${barra(x[k], x.base, cor)}<span class="st-num">${linha(x)}</span>${aberto === k + ':' + x.p.id ? detalhe(x.p) : ''}</li>`).join('')}</ol>
+      ${lista.length ? `<ol class="st-lista">${ver.map((x, i) => `<li>${pos(i)}<button class="st-nome st-nome-bt" data-act="stpessoa" data-k="${k}:${x.p.id}" title="Ver gira a gira">${esc(x.p.nome)}</button>${barra(x[k], x.base, cor)}<span class="st-num">${linha(x)}</span>${det ? `<span class="st-det">${det(x)}</span>` : ''}${k === 'pres' && aberto === k + ':' + x.p.id ? detalhe(x.p) : ''}</li>`).join('')}</ol>
       ${lista.length > limiteInicial ? `<button class="btn link small" data-act="stmais" data-k="${k}">${mais[k] ? 'Ver menos' : `Ver mais (${lista.length})`}</button>` : ''}`
       : '<p class="muted" style="margin:0;font-size:.88rem">Ninguém por aqui.</p>'}</div>`;
   };
   const presentes = porPessoa.filter((x) => x.pres).sort((a, b) => b.pres - a.pres || a.p.nome.localeCompare(b.p.nome));
   const faltas = porPessoa.filter((x) => x.f).sort((a, b) => b.f - a.f || a.p.nome.localeCompare(b.p.nome));
   const ausencias = porPessoa.filter((x) => x.a).sort((a, b) => b.a - a.a || a.p.nome.localeCompare(b.p.nome));
+
+  // Consolidado: falta e ausência são, as duas, não ter ido.
+  const naoForam = porPessoa.filter((x) => x.fa).sort((a, b) => b.fa - a.fa || b.f - a.f || a.p.nome.localeCompare(b.p.nome));
+
+  // Nas três colunas de quem não foi, o gira a gira abre embaixo delas, na largura toda.
+  const [abK, abId] = (estado.stPessoa || '').split(':');
+  const abP = ['f', 'a', 'fa'].includes(abK) ? ps.find((p) => p.id === abId) : null;
+
+  // Top 5 giras com maior presença da corrente (empate: mais gente presente, depois a mais recente).
+  const maisCheias = gs.map((g) => ({ g, ...presencaGira(ps, g) })).filter((x) => x.pct !== null)
+    .sort((a, b) => b.pres / b.base - a.pres / a.base || b.pres - a.pres || b.g.data.localeCompare(a.g.data)).slice(0, 5);
 
   // Top 5 giras com mais atendidos.
   const giraComAt = gs.filter((g) => g.atendimentos && somaAt(g.atendimentos) > 0);
@@ -149,7 +160,14 @@ function cardEstatisticas(todas, ps) {
       <div class="st-ausencias">
         ${ranking('f', 'Mais faltas', 'off', faltas, (x) => `<b>${x.f}</b>`)}
         ${ranking('a', 'Mais ausências', 'off', ausencias, (x) => `<b>${x.a}</b>`)}
+        ${ranking('fa', 'Faltas + ausências', 'off', naoForam, (x) => `<b>${x.fa}</b>`,
+          (x) => `${x.f} falta${x.f === 1 ? '' : 's'}<br>${x.a} ausência${x.a === 1 ? '' : 's'}`)}
+        ${abP ? `<div class="st-aus-det"><b>${esc(abP.nome)}</b>${detalhe(abP)}</div>` : ''}
       </div>
+      <div class="st-bloco"><h3>Giras com maior presença da corrente</h3>
+        ${maisCheias.length ? `<ol class="st-lista">${maisCheias.map((x, i) => `<li>${pos(i)}<span class="st-nome"><span class="hi-gira">${esc(nomeEntidadeGira(x.g) || 'Gira')}</span></span>${barra(x.pres, x.base, corBarraPresenca)}<span class="st-num"><b>${x.pres}</b> de ${x.base}</span>
+          <span class="st-det">${dShort(x.g.data)}</span></li>`).join('')}</ol>`
+          : '<p class="muted" style="margin:0;font-size:.88rem">Nenhuma gira com presença registrada.</p>'}</div>
       <div class="st-bloco"><h3>Giras com mais atendimentos</h3>
         ${comAt.length ? `<ol class="st-lista">${comAt.map((g, i) => `<li>${pos(i)}<span class="st-nome"><span class="hi-gira">${esc(nomeEntidadeGira(g) || 'Gira')}</span></span>${barra(somaAt(g.atendimentos), maxAt, 'acc')}<span class="st-num"><b>${somaAt(g.atendimentos)}</b></span>
           <span class="st-det">${dShort(g.data)} · ${ATEND.map(([k, t]) => `${t} ${Number(g.atendimentos[k]) || 0}`).join(' · ')}</span></li>`).join('')}</ol>`
