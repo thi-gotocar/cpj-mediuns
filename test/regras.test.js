@@ -981,3 +981,16 @@ test('perfil Alunos: nasce como era fixo; só o Ver das abas que funcionam fora 
   assert.deepEqual(permissoesAluno({ videos: { ver: true, editar: true }, pessoas: { ver: true }, gira: { ver: true } }), ['alunos:ver', 'videos:ver']);
   assert.deepEqual(permissoesAluno(null), G.alunos, 'sem o perfil, o de antes');
 });
+
+test('sorteio não repete quem auxiliou junto, mesmo em outra função', async () => {
+  const { sortear, giraVazia } = await import('../shared/regras.js');
+  const p = (id, funcao, extra = {}) => ({ id, nome: id, funcao, ...extra });
+  const pessoas = [p('m1', 'medium', { experiente: true }), p('m2', 'medium', { experiente: true }), p('x', 'passe'), p('a', 'cambone'), p('b', 'cambone'), p('c', 'cambone'), p('d', 'cambone')];
+  // Na última gira: x (passe) e a no grupo de m1.
+  const anterior = { ...giraVazia('2026-01-07'), pares: [{ m: 'm1', c: 'a' }, { m: 'm2', c: 'b' }], passes: [{ m: 'm1', c: 'x' }] };
+  for (let i = 0; i < 10; i++) {
+    const { pares, passes } = sortear(pessoas, [anterior], giraVazia('2026-01-14')).patch;
+    const comX = passes.find((x) => x.c === 'x').m;
+    assert.ok(!pares.some((x) => x.m === comX && x.c === 'a'), 'a não volta ao grupo do passe x');
+  }
+});

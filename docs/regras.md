@@ -46,7 +46,7 @@ Estado atual das regras da casa e do app. Código: `shared/regras.js` (e demais 
 ## Sorteio e escala
 
 - Recebem cambone: médium e extra presentes (na função do dia). Cambonam: cambones, `na` e extras/passes fora da linha. Passes vão para médiuns `experiente`.
-- Rodízio por custo (recência, repetição, última gira), 600 tentativas aleatórias.
+- Rodízio por custo (recência, repetição, última gira), 600 tentativas aleatórias. **Conta o grupo inteiro de cada médium** (médium, cambones e médiuns de passe), **em qualquer função** (`custosGrupo`): evita repetir não só médium + cambone, mas cambone com o mesmo passe, os mesmos dois cambones juntos e quem trocou de função (At. Extra / Passe). A dupla com o médium pesa o dobro das duplas entre auxiliares. Os selos da escala ("repetiu da última", "2ª vez") seguem contando só médium + cambone e médium + passe.
 - **Regra da escala** (nesta ordem de prioridade; `distribuirCambones` em `shared/regras.js`). Os números e quem recebe o 2º cambone vêm das **Regras da casa**; entre parênteses, o padrão (o jeito da CPJ):
   1. **Todo médium (e At. Extra) recebe 1 cambone.** Faltando cambone, um cambone acompanha mais de um médium (e ninguém vai para o Suporte).
   2. **O mínimo de pessoas no Suporte** (1): faltando gente lá, cambones que sobram vão para o Suporte. Com 0, ninguém vai obrigado.

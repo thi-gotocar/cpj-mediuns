@@ -442,6 +442,7 @@ function shuffle(a) {
 }
 
 // Histórico de cada dupla em giras ANTERIORES a "ate".
+// Só na função em que aparece (campo): é o que os selos da escala mostram.
 // Giras recentes pesam mais: a última pesa 1, a anterior 1/2, depois 1/3...
 export function custos(giras, ate, campo = 'pares') {
   const h = giras
@@ -462,10 +463,45 @@ export function custos(giras, ate, campo = 'pares') {
   });
   return map;
 }
-// Custo da dupla = 4 × soma dos pesos + nº de vezes + 6 se repetiu da última gira do médium.
-export function custo(map, m, c) {
-  const e = map[m + '|' + c];
+// Quem esteve junto em giras ANTERIORES a "ate": o médium, os cambones e os médiuns de passe dele formam um grupo, e
+// conta cada dupla dentro do grupo, em qualquer função (quem hoje camboneia pode ter sido o passe ou o médium).
+// Giras recentes pesam mais: a última pesa 1, a anterior 1/2, depois 1/3...
+export const chaveDupla = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
+export function custosGrupo(giras, ate) {
+  const h = giras
+    .filter((g) => g.data < ate && ((g.pares || []).length || (g.passes || []).length))
+    .sort((a, b) => b.data.localeCompare(a.data));
+  const map = {};
+  const ultimaDe = {};   // última gira em que a pessoa esteve na escala
+  h.forEach((g, k) => {
+    const grupos = {};
+    [...(g.pares || []), ...(g.passes || [])].forEach((p) => { (grupos[p.m] || (grupos[p.m] = new Set([p.m]))).add(p.c); });
+    const nestaGira = new Set();   // cambone com dois médiuns não conta duas vezes
+    Object.values(grupos).forEach((grupo) => {
+      const ids = [...grupo];
+      ids.forEach((id) => { if (ultimaDe[id] === undefined) ultimaDe[id] = g.data; });
+      ids.forEach((a, i) => ids.slice(i + 1).forEach((b) => {
+        const key = chaveDupla(a, b);
+        if (nestaGira.has(key)) return;
+        nestaGira.add(key);
+        const e = map[key] || (map[key] = { n: 0, peso: 0, recente: false });
+        e.n++;
+        e.peso += 1 / (k + 1);
+        if (ultimaDe[a] === g.data || ultimaDe[b] === g.data) e.recente = true;
+      }));
+    });
+  });
+  return map;
+}
+// Custo da dupla = 4 × soma dos pesos + nº de vezes + 6 se foi na última gira de um dos dois.
+export function custo(map, a, b) {
+  const e = map[chaveDupla(a, b)];
   return e ? e.peso * 4 + e.n + (e.recente ? 6 : 0) : 0;
+}
+// Custo de pôr "id" com o médium m: a dupla com o médium e, com peso menor, com quem já está no grupo dele.
+const PESO_GRUPO = 0.5;
+export function custoGrupo(map, m, id, junto = []) {
+  return junto.reduce((total, o) => (o === id ? total : total + PESO_GRUPO * custo(map, o, id)), custo(map, m, id));
 }
 
 // Distribui cada item de "big" entre os de "small" por igual, com o menor custo total.
@@ -485,8 +521,8 @@ function balancear(big, small, cost, fixos, prefere = null) {
       if (usados.has(f.b) || !(f.s in cnt)) return;
       usados.add(f.b);
       cnt[f.s]++;
+      total += cost(f.b, f.s, res);
       res.push({ b: f.b, s: f.s, fixo: true });
-      total += cost(f.b, f.s);
     });
     let acima = small.filter((s) => cnt[s] > base).length;
     for (const b of shuffle(big.filter((x) => !usados.has(x)))) {
@@ -495,7 +531,7 @@ function balancear(big, small, cost, fixos, prefere = null) {
       for (const s of small) {
         if (!(cnt[s] < base || (cnt[s] === base && acima < extra))) continue;
         const sobra = prefere && base === 1 && cnt[s] === base && !prefere.has(s) ? 1000 : 0;
-        const v = cost(b, s) + sobra + Math.random() * 0.6;
+        const v = cost(b, s, res) + sobra + Math.random() * 0.6;
         if (v < pc) { pc = v; pick = s; }
       }
       if (pick === null) {
@@ -506,8 +542,8 @@ function balancear(big, small, cost, fixos, prefere = null) {
       }
       if (cnt[pick] === base) acima++;
       cnt[pick]++;
+      total += cost(b, pick, res);
       res.push({ b, s: pick, fixo: false });
-      total += cost(b, pick);
     }
     if (total < bestCost - 1e-9) { bestCost = total; best = res; }
   }
@@ -570,14 +606,17 @@ function cabemNoSuporte(jaLa) {
   return suporteMaximo ? Math.max(0, Math.max(suporteMaximo, suporteMinimo) - jaLa) : Infinity;
 }
 
-function distribuirCambones(meds, cams, comPasse, map, fixos, faltam, mapSup, cabem = Infinity) {
+function distribuirCambones(meds, cams, passes, map, fixos, faltam, mapSup, cabem = Infinity) {
+  const comPasse = new Set(passes.map((p) => p.m));
+  const passesDe = (m) => passes.filter((p) => p.m === m).map((p) => p.c);
   const sobra = cams.length - meds.length;
   if (sobra <= 0) {
     // Cambones não bastam (ou bastam certinho): todos cambonam; médiuns repartem cambone se faltar.
     const mm = meds.length >= cams.length;
     const r = mm
-      ? balancear(meds, cams, (b, s) => custo(map, b, s), fixos.map((f) => ({ b: f.m, s: f.c })))
-      : balancear(cams, meds, (b, s) => custo(map, s, b), fixos.map((f) => ({ b: f.c, s: f.m })));
+      ? balancear(meds, cams, (b, s) => custoGrupo(map, b, s, passesDe(b)), fixos.map((f) => ({ b: f.m, s: f.c })))
+      : balancear(cams, meds, (b, s, res) => custoGrupo(map, s, b, [...passesDe(s), ...res.filter((x) => x.s === s).map((x) => x.b)]),
+        fixos.map((f) => ({ b: f.c, s: f.m })));
     return { pares: r.map((x) => (mm ? { m: x.b, c: x.s, fixo: x.fixo } : { m: x.s, c: x.b, fixo: x.fixo })), suporte: [] };
   }
   const presos = new Set(fixos.map((f) => f.c));   // dupla fixada não vai para o Suporte
@@ -599,9 +638,10 @@ function distribuirCambones(meds, cams, comPasse, map, fixos, faltam, mapSup, ca
     shuffle(outros).slice(0, nExtra).forEach((m) => { vagas[m] = 2; });
     const usados = new Set(suporte);
     const pares = [];
+    const custoCom = (m, c) => custoGrupo(map, m, c, [...passesDe(m), ...pares.filter((p) => p.m === m).map((p) => p.c)]);
     fixos.forEach((f) => {
       if (usados.has(f.c) || !(vagas[f.m] > 0)) return;
-      usados.add(f.c); vagas[f.m]--; pares.push({ m: f.m, c: f.c, fixo: true }); total += custo(map, f.m, f.c);
+      total += custoCom(f.m, f.c); usados.add(f.c); vagas[f.m]--; pares.push({ m: f.m, c: f.c, fixo: true });
     });
     for (const rodada of [1, 2]) {
       for (const m of shuffle(meds)) {
@@ -609,11 +649,11 @@ function distribuirCambones(meds, cams, comPasse, map, fixos, faltam, mapSup, ca
         let pick = null, pc = Infinity;
         for (const c of cams) {
           if (usados.has(c)) continue;
-          const v = custo(map, m, c) + Math.random() * 0.6;
+          const v = custoCom(m, c) + Math.random() * 0.6;
           if (v < pc) { pc = v; pick = c; }
         }
         if (pick === null) continue;
-        usados.add(pick); vagas[m]--; pares.push({ m, c: pick, fixo: false }); total += custo(map, m, pick);
+        total += custoCom(m, pick); usados.add(pick); vagas[m]--; pares.push({ m, c: pick, fixo: false });
       }
     }
     // Cambone que ainda sobrou (duplas fixadas mudam as contas): vai para o Suporte também.
@@ -636,34 +676,32 @@ export function sortear(pessoas, giras, g0) {
   const hosts = pres.filter((p) => p.funcao === 'medium' && p.experiente).map((p) => p.id);
   const msgs = [];
   const patch = {};
+  const map = custosGrupo(giras, g.data);
 
   // Primeiro os médiuns de passe: quem fica com passe junto tem preferência para ter 2 cambones.
   const msgPasse = [];
   if (passes.length) {
     if (hosts.length) {
-      const map = custos(giras, g.data, 'passes');
       const fx = (g.passes || []).filter((p) => p.fixo && hosts.includes(p.m) && passes.includes(p.c));
-      const r = balancear(passes, hosts, (b, s) => custo(map, s, b), fx.map((f) => ({ b: f.c, s: f.m })));
+      const r = balancear(passes, hosts, (b, s, res) => custoGrupo(map, s, b, res.filter((x) => x.s === s).map((x) => x.b)), fx.map((f) => ({ b: f.c, s: f.m })));
       patch.passes = r.map((x) => ({ m: x.s, c: x.b, fixo: x.fixo }));
       msgPasse.push(patch.passes.length + ' médiuns de passe distribuídos');
     } else {
       msgPasse.push('nenhum médium marcado para ter passe junto');
     }
   }
-  const comPasse = new Set((patch.passes || []).map((p) => p.m));
 
   const papeis = { ...papeisLimpos };
   const auto = {};
   if (meds.length && cams.length) {
-    const map = custos(giras, g.data, 'pares');
     const fx = (g.pares || []).filter((p) => p.fixo && meds.includes(p.m) && cams.includes(p.c));
     const jaLa = ps.filter((p) => status(p, g) === 'sup').length;
     const faltam = faltamNoSuporte(jaLa);
-    const r = distribuirCambones(meds, cams, comPasse, map, fx, faltam, custosSuporte(giras, g.data), cabemNoSuporte(jaLa));
+    const r = distribuirCambones(meds, cams, patch.passes || [], map, fx, faltam, custosSuporte(giras, g.data), cabemNoSuporte(jaLa));
     patch.pares = r.pares;
     const nome = (id) => ps.find((p) => p.id === id)?.nome || '';
     r.suporte.forEach((id) => { auto[id] = papelDe(ps.find((p) => p.id === id), g); papeis[id] = 'sup'; });
-    msgs.push(patch.pares.filter((p) => !map[p.m + '|' + p.c]).length + ' de ' + patch.pares.length + ' duplas novas');
+    msgs.push(patch.pares.filter((p) => !map[chaveDupla(p.m, p.c)]).length + ' de ' + patch.pares.length + ' duplas novas');
     if (r.suporte.length) msgs.push(`no Suporte: ${r.suporte.map(nome).join(', ')}`);
     else if (faltam) msgs.push('ninguém no Suporte (não sobrou cambone)');
   } else {
@@ -688,7 +726,11 @@ export function remanejar(pessoas, giras, g) {
   const C = new Set(all.filter((p) => cambonaHoje(p, gx)).map((p) => p.id));
   if (!R.length) return { patch: null, mensagem: 'Nenhum médium presente.' };
 
-  const map = custos(giras, g.data, 'pares');
+  const map = custosGrupo(giras, g.data);
+  // Médiuns de passe que continuam com o médium de antes (os soltos são realocados mais abaixo).
+  const hosts = all.filter((p) => presente(p, gx) && p.funcao === 'medium' && p.experiente).map((p) => p.id);
+  const passeIds = all.filter((p) => presente(p, gx) && p.funcao === 'passe').map((p) => p.id);
+  const passes = (g.passes || []).filter((p) => hosts.includes(p.m) && passeIds.includes(p.c)).map((p) => ({ ...p }));
   let pares = (g.pares || []).filter((p) => R.includes(p.m) && C.has(p.c)).map((p) => ({ ...p }));
   const notas = [];
   const camsDe = (m) => pares.filter((p) => p.m === m);
@@ -704,19 +746,20 @@ export function remanejar(pessoas, giras, g) {
   };
   const add = (m, c) => pares.push({ m, c, fixo: false, remanejado: true });
   const tira = (p) => { pares = pares.filter((x) => x !== p); };
+  const custoCom = (m, c) => custoGrupo(map, m, c, [...camsDe(m), ...passes.filter((p) => p.m === m)].map((p) => p.c));
   let livres = [...C].filter((c) => !medsDe(c).length);
 
   // 1) nenhum médium sem cambone
   for (const m of shuffle(R.filter((m) => !camsDe(m).length))) {
     if (livres.length) {
-      const c = best(livres, (c) => custo(map, m, c));
+      const c = best(livres, (c) => custoCom(m, c));
       livres = livres.filter((x) => x !== c);
       add(m, c);
       continue;
     }
     const doa = pares.filter((p) => camsDe(p.m).length >= 2);
     if (doa.length) {
-      const pp = best(doa, (p) => (p.fixo ? 50 : 0) + custo(map, m, p.c));
+      const pp = best(doa, (p) => (p.fixo ? 1000 : 0) + custoCom(m, p.c));
       tira(pp);
       add(m, pp.c);
       notas.push(nome(pp.c) + ' saiu de ' + nome(pp.m));
@@ -724,7 +767,7 @@ export function remanejar(pessoas, giras, g) {
     }
     const sup = all.filter((p) => status(p, gx) === 'sup');
     if (sup.length) {
-      const s = best(sup, (p) => (p.funcao === 'cambone' ? 0 : 5) + custo(map, m, p.id));
+      const s = best(sup, (p) => (p.funcao === 'cambone' ? 0 : 5) + custoCom(m, p.id));
       if (pr[s.id] === 'sup') pr[s.id] = 'p';   // formato antigo
       if (s.funcao === 'cambone') delete pa[s.id]; else pa[s.id] = 'na';
       C.add(s.id);
@@ -733,7 +776,7 @@ export function remanejar(pessoas, giras, g) {
       continue;
     }
     if (C.size) {
-      const c = best([...C], (c) => medsDe(c).length * 10 + custo(map, m, c));
+      const c = best([...C], (c) => medsDe(c).length * 1000 + custoCom(m, c));
       add(m, c);
       notas.push(nome(c) + ' acompanha dois médiuns');
       continue;
@@ -745,22 +788,18 @@ export function remanejar(pessoas, giras, g) {
     const comp = pares.filter((p) => !p.fixo && medsDe(p.c).length >= 2);
     if (!comp.length) break;
     const pp = best(comp, (p) => -medsDe(p.c).length);
-    const c = best(livres, (c) => custo(map, pp.m, c));
+    const c = best(livres, (c) => custoCom(pp.m, c));
     tira(pp);
     add(pp.m, c);
     livres = livres.filter((x) => x !== c);
   }
   // Médiuns de passe cujo médium faltou vão para o médium experiente com menos passes (antes do 2º cambone, que segue
   // quem fica com passe junto).
-  const hosts = all.filter((p) => presente(p, gx) && p.funcao === 'medium' && p.experiente).map((p) => p.id);
-  const passeIds = all.filter((p) => presente(p, gx) && p.funcao === 'passe').map((p) => p.id);
-  const passes = (g.passes || []).filter((p) => hosts.includes(p.m) && passeIds.includes(p.c)).map((p) => ({ ...p }));
-  const mapP = custos(giras, g.data, 'passes');
   passeIds
     .filter((id) => !passes.some((p) => p.c === id))
     .forEach((id) => {
       if (!hosts.length) { notas.push(nome(id) + ' (passe) ficou sem médium'); return; }
-      const m = best(hosts, (h) => passes.filter((p) => p.m === h).length * 10 + custo(mapP, h, id));
+      const m = best(hosts, (h) => passes.filter((p) => p.m === h).length * 100 + custoGrupo(map, h, id, [...camsDe(h), ...passes.filter((p) => p.m === h)].map((p) => p.c)));
       passes.push({ m, c: id, fixo: false, remanejado: true });
     });
 
@@ -788,7 +827,7 @@ export function remanejar(pessoas, giras, g) {
       const alvo = R.filter((m) => pode(m) && camsDe(m).length < 2);
       if (!alvo.length) break;
       const c = livres.pop();
-      add(best(alvo, (m) => custo(map, m, c)), c);
+      add(best(alvo, (m) => custoCom(m, c)), c);
     }
   };
   segundo((m) => podeSegundo.has(m));
