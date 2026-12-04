@@ -175,8 +175,10 @@ async function varrer(inicio, links, cfg, t0) {
 }
 
 // Confere de novo no ASAAS as pendentes guardadas (podem ter sido pagas ou excluídas), de 10 em 10 enquanto houver tempo.
+// Sorteadas a cada leitura: com mais de MAX_CONFERIR, pegar sempre as primeiras deixava as outras pendentes para sempre.
 async function conferirPendentes(guardadas, links, cfg, t0) {
-  const pend = guardadas.filter((c) => c.status === 'pendente').slice(0, MAX_CONFERIR);
+  const pend = guardadas.filter((c) => c.status === 'pendente').map((c) => [Math.random(), c])
+    .sort(([a], [b]) => a - b).slice(0, MAX_CONFERIR).map(([, c]) => c);
   const lidas = [];
   for (let i = 0; i < pend.length && Date.now() - t0 < NOVA_PAGINA_MS - 2000; i += 10) {
     lidas.push(...await Promise.all(pend.slice(i, i + 10).map((c) => chamarAsaas('ASAAS', 'GET', `/payments/${encodeURIComponent(c.id)}`, null, 4000)
