@@ -229,42 +229,45 @@ export function cardFesta(onde) {
   if (!aberto) return fechado(cab);
   const grupos = gruposFesta(todas);
   const lendo = F.admin && !F.completo;
-  // Só o admin: separa por Oferenda Mata quem já pagou tudo, quem pagou o sinal e falta a diferença, e quem ainda não pagou
-  // o sinal (com uma lista de estornados à parte). Tocar abre a lista e o botão de WhatsApp.
+  // Só o admin: separa por oferenda (Marinheiro, Iemanjá e Exu) quem já pagou tudo, quem falta parcial e quem não pagou.
+  // Estornados da oferenda ficam em uma lista própria por oferenda. Cada lista abre com botão de WhatsApp.
   const porNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
   const rotGrupo = (p) => (p.grupo === 'corrente' ? 'Corrente' : p.grupo === 'alunos' ? (p.turma ? `Alunos · ${p.turma}` : 'Alunos sem turma') : 'Fora do cadastro');
   const noCadastro = todas.filter((p) => p.grupo === 'corrente' || p.grupo === 'alunos');
-  const temSinal = (p) => (p.cobrancas || []).some((c) => c.sinal);
-  const txtNaoPagou = (p) => (p.situacao === 'pendente' ? 'tem cobrança pendente' : p.situacao === 'pago' ? 'já pagou a festa por outro link' : 'sem cobrança gerada');
-  const listas = {
-    pagoTotal: noCadastro.filter((p) => temSinal(p) && p.situacao === 'pago').sort(porNome),
-    faltaParcial: noCadastro.filter((p) => temSinal(p) && p.situacao === 'diferenca').sort(porNome),
-    naoPagou: noCadastro.filter((p) => !temSinal(p)).sort(porNome),
-    estornados: todas.filter((p) => (p.cobrancas || []).some((c) => c.tipo === 'sinal' && c.status === 'estornado')).sort(porNome),
-  };
-  const QS = [
-    ['pagoTotal', 'Oferenda: já pagou tudo', 'as-q-ok'],
-    ['faltaParcial', 'Oferenda: falta parcial', 'as-q-est'],
-    ['naoPagou', 'Oferenda: não pagou', 'as-q-pend'],
-    ['estornados', 'Oferenda: estornados', 'as-q-atr'],
-  ];
-  const textoSinal = (k) => [`*Festa de Iemanjá* · ${k === 'pagoTotal' ? 'Oferenda: já pagou tudo'
-    : k === 'faltaParcial' ? 'Oferenda: falta parcial'
-      : k === 'naoPagou' ? 'Oferenda: não pagou'
-        : 'Oferenda: estornados'} (${listas[k].length})`,
-    ...listas[k].map((p) => `• ${p.nome} (${rotGrupo(p)})${k === 'pagoTotal' ? ' — diferença paga'
-      : k === 'faltaParcial' ? ' — falta a diferença'
-        : k === 'naoPagou' ? ` — ${txtNaoPagou(p)}`
-          : ''}`)].join('\n');
-  const abertaSinal = ui.festaSinal && listas[ui.festaSinal].length ? ui.festaSinal : null;
-  const sinal = F.admin ? `<div class="pf-of-totais as-quadros">${QS.map(([k, r, cls]) => `<button type="button" class="pf-of-total ${cls}${abertaSinal === k ? ' selecionado' : ''}" data-act="festasinal" data-k="${k}" aria-expanded="${abertaSinal === k}" ${listas[k].length ? '' : 'disabled'}><b>${listas[k].length}</b><span>${r}</span></button>`).join('')}</div>
-    <p class="muted" style="margin:0;font-size:.85rem">Pagaram a Oferenda Mata: ${F.sinal || 0}. Estornados: ${F.estornados || 0}.</p>
-    ${abertaSinal ? `<ul class="as-lista">${listas[abertaSinal].map((p) => linhaFesta(p).replace('<span class="as-l2', `<span class="as-l2 muted">${esc(rotGrupo(p))}</span><span class="as-l2`)).join('')}</ul>
-    <div class="cp-bts">${linkWhats(textoSinal(abertaSinal), 'Enviar esta lista')}</div>` : ''}` : '';
+  const temOferenda = (p, k) => (p.oferendasPagas || []).includes(k);
+  const temEstorno = (p, k) => (p.oferendasEstornadas || []).includes(k);
+  const txtNaoPagou = (p, k) => ((p.oferendasPendentes || []).includes(k)
+    ? 'tem cobrança pendente'
+    : p.situacao === 'pago' ? 'já pagou a festa por outro link' : 'sem cobrança gerada');
+  const OF = [['marinheiro', 'Marinheiro'], ['iemanja', 'Iemanjá'], ['exu', 'Exu']];
+  const blocoOferendas = F.admin ? OF.map(([k, nome]) => {
+    const listas = {
+      pagoTotal: noCadastro.filter((p) => temOferenda(p, k) && p.situacao === 'pago').sort(porNome),
+      faltaParcial: noCadastro.filter((p) => temOferenda(p, k) && p.situacao === 'diferenca').sort(porNome),
+      naoPagou: noCadastro.filter((p) => !temOferenda(p, k)).sort(porNome),
+      estornados: noCadastro.filter((p) => temEstorno(p, k)).sort(porNome),
+    };
+    const QS = [
+      ['pagoTotal', 'Já pagou tudo', 'as-q-ok'],
+      ['faltaParcial', 'Falta parcial', 'as-q-est'],
+      ['naoPagou', 'Não pagou', 'as-q-pend'],
+      ['estornados', 'Estornados', 'as-q-atr'],
+    ];
+    const aberta = ui.festaSinal && ui.festaSinal.startsWith(k + ':') ? ui.festaSinal.slice(k.length + 1) : null;
+    const texto = (q) => [`*Festa de Iemanjá* · Oferenda ${nome} · ${q === 'pagoTotal' ? 'Já pagou tudo' : q === 'faltaParcial' ? 'Falta parcial' : q === 'naoPagou' ? 'Não pagou' : 'Estornados'} (${listas[q].length})`,
+      ...listas[q].map((p) => `• ${p.nome} (${rotGrupo(p)})${q === 'pagoTotal' ? ' — diferença paga' : q === 'faltaParcial' ? ' — falta a diferença' : q === 'naoPagou' ? ` — ${txtNaoPagou(p, k)}` : ''}`)].join('\n');
+    return `<div class="as-sub"><div class="as-sub-h"><b>Oferenda ${esc(nome)}</b><span class="as-sub-x">${(listas.pagoTotal.length + listas.faltaParcial.length)} pagaram</span></div>
+      <div class="as-sub-c" style="display:grid;gap:8px;padding-top:10px">
+        <div class="pf-of-totais as-quadros">${QS.map(([q, r, cls]) => `<button type="button" class="pf-of-total ${cls}${aberta === q ? ' selecionado' : ''}" data-act="festasinal" data-k="${k}:${q}" aria-expanded="${aberta === q}" ${listas[q].length ? '' : 'disabled'}><b>${listas[q].length}</b><span>${r}</span></button>`).join('')}</div>
+        ${aberta ? `<ul class="as-lista">${listas[aberta].map((p) => linhaFesta(p).replace('<span class="as-l2', `<span class="as-l2 muted">${esc(rotGrupo(p))}</span><span class="as-l2`)).join('')}</ul>
+        <div class="cp-bts">${linkWhats(texto(aberta), 'Enviar esta lista')}</div>` : ''}
+      </div>
+    </div>`;
+  }).join('') : '';
   return `<div class="${card}">${cab}
     ${fin ? '' : pagarFesta(F)}
     ${(F.avisos || []).map((a) => `<p class="muted" style="margin:0">${esc(a)}</p>`).join('')}
-    ${sinal}
+    ${blocoOferendas}
     <div class="as-grupos">${grupos.map(([g, rot, ps]) => grupoFesta(F, g, rot, ps)).join('')}</div>
     ${dinheiroFesta(F)}
     ${fin ? fluxoFesta(F) : ''}
