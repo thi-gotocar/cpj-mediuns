@@ -48,9 +48,10 @@ function opcoesPessoas(C, ja = new Set()) {
 
 // Situação na Festa de Iemanjá, junto do nome (admins do evento). Sem a leitura da festa (ou desligada), não aparece nada.
 const FESTA_SELO = { pago: ['pago', '✅ Pago'], diferenca: ['pendente', '🟠 Falta diferença'], pendente: ['pendente', '⏳ Pendente'], sem: ['nao_vai', '⬜ Sem link'] };
+const sitFesta = (chave) => (estado.festa && !estado.festa.desligado ? estado.festa.pessoas?.find((p) => p.chave === chave)?.situacao : null);
+const temFesta = () => !!(estado.festa && !estado.festa.desligado && estado.festa.pessoas?.some((p) => p.chave));
 function seloFesta(chave) {
-  const F = estado.festa;
-  const s = F && !F.desligado && FESTA_SELO[F.pessoas?.find((p) => p.chave === chave)?.situacao];
+  const s = FESTA_SELO[sitFesta(chave)];
   return s ? `<br><small class="st-med ${s[0]}">${s[1]}</small>` : '';
 }
 
@@ -221,8 +222,15 @@ function compartilharPng(blob, nome, titulo) {
 }
 
 // Dados da imagem "Lista pessoas" de um grupo (a mesma do botão do grupo e do "todos os grupos" do Sorteio).
+// Com status (escolhido na janela "de qual oferenda?"): cada nome leva a situação na Festa de Iemanjá.
+const STATUS_IMG = { pago: 'Pago', diferenca: 'Falta diferença', pendente: 'Pendente', sem: 'Sem link' };
+const nomeImg = (m) => {
+  const s = ui.comStatus && STATUS_IMG[sitFesta(m.chave)];
+  return s ? { nome: m.nome, status: [[s, s === STATUS_IMG.pago]] } : m.nome;
+};
 const dadosPessoas = (ev, g) => ({ titulo: `${ev.nome} · ${nomeGrupo(g)}`, data: ev.data, responsavel: g.responsavel,
-  listas: porListaIemanja(g.membros).map(([lista, ms]) => [lista, ms.map((m) => m.nome)]) });
+  ...(ui.comStatus ? { rotulo: 'PESSOAS DO GRUPO · PAGAMENTO DA FESTA' } : {}),
+  listas: porListaIemanja(g.membros).map(([lista, ms]) => [lista, ms.map(nomeImg)]) });
 
 // ---------- Listas de todas as oferendas — uma imagem por grupo, compartilhadas de uma vez ----------
 // tipo 'pessoas' (Lista de pessoas) ou 'itens' (Lista de itens). As imagens são feitas quando a janela abre:
@@ -297,9 +305,13 @@ function janelaEscolha() {
   if (!ev) return '';
   const itens = ui.escolha === 'itens';
   const com = gruposPara(ev, ui.escolha);
+  const opStatus = (v, rotulo) => `<button class="btn ${!!ui.comStatus === v ? 'primary' : ''}" data-act="iemcomstatus" data-v="${v ? 1 : 0}" aria-pressed="${!!ui.comStatus === v}" ${v && !temFesta() ? 'disabled' : ''}>${rotulo}</button>`;
+  const status = itens ? '' : `<span class="ofg-tit">Pagamento da festa nas oferendas</span><div class="cp-bts">${opStatus(false, 'Sem status')}${opStatus(true, 'Com status')}</div>
+    ${temFesta() ? '' : '<p class="muted" style="margin:0;font-size:.85rem">Com status indisponível: a lista da festa ainda não foi lida ou está desligada.</p>'}`;
   const n = (g) => (itens ? `${g.itens.length} ${g.itens.length === 1 ? 'item' : 'itens'}` : `${g.membros.length} ${g.membros.length === 1 ? 'pessoa' : 'pessoas'}`);
   return `<div class="modal-fundo" role="dialog" aria-modal="true" aria-labelledby="iem-esc-t"><div class="modal">
     <h3 id="iem-esc-t"><span class="wa-ico" aria-hidden="true">${ICONE_WHATS}</span> ${itens ? 'Lista de itens' : 'Lista de pessoas'}</h3>
+    ${status}
     <p style="margin:0">De qual oferenda?</p>
     <div class="iem-escolha"><button class="btn wa-bt" data-act="iemescolhe" data-g="todas" ${com.length || (!itens && transportesComGente(ev).length) ? '' : 'disabled'}><b>${itens ? 'Todas as oferendas' : 'Todas (oferendas e transportes)'}</b> <small>· ${com.length + (itens ? 0 : transportesComGente(ev).length)}</small></button>
       ${ev.grupos.map((g) => `<button class="btn" data-act="iemescolhe" data-g="${g.id}" ${com.includes(g) ? '' : 'disabled'}><b>${esc(nomeGrupo(g))}</b> <small class="muted">· ${n(g)}</small></button>`).join('')}
@@ -672,7 +684,7 @@ export const cliques = {
     const { ev, g } = grupoDe(el.dataset.g);
     if (!g) return;
     try {
-      compartilharPng(await gerarImagemPessoas(dadosPessoas(ev, g)), `pessoas-${arquivo(g)}-${ev.data}.png`, `${ev.nome} · ${nomeGrupo(g)}`);
+      compartilharPng(await gerarImagemPessoas(dadosPessoas(ev, g)), `pessoas-${arquivo(g)}${ui.comStatus ? '-status' : ''}-${ev.data}.png`, `${ev.nome} · ${nomeGrupo(g)}`);
     } catch (e) { toast(e.message); }
   },
   // Sorteio: "Listas de pessoas" de todos os grupos — abre a janela e já prepara as imagens.
@@ -687,7 +699,8 @@ export const cliques = {
     if (!ev) return;
     try { compartilharPng(await gerarImagemResumo(dadosResumo(ev)), `resumo-${arquivo({ nome: ev.nome })}-${ev.data}.png`, `Resumo · ${ev.nome}`); } catch (e) { toast(e.message); }
   },
-  iemescolherpessoas() { ui.escolha = 'pessoas'; avisar(); },
+  iemescolherpessoas() { ui.escolha = 'pessoas'; ui.comStatus = false; avisar(); },
+  iemcomstatus(el) { ui.comStatus = el.dataset.v === '1'; avisar(); },
   iemescolheritens() { ui.escolha = 'itens'; avisar(); },
   iemescolhafechar() { ui.escolha = null; avisar(); },
   iemescolhe(el) {

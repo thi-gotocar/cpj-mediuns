@@ -235,11 +235,11 @@ export function cardFesta(onde) {
   const rotGrupo = (p) => (p.grupo === 'corrente' ? 'Corrente' : p.grupo === 'alunos' ? (p.turma ? `Alunos · ${p.turma}` : 'Alunos sem turma') : 'Fora do cadastro');
   const noCadastro = todas.filter((p) => p.grupo === 'corrente' || p.grupo === 'alunos');
   const temSinal = (p) => (p.cobrancas || []).some((c) => c.sinal);
-  const txtNaoPagou = (p) => (p.situacao === 'pendente' ? 'tem cobrança pendente' : p.situacao === 'pago' ? 'já pagou a festa por outro link' : 'sem cobrança gerada');
+  const txtNaoPagou = (p) => (p.situacao === 'pendente' ? 'tem cobrança pendente' : 'sem cobrança gerada');
   const listas = {
     pagoTotal: noCadastro.filter((p) => temSinal(p) && p.situacao === 'pago').sort(porNome),
     faltaParcial: noCadastro.filter((p) => temSinal(p) && p.situacao === 'diferenca').sort(porNome),
-    naoPagou: noCadastro.filter((p) => !temSinal(p)).sort(porNome),
+    naoPagou: noCadastro.filter((p) => !temSinal(p) && p.situacao !== 'pago').sort(porNome),
     estornados: todas.filter((p) => (p.cobrancas || []).some((c) => c.tipo === 'sinal' && c.status === 'estornado')).sort(porNome),
   };
   const QS = [
