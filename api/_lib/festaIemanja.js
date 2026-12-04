@@ -6,7 +6,7 @@
 // Ler tudo num pedido só passava do tempo do ASAAS; por isso a leitura é incremental: cada pedido varre algumas
 // semanas a partir de onde parou (festa_leitura.varrido_ate), guarda as cobranças da festa (festa_cobrancas) e confere de
 // novo as pendentes. Enquanto não chegar ao fim do período (ou a hoje), a resposta vem com completo: false e a tela pede de novo.
-// A pessoa é achada pelo hash do CPF da cobrança (quem pagou; nada é decifrado). A etiqueta do cliente ('p:'/'a:') não entra.
+// A pessoa é achada pelo hash do CPF da cobrança (quem pagou; nada é decifrado); sem ele, pelo nome, se só uma combina. A etiqueta do cliente ('p:'/'a:') não entra.
 // Situação de cada pessoa: pago (alguma cobrança paga), diferenca (só pagou o sinal: veja SINAL), pendente (gerou e não pagou)
 // ou sem link (nem gerou).
 // Cache: a leitura guardada vale 10 minutos (VALIDADE_MS); dentro dela, a resposta sai só do banco. Vencida, o primeiro pedido
@@ -34,7 +34,7 @@
 
 import { HttpError, hojeBR } from './http.js';
 import { db } from './db.js';
-import { chamarAsaas, clientesAsaas } from './asaas.js';
+import { chamarAsaas, clientesAsaas, nomeContem } from './asaas.js';
 import { pode } from '../../shared/permissoes.js';
 
 const FESTA = 'iemanja2026';
@@ -73,6 +73,12 @@ const VALIDADE_MS = 10 * 60 * 1000;
 
 // Sem acento, maiúsculas e espaços simples: "Festa de Iemanja 2026 -  integral" = "FESTA DE IEMANJÁ 2026 - Integral".
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
+// A única pessoa do cadastro cujo nome contém o do cliente (ou o contrário); só com nome de 2 palavras ou mais. Mais de uma: null.
+function pelaNome(nome, gente) {
+  if (norm(nome).split(' ').length < 2) return null;
+  const achadas = gente.filter((g) => nomeContem(g.nome, nome));
+  return achadas.length === 1 ? achadas[0] : null;
+}
 const tipoDoNome = (s, cfg) => { const n = norm(s); return TIPOS.find((t) => n.startsWith(norm(cfg.nomes[t]))) || (n.startsWith(norm(SINAL.nome)) ? 'sinal' : null); };
 const dataValida = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T12:00:00Z')) && new Date(d + 'T12:00:00Z').toISOString().slice(0, 10) === d;
 // Link de pagamento do ASAAS (página do link: /c/<código>).
@@ -242,7 +248,8 @@ export async function festaIemanja(eu, query = {}) {
   for (const { customer, criado, ...c } of validas) {
     const cli = clientes.get(customer) || {};
     // Link genérico da festa: a baixa vai para quem pagou, pelo CPF da cobrança. A etiqueta do cliente (referencia) não entra.
-    const g = (cli.cpfHash && porHash.get(cli.cpfHash)) || null;
+    // Sem o CPF ligado (pagou com outro CPF ou a pessoa não tem CPF no Perfil): vale o nome, se só uma pessoa do cadastro combina.
+    const g = (cli.cpfHash && porHash.get(cli.cpfHash)) || pelaNome(cli.nome, gente);
     const k = g ? g.chave : 'c:' + customer;
     if (!g) nomeFora.set(k, { nome: cli.nome || 'Cliente ainda não lido do ASAAS', celular: cli.telefone || '' });
     if (!deQuem.has(k)) deQuem.set(k, []);

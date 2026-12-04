@@ -469,7 +469,7 @@ function mesAtualBR() {
 const MAX_RESULTADOS = 200;
 const CONECTIVOS = new Set(['da', 'de', 'do', 'das', 'dos', 'e']);
 // Um nome contém o outro: todas as palavras do mais curto (sem da/de/do...) estão no mais longo; ignora acento e maiúscula.
-function nomeContem(a, b) {
+export function nomeContem(a, b) {
   const palavras = (t) => normalizarNome(t).split(/\s+/).filter((w) => w && !CONECTIVOS.has(w));
   const [x, y] = [palavras(a), palavras(b)].sort((p, q) => p.length - q.length);
   return x.length > 0 && x.every((w) => y.includes(w));
