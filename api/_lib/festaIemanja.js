@@ -36,6 +36,7 @@ import { HttpError, hojeBR } from './http.js';
 import { db } from './db.js';
 import { chamarAsaas, clientesAsaas, nomeContem } from './asaas.js';
 import { pode } from '../../shared/permissoes.js';
+import { hashCpf } from './cpf.js';
 
 const FESTA = 'iemanja2026';
 // Período (data de criação da cobrança no ASAAS, inclusive) e descrições dos links, quando o admin não gravou outros.
@@ -78,6 +79,13 @@ function pelaNome(nome, gente) {
   if (norm(nome).split(' ').length < 2) return null;
   const achadas = gente.filter((g) => nomeContem(g.nome, nome));
   return achadas.length === 1 ? achadas[0] : null;
+}
+// Como o cliente da cobrança é ligado à pessoa do cadastro: pelo hash do CPF, senão pelo nome. → { g, como: 'cpf' | 'nome' | null }
+function ligacao(cli, porHash, gente) {
+  const doCpf = cli.cpfHash ? porHash.get(cli.cpfHash) : null;
+  if (doCpf) return { g: doCpf, como: 'cpf' };
+  const doNome = pelaNome(cli.nome, gente);
+  return doNome ? { g: doNome, como: 'nome' } : { g: null, como: null };
 }
 const tipoDoNome = (s, cfg) => { const n = norm(s); return TIPOS.find((t) => n.startsWith(norm(cfg.nomes[t]))) || (n.startsWith(norm(SINAL.nome)) ? 'sinal' : null); };
 const dataValida = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T12:00:00Z')) && new Date(d + 'T12:00:00Z').toISOString().slice(0, 10) === d;
@@ -211,7 +219,7 @@ export async function festaIemanja(eu, query = {}) {
   const cfg = configDe(leitura.config);
   // pagar: o botão para a pessoa pagar (link fixo do ASAAS, o mesmo para todos).
   const pagar = cfg.pagarLink ? { link: cfg.pagarLink, valor: cfg.pagarValor || 0 } : null;
-  const base = admin ? { admin: true, config: cfg, podeEditar: pode(eu, 'asaas:editar'), pagar, geral: cfg.geral } : { admin: false, pagar, geral: cfg.geral };
+  const base = admin ? { admin: true, root: pode(eu, 'usuarios:gerenciar'), config: cfg, podeEditar: pode(eu, 'asaas:editar'), pagar, geral: cfg.geral } : { admin: false, pagar, geral: cfg.geral };
   // Pedido da aba Geral (?geral=1) com o bloco fora da Geral: responde só isso, sem ler nada (soGeral: as outras abas pedem de novo).
   if (query.geral === '1' && !cfg.geral) return { ...base, soGeral: true };
   if (!cfg.ativo) return { ...base, desligado: true };
@@ -249,7 +257,7 @@ export async function festaIemanja(eu, query = {}) {
     const cli = clientes.get(customer) || {};
     // Link genérico da festa: a baixa vai para quem pagou, pelo CPF da cobrança. A etiqueta do cliente (referencia) não entra.
     // Sem o CPF ligado (pagou com outro CPF ou a pessoa não tem CPF no Perfil): vale o nome, se só uma pessoa do cadastro combina.
-    const g = (cli.cpfHash && porHash.get(cli.cpfHash)) || pelaNome(cli.nome, gente);
+    const { g } = ligacao(cli, porHash, gente);
     const k = g ? g.chave : 'c:' + customer;
     if (!g) nomeFora.set(k, { nome: cli.nome || 'Cliente ainda não lido do ASAAS', celular: cli.telefone || '' });
     if (!deQuem.has(k)) deQuem.set(k, []);
@@ -334,4 +342,98 @@ export async function acaoFestaGeral(eu, b) {
   if (typeof b.geral !== 'boolean') throw new HttpError(400, 'Informe se o bloco aparece na aba Geral.');
   await db.rpc('festa_geral', { festa: FESTA, geral: b.geral });
   return { ok: true, geral: b.geral };
+}
+
+// Mapa do fluxo (só o admin root): o que o app guarda em cada etapa, da leitura do ASAAS até a situação de cada pessoa, para achar
+// onde um pagamento se perdeu. Não lê o ASAAS (só o que está guardado), salvo com vivo=1: aí relê, sem guardar, até 30 clientes
+// das cobranças para comparar com o que o app guarda. Do CPF só aparecem 6 letras do hash.
+//   GET /api/oferendas?lista=festaFluxo[&vivo=1] → { vivo, etapas: [{ chave, titulo, resumo, itens: [{ t, d, alerta? }] }] }
+const MAX_VIVO = 30;
+const curto = (h) => (h ? h.slice(0, 6) : 'sem CPF');
+export async function festaFluxo(eu, query = {}) {
+  if (!pode(eu, 'usuarios:gerenciar')) throw new HttpError(403, 'Só o admin root vê o mapa do fluxo.');
+  const t0 = Date.now();
+  const leitura = await db.rpc('festa_ler', { festa: FESTA });
+  const cfg = configDe(leitura.config);
+  const gente = await db.rpc('festa_gente');
+  const dinheiro = new Set(leitura.dinheiro || []);
+  const porHash = new Map(gente.filter((g) => g.hash).map((g) => [g.hash, g]));
+  const cobrancas = leitura.cobrancas;
+  const validas = cobrancas.filter((c) => c.status === 'pago' || c.status === 'pendente' || c.status === 'estornado');
+  const ids = [...new Set(cobrancas.map((c) => c.customer).filter(Boolean))];
+  const clientes = await clientesAsaas('A', ids, { ate: 0 });
+  const R = (v) => 'R$ ' + (Number(v) || 0).toFixed(2).replace('.', ',');
+  const quem = (g) => (g ? `${g.nome} (${g.grupo === 'corrente' ? 'Corrente' : g.turma || 'Aluno'})` : '');
+
+  let agora = new Map();
+  let avisoVivo = '';
+  if (query.vivo === '1' && process.env.ASAAS_API_KEY) {
+    const alvo = ids.slice(0, MAX_VIVO);
+    for (let i = 0; i < alvo.length && Date.now() - t0 < 9000; i += 10) {
+      await Promise.all(alvo.slice(i, i + 10).map(async (id) => {
+        try {
+          const c = await chamarAsaas('ASAAS', 'GET', `/customers/${encodeURIComponent(id)}`, null, 4000);
+          const cpf = String(c?.cpfCnpj || '').replace(/\D/g, '');
+          let hash = '';
+          if (cpf.length === 11) { try { hash = hashCpf(cpf); } catch { /* sem CPF_CHAVE */ } }
+          agora.set(id, { nome: String(c?.name || ''), email: String(c?.email || ''), hash, excluido: !!c?.deleted });
+        } catch (e) { agora.set(id, { erro: e.message }); }
+      }));
+    }
+    if (ids.length > MAX_VIVO) avisoVivo = `Comparados só os ${MAX_VIVO} primeiros clientes de ${ids.length}.`;
+  }
+
+  const links = Object.entries(leitura.links || {}).filter(([k]) => k !== '_parcial');
+  const etapa1 = [
+    { t: 'Consultas ao ASAAS', d: cfg.ativo ? 'ligadas' : 'DESLIGADAS', alerta: !cfg.ativo },
+    { t: 'Período (data de criação da cobrança)', d: `${cfg.de} a ${cfg.ate}` },
+    { t: 'Última leitura', d: leitura.atualizadoEm ? new Date(leitura.atualizadoEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'nunca' },
+    { t: 'Varrido até', d: leitura.varridoAte || 'ainda não começou', alerta: !leitura.varridoAte },
+  ];
+  const etapa2 = links.map(([id, tipo]) => ({ t: tipo === 'sinal' ? 'Oferenda Mata (sinal)' : tipo === 'integral' ? 'Integral' : 'Parcial', d: `link ${id}` }));
+  const etapa3 = cobrancas.map((c) => ({ t: `${c.tipo} · ${c.status} · ${R(c.valor)}`, d: `cobrança ${c.id} · criada ${c.criado || '?'} · cliente ${c.customer || 'sem cliente'}${c.pagoEm ? ' · pago ' + String(c.pagoEm).slice(0, 10) : ''}`, alerta: !c.customer }));
+  const etapa4 = ids.map((id) => {
+    const cli = clientes.get(id);
+    const v = agora.get(id);
+    const n = cobrancas.filter((c) => c.customer === id).length;
+    let d = cli ? `guardado: ${cli.nome || 'sem nome'} · CPF ${curto(cli.cpfHash)}` : 'cliente ainda não guardado no app';
+    let alerta = !cli;
+    if (v) {
+      if (v.erro) d += ` · agora no ASAAS: erro (${v.erro})`;
+      else {
+        const igual = !!cli && v.hash === cli.cpfHash && v.nome === cli.nome;
+        d += ` · AGORA no ASAAS: ${v.nome || 'sem nome'} · CPF ${curto(v.hash)}${v.email ? ' · ' + v.email : ''}${v.excluido ? ' · excluído' : ''}${igual ? '' : ' · ⚠️ DIFERENTE do guardado'}`;
+        if (!igual) alerta = true;
+      }
+    }
+    return { t: `${id} · ${n} ${n === 1 ? 'cobrança' : 'cobranças'}`, d, alerta };
+  });
+  const porCli = (c) => clientes.get(c.customer) || {};
+  const etapa5 = validas.map((c) => {
+    const { g, como } = ligacao(porCli(c), porHash, gente);
+    return { t: `${c.tipo} · ${c.status} · ${R(c.valor)} → ${g ? quem(g) : 'FORA DO CADASTRO'}`, d: `cobrança ${c.id} · cliente ${porCli(c).nome || c.customer} · ligada ${como === 'cpf' ? 'pelo CPF' : como === 'nome' ? 'pelo nome' : 'por nada'}`, alerta: !g || como === 'nome' };
+  });
+  const deQuem = new Map();
+  for (const c of validas) {
+    const { g } = ligacao(porCli(c), porHash, gente);
+    const k = g ? g.chave : 'c:' + c.customer;
+    if (!deQuem.has(k)) deQuem.set(k, []);
+    deQuem.get(k).push(ehSinal(c) ? { ...c, sinal: true } : c);
+  }
+  const SIT = { pago: '✅ pago', diferenca: '🟠 falta a diferença', pendente: '⏳ pendente', sem: '⬜ sem link' };
+  const etapa6 = [...gente.filter((g) => deQuem.has(g.chave) || dinheiro.has(g.chave)).map((g) => {
+    const cs = deQuem.get(g.chave) || [];
+    return { t: `${quem(g)}: ${SIT[situacaoDe(cs, dinheiro.has(g.chave))]}`, d: `${dinheiro.has(g.chave) ? 'marcado pago em dinheiro · ' : ''}CPF no cadastro ${curto(g.hash)} · ${cs.map((c) => `${c.tipo} ${c.status}`).join(', ') || 'sem cobranças'}`, alerta: !g.hash };
+  }), ...[...deQuem.entries()].filter(([k]) => k.startsWith('c:')).map(([k, cs]) => ({ t: `Fora do cadastro: ${clientes.get(k.slice(2))?.nome || k.slice(2)}: ${SIT[situacaoDe(cs)]}`, d: cs.map((c) => `${c.tipo} ${c.status}`).join(', '), alerta: true }))];
+
+  const nAlerta = (l) => l.filter((i) => i.alerta).length;
+  const etapas = [
+    { chave: 'leitura', titulo: 'Leitura', itens: etapa1, resumo: leitura.varridoAte ? 'ok' : 'sem leitura' },
+    { chave: 'links', titulo: 'Links da festa', itens: etapa2, resumo: String(etapa2.length) },
+    { chave: 'cobrancas', titulo: 'Cobranças guardadas', itens: etapa3, resumo: String(etapa3.length) },
+    { chave: 'clientes', titulo: 'Clientes das cobranças', itens: etapa4, resumo: String(etapa4.length) },
+    { chave: 'ligacao', titulo: 'Cobrança → pessoa', itens: etapa5, resumo: String(etapa5.length) },
+    { chave: 'resultado', titulo: 'Situação das pessoas', itens: etapa6, resumo: String(etapa6.length) },
+  ].map((e) => ({ ...e, alertas: nAlerta(e.itens) }));
+  return { vivo: query.vivo === '1', aviso: avisoVivo, etapas };
 }
