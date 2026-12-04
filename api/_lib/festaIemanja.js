@@ -347,7 +347,7 @@ export async function acaoFestaGeral(eu, b) {
 
 // Mapa do fluxo (só o admin root): o que o app guarda em cada etapa, da leitura do ASAAS até a situação de cada pessoa, para achar
 // onde um pagamento se perdeu. Não lê o ASAAS (só o que está guardado), salvo com vivo=1: aí relê, sem guardar, até 30 clientes
-// das cobranças para comparar com o que o app guarda. Do CPF só aparecem 6 letras do hash.
+// das cobranças para comparar com o que o app guarda. Com vivo=1, mostra CPF mascarado (•••.•••.•••-NN).
 //   GET /api/oferendas?lista=festaFluxo[&vivo=1] → { vivo, etapas: [{ chave, titulo, resumo, itens: [{ t, d, alerta? }] }] }
 const MAX_VIVO = 30;
 const curto = (h) => (h ? h.slice(0, 6) : 'sem CPF');
@@ -393,7 +393,26 @@ export async function festaFluxo(eu, query = {}) {
   ];
   const etapa2 = links.map(([id, tipo]) => ({ t: tipo === 'sinal' ? 'Oferenda Mata (sinal)' : tipo === 'integral' ? 'Integral' : 'Parcial', d: `link ${id}` }));
   const etapa3 = cobrancas.map((c) => ({ t: `${c.tipo} · ${c.status} · ${R(c.valor)}`, d: `cobrança ${c.id} · criada ${c.criado || '?'} · cliente ${c.customer || 'sem cliente'}${c.pagoEm ? ' · pago ' + String(c.pagoEm).slice(0, 10) : ''}`, alerta: !c.customer }));
-  const etapa4 = ids.map((id) => {
+  const porCli = (c) => clientes.get(c.customer) || {};
+  // CPF das pessoas ligadas (só com vivo=1, no máximo 40): o final do CPF no cadastro, para conferir com o do cliente no ASAAS.
+  const cpfPessoa = new Map();
+  if (agora.size) {
+    const chaves = [...new Set(validas.map((c) => ligacao(clientes.get(c.customer) || {}, porHash, gente).g?.chave).filter(Boolean))].slice(0, 40);
+    await Promise.all(chaves.map(async (k) => { const d = await cpfDaChave(k); cpfPessoa.set(k, d ? cpfMascarado(d) : 'sem CPF'); }));
+  }
+  const etapa4 = validas.map((c) => {
+    const cli = porCli(c);
+    const { g } = ligacao(cli, porHash, gente);
+    const v = agora.get(c.customer);
+    const cpf = v && !v.erro ? (v.cpf || 'sem CPF') : (g ? (cpfPessoa.get(g.chave) || curto(g.hash)) : curto(cli.cpfHash));
+    const nome = v && !v.erro && v.nome ? v.nome : (cli.nome || c.customer || 'sem cliente');
+    return {
+      t: `${nome} · ${R(c.valor)} · ${c.status}`,
+      d: `CPF ${cpf} · ${c.tipo} · cobrança ${c.id}${v && v.erro ? ` · ASAAS agora: erro (${v.erro})` : ''}`,
+      alerta: !g || (v && v.erro),
+    };
+  });
+  const etapa5 = ids.map((id) => {
     const cli = clientes.get(id);
     const v = agora.get(id);
     const n = cobrancas.filter((c) => c.customer === id).length;
@@ -409,14 +428,7 @@ export async function festaFluxo(eu, query = {}) {
     }
     return { t: `${id} · ${n} ${n === 1 ? 'cobrança' : 'cobranças'}`, d, alerta };
   });
-  const porCli = (c) => clientes.get(c.customer) || {};
-  // CPF das pessoas ligadas (só com vivo=1, no máximo 40): o final do CPF no cadastro, para conferir com o do cliente no ASAAS.
-  const cpfPessoa = new Map();
-  if (agora.size) {
-    const chaves = [...new Set(validas.map((c) => ligacao(clientes.get(c.customer) || {}, porHash, gente).g?.chave).filter(Boolean))].slice(0, 40);
-    await Promise.all(chaves.map(async (k) => { const d = await cpfDaChave(k); cpfPessoa.set(k, d ? cpfMascarado(d) : 'sem CPF'); }));
-  }
-  const etapa5 = validas.map((c) => {
+  const etapa6 = validas.map((c) => {
     const cli = porCli(c);
     const { g, como } = ligacao(cli, porHash, gente);
     const v = agora.get(c.customer);
@@ -432,7 +444,7 @@ export async function festaFluxo(eu, query = {}) {
     deQuem.get(k).push(ehSinal(c) ? { ...c, sinal: true } : c);
   }
   const SIT = { pago: '✅ pago', diferenca: '🟠 falta a diferença', pendente: '⏳ pendente', sem: '⬜ sem link' };
-  const etapa6 = [...gente.filter((g) => deQuem.has(g.chave) || dinheiro.has(g.chave)).map((g) => {
+  const etapa7 = [...gente.filter((g) => deQuem.has(g.chave) || dinheiro.has(g.chave)).map((g) => {
     const cs = deQuem.get(g.chave) || [];
     return { t: `${quem(g)}: ${SIT[situacaoDe(cs, dinheiro.has(g.chave))]}`, d: `${dinheiro.has(g.chave) ? 'marcado pago em dinheiro · ' : ''}CPF no cadastro ${cpfPessoa.get(g.chave) || curto(g.hash)} · ${cs.map((c) => `${c.tipo} ${c.status}`).join(', ') || 'sem cobranças'}`, alerta: !g.hash };
   }), ...[...deQuem.entries()].filter(([k]) => k.startsWith('c:')).map(([k, cs]) => ({ t: `Fora do cadastro: ${clientes.get(k.slice(2))?.nome || k.slice(2)}: ${SIT[situacaoDe(cs)]}`, d: cs.map((c) => `${c.tipo} ${c.status}`).join(', '), alerta: true }))];
@@ -442,9 +454,10 @@ export async function festaFluxo(eu, query = {}) {
     { chave: 'leitura', titulo: 'Leitura', itens: etapa1, resumo: leitura.varridoAte ? 'ok' : 'sem leitura' },
     { chave: 'links', titulo: 'Links da festa', itens: etapa2, resumo: String(etapa2.length) },
     { chave: 'cobrancas', titulo: 'Cobranças guardadas', itens: etapa3, resumo: String(etapa3.length) },
-    { chave: 'clientes', titulo: 'Clientes das cobranças', itens: etapa4, resumo: String(etapa4.length) },
-    { chave: 'ligacao', titulo: 'Cobrança → pessoa', itens: etapa5, resumo: String(etapa5.length) },
-    { chave: 'resultado', titulo: 'Situação das pessoas', itens: etapa6, resumo: String(etapa6.length) },
+    { chave: 'principal', titulo: 'Lista principal (nome, valor e CPF)', itens: etapa4, resumo: String(etapa4.length) },
+    { chave: 'clientes', titulo: 'Clientes das cobranças', itens: etapa5, resumo: String(etapa5.length) },
+    { chave: 'ligacao', titulo: 'Cobrança → pessoa', itens: etapa6, resumo: String(etapa6.length) },
+    { chave: 'resultado', titulo: 'Situação das pessoas', itens: etapa7, resumo: String(etapa7.length) },
   ].map((e) => ({ ...e, alertas: nAlerta(e.itens) }));
   return { vivo: query.vivo === '1', aviso: avisoVivo, etapas };
 }
