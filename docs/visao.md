@@ -12,12 +12,20 @@ PWA da **Casa do Pai João (CPJ)** para organizar a corrente e as giras:
 - aulas de curimba (aba à parte): alunos da corrente ou de fora, aulas, presença e gráfico de presença;
 - amaci de cada orixá (aba Amaci), com o conteúdo da apostila de orixás; o admin libera os orixás por turma de alunos;
 - vídeos do YouTube das giras (aba Vídeos: o admin publica para toda a corrente ou deixa só para os admins), por mês e classificados por orixá/linha;
-- álbum de fotos por gira/evento (aba Fotos): todos veem, quem entrou com senha envia; os arquivos ficam no Cloudflare R2 gratuito.
+- álbum de fotos por gira/evento (aba Fotos, hoje desligada): todos veem, quem entrou com senha envia; os arquivos ficam no Cloudflare R2 gratuito;
+- Galeria de fotos na aba Geral, para a corrente e os alunos;
+- Diário pessoal de cada um, que ninguém mais lê;
+- fila de senhas da gira, com página pública e tela de TV;
+- Oráculo de Maria Mulambo: agenda de consultas pagas por Pix, aberta também a quem não é da corrente;
+- PDFs e outros itens à venda (aba Compras, com popup de destaque);
+- Festa de Iemanjá e sub-aba Iemanjá das Oferendas (oferendas, transporte com vagas);
+- cobranças pelo ASAAS: Pix, pagamentos em atraso, aba Financeiro e Painel da Transparência.
 
 ## Para quem
 
 - **Michelle** (admin) monta a escala: presença, sorteio, ajustes, publicação, encerramento.
 - **A corrente** entra com e-mail, celular ou CPF e a senha e vê o resultado: a própria função na gira, a escala publicada, eventos, aniversariantes; declara ausência, preenche o perfil, pede ervas e participa das oferendas.
+- **Mãe Vê** acompanha a própria agenda do Oráculo; os **clientes** (qualquer pessoa com login) marcam e pagam a consulta.
 - **Root** cuida de usuários, perfis e correções de histórico.
 
 ## Intenção (o que guia as decisões)
