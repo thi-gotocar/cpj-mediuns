@@ -55,15 +55,8 @@ const TIPOS = ['integral', 'parcial'];
 // A leitura começa no que vier antes: o início do período da festa ou SINAL.de (as cobranças da Mata começaram em outubro);
 // Integral e Parcial continuam valendo só a partir do início do período.
 const SINAL = { nome: 'OFERENDA MATA 08/11', de: '2026-10-01' };
-const OFERENDAS = [
-  { chave: 'marinheiro', nome: 'OFERENDA MARINHEIRO' },
-  { chave: 'iemanja', nome: 'OFERENDA IEMANJÁ' },
-  { chave: 'exu', nome: 'OFERENDA EXU' },
-];
 const ESTORNO = ['REFUNDED', 'REFUND_REQUESTED', 'REFUND_IN_PROGRESS', 'CHARGEBACK_REQUESTED', 'CHARGEBACK_DISPUTE', 'AWAITING_CHARGEBACK_REVERSAL'];
 const ehSinal = (c) => c.tipo === 'sinal' && c.status === 'pago';
-const ehTipoFesta = (t) => t === 'integral' || t === 'parcial' || t === 'sinal';
-const ehTipoOferenda = (t) => String(t || '').startsWith('of:');
 const inicioLeitura = (cfg) => [cfg.de, SINAL.de].sort()[0];
 const MAX_DIAS = 366;
 const MAX_NOME = 120;
@@ -95,14 +88,7 @@ function ligacao(cli, porHash, gente) {
   const doNome = pelaNome(cli.nome, gente);
   return doNome ? { g: doNome, como: 'nome' } : { g: null, como: null };
 }
-const tipoDoNome = (s, cfg) => {
-  const n = norm(s);
-  const t = TIPOS.find((k) => n.startsWith(norm(cfg.nomes[k]))) || (n.startsWith(norm(SINAL.nome)) ? 'sinal' : null);
-  if (t) return t;
-  if (!n.includes('OFERENDA')) return null;
-  const o = OFERENDAS.find((x) => n.includes(norm(x.nome).replace(/^OFERENDA\s+/, '')));
-  return o ? `of:${o.chave}` : null;
-};
+const tipoDoNome = (s, cfg) => { const n = norm(s); return TIPOS.find((t) => n.startsWith(norm(cfg.nomes[t]))) || (n.startsWith(norm(SINAL.nome)) ? 'sinal' : null); };
 const dataValida = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T12:00:00Z')) && new Date(d + 'T12:00:00Z').toISOString().slice(0, 10) === d;
 // Link de pagamento do ASAAS (página do link: /c/<código>).
 const linkAsaas = (u) => /^https:\/\/(www|sandbox)\.asaas\.com\/[A-Za-z0-9/_-]+$/.test(u);
@@ -124,8 +110,8 @@ function configDe(c = {}) {
 // pagou o sinal pagar a diferença. Lê também o link do sinal (tipo 'sinal').
 async function linksDaFesta(cfg) {
   const links = {};
-  const nomes = { ...cfg.nomes, sinal: SINAL.nome, ...Object.fromEntries(OFERENDAS.map((o) => [`of:${o.chave}`, o.nome])) };
-  await Promise.all([...TIPOS, 'sinal', ...OFERENDAS.map((o) => `of:${o.chave}`)].map(async (t) => {
+  const nomes = { ...cfg.nomes, sinal: SINAL.nome };
+  await Promise.all([...TIPOS, 'sinal'].map(async (t) => {
     const r = await chamarAsaas('ASAAS', 'GET', `/paymentLinks?name=${encodeURIComponent(nomes[t])}&includeDeleted=true&limit=100`, null, ESPERA_MS);
     for (const l of r?.data || []) {
       if (tipoDoNome(l.name, cfg) !== t) continue;
@@ -141,9 +127,8 @@ function daFesta(pg, links, cfg) {
   const tipo = links[String(pg.paymentLink || '')] || tipoDoNome(pg.description, cfg);
   if (!tipo) return null;
   const status = pg.deleted ? 'outro' : PAGO.includes(pg.status) ? 'pago' : PENDENTE.includes(pg.status) ? 'pendente'
-    : (tipo === 'sinal' || ehTipoOferenda(tipo)) && ESTORNO.includes(pg.status) ? 'estornado' : 'outro';
+    : tipo === 'sinal' && ESTORNO.includes(pg.status) ? 'estornado' : 'outro';
   if (tipo === 'sinal' && status !== 'pago' && status !== 'estornado') return null;
-  if (ehTipoOferenda(tipo) && status !== 'pago' && status !== 'pendente' && status !== 'estornado') return null;
   if (tipo !== 'sinal' && String(pg.dateCreated || '').slice(0, 10) < cfg.de) return null;
   return { id: String(pg.id), customer: String(pg.customer || ''), tipo, status, valor: Number(pg.value) || 0,
     vencimento: pg.dueDate || null, pagoEm: pg.clientPaymentDate || pg.paymentDate || null,
@@ -191,7 +176,7 @@ async function varrer(inicio, links, cfg, t0) {
 
 // Confere de novo no ASAAS as pendentes guardadas (podem ter sido pagas ou excluídas), de 10 em 10 enquanto houver tempo.
 async function conferirPendentes(guardadas, links, cfg, t0) {
-  const pend = guardadas.filter((c) => c.status === 'pendente' && ehTipoFesta(c.tipo)).slice(0, MAX_CONFERIR);
+  const pend = guardadas.filter((c) => c.status === 'pendente').slice(0, MAX_CONFERIR);
   const lidas = [];
   for (let i = 0; i < pend.length && Date.now() - t0 < NOVA_PAGINA_MS - 2000; i += 10) {
     lidas.push(...await Promise.all(pend.slice(i, i + 10).map((c) => chamarAsaas('ASAAS', 'GET', `/payments/${encodeURIComponent(c.id)}`, null, 4000)
@@ -261,9 +246,7 @@ export async function festaIemanja(eu, query = {}) {
   const porId = new Map(leitura.cobrancas.map((c) => [c.id, c]));
   novas.forEach((c) => porId.set(c.id, c));
   // Estornadas (só as do sinal são guardadas) entram para achar a pessoa, mas não mudam a situação (situacaoDe).
-  const cobrancas = [...porId.values()].filter((c) => c.status === 'pago' || c.status === 'pendente' || c.status === 'estornado');
-  const validas = cobrancas.filter((c) => ehTipoFesta(c.tipo));
-  const oferendas = cobrancas.filter((c) => ehTipoOferenda(c.tipo));
+  const validas = [...porId.values()].filter((c) => c.status === 'pago' || c.status === 'pendente' || c.status === 'estornado');
   const gente = await db.rpc('festa_gente');
   const dinheiro = new Set(leitura.dinheiro || []);
   // Sem leitura do ASAAS neste pedido, os clientes saem só do que está guardado (ate: 0 não busca nenhum).
@@ -280,19 +263,6 @@ export async function festaIemanja(eu, query = {}) {
     if (!g) nomeFora.set(k, { nome: cli.nome || 'Cliente ainda não lido do ASAAS', celular: cli.telefone || '' });
     if (!deQuem.has(k)) deQuem.set(k, []);
     deQuem.get(k).push(ehSinal(c) ? { ...c, sinal: true } : c);
-  }
-  const oferendaPorPessoa = new Map();
-  for (const c of oferendas) {
-    const cli = clientes.get(c.customer) || {};
-    const { g } = ligacao(cli, porHash, gente);
-    if (!g) continue;
-    if (!oferendaPorPessoa.has(g.chave)) oferendaPorPessoa.set(g.chave, {});
-    const porTipo = oferendaPorPessoa.get(g.chave);
-    const k = c.tipo.slice(3);
-    if (!porTipo[k]) porTipo[k] = { pago: false, pendente: false, estornado: false };
-    if (c.status === 'pago') porTipo[k].pago = true;
-    else if (c.status === 'pendente') porTipo[k].pendente = true;
-    else if (c.status === 'estornado') porTipo[k].estornado = true;
   }
   const periodo = { de: cfg.de, ate: cfg.ate };
   // A situação de quem está vendo (para o botão de pagar sumir de quem já pagou).
@@ -315,11 +285,7 @@ export async function festaIemanja(eu, query = {}) {
   const estornados = [...deQuem.values()].filter((cs) => cs.some((c) => c.status === 'estornado')).length;
   const pessoas = gente.map(({ chave, grupo, turma, nome, celular }) => {
     const cs = deQuem.get(chave) || [];
-    const os = oferendaPorPessoa.get(chave) || {};
     return { chave, grupo, ...(grupo === 'alunos' ? { turma: turma || '' } : {}), nome, celular, situacao: situacaoDe(cs, dinheiro.has(chave)),
-      oferendasPagas: Object.entries(os).filter(([, s]) => s.pago).map(([k]) => k),
-      oferendasPendentes: Object.entries(os).filter(([, s]) => !s.pago && s.pendente).map(([k]) => k),
-      oferendasEstornadas: Object.entries(os).filter(([, s]) => s.estornado).map(([k]) => k),
       ...(dinheiro.has(chave) ? { dinheiro: true } : {}), cobrancas: cs };
   });
   const fora = [...nomeFora.entries()].map(([chave, f]) => {
@@ -394,7 +360,7 @@ export async function festaFluxo(eu, query = {}) {
   const dinheiro = new Set(leitura.dinheiro || []);
   const porHash = new Map(gente.filter((g) => g.hash).map((g) => [g.hash, g]));
   const cobrancas = leitura.cobrancas;
-  const validas = cobrancas.filter((c) => (c.status === 'pago' || c.status === 'pendente' || c.status === 'estornado') && ehTipoFesta(c.tipo));
+  const validas = cobrancas.filter((c) => c.status === 'pago' || c.status === 'pendente' || c.status === 'estornado');
   const ids = [...new Set(cobrancas.map((c) => c.customer).filter(Boolean))];
   const clientes = await clientesAsaas('A', ids, { ate: 0 });
   const R = (v) => 'R$ ' + (Number(v) || 0).toFixed(2).replace('.', ',');
