@@ -229,19 +229,36 @@ export function cardFesta(onde) {
   if (!aberto) return fechado(cab);
   const grupos = gruposFesta(todas);
   const lendo = F.admin && !F.completo;
-  // Só o admin: quantas pessoas pagaram o sinal (link OFERENDA MATA 08/11, sem estorno), já tenham pago a diferença ou não,
-  // e quantas tiveram cobrança desse link estornada. Tocar abre a lista: nome, grupo e as cobranças.
+  // Só o admin: separa por Oferenda Mata quem já pagou tudo, quem pagou o sinal e falta a diferença, e quem ainda não pagou
+  // o sinal (com uma lista de estornados à parte). Tocar abre a lista e o botão de WhatsApp.
   const porNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
   const rotGrupo = (p) => (p.grupo === 'corrente' ? 'Corrente' : p.grupo === 'alunos' ? (p.turma ? `Alunos · ${p.turma}` : 'Alunos sem turma') : 'Fora do cadastro');
+  const noCadastro = todas.filter((p) => p.grupo === 'corrente' || p.grupo === 'alunos');
+  const temSinal = (p) => (p.cobrancas || []).some((c) => c.sinal);
+  const txtNaoPagou = (p) => (p.situacao === 'pendente' ? 'tem cobrança pendente' : p.situacao === 'pago' ? 'já pagou a festa por outro link' : 'sem cobrança gerada');
   const listas = {
-    pagos: todas.filter((p) => (p.cobrancas || []).some((c) => c.sinal)).sort(porNome),
+    pagoTotal: noCadastro.filter((p) => temSinal(p) && p.situacao === 'pago').sort(porNome),
+    faltaParcial: noCadastro.filter((p) => temSinal(p) && p.situacao === 'diferenca').sort(porNome),
+    naoPagou: noCadastro.filter((p) => !temSinal(p)).sort(porNome),
     estornados: todas.filter((p) => (p.cobrancas || []).some((c) => c.tipo === 'sinal' && c.status === 'estornado')).sort(porNome),
   };
-  const QS = [['pagos', 'Pagaram a Oferenda Mata', 'as-q-est', F.sinal], ['estornados', 'Estornados', 'as-q-atr', F.estornados]];
-  const textoSinal = (k) => [`*Festa de Iemanjá* · ${k === 'pagos' ? 'Pagaram' : 'Estornados'} da Oferenda Mata (${listas[k].length})`,
-    ...listas[k].map((p) => `• ${p.nome} (${rotGrupo(p)})${k === 'estornados' ? '' : p.situacao === 'pago' ? ' — diferença paga' : ' — falta a diferença'}`)].join('\n');
+  const QS = [
+    ['pagoTotal', 'Oferenda: já pagou tudo', 'as-q-ok'],
+    ['faltaParcial', 'Oferenda: falta parcial', 'as-q-est'],
+    ['naoPagou', 'Oferenda: não pagou', 'as-q-pend'],
+    ['estornados', 'Oferenda: estornados', 'as-q-atr'],
+  ];
+  const textoSinal = (k) => [`*Festa de Iemanjá* · ${k === 'pagoTotal' ? 'Oferenda: já pagou tudo'
+    : k === 'faltaParcial' ? 'Oferenda: falta parcial'
+      : k === 'naoPagou' ? 'Oferenda: não pagou'
+        : 'Oferenda: estornados'} (${listas[k].length})`,
+    ...listas[k].map((p) => `• ${p.nome} (${rotGrupo(p)})${k === 'pagoTotal' ? ' — diferença paga'
+      : k === 'faltaParcial' ? ' — falta a diferença'
+        : k === 'naoPagou' ? ` — ${txtNaoPagou(p)}`
+          : ''}`)].join('\n');
   const abertaSinal = ui.festaSinal && listas[ui.festaSinal].length ? ui.festaSinal : null;
-  const sinal = F.admin ? `<div class="pf-of-totais as-quadros dois">${QS.map(([k, r, cls, n]) => `<button type="button" class="pf-of-total ${cls}${abertaSinal === k ? ' selecionado' : ''}" data-act="festasinal" data-k="${k}" aria-expanded="${abertaSinal === k}" ${listas[k].length ? '' : 'disabled'}><b>${n || 0}</b><span>${r}</span></button>`).join('')}</div>
+  const sinal = F.admin ? `<div class="pf-of-totais as-quadros">${QS.map(([k, r, cls]) => `<button type="button" class="pf-of-total ${cls}${abertaSinal === k ? ' selecionado' : ''}" data-act="festasinal" data-k="${k}" aria-expanded="${abertaSinal === k}" ${listas[k].length ? '' : 'disabled'}><b>${listas[k].length}</b><span>${r}</span></button>`).join('')}</div>
+    <p class="muted" style="margin:0;font-size:.85rem">Pagaram a Oferenda Mata: ${F.sinal || 0}. Estornados: ${F.estornados || 0}.</p>
     ${abertaSinal ? `<ul class="as-lista">${listas[abertaSinal].map((p) => linhaFesta(p).replace('<span class="as-l2', `<span class="as-l2 muted">${esc(rotGrupo(p))}</span><span class="as-l2`)).join('')}</ul>
     <div class="cp-bts">${linkWhats(textoSinal(abertaSinal), 'Enviar esta lista')}</div>` : ''}` : '';
   return `<div class="${card}">${cab}
