@@ -6,7 +6,7 @@
 // Ler tudo num pedido só passava do tempo do ASAAS; por isso a leitura é incremental: cada pedido varre algumas
 // semanas a partir de onde parou (festa_leitura.varrido_ate), guarda as cobranças da festa (festa_cobrancas) e confere de
 // novo as pendentes. Enquanto não chegar ao fim do período (ou a hoje), a resposta vem com completo: false e a tela pede de novo.
-// A pessoa é achada pela referência do cliente que o app criou ('p:'/'a:') ou pelo hash do CPF (nada é decifrado).
+// A pessoa é achada pelo hash do CPF da cobrança (quem pagou; nada é decifrado). A etiqueta do cliente ('p:'/'a:') não entra.
 // Situação de cada pessoa: pago (alguma cobrança paga), diferenca (só pagou o sinal: veja SINAL), pendente (gerou e não pagou)
 // ou sem link (nem gerou).
 // Cache: a leitura guardada vale 10 minutos (VALIDADE_MS); dentro dela, a resposta sai só do banco. Vencida, o primeiro pedido
@@ -236,13 +236,13 @@ export async function festaIemanja(eu, query = {}) {
   const dinheiro = new Set(leitura.dinheiro || []);
   // Sem leitura do ASAAS neste pedido, os clientes saem só do que está guardado (ate: 0 não busca nenhum).
   const clientes = await clientesAsaas('A', validas.map((c) => c.customer), ler ? { ms: 3000, ate: t0 + CLIENTES_MS } : { ate: 0 });
-  const porChave = new Map(gente.map((g) => [g.chave, g]));
   const porHash = new Map(gente.filter((g) => g.hash).map((g) => [g.hash, g]));
   const deQuem = new Map();   // chave da pessoa (ou 'c:<cliente>' de quem não está no cadastro) → cobranças
   const nomeFora = new Map();
   for (const { customer, criado, ...c } of validas) {
     const cli = clientes.get(customer) || {};
-    const g = porChave.get(cli.referencia) || (cli.cpfHash && porHash.get(cli.cpfHash)) || null;
+    // Link genérico da festa: a baixa vai para quem pagou, pelo CPF da cobrança. A etiqueta do cliente (referencia) não entra.
+    const g = (cli.cpfHash && porHash.get(cli.cpfHash)) || null;
     const k = g ? g.chave : 'c:' + customer;
     if (!g) nomeFora.set(k, { nome: cli.nome || 'Cliente ainda não lido do ASAAS', celular: cli.telefone || '' });
     if (!deQuem.has(k)) deQuem.set(k, []);
