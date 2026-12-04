@@ -7315,4 +7315,11 @@ export const MIGRACOES = [
             limit 20) y), '[]'::jsonb),
        'gente', coalesce((select jsonb_agg(jsonb_build_object('chave', g.chave, 'nome', g.nome, 'celular', coalesce(g.celular, ''), 'hash', coalesce(g.hash, ''))) from gente g), '[]'::jsonb))
    $$`,
+  // E-mail do perfil da pessoa ou do aluno ('p:<id>' / 'a:<id>'), para achar o cliente no ASAAS na busca do Financeiro. v217.
+  `create or replace function asaas_email_da_chave(p jsonb)
+   returns text language sql stable as $$
+     select coalesce(
+       (select nullif(lower(btrim(pe.perfil -> 'info' ->> 'email')), '') from pessoas pe where 'p:' || pe.id::text = p ->> 'chave'),
+       (select nullif(lower(btrim(al.perfil -> 'info' ->> 'email')), '') from alunos al where 'a:' || al.id::text = p ->> 'chave'))
+   $$`,
 ];
