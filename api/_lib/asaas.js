@@ -485,7 +485,7 @@ function valorDaBusca(t) {
 }
 
 // CPF (só dígitos) da pessoa do cadastro ('p:<id>' ou 'a:<id>'); null se não tem ou sem a CPF_CHAVE.
-async function cpfDaChave(chave) {
+export async function cpfDaChave(chave) {
   const id = chave.slice(2);
   try {
     if (chave[0] === 'a') {
