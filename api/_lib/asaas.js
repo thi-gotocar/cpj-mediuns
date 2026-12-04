@@ -398,7 +398,7 @@ async function respostaRoot(eu) {
 //   nome      — no ASAAS, as cobranças (GET /payments?customer=) dos clientes achados no cadastro, nos clientes guardados
 //               e também no próprio ASAAS (GET /customers?name=). Com chave (a pessoa escolhida do cadastro, na tela):
 //               só ela — os clientes dela (Compras, hash do CPF e, no ASAAS, o CPF e o e-mail dela: GET /customers?cpfCnpj=
-//               e ?email= com o e-mail do cadastro e o que o ASAAS guarda para o CPF) e o cliente com o nome dela; no e-mail e
+//               e ?email= com o e-mail do cadastro e o que o ASAAS guarda para o CPF) e o cliente com o nome dela e com o nome que o ASAAS guarda para o CPF; no e-mail e
 //               no nome, o nome do cliente precisa conter o dela (ou o contrário), pois o e-mail pode ser de mais de uma pessoa;
 //               até 300 cobranças por cliente (páginas de 100);
 //   link      — a cobrança da fatura (/i/<código>) direto no ASAAS (GET /payments/pay_<código>);
@@ -421,7 +421,7 @@ const SITUACAO = {
 };
 const MAX_CLIENTES_BUSCA = 8;
 // Esperas da busca: as duas contas correm juntas e cada uma faz no máximo 4 passos em sequência (clientes por CPF/nome/e-mail,
-// clientes pelo e-mail do ASAAS, cobranças, dados dos clientes novos): 4 + 4 + 5 + 4 s só no pior caso, perto dos 15 s da Vercel.
+// clientes pelo e-mail e pelo nome do ASAAS, cobranças, dados dos clientes novos): 4 + 4 + 5 + 4 s só no pior caso, perto dos 15 s da Vercel.
 const ESPERA_BUSCA_MS = { clientes: 4000, cobrancas: 5000, dados: 4000 };
 // Busca por valor: páginas de 100 do período, 5 ao mesmo tempo, até 30 páginas (3.000 cobranças) por conta e sem começar
 // rodada nova depois de 9 s; período de no máximo 1 ano.
@@ -572,10 +572,15 @@ export async function buscaAsaas(eu, query) {
       const mesmaPessoa = (c) => !chave || nomesCertos.some((n) => nomeContem(c.name, n));
       // E-mails que o ASAAS guarda para o CPF dela: acha outros cadastros que não têm o CPF.
       const emailsDoAsaas = [...new Set(doCpf.map((c) => String(c.email || '').trim().toLowerCase()).filter((e) => e && e !== emailDaPessoa))].slice(0, 2);
-      const porEmailAsaas = await Promise.all(emailsDoAsaas.map((e) => pedirClientes(`email=${encodeURIComponent(e)}`).catch(() => null)));
+      // Nomes que o ASAAS guarda para o CPF dela (às vezes o e-mail lá está errado, mas o nome está certo).
+      const nomesDoAsaas = [...new Set(doCpf.map((c) => String(c.name || '').trim()).filter((n) => n && normalizarNome(n) !== normalizarNome(nome)))].slice(0, 2);
+      const [porEmailAsaas, porNomeAsaas] = await Promise.all([
+        Promise.all(emailsDoAsaas.map((e) => pedirClientes(`email=${encodeURIComponent(e)}`).catch(() => null))),
+        Promise.all(nomesDoAsaas.map((n) => pedirClientes(`name=${encodeURIComponent(n)}`).catch(() => null))),
+      ]);
       ids = [...new Set([
         ...ids, ...doCpf.map((c) => c.id),
-        ...clientesDe(porNomeCadastro).filter(mesmaPessoa).map((c) => c.id),
+        ...[porNomeCadastro, ...porNomeAsaas].flatMap((r) => clientesDe(r).filter(mesmaPessoa).map((c) => c.id)),
         ...[porEmailCadastro, ...porEmailAsaas].flatMap((r) => clientesDe(r).filter(mesmaPessoa).map((c) => c.id)),
       ])];
       const pagamentos = [];
