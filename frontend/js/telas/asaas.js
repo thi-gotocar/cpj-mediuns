@@ -4,7 +4,7 @@
 // moram aqui (o estado, os toques e os formulários continuam nesta tela). Os pedidos pagos e por pagar ficam na sub-aba
 // Pedidos (Pedidos e pagamentos); os links, com o Cancelar, na aba Financeiro.
 
-import { estado, pode, carregarAsaas, acaoAsaas, buscarAsaas, avisar } from '../estado.js';
+import { estado, pode, carregarAsaas, acaoAsaas, buscarAsaas, pessoasAsaas, avisar } from '../estado.js';
 import { blocosAsaas } from './guias.js';
 import { esc, toast, baixar, hoje } from '../util.js';
 import { gerarImagemLista, compartilharImagem } from '../imagemLista.js';
@@ -22,9 +22,9 @@ const editar = () => pode('asaas:editar');
 // Mês atual (AAAA-MM, Brasília) e último dia de um mês: usados já no estado inicial da busca.
 const mesHoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 7);
 const ultimoDiaMes = (m) => { const [a, mm] = m.split('-').map(Number); return new Date(Date.UTC(a, mm, 0)).toISOString().slice(0, 10); };
-const buscaVazia = () => ({ q: '', conta: 'ambas', periodo: 'mes', mes: mesHoje(), de: '', ate: '', buscando: false, gerando: false, resultado: null, feita: null });   // feita: a busca da lista mostrada
-const ui = { conexao: false, buscaAberta: false, credito: false, eventos: false, evValores: new Set(), contatos: '', busca: buscaVazia() };   // contatos: andamento do Atualizar contatos
-export function limpar() { ui.conexao = false; ui.buscaAberta = false; ui.credito = false; ui.eventos = false; ui.evValores.clear(); ui.busca = buscaVazia(); }
+const buscaVazia = () => ({ modo: 'valor', chave: '', q: '', conta: 'ambas', periodo: 'mes', mes: mesHoje(), de: '', ate: '', buscando: false, gerando: false, resultado: null, feita: null });   // feita: a busca da lista mostrada
+const ui = { conexao: false, buscaAberta: false, credito: false, eventos: false, evValores: new Set(), contatos: '', busca: buscaVazia(), pessoas: null };   // contatos: andamento do Atualizar contatos; pessoas: os grupos da busca por nome ('…' = carregando)
+export function limpar() { ui.conexao = false; ui.buscaAberta = false; ui.credito = false; ui.eventos = false; ui.evValores.clear(); ui.busca = buscaVazia(); ui.pessoas = null; }
 
 // Primeiro bloco, minimizado: o toggle do Pix e a configuração. Minimizado, mostra se o Pix está ligado e o ambiente.
 function cardConexao(A) {
@@ -48,15 +48,20 @@ function cardConexao(A) {
     <p class="muted" style="margin:0">${ui.contatos ? esc(ui.contatos) : 'Busca de novo no ASAAS o nome, o telefone e o CPF dos clientes guardados (as leituras do dia a dia só buscam clientes novos).'}</p>` : ''}</div>`;
 }
 
-// Buscar (segundo bloco, minimizado): por valor, num mês ou entre duas datas (vencimento), na conta escolhida. O servidor
-// lê no ASAAS as cobranças do período e filtra pelo valor (api/_lib/asaas.js → buscaAsaas). Cada resultado: nome, celular
-// e situação, com um quadradinho para ir marcando (guardado só neste aparelho); tocar no celular copia. A lista sai em
-// imagem ou texto para o WhatsApp. (O servidor também busca por nome, descrição e link; a tela não oferece.)
+// Buscar (minimizado): por valor, num mês ou entre duas datas (vencimento), ou por nome (a pessoa escolhida do cadastro,
+// separado por grupo), na conta escolhida (api/_lib/asaas.js → buscaAsaas). Por valor, a lista vem por pessoa; por nome,
+// agrupada pela descrição da cobrança. Cada resultado: nome, celular e situação, com um quadradinho para ir marcando
+// (guardado só neste aparelho); tocar no celular copia. A lista sai em imagem ou texto para o WhatsApp. (O servidor também
+// busca por descrição e link; a tela não oferece.)
 const TOM = { pago: 'pleno', pendente: 'hot', vencido: 're', cancelado: 'sn-sem' };
 const dBR = (d, ano = true) => new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', ano ? { day: '2-digit', month: '2-digit', year: 'numeric' } : { day: '2-digit', month: '2-digit' });
 const mesBR = (m) => new Date(m + '-15T12:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
 // Rótulo da busca feita: "R$ 110,00 · novembro de 2026" ou "R$ 110,00 · 01/11 a 15/11/2026".
-const rotuloBusca = (f) => `${/^r\$/i.test(f.q) ? f.q : 'R$ ' + f.q} · ${f.mes ? mesBR(f.mes) : `${dBR(f.de, false)} a ${dBR(f.ate)}`}`;
+const rotuloBusca = (f) => (f.tipo === 'nome' ? f.nome : `${/^r\$/i.test(f.q) ? f.q : 'R$ ' + f.q} · ${f.mes ? mesBR(f.mes) : `${dBR(f.de, false)} a ${dBR(f.ate)}`}`);
+const porNome = (B) => B.feita?.tipo === 'nome';
+// Busca por nome: um grupo por descrição (a primeira que aparece primeiro; a lista vem do vencimento mais novo).
+const porDescricao = (L) => juntar(L, (r) => r.descricao || 'Sem descrição');
+const somaValores = (L) => L.reduce((s, r) => s + (Number(r.valor) || 0), 0);
 const CONTAS_TXT = { ambas: 'as duas contas', A: 'conta A', B: 'conta B' };
 const soDigitos = (t) => String(t || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
 const foneBR = (t) => { const d = soDigitos(t); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : d; };
@@ -68,12 +73,21 @@ const MARCAS = 'asaas-busca-marcados';
 const marcados = (() => { try { return new Set(JSON.parse(localStorage.getItem(MARCAS) || '[]')); } catch { return new Set(); } })();
 const guardarMarcas = () => { try { localStorage.setItem(MARCAS, JSON.stringify([...marcados].slice(-500))); } catch { /* sem armazenamento */ } };
 
-function linhaBusca(r) {
+// daPessoa: busca por nome (o nome e a descrição já estão no título): só valor, vencimento, situação e conta.
+function linhaBusca(r, daPessoa = false) {
   const tel = soDigitos(r.telefone);
   const k = chaveRes(r);
   const v = vence(r);
+  const marca = `<label class="as-res-m"><input type="checkbox" data-act="asaasmarcar" data-k="${esc(k)}" ${marcados.has(k) ? 'checked' : ''} aria-label="Marcar ${esc(daPessoa ? `${R(r.valor)}${v ? ' de ' + v : ''}` : r.nome)}"></label>`;
+  if (daPessoa) {
+    return `<li class="as-res${marcados.has(k) ? ' marcado' : ''}">${marca}
+    <div class="as-res-c">
+      <span class="as-l1"><b>${R(r.valor)}${v ? ` · vence ${v}` : ''}</b><span class="badge ${TOM[r.tom] || 'hot'}">${esc(r.situacao)}</span></span>
+      <span class="as-l2 muted">Conta ${esc(r.conta)}${r.link ? ` · <a href="${esc(r.link)}" target="_blank" rel="noopener">link</a>` : ''}</span>
+    </div></li>`;
+  }
   return `<li class="as-res${marcados.has(k) ? ' marcado' : ''}">
-    <label class="as-res-m"><input type="checkbox" data-act="asaasmarcar" data-k="${esc(k)}" ${marcados.has(k) ? 'checked' : ''} aria-label="Marcar ${esc(r.nome)}"></label>
+    ${marca}
     <div class="as-res-c">
       <span class="as-l1"><b>${esc(r.nome)}</b><span class="badge ${TOM[r.tom] || 'hot'}">${esc(r.situacao)}</span></span>
       <span class="as-l2">${tel.length >= 10 ? `<button type="button" class="linkbtn as-tel" data-act="asaascopiartel" data-tel="${tel}" aria-label="Copiar o celular ${esc(foneBR(tel))}">📱 ${esc(foneBR(tel))}</button>` : '<span class="muted">Sem celular</span>'} · <b>${R(r.valor)}</b>${v ? ` · vence ${v}` : ''}</span>
@@ -85,6 +99,12 @@ function linhaBusca(r) {
 function textoBusca(B) {
   const L = B.resultado.resultados;
   const cab = `*ASAAS · ${rotuloBusca(B.feita)}* (${CONTAS_TXT[B.feita.conta]}) · ${L.length} ${L.length === 1 ? 'cobrança' : 'cobranças'}`;
+  if (porNome(B)) {
+    return [cab, ...porDescricao(L).flatMap(([d, rs]) => ['', `*${d}* (${rs.length} · ${R(somaValores(rs))})`, ...rs.map((r) => {
+      const v = vence(r);
+      return `${marcados.has(chaveRes(r)) ? '✅' : '⬜'} ${r.situacao} · ${R(r.valor)}${v ? ' · vence ' + v : ''}`;
+    })])].join('\n');
+  }
   return [cab, ...L.map((r) => {
     const f = foneBR(r.telefone);
     const v = vence(r);
@@ -96,29 +116,47 @@ export function cardBusca() {
   const B = ui.busca;
   const L = B.resultado?.resultados || [];
   const n = B.resultado ? L.length : null;
-  const cab = `<button class="grp-h dobra" data-act="asaasdobrar" data-k="buscaAberta" aria-expanded="${ui.buscaAberta}"><h2><span aria-hidden="true">🔍</span> Buscar por valor</h2>
+  const cab = `<button class="grp-h dobra" data-act="asaasdobrar" data-k="buscaAberta" aria-expanded="${ui.buscaAberta}"><h2><span aria-hidden="true">🔍</span> Buscar por valor ou nome</h2>
     <span class="count">${n != null ? `${n} ${n === 1 ? 'resultado' : 'resultados'} ` : ''}<span class="seta" aria-hidden="true">${ui.buscaAberta ? '▾' : '▸'}</span></span></button>`;
   if (!ui.buscaAberta) return `<div class="card adm adm-financeiro">${cab}</div>`;
+  const modo = (k, t) => `<button type="button" class="chip${B.modo === k ? ' on' : ''}" data-act="asaasmodo" data-k="${k}" aria-pressed="${B.modo === k}">${t}</button>`;
   const per = (k, t) => `<button type="button" class="chip${B.periodo === k ? ' on' : ''}" data-act="asaasperiodo" data-k="${k}" aria-pressed="${B.periodo === k}">${t}</button>`;
   const op = (v, t) => `<option value="${v}"${B.conta === v ? ' selected' : ''}>${t}</option>`;
   const nMarc = L.filter((r) => marcados.has(chaveRes(r))).length;
   const R0 = B.resultado;
   return `<div class="card adm adm-financeiro">${cab}
     <form class="as-busca" data-form="asaasbusca" autocomplete="off">
-      <label class="field">Valor da cobrança<input type="text" name="q" value="${esc(B.q)}" maxlength="20" inputmode="decimal" enterkeyhint="search" placeholder="Ex.: 110 ou 110,50"></label>
+      <div class="as-tipos" role="group" aria-label="Buscar por"><span class="muted as-per-r">Buscar por:</span>${modo('valor', 'Valor')}${modo('nome', 'Nome')}</div>
+      ${B.modo === 'nome' ? campoPessoa(B) : `<label class="field">Valor da cobrança<input type="text" name="q" value="${esc(B.q)}" maxlength="20" inputmode="decimal" enterkeyhint="search" placeholder="Ex.: 110 ou 110,50"></label>
       <div class="as-tipos" role="group" aria-label="Período (vencimento)"><span class="muted as-per-r">Vencimento:</span>${per('mes', 'Mês')}${per('datas', 'Entre datas')}</div>
       ${B.periodo === 'mes'
         ? `<label class="field">Mês<input type="month" name="mes" value="${esc(B.mes)}" required></label>`
-        : `<div class="as-datas"><label class="field">De<input type="date" name="de" value="${esc(B.de)}" required></label><label class="field">Até<input type="date" name="ate" value="${esc(B.ate)}" required></label></div>`}
+        : `<div class="as-datas"><label class="field">De<input type="date" name="de" value="${esc(B.de)}" required></label><label class="field">Até<input type="date" name="ate" value="${esc(B.ate)}" required></label></div>`}`}
       <div class="as-busca-l"><select name="conta" aria-label="Conta do ASAAS">${op('ambas', 'As duas contas')}${op('A', 'Conta A (Compras)')}${op('B', 'Conta B (mensalidades)')}</select>
         <button class="btn primary" type="submit" ${B.buscando ? 'disabled' : ''}><span aria-hidden="true">🔍</span> ${B.buscando ? 'Buscando…' : 'Buscar'}</button></div>
     </form>
-    <p class="muted as-dica">Lê no ASAAS todas as cobranças com vencimento no período e mostra as desse valor (pagas, pendentes, vencidas…).</p>
+    <p class="muted as-dica">${B.modo === 'nome' ? 'Mostra as cobranças da pessoa no ASAAS (pagas, pendentes, vencidas…), agrupadas pela descrição.'
+      : 'Lê no ASAAS todas as cobranças com vencimento no período e mostra as desse valor (pagas, pendentes, vencidas…).'}</p>
     ${R0 ? `${R0.avisos.map((a) => `<p class="muted as-dica"><span aria-hidden="true">⚠️</span> ${esc(a)}</p>`).join('')}
       ${L.length ? `<div class="as-busca-x"><span class="muted">${nMarc} de ${L.length} marcados${nMarc ? ` · <button type="button" class="linkbtn" data-act="asaasdesmarcar">desmarcar</button>` : ''}</span>
           <span class="as-busca-bts"><button class="btn small wa-bt" data-act="asaasbuscaimg" ${B.gerando ? 'disabled' : ''}><span aria-hidden="true">🖼️</span> ${B.gerando ? 'Gerando…' : 'Imagem'}</button>
           <a class="btn small wa-bt" href="https://wa.me/?text=${encodeURIComponent(textoBusca(B))}" target="_blank" rel="noopener"><span class="wa-ico" aria-hidden="true">${ICONE_WHATS}</span> Texto</a></span></div>
-        <ul class="as-lista as-res-lista">${L.map(linhaBusca).join('')}</ul>` : '<p class="muted as-dica">Nada encontrado.</p>'}` : ''}</div>`;
+        ${porNome(B) ? `<div class="as-grupos">${porDescricao(L).map(([d, rs]) => `<div class="as-grupo"><div class="as-grupo-h"><b>${esc(d)}</b><span class="muted">${rs.length} · ${R(somaValores(rs))}</span></div>
+          <ul class="as-lista as-res-lista">${rs.map((r) => linhaBusca(r, true)).join('')}</ul></div>`).join('')}</div>`
+          : `<ul class="as-lista as-res-lista">${L.map((r) => linhaBusca(r)).join('')}</ul>`}` : '<p class="muted as-dica">Nada encontrado.</p>'}` : ''}</div>`;
+}
+
+// Busca por nome: a pessoa escolhida do cadastro, separada por grupo (a lista vem do servidor na primeira vez).
+function campoPessoa(B) {
+  if (ui.pessoas === null) carregarPessoas();
+  if (!Array.isArray(ui.pessoas)) return `<p class="muted as-dica">${ui.pessoas === '…' ? 'Carregando as pessoas do cadastro…' : esc(ui.pessoas)}</p>`;
+  return `<label class="field">Pessoa<select name="chave" required><option value="">Escolha a pessoa…</option>
+    ${ui.pessoas.map((g) => `<optgroup label="${esc(g.nome)}">${g.pessoas.map((p) => `<option value="${esc(p.chave)}"${B.chave === p.chave ? ' selected' : ''}>${esc(p.nome)}</option>`).join('')}</optgroup>`).join('')}</select></label>`;
+}
+async function carregarPessoas() {
+  ui.pessoas = '…';
+  try { ui.pessoas = await pessoasAsaas(); } catch (e) { ui.pessoas = e.message || 'Não deu para carregar as pessoas.'; }
+  avisar();
 }
 
 // Imagem da lista (mesmo desenho das outras listas do app): uma linha por pessoa, ✓ nos marcados.
@@ -128,7 +166,10 @@ function dadosImagemBusca(B) {
     rotulo: 'Casa do Pai João · ASAAS',
     titulo: rotuloBusca(B.feita),
     subtitulo: `${L.length} ${L.length === 1 ? 'cobrança' : 'cobranças'} · ${CONTAS_TXT[B.feita.conta]} · gerada em ${new Date().toLocaleDateString('pt-BR')}`,
-    linhas: L.map((r) => {
+    linhas: porNome(B) ? L.map((r) => {
+      const v = vence(r);
+      return { texto: `${marcados.has(chaveRes(r)) ? '✓ ' : ''}${r.descricao || 'Sem descrição'}`, valor: R(r.valor), sub: `${r.situacao}${v ? ' · vence ' + v : ''} · conta ${r.conta}` };
+    }) : L.map((r) => {
       const f = foneBR(r.telefone);
       const v = vence(r);
       return { texto: `${marcados.has(chaveRes(r)) ? '✓ ' : ''}${r.nome}`, valor: R(r.valor), sub: `${f || 'Sem celular'} · ${r.situacao}${v ? ' · vence ' + v : ''}` };
@@ -220,20 +261,29 @@ export function render() {
   return `<section class="panel">${C.topo}${cardConexao(A)}${C.fim}</section>`;
 }
 
+// O que já foi escolhido no formulário da busca, antes de redesenhar.
+function guardarForm() {
+  const f = document.querySelector('form.as-busca');
+  const B = ui.busca;
+  if (!f) return;
+  B.conta = f.elements.conta.value;
+  if (f.elements.q) B.q = f.elements.q.value;
+  if (f.elements.chave) B.chave = f.elements.chave.value;
+  if (f.elements.mes) B.mes = f.elements.mes.value || B.mes;
+  if (f.elements.de) { B.de = f.elements.de.value; B.ate = f.elements.ate.value; }
+}
+
 export const cliques = {
   asaasdobrar(el) { ui[el.dataset.k] = !ui[el.dataset.k]; avisar(); },
   asaassub(el) { const s = ui[el.dataset.c]; const k = el.dataset.k; if (s.has(k)) s.delete(k); else s.add(k); avisar(); },
   asaasatualizar() { estado.asaas = null; avisar(); },
+  // Valor ou nome: guarda o que já foi digitado antes de redesenhar.
+  // Tocar de novo em Nome depois de um erro tenta carregar as pessoas outra vez.
+  asaasmodo(el) { guardarForm(); ui.busca.modo = el.dataset.k; if (typeof ui.pessoas === 'string' && ui.pessoas !== '…') ui.pessoas = null; avisar(); },
   // Mês ou entre datas: guarda o que já foi digitado antes de redesenhar.
   asaasperiodo(el) {
-    const f = document.querySelector('form.as-busca');
     const B = ui.busca;
-    if (f) {
-      B.q = f.elements.q.value;
-      B.conta = f.elements.conta.value;
-      if (f.elements.mes) B.mes = f.elements.mes.value || B.mes;
-      if (f.elements.de) { B.de = f.elements.de.value; B.ate = f.elements.ate.value; }
-    }
+    guardarForm();
     if (el.dataset.k === 'datas' && !B.de) { B.de = `${B.mes || mesHoje()}-01`; B.ate = ultimoDiaMes(B.mes || mesHoje()); }
     B.periodo = el.dataset.k;
     avisar();
@@ -308,8 +358,24 @@ export const cliques = {
 export async function enviar(form) {
   if (form.dataset.form === 'asaasbusca') {
     const B = ui.busca;
-    B.q = form.elements.q.value.trim();
     B.conta = form.elements.conta.value;
+    if (B.modo === 'nome') {
+      const sel = form.elements.chave;
+      B.chave = sel?.value || '';
+      if (!B.chave) { toast('Escolha a pessoa.'); return; }
+      if (B.buscando) return;
+      B.buscando = true;
+      avisar();
+      try {
+        const feita = { tipo: 'nome', chave: B.chave, nome: sel.selectedOptions[0]?.textContent || '', conta: B.conta };
+        B.resultado = await buscarAsaas(feita);
+        B.feita = feita;
+      } catch (e) { toast(e.message); }
+      B.buscando = false;
+      avisar();
+      return;
+    }
+    B.q = form.elements.q.value.trim();
     if (!B.q) { toast('Digite o valor.'); return; }
     let de, ate, mes = '';
     if (B.periodo === 'mes') {

@@ -5058,76 +5058,6 @@ export const MIGRACOES = [
    $$`,
   // Linhas por cobrança: usado pela aba ASAAS (itens de cada link), pelo Falta pagar e pela busca; antes era varredura.
   `create index if not exists guias_linhas_cobranca on guias_linhas (cobranca_id) where cobranca_id is not null`,
-  // Buscar (aba ASAAS): o que o app já guarda — links das Compras e vencidas da última leitura — e os clientes do ASAAS a
-  // consultar. Um tipo por busca: nome (do cadastro, do Perfil ou do cliente no ASAAS), descrição (da cobrança, itens e
-  // "pedido nº"), valor ou link (iguais). Nome e descrição já vêm com % e _ escapados.
-  // p = { contas, nome?, descricao?, valor?, link? } → { cobrancas, atrasos, clientes, gente }
-  `create or replace function asaas_buscar(p jsonb)
-   returns jsonb language sql stable as $$
-     with par as (
-       select array(select jsonb_array_elements_text(coalesce(p -> 'contas', '["A","B"]'::jsonb))) as contas,
-              '%' || nullif(btrim(p ->> 'nome'), '') || '%' as t,
-              '%' || nullif(btrim(p ->> 'descricao'), '') || '%' as d,
-              nullif(p ->> 'valor', '')::numeric as valor,
-              nullif(btrim(p ->> 'link'), '') as link
-     ),
-     gente as (
-       select 'p:' || pe.id::text as chave, pe.nome, nullif(pe.perfil -> 'info' ->> 'celular', '') as celular,
-              (select c.hash from pessoas_cpf c where c.pessoa_id = pe.id and c.hash <> '') as hash
-         from pessoas pe, par
-        where par.t is not null and pe.saida is null
-          and (pe.nome ilike par.t or coalesce(pe.perfil -> 'info' ->> 'nome', '') ilike par.t)
-       union all
-       select 'a:' || al.id::text, al.nome, nullif(al.perfil -> 'info' ->> 'celular', ''),
-              (select c.hash from alunos_cpf c where c.aluno_id = al.id and c.hash <> '')
-         from alunos al, par
-        where par.t is not null and al.saida is null
-          and (al.nome ilike par.t or coalesce(al.perfil -> 'info' ->> 'nome', '') ilike par.t)
-     )
-     select jsonb_build_object(
-       'cobrancas', coalesce((select jsonb_agg(x.j) from (
-           select jsonb_build_object('id', c.asaas_id, 'conta', c.conta, 'nome', coalesce(pe.nome, al.nome, c.nome),
-                    'telefone', coalesce(nullif(pe.perfil -> 'info' ->> 'celular', ''), nullif(al.perfil -> 'info' ->> 'celular', ''), ''),
-                    'status', c.status, 'valor', c.valor::float8, 'vencimento', c.vencimento, 'link', coalesce(c.link, ''),
-                    'descricao', 'CPJ · ' || case when c.conta = 'B' then 'Doação' else 'Compras' end || ' · pedido nº ' || c.pedido
-                      || coalesce(' · ' || coalesce((select string_agg(l.quantidade || 'x ' || l.descricao, ', ' order by l.criado_em) from guias_linhas l where l.cobranca_id = c.id),
-                                                    (select string_agg(v, ', ') from jsonb_array_elements_text(coalesce(c.itens_cancelados, '[]'::jsonb)) v)), '')) as j
-             from asaas_cobrancas c cross join par
-             left join pessoas pe on c.chave = 'p:' || pe.id::text
-             left join alunos al on c.chave = 'a:' || al.id::text
-            where c.status <> 'criando' and c.conta = any (par.contas)
-              and ((par.valor is not null and c.valor = par.valor)
-                or (par.link is not null and c.link = par.link)
-                or (par.t is not null and (c.nome ilike par.t or c.chave in (select g.chave from gente g)))
-                or (par.d is not null and (('CPJ · ' || case when c.conta = 'B' then 'Doação' else 'Compras' end || ' · pedido nº ' || c.pedido) ilike par.d
-                      or c.id in (select l.cobranca_id from guias_linhas l where l.descricao ilike par.d)
-                      or exists (select 1 from jsonb_array_elements_text(coalesce(c.itens_cancelados, '[]'::jsonb)) v where v ilike par.d))))
-            order by c.criado_em desc limit 30) x), '[]'::jsonb),
-       'atrasos', coalesce((select jsonb_agg(x.j) from (
-           select jsonb_build_object('id', a.id, 'conta', a.conta, 'nome', coalesce(pe.nome, al.nome, a.nome),
-                    'telefone', coalesce(nullif(pe.perfil -> 'info' ->> 'celular', ''), nullif(al.perfil -> 'info' ->> 'celular', ''), a.telefone),
-                    'status', 'OVERDUE', 'valor', a.valor::float8, 'vencimento', a.vencimento, 'link', a.link, 'descricao', a.descricao) as j
-             from atrasos_validos() a cross join par
-             left join pessoas pe on pe.id = a.pessoa_id and pe.saida is null
-             left join alunos al on al.id = a.aluno_id and al.saida is null and pe.id is null
-            where a.conta = any (par.contas)
-              and ((par.valor is not null and a.valor = par.valor)
-                or (par.link is not null and a.link = par.link)
-                or (par.t is not null and (a.nome ilike par.t
-                      or ('p:' || a.pessoa_id::text) in (select g.chave from gente g)
-                      or ('a:' || a.aluno_id::text) in (select g.chave from gente g)))
-                or (par.d is not null and a.descricao ilike par.d))
-            order by a.vencimento desc nulls last limit 30) x), '[]'::jsonb),
-       'clientes', coalesce((select jsonb_agg(jsonb_build_object('conta', y.conta, 'id', y.id)) from (
-           select k.conta, k.cliente_id as id from asaas_clientes k, par
-            where k.conta = any (par.contas) and k.chave in (select g.chave from gente g)
-           union
-           select i.conta, i.id from asaas_clientes_info i, par
-            where par.t is not null and i.conta = any (par.contas)
-              and (i.nome ilike par.t or (i.cpf_hash <> '' and i.cpf_hash in (select g.hash from gente g where g.hash is not null)))
-            limit 20) y), '[]'::jsonb),
-       'gente', coalesce((select jsonb_agg(jsonb_build_object('chave', g.chave, 'nome', g.nome, 'celular', coalesce(g.celular, ''), 'hash', coalesce(g.hash, ''))) from gente g), '[]'::jsonb))
-   $$`,
 
   // ================================================== v164: fila digital de senhas (preferencial, atendimento e passe)
   // A fila é da gira do dia. Preferencial é chamada antes de atendimento e fica fora do limite; passe não tem limite.
@@ -7310,5 +7240,79 @@ export const MIGRACOES = [
        returning dinheiro into d;
      return jsonb_build_object('dinheiro', d);
    end;
+   $$`,
+  // Buscar (aba Financeiro): o que o app já guarda — links das Compras e vencidas da última leitura — e os clientes do ASAAS a
+  // consultar. Um tipo por busca: nome (do cadastro, do Perfil ou do cliente no ASAAS), a pessoa escolhida do cadastro (chave:
+  // só ela, pelo cliente das Compras e pelo hash do CPF), descrição (da cobrança, itens e "pedido nº"), valor ou link (iguais).
+  // Nome e descrição já vêm com % e _ escapados. v216: a chave.
+  // p = { contas, nome?, chave?, descricao?, valor?, link? } → { cobrancas, atrasos, clientes, gente }
+  `create or replace function asaas_buscar(p jsonb)
+   returns jsonb language sql stable as $$
+     with par as (
+       select array(select jsonb_array_elements_text(coalesce(p -> 'contas', '["A","B"]'::jsonb))) as contas,
+              '%' || nullif(btrim(p ->> 'nome'), '') || '%' as t,
+              '%' || nullif(btrim(p ->> 'descricao'), '') || '%' as d,
+              nullif(p ->> 'valor', '')::numeric as valor,
+              nullif(btrim(p ->> 'link'), '') as link,
+              nullif(p ->> 'chave', '') as ch
+     ),
+     gente as (
+       select 'p:' || pe.id::text as chave, pe.nome, nullif(pe.perfil -> 'info' ->> 'celular', '') as celular,
+              (select c.hash from pessoas_cpf c where c.pessoa_id = pe.id and c.hash <> '') as hash
+         from pessoas pe, par
+        where pe.saida is null and (('p:' || pe.id::text) = par.ch or (par.ch is null and par.t is not null
+          and (pe.nome ilike par.t or coalesce(pe.perfil -> 'info' ->> 'nome', '') ilike par.t)))
+       union all
+       select 'a:' || al.id::text, al.nome, nullif(al.perfil -> 'info' ->> 'celular', ''),
+              (select c.hash from alunos_cpf c where c.aluno_id = al.id and c.hash <> '')
+         from alunos al, par
+        where al.saida is null and (('a:' || al.id::text) = par.ch or (par.ch is null and par.t is not null
+          and (al.nome ilike par.t or coalesce(al.perfil -> 'info' ->> 'nome', '') ilike par.t)))
+     )
+     select jsonb_build_object(
+       'cobrancas', coalesce((select jsonb_agg(x.j) from (
+           select jsonb_build_object('id', c.asaas_id, 'conta', c.conta, 'nome', coalesce(pe.nome, al.nome, c.nome),
+                    'telefone', coalesce(nullif(pe.perfil -> 'info' ->> 'celular', ''), nullif(al.perfil -> 'info' ->> 'celular', ''), ''),
+                    'status', c.status, 'valor', c.valor::float8, 'vencimento', c.vencimento, 'link', coalesce(c.link, ''),
+                    'descricao', 'CPJ · ' || case when c.conta = 'B' then 'Doação' else 'Compras' end || ' · pedido nº ' || c.pedido
+                      || coalesce(' · ' || coalesce((select string_agg(l.quantidade || 'x ' || l.descricao, ', ' order by l.criado_em) from guias_linhas l where l.cobranca_id = c.id),
+                                                    (select string_agg(v, ', ') from jsonb_array_elements_text(coalesce(c.itens_cancelados, '[]'::jsonb)) v)), '')) as j
+             from asaas_cobrancas c cross join par
+             left join pessoas pe on c.chave = 'p:' || pe.id::text
+             left join alunos al on c.chave = 'a:' || al.id::text
+            where c.status <> 'criando' and c.conta = any (par.contas)
+              and ((par.valor is not null and c.valor = par.valor)
+                or (par.link is not null and c.link = par.link)
+                or (par.ch is not null and c.chave = par.ch)
+                or (par.t is not null and (c.nome ilike par.t or c.chave in (select g.chave from gente g)))
+                or (par.d is not null and (('CPJ · ' || case when c.conta = 'B' then 'Doação' else 'Compras' end || ' · pedido nº ' || c.pedido) ilike par.d
+                      or c.id in (select l.cobranca_id from guias_linhas l where l.descricao ilike par.d)
+                      or exists (select 1 from jsonb_array_elements_text(coalesce(c.itens_cancelados, '[]'::jsonb)) v where v ilike par.d))))
+            order by c.criado_em desc limit 30) x), '[]'::jsonb),
+       'atrasos', coalesce((select jsonb_agg(x.j) from (
+           select jsonb_build_object('id', a.id, 'conta', a.conta, 'nome', coalesce(pe.nome, al.nome, a.nome),
+                    'telefone', coalesce(nullif(pe.perfil -> 'info' ->> 'celular', ''), nullif(al.perfil -> 'info' ->> 'celular', ''), a.telefone),
+                    'status', 'OVERDUE', 'valor', a.valor::float8, 'vencimento', a.vencimento, 'link', a.link, 'descricao', a.descricao) as j
+             from atrasos_validos() a cross join par
+             left join pessoas pe on pe.id = a.pessoa_id and pe.saida is null
+             left join alunos al on al.id = a.aluno_id and al.saida is null and pe.id is null
+            where a.conta = any (par.contas)
+              and ((par.valor is not null and a.valor = par.valor)
+                or (par.link is not null and a.link = par.link)
+                or (par.ch is not null and (('p:' || a.pessoa_id::text) = par.ch or ('a:' || a.aluno_id::text) = par.ch))
+                or (par.t is not null and (a.nome ilike par.t
+                      or ('p:' || a.pessoa_id::text) in (select g.chave from gente g)
+                      or ('a:' || a.aluno_id::text) in (select g.chave from gente g)))
+                or (par.d is not null and a.descricao ilike par.d))
+            order by a.vencimento desc nulls last limit 30) x), '[]'::jsonb),
+       'clientes', coalesce((select jsonb_agg(jsonb_build_object('conta', y.conta, 'id', y.id)) from (
+           select k.conta, k.cliente_id as id from asaas_clientes k, par
+            where k.conta = any (par.contas) and k.chave in (select g.chave from gente g)
+           union
+           select i.conta, i.id from asaas_clientes_info i, par
+            where (par.t is not null or par.ch is not null) and i.conta = any (par.contas)
+              and ((par.ch is null and i.nome ilike par.t) or (i.cpf_hash <> '' and i.cpf_hash in (select g.hash from gente g where g.hash is not null)))
+            limit 20) y), '[]'::jsonb),
+       'gente', coalesce((select jsonb_agg(jsonb_build_object('chave', g.chave, 'nome', g.nome, 'celular', coalesce(g.celular, ''), 'hash', coalesce(g.hash, ''))) from gente g), '[]'::jsonb))
    $$`,
 ];

@@ -1,6 +1,6 @@
 // Aba "Financeiro" (o root e quem tem a aba ASAAS no perfil, como o Admin financeiro): os blocos ADMIN FINANCEIRO —
 // Festa de Iemanjá (no topo), CPJ - Pgto atrasado (veio da aba Geral), Links de pagamento (os links das Compras por grupo, com o Cancelar) e, da
-// sub-aba ASAAS, Buscar por valor, Cartão de crédito e Retorno do ASAAS (o código e o estado deles ficam em asaas.js;
+// sub-aba ASAAS, Buscar por valor ou nome, Cartão de crédito e Retorno do ASAAS (o código e o estado deles ficam em asaas.js;
 // os formulários vão para lá pelo main.js, pelo data-form).
 // Sem chamada nova: os atrasos vêm na abertura do app e o resto na mesma leitura da aba ASAAS (estado.asaas).
 // A Festa de Iemanjá é a exceção, com leitura própria; o bloco fica em festaIemanja.js (também usado na sub-aba Iemanjá).
@@ -21,8 +21,8 @@ const badge = (s) => { const [t, c] = STATUS[s] || [s, '']; return `<span class=
 const editar = () => pode('asaas:editar');
 const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 
-const ui = { links: true, sel: {} };   // links: bloco aberto; sel: grupo → quadradinho aberto
-export function limpar() { ui.links = true; ui.sel = {}; limparFesta(); limparAsaas(); }
+const ui = { links: false, sel: {} };   // links: bloco aberto (todos os blocos começam minimizados); sel: grupo → quadradinho aberto
+export function limpar() { ui.links = false; ui.sel = {}; limparFesta(); limparAsaas(); }
 
 // Junta em grupos mantendo a ordem em que aparecem (a lista já vem da mais nova para a mais antiga).
 function juntar(lista, chave) {

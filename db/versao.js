@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 215;  // v215: Festa de Iemanjá — diferença paga em dinheiro
+export const VERSAO = 216;  // v216: Buscar no Financeiro pela pessoa do cadastro (asaas_buscar com chave)

@@ -4310,3 +4310,18 @@ test('PDFs (v195): root cadastra o PDF e envia o arquivo; compra pelo ASAAS e do
     sql(`update ebook_produtos set popup = false, visivel = false`);
   }
 });
+
+test('v216: Financeiro — pessoas por grupo para a busca por nome e busca só pela pessoa escolhida', async () => {
+  assert.equal((await api('GET', '/api/oferendas?lista=asaaspessoas', USER)).status, 403, 'sem a aba ASAAS, não lista');
+  const r = await api('GET', '/api/oferendas?lista=asaaspessoas', ADMIN);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.ok(r.json.grupos.every((g) => g.nome && g.pessoas.length), 'só grupos com gente');
+  const p = r.json.grupos.flatMap((g) => g.pessoas)[0];
+  assert.ok(p?.chave, 'alguém no cadastro');
+  const b = JSON.parse(sql(`select asaas_buscar(jsonb_build_object('chave', '${p.chave}'))`));
+  assert.deepEqual(b.gente.map((g) => g.chave), [p.chave], 'só a pessoa escolhida, sem nomes parecidos');
+  const s = await api('GET', `/api/oferendas?lista=asaasbusca&tipo=nome&conta=ambas&chave=${encodeURIComponent(p.chave)}`, ADMIN);
+  assert.equal(s.status, 200, JSON.stringify(s.json));
+  assert.ok(Array.isArray(s.json.resultados));
+  assert.equal((await api('GET', '/api/oferendas?lista=asaasbusca&tipo=nome&chave=x:1', ADMIN)).status, 400, 'chave inválida');
+});

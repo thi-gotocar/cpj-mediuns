@@ -30,7 +30,7 @@ import { chavePessoa } from '../../shared/ervas.js';
 import { PAGAMENTO_KEYS, ENTREGA_KEYS, grupoOferendaValido, abasOcultas, temAbaPublica, limparDetalhes, detalhesOk, DETALHES_LINHAS, unidadeValida, quantidadeValida, aceitaFracao } from '../../shared/oferendas.js';
 import { respostaIemanja, acaoIemanja } from '../_lib/iemanja.js';
 import { respostaGuias, acaoGuias, fotoGuia, respostaPedidos, respostaDoacoes } from '../_lib/guias.js';
-import { webhookAsaas, respostaAsaas, acaoAsaas, buscaAsaas } from '../_lib/asaas.js';
+import { webhookAsaas, respostaAsaas, acaoAsaas, buscaAsaas, pessoasAsaas } from '../_lib/asaas.js';
 import { festaIemanja, acaoFesta, acaoFestaGeral, acaoFestaDinheiro } from '../_lib/festaIemanja.js';
 import { respostaOraculo, acaoOraculo, avisarPagos, agendaIcs } from '../_lib/oraculo.js';
 import { respostaConvites, acaoConvites } from '../_lib/convites.js';
@@ -124,6 +124,7 @@ export default rota({
     if (req.query.lista === 'ebook') return respostaEbook(await exigir(req), req.query);
     if (req.query.lista === 'ebookAdmin') return respostaEbookAdmin(await exigir(req));
     if (req.query.lista === 'asaasbusca') return buscaAsaas(await exigir(req), req.query);
+    if (req.query.lista === 'asaaspessoas') return pessoasAsaas(await exigir(req));
     if (req.query.lista === 'festaIemanja') return festaIemanja(await exigir(req), req.query);   // aba Financeiro e sub-aba Iemanjá (api/_lib/festaIemanja.js)
     if (req.query.lista === 'pedidos') return respostaPedidos(await exigir(req));
     if (req.query.lista === 'geral') return respostaGeral(req);

@@ -4,7 +4,7 @@
 // o bloco não aparece. No "Ver como" do root aparece mesmo sem a senha, com o aviso de que a pessoa ainda não vê.
 // Admin root: todas, separadas por conta, com o nome (da corrente, pelo CPF do Perfil, ou o do cliente no ASAAS) e lembrete no WhatsApp.
 // Atualizar: para todos (quem acabou de pagar vê sumir); o servidor segura toques repetidos da pessoa.
-// Na aba Geral, só a da própria pessoa; a de todos fica na aba Financeiro. Ali começa aberto (tocar no título minimiza; vale até sair do app),
+// Na aba Geral, só a da própria pessoa; a de todos fica na aba Financeiro. Ali começa minimizado (tocar no título abre; vale até sair do app),
 // com o rótulo ADMIN FINANCEIRO na moldura. Aberto, o admin vê um quadradinho por grupo — Corrente, cada turma de alunos,
 // aluno sem turma e sem ligação (o CPF do ASAAS não bate com ninguém) — com quantas pendências; tocar abre os nomes do
 // grupo, e cada nome abre as cobranças (Pagar, lembrete no WhatsApp).
@@ -15,7 +15,7 @@ import { centavos, reais } from '/shared/ervas.js';
 import { ICONE_WHATS } from './giraComum.js';
 
 const R = (v) => reais(centavos(v));
-let minimizado = false;   // aba Financeiro: começa aberto
+let minimizado = true;    // aba Financeiro: começa minimizado
 const pessoasAbertas = new Set();   // root: pessoas expandidas ('conta:nome'); todas começam minimizadas
 let grupoAberto = null;             // root: quadradinho aberto — 'corrente', 't:<turma>', 'semturma' ou 'semligacao'
 // ADMIN FINANCEIRO: quem vê a aba ASAAS (root e Admin financeiro) vê todas as pendências.

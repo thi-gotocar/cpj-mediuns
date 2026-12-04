@@ -16,8 +16,8 @@ const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 // aberto: bloco aberto em cada lugar (no Financeiro começa aberto; na sub-aba Iemanjá, minimizado, só com o status da pessoa
 // e o botão de pagar); festaSel: grupo → quadradinho aberto; festaCfg: Período e descrições aberto
 // festaSinal: lista aberta do quadrado da Oferenda Mata ('pagos', 'estornados' ou null); festaDin: Pagos em dinheiro aberto
-const ui = { aberto: { financeiro: true, iemanja: false }, festaSel: {}, festaCfg: false, festaSinal: null, festaDin: false };
-export function limpar() { ui.aberto.financeiro = true; ui.festaSel = {}; ui.festaCfg = false; ui.festaSinal = null; ui.festaDin = false; }
+const ui = { aberto: { financeiro: false, iemanja: false }, festaSel: {}, festaCfg: false, festaSinal: null, festaDin: false };
+export function limpar() { ui.aberto.financeiro = false; ui.festaSel = {}; ui.festaCfg = false; ui.festaSinal = null; ui.festaDin = false; }
 
 // Festa de Iemanjá: corrente e alunos (e quem pagou sem estar no cadastro), cada grupo com os quadradinhos
 // Pago / Falta diferença (só o admin: pagou a Oferenda Mata, que vale de sinal, e falta o resto) / Pendente / Sem link; tocar abre a lista daquela situação.

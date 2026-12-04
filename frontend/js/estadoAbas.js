@@ -644,10 +644,14 @@ export async function salvarFesta(dados) {
     return r;
   } catch (e) { toast(e.message); return null; }
 }
-// Buscar (aba ASAAS): não guarda no estado; a tela guarda o resultado.
-export async function buscarAsaas({ tipo, q, conta, de, ate }) {
+// Buscar (aba Financeiro): não guarda no estado; a tela guarda o resultado. chave: a pessoa escolhida (busca por nome).
+export async function buscarAsaas({ tipo, q, conta, de, ate, chave }) {
   const periodo = de && ate ? `&de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}` : '';
-  return api('GET', `/oferendas?lista=asaasbusca&tipo=${encodeURIComponent(tipo)}&q=${encodeURIComponent(q)}&conta=${encodeURIComponent(conta)}${periodo}`);
+  return api('GET', `/oferendas?lista=asaasbusca&tipo=${encodeURIComponent(tipo)}&q=${encodeURIComponent(q || '')}&conta=${encodeURIComponent(conta)}${periodo}${chave ? '&chave=' + encodeURIComponent(chave) : ''}`);
+}
+// Pessoas do cadastro por grupo, para a busca por nome: [{ nome, pessoas: [{ chave, nome }] }].
+export async function pessoasAsaas() {
+  return (await api('GET', '/oferendas?lista=asaaspessoas')).grupos;
 }
 export async function acaoAsaas(op, dados = {}) {
   try {

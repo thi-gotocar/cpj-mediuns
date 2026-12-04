@@ -21,7 +21,8 @@ import { HttpError, corpo, validarId, hojeBR } from './http.js';
 import { db } from './db.js';
 import { iguaisSeguro } from './senhas.js';
 import { pode } from '../../shared/permissoes.js';
-import { chavePessoa } from '../../shared/ervas.js';
+import { chavePessoa, normalizarNome } from '../../shared/ervas.js';
+import { candidatos } from './iemanja.js';
 import { cpfValido, cpfMascarado } from '../../shared/perfil.js';
 import { hashCpf, decifrar } from './cpf.js';
 
@@ -395,15 +396,17 @@ async function respostaRoot(eu) {
 // O tipo vem da tela (cada um é uma consulta diferente). Procura no que o app guarda (asaas_buscar: links das Compras e
 // vencidas da última leitura) e, nas contas escolhidas:
 //   nome      — no ASAAS, as cobranças (GET /payments?customer=) dos clientes achados no cadastro, nos clientes guardados
-//               ou, sem nenhum, no próprio ASAAS (GET /customers?name=);
+//               ou, sem nenhum, no próprio ASAAS (GET /customers?name=). Com chave (a pessoa escolhida do cadastro, na tela):
+//               só ela — os clientes dela (Compras e hash do CPF) ou, sem nenhum, o cliente do ASAAS com o mesmo nome —,
+//               até 100 cobranças por cliente;
 //   link      — a cobrança da fatura (/i/<código>) direto no ASAAS (GET /payments/pay_<código>);
 //   valor     — todas as cobranças com vencimento no período (de/ate) no ASAAS (GET /payments?dueDate[ge]=&dueDate[le]=,
 //               páginas de 100, várias ao mesmo tempo); o filtro pelo valor é feito aqui. O guardado só completa nome e
 //               celular, e entra sozinho (dentro do período) se a conta falhar;
 //   descricao — só no que o app guarda (o ASAAS não filtra por ela).
 // O que veio do ASAAS vale sobre o guardado (situação mais nova); nome e celular, do cadastro quando a pessoa é ligada.
-// A tela hoje só oferece a busca por valor; os outros tipos continuam aqui.
-//   GET /api/oferendas?lista=asaasbusca&tipo=nome|valor|descricao|link&q=<texto>&conta=A|B|ambas[&de=AAAA-MM-DD&ate=AAAA-MM-DD]
+// A tela oferece a busca por valor e por nome (a pessoa escolhida do cadastro); descrição e link continuam aqui.
+//   GET /api/oferendas?lista=asaasbusca&tipo=nome|valor|descricao|link&q=<texto>&conta=A|B|ambas[&de=AAAA-MM-DD&ate=AAAA-MM-DD][&chave=p:<id>|a:<id>]
 //     → { resultados: [{ id, conta, nome, telefone, status, situacao, tom, valor, vencimento, descricao, link }], avisos }
 const SITUACAO = {
   pendente: ['Aguardando pagamento', 'pendente'], paga: ['Pago', 'pago'], vencida: ['Vencido', 'vencido'],
@@ -476,7 +479,7 @@ export async function buscaAsaas(eu, query) {
   const tipo = TIPOS_BUSCA.includes(query.tipo) ? query.tipo : 'nome';
   const texto = String(query.q || '').trim().slice(0, 300);
   const contas = query.conta === 'A' ? ['A'] : query.conta === 'B' ? ['B'] : ['A', 'B'];
-  let valor = null, link = '', nome = '', descricao = '';
+  let valor = null, link = '', nome = '', descricao = '', chave = '';
   let de = '', ate = '';
   if (tipo === 'valor') {
     valor = valorDaBusca(texto);
@@ -488,11 +491,19 @@ export async function buscaAsaas(eu, query) {
   } else if (tipo === 'link') {
     if (!/^https:\/\/\S+$/i.test(texto)) throw new HttpError(400, 'Cole o link de pagamento inteiro (começa com https://).');
     link = texto;
+  } else if (tipo === 'nome' && query.chave) {
+    chave = String(query.chave);
+    if (!/^[pa]:/.test(chave)) throw new HttpError(400, 'Escolha a pessoa.');
+    validarId(chave.slice(2), 'Pessoa');
   } else {
     if (texto.length < 2) throw new HttpError(400, 'Digite pelo menos 2 letras.');
     if (tipo === 'nome') nome = texto; else descricao = texto;
   }
-  const local = await db.rpc('asaas_buscar', { contas, nome: escaparLike(nome), descricao: escaparLike(descricao), valor, link });
+  const local = await db.rpc('asaas_buscar', { contas, nome: escaparLike(nome), descricao: escaparLike(descricao), valor, link, chave });
+  if (chave) {
+    if (!local.gente.length) throw new HttpError(404, 'Pessoa não encontrada no cadastro.');
+    nome = local.gente[0].nome;
+  }
   const porChave = new Map(local.gente.map((g) => [g.chave, g]));
   const porHash = new Map(local.gente.filter((g) => g.hash).map((g) => [g.hash, g]));
   const res = new Map();
@@ -521,14 +532,15 @@ export async function buscaAsaas(eu, query) {
       let ids = local.clientes.filter((c) => c.conta === k).map((c) => c.id);
       if (!ids.length && nome) {
         const r = await chamarAsaas(PREFIXO[k], 'GET', `/customers?name=${encodeURIComponent(nome)}&limit=${MAX_CLIENTES_BUSCA + 1}`, null, ESPERA_BUSCA_MS.clientes);
-        ids = (r?.data || []).filter((c) => !c.deleted).map((c) => c.id);
+        // Pessoa escolhida: só o cliente com o mesmo nome (o ASAAS acha também quem tem o nome dentro do dele).
+        ids = (r?.data || []).filter((c) => !c.deleted && (!chave || normalizarNome(c.name) === normalizarNome(nome))).map((c) => c.id);
       }
       const pagamentos = [];
       await Promise.all([
         codigo && chamarAsaas(PREFIXO[k], 'GET', `/payments/pay_${encodeURIComponent(codigo)}`, null, ESPERA_BUSCA_MS.cobrancas)
           .then((pg) => { if (pg?.id && !pg.deleted) pagamentos.push(pg); }, () => {}),
         ...ids.slice(0, MAX_CLIENTES_BUSCA).map(async (id) => {
-          const r = await chamarAsaas(PREFIXO[k], 'GET', `/payments?customer=${encodeURIComponent(id)}&limit=20`, null, ESPERA_BUSCA_MS.cobrancas);
+          const r = await chamarAsaas(PREFIXO[k], 'GET', `/payments?customer=${encodeURIComponent(id)}&limit=${chave ? 100 : 20}`, null, ESPERA_BUSCA_MS.cobrancas);
           pagamentos.push(...(r?.data || []).filter((pg) => !pg.deleted));
         }),
       ]);
@@ -563,6 +575,20 @@ export async function buscaAsaas(eu, query) {
     .slice(0, MAX_RESULTADOS);
   if (res.size > MAX_RESULTADOS) avisos.push(`Mostrando ${MAX_RESULTADOS} de ${res.size} cobranças (as de vencimento mais recente). Diminua o período.`);
   return { resultados, avisos };
+}
+
+// Pessoas do cadastro para a busca por nome, separadas por grupo (corrente, curimba, cada turma e alunos sem turma).
+// Lida só quando a tela abre a busca por nome.   GET /api/oferendas?lista=asaaspessoas → { grupos: [{ nome, pessoas: [{ chave, nome }] }] }
+export async function pessoasAsaas(eu) {
+  exigirVer(eu);
+  const c = await candidatos();
+  const so = (l) => l.map(({ chave, nome }) => ({ chave, nome }));
+  return { grupos: [
+    { nome: 'Corrente', pessoas: so(c.corrente) },
+    { nome: 'Curimba', pessoas: so(c.curimba) },
+    ...c.turmas.map((t) => ({ nome: 'Alunos · ' + t.nome, pessoas: so(t.pessoas) })),
+    { nome: 'Alunos sem turma', pessoas: so(c.semTurma) },
+  ].filter((g) => g.pessoas.length) };
 }
 
 export async function respostaAsaas(eu) {
