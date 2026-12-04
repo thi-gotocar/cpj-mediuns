@@ -565,7 +565,9 @@ export async function buscaAsaas(eu, query) {
         nome ? pedirClientes(`name=${encodeURIComponent(nome)}`) : null,
         emailDaPessoa ? pedirClientes(`email=${encodeURIComponent(emailDaPessoa)}`).catch(() => null) : null,
       ]);
-      const doCpf = clientesDe(porCpf);
+      // O ASAAS pode ignorar o filtro e devolver clientes quaisquer: o CPF do cliente tem de ser o dela e o nome tem de bater.
+      const soDigitos = (v) => String(v || '').replace(/\D/g, '');
+      const doCpf = clientesDe(porCpf).filter((c) => soDigitos(c.cpfCnpj) === cpfDaPessoa && (!nome || nomeContem(c.name, nome)));
       // Pessoa escolhida: o cliente vale se o nome dele contém o do cadastro (ou o do ASAAS para o CPF dela), ou o contrário.
       // O e-mail, que pode ser de mais de uma pessoa, só vale junto com o nome.
       const nomesCertos = [nome, ...doCpf.map((c) => c.name)].filter(Boolean);
