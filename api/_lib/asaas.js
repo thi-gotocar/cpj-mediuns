@@ -585,6 +585,11 @@ export async function buscaAsaas(eu, query) {
         ...[porNomeCadastro, ...porNomeAsaas].flatMap((r) => clientesDe(r).filter(mesmaPessoa).map((c) => c.id)),
         ...[porEmailCadastro, ...porEmailAsaas].flatMap((r) => clientesDe(r).filter(mesmaPessoa).map((c) => c.id)),
       ])];
+      // Os clientes que o app já guarda também passam pelo nome (um deles pode ser de outra pessoa que usa o mesmo e-mail).
+      if (chave && ids.length) {
+        const infos = await clientesAsaas(k, ids, { ms: ESPERA_BUSCA_MS.dados });
+        ids = ids.filter((id) => { const nomeCli = infos.get(id)?.nome; return !nomeCli || nomesCertos.some((n) => nomeContem(nomeCli, n)); });
+      }
       const pagamentos = [];
       await Promise.all([
         codigo && chamarAsaas(PREFIXO[k], 'GET', `/payments/pay_${encodeURIComponent(codigo)}`, null, ESPERA_BUSCA_MS.cobrancas)
