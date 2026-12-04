@@ -396,11 +396,10 @@ async function respostaRoot(eu) {
 // O tipo vem da tela (cada um é uma consulta diferente). Procura no que o app guarda (asaas_buscar: links das Compras e
 // vencidas da última leitura) e, nas contas escolhidas:
 //   nome      — no ASAAS, as cobranças (GET /payments?customer=) dos clientes achados no cadastro, nos clientes guardados
-//               ou, sem nenhum, no próprio ASAAS (GET /customers?name=). Com chave (a pessoa escolhida do cadastro, na tela):
-//               só ela — os clientes dela (Compras, hash do CPF e o CPF dela no ASAAS: GET /customers?cpfCnpj=) ou, sem
-//               nenhum, o cliente do ASAAS com o mesmo nome —,
-//               até 300 cobranças por cliente (páginas de 100); o cliente do ASAAS com o nome também entra,
-//               mesmo que o app já guarde outros;
+//               e também no próprio ASAAS (GET /customers?name=). Com chave (a pessoa escolhida do cadastro, na tela):
+//               só ela — os clientes dela (Compras, hash do CPF e, no ASAAS, o CPF e o e-mail dela: GET /customers?cpfCnpj=
+//               e ?email=) mais o cliente com o mesmo nome;
+//               até 300 cobranças por cliente (páginas de 100);
 //   link      — a cobrança da fatura (/i/<código>) direto no ASAAS (GET /payments/pay_<código>);
 //   valor     — todas as cobranças com vencimento no período (de/ate) no ASAAS (GET /payments?dueDate[ge]=&dueDate[le]=,
 //               páginas de 100, várias ao mesmo tempo); o filtro pelo valor é feito aqui. O guardado só completa nome e
@@ -536,6 +535,7 @@ export async function buscaAsaas(eu, query) {
   // Pessoa escolhida: o CPF dela acha os clientes do ASAAS que o app não guarda (link genérico: o cliente nasce do CPF de
   // quem preencheu; link exclusivo: a pendência é do dono do link, mesmo que outra pessoa pague). Nada é guardado.
   const cpfDaPessoa = chave ? await cpfDaChave(chave) : null;
+  const emailDaPessoa = chave ? await db.rpc('asaas_email_da_chave', { chave }).catch(() => null) : null;
   // Descrição: o ASAAS não filtra por ela; só o guardado.
   const doAsaas = tipo === 'descricao' ? [] : contas;
   const codigo = link.match(/\/i\/([A-Za-z0-9]+)/)?.[1];
@@ -551,6 +551,10 @@ export async function buscaAsaas(eu, query) {
       let ids = local.clientes.filter((c) => c.conta === k).map((c) => c.id);
       if (cpfDaPessoa) {
         const r = await chamarAsaas(PREFIXO[k], 'GET', `/customers?cpfCnpj=${cpfDaPessoa}&limit=${MAX_CLIENTES_BUSCA}`, null, ESPERA_BUSCA_MS.clientes).catch(() => null);
+        ids = [...new Set([...ids, ...(r?.data || []).filter((c) => !c.deleted).map((c) => c.id)])];
+      }
+      if (emailDaPessoa) {
+        const r = await chamarAsaas(PREFIXO[k], 'GET', `/customers?email=${encodeURIComponent(emailDaPessoa)}&limit=${MAX_CLIENTES_BUSCA}`, null, ESPERA_BUSCA_MS.clientes).catch(() => null);
         ids = [...new Set([...ids, ...(r?.data || []).filter((c) => !c.deleted).map((c) => c.id)])];
       }
       if (nome) {
