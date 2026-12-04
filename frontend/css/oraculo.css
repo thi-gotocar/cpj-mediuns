@@ -233,6 +233,7 @@
 .oc-tag.lot{border-color:var(--off);color:var(--off)}
 .oc-tag.bloq{border-color:var(--muted);color:var(--muted);text-decoration:line-through}
 .oc-esq{justify-content:flex-start}
+.oc-bloq-lin{display:flex;align-items:center;justify-content:space-between;gap:8px}
 
 /* admin: marcas do calendário (pontos por tipo, livres em verde, lotado e bloqueado na cor do dia) */
 .oc-p{display:inline-block;width:7px;height:7px;border-radius:50%;flex:none}

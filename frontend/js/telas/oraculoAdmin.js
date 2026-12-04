@@ -273,7 +273,27 @@ function agendaCelular() {
   </div>`;
 }
 const chipHora = (h) => `<span class="chip oc-chip-h" data-h="${h}">${h}<button type="button" class="oc-chip-x" data-act="ocahoradel" data-h="${h}" aria-label="Tirar ${h}">✕</button></span>`;
-function periodo() {
+// Os dias inteiros bloqueados (de hoje em diante), juntando os seguidos num período só.
+function periodosBloqueados(O) {
+  const r = [];
+  for (const d of O.bloqueios.filter((b) => !b.hora).map((b) => b.data).sort()) {
+    const u = r[r.length - 1];
+    if (u && somarDias(u.ate, 1) === d) u.ate = d; else r.push({ de: d, ate: d });
+  }
+  return r;
+}
+const diaMes = (d) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
+const textoPeriodo = ({ de, ate }) => {
+  const ano = (d) => (d.slice(0, 4) === agoraBR().data.slice(0, 4) ? '' : '/' + d.slice(0, 4));
+  return de === ate ? diaMes(de) + ano(de) : `${diaMes(de)}${ano(de)} a ${diaMes(ate)}${ano(ate)}`;
+};
+function listaBloqueios(O) {
+  const l = periodosBloqueados(O);
+  if (!l.length) return '<p class="oc-dica">Nenhum dia inteiro bloqueado.</p>';
+  return `<h3>Bloqueados</h3>${l.map((p) => `<div class="oc-bloq-lin"><span>${textoPeriodo(p)}</span>
+    <button class="oc-mini" type="button" data-act="ocaperlivrar" data-de="${p.de}" data-ate="${p.ate}">Liberar</button></div>`).join('')}`;
+}
+function periodo(O) {
   const hoje = agoraBR().data;
   return `<form id="f-oraculo-periodo" class="oc-cfg" data-rascunho autocomplete="off">
     <p class="oc-dica">Fecha (ou reabre) para consultas todos os dias do período, como férias ou viagem. Consultas já marcadas continuam.</p>
@@ -281,6 +301,7 @@ function periodo() {
       <label class="oc-campo">Até<input type="date" id="oc-per-ate" name="ate" min="${hoje}" value="${somarDias(hoje, 6)}" required></label></div>
     <span class="oc-acoes oc-esq"><button class="oc-mini perigo" type="button" data-act="ocaperiodo" data-b="1">Bloquear o período</button>
       <button class="oc-mini" type="button" data-act="ocaperiodo" data-b="0">Liberar o período</button></span>
+    ${listaBloqueios(O)}
   </form>`;
 }
 function config(O) {
@@ -321,7 +342,7 @@ export function render() {
       <button class="oc-sec" data-act="ocaagendaabrir" aria-expanded="${A.agendaAberta}">${A.agendaAberta ? 'Fechar a agenda do iPhone' : 'Ver a agenda no Calendário do iPhone'}</button>
       ${A.agendaAberta ? agendaCelular() : ''}
       <button class="oc-sec" data-act="ocaperabrir" aria-expanded="${A.periodo}">${A.periodo ? 'Fechar o bloqueio de período' : 'Bloquear um período (férias, viagem)'}</button>
-      ${A.periodo ? periodo() : ''}
+      ${A.periodo ? periodo(O) : ''}
       <button class="oc-sec" data-act="ocacfgabrir" aria-expanded="${A.cfg}">${A.cfg ? 'Fechar a configuração' : 'Horários, dias e valor das consultas'}</button>
       ${A.cfg ? config(O) : ''}</div>` : ''}
     </div>
@@ -416,14 +437,18 @@ export const cliques = {
     const v = Object.fromEntries(new FormData(f));
     if (v.ate < v.de) { toast('O fim do período precisa ser depois do começo.'); return; }
     const bloquear = el.dataset.b === '1';
-    const dm = (d) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
-    if (!confirm(bloquear ? `Bloquear para consultas todos os dias de ${dm(v.de)} a ${dm(v.ate)}? As consultas já marcadas continuam.`
-      : `Liberar para consultas todos os dias de ${dm(v.de)} a ${dm(v.ate)}?`)) return;
+    if (!confirm(bloquear ? `Bloquear para consultas todos os dias de ${diaMes(v.de)} a ${diaMes(v.ate)}? As consultas já marcadas continuam.`
+      : `Liberar para consultas todos os dias de ${diaMes(v.de)} a ${diaMes(v.ate)}?`)) return;
     if (await acaoOraculo('bloquearPeriodo', { de: v.de, ate: v.ate, bloquear })) {
-      f.reset(); A.periodo = false;
+      f.reset();
       toast(bloquear ? 'Período bloqueado para consultas.' : 'Período liberado para consultas.');
       avisar();
     }
+  },
+  ocaperlivrar: async (el) => {
+    const { de, ate } = el.dataset;
+    if (!confirm(`Liberar ${textoPeriodo({ de, ate })} para consultas?`)) return;
+    if (await acaoOraculo('bloquearPeriodo', { de, ate, bloquear: false })) toast('Período liberado para consultas.');
   },
   ocahoraadd: (el) => {
     const f = el.closest('form'), nova = f.querySelector('#oc-cfg-nova');
