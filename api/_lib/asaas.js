@@ -398,7 +398,8 @@ async function respostaRoot(eu) {
 //   nome      — no ASAAS, as cobranças (GET /payments?customer=) dos clientes achados no cadastro, nos clientes guardados
 //               e também no próprio ASAAS (GET /customers?name=). Com chave (a pessoa escolhida do cadastro, na tela):
 //               só ela — os clientes dela (Compras, hash do CPF e, no ASAAS, o CPF e o e-mail dela: GET /customers?cpfCnpj=
-//               e ?email=) mais o cliente com o mesmo nome;
+//               e ?email= com o e-mail do cadastro e o que o ASAAS guarda para o CPF) e o cliente com o nome dela; no e-mail e
+//               no nome, o nome do cliente precisa conter o dela (ou o contrário), pois o e-mail pode ser de mais de uma pessoa;
 //               até 300 cobranças por cliente (páginas de 100);
 //   link      — a cobrança da fatura (/i/<código>) direto no ASAAS (GET /payments/pay_<código>);
 //   valor     — todas as cobranças com vencimento no período (de/ate) no ASAAS (GET /payments?dueDate[ge]=&dueDate[le]=,
@@ -419,8 +420,8 @@ const SITUACAO = {
   AWAITING_RISK_ANALYSIS: ['Em análise', 'pendente'], DELETED: ['Excluído', 'cancelado'],
 };
 const MAX_CLIENTES_BUSCA = 8;
-// Esperas da busca: as duas contas correm juntas e cada uma faz no máximo 3 passos em sequência (clientes pelo nome,
-// cobranças, dados dos clientes novos): 4 + 5 + 4 s no pior caso, abaixo dos 15 s da Vercel.
+// Esperas da busca: as duas contas correm juntas e cada uma faz no máximo 4 passos em sequência (clientes por CPF/nome/e-mail,
+// clientes pelo e-mail do ASAAS, cobranças, dados dos clientes novos): 4 + 4 + 5 + 4 s só no pior caso, perto dos 15 s da Vercel.
 const ESPERA_BUSCA_MS = { clientes: 4000, cobrancas: 5000, dados: 4000 };
 // Busca por valor: páginas de 100 do período, 5 ao mesmo tempo, até 30 páginas (3.000 cobranças) por conta e sem começar
 // rodada nova depois de 9 s; período de no máximo 1 ano.
@@ -466,6 +467,13 @@ function mesAtualBR() {
   return { de: `${hoje.slice(0, 7)}-01`, ate: new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10) };
 }
 const MAX_RESULTADOS = 200;
+const CONECTIVOS = new Set(['da', 'de', 'do', 'das', 'dos', 'e']);
+// Um nome contém o outro: todas as palavras do mais curto (sem da/de/do...) estão no mais longo; ignora acento e maiúscula.
+function nomeContem(a, b) {
+  const palavras = (t) => normalizarNome(t).split(/\s+/).filter((w) => w && !CONECTIVOS.has(w));
+  const [x, y] = [palavras(a), palavras(b)].sort((p, q) => p.length - q.length);
+  return x.length > 0 && x.every((w) => y.includes(w));
+}
 const escaparLike = (s) => s.replace(/[\\%_]/g, (c) => '\\' + c);
 const TIPOS_BUSCA = ['nome', 'valor', 'descricao', 'link'];
 // "110", "110,50", "R$ 1.250,00" ou "1250.5" → número; senão null.
@@ -549,20 +557,27 @@ export async function buscaAsaas(eu, query) {
         return { k, pagamentos: lista, clientes, aviso: cortado ? `Conta ${k}: período com muitas cobranças; a lista pode estar incompleta. Diminua o período.` : '' };
       }
       let ids = local.clientes.filter((c) => c.conta === k).map((c) => c.id);
-      if (cpfDaPessoa) {
-        const r = await chamarAsaas(PREFIXO[k], 'GET', `/customers?cpfCnpj=${cpfDaPessoa}&limit=${MAX_CLIENTES_BUSCA}`, null, ESPERA_BUSCA_MS.clientes).catch(() => null);
-        ids = [...new Set([...ids, ...(r?.data || []).filter((c) => !c.deleted).map((c) => c.id)])];
-      }
-      if (emailDaPessoa) {
-        const r = await chamarAsaas(PREFIXO[k], 'GET', `/customers?email=${encodeURIComponent(emailDaPessoa)}&limit=${MAX_CLIENTES_BUSCA}`, null, ESPERA_BUSCA_MS.clientes).catch(() => null);
-        ids = [...new Set([...ids, ...(r?.data || []).filter((c) => !c.deleted).map((c) => c.id)])];
-      }
-      if (nome) {
-        const r = await chamarAsaas(PREFIXO[k], 'GET', `/customers?name=${encodeURIComponent(nome)}&limit=${MAX_CLIENTES_BUSCA + 1}`, null, ESPERA_BUSCA_MS.clientes);
-        // Pessoa escolhida: só o cliente com o mesmo nome (o ASAAS acha também quem tem o nome dentro do dele).
-        const porNome = (r?.data || []).filter((c) => !c.deleted && (!chave || normalizarNome(c.name) === normalizarNome(nome))).map((c) => c.id);
-        ids = [...new Set([...ids, ...porNome])];
-      }
+      const clientesDe = (r) => (r?.data || []).filter((c) => !c.deleted);
+      const pedirClientes = (filtro) => chamarAsaas(PREFIXO[k], 'GET', `/customers?${filtro}&limit=${MAX_CLIENTES_BUSCA + 1}`, null, ESPERA_BUSCA_MS.clientes);
+      // CPF, nome do cadastro e e-mail do cadastro ao mesmo tempo.
+      const [porCpf, porNomeCadastro, porEmailCadastro] = await Promise.all([
+        cpfDaPessoa ? pedirClientes(`cpfCnpj=${cpfDaPessoa}`).catch(() => null) : null,
+        nome ? pedirClientes(`name=${encodeURIComponent(nome)}`) : null,
+        emailDaPessoa ? pedirClientes(`email=${encodeURIComponent(emailDaPessoa)}`).catch(() => null) : null,
+      ]);
+      const doCpf = clientesDe(porCpf);
+      // Pessoa escolhida: o cliente vale se o nome dele contém o do cadastro (ou o do ASAAS para o CPF dela), ou o contrário.
+      // O e-mail, que pode ser de mais de uma pessoa, só vale junto com o nome.
+      const nomesCertos = [nome, ...doCpf.map((c) => c.name)].filter(Boolean);
+      const mesmaPessoa = (c) => !chave || nomesCertos.some((n) => nomeContem(c.name, n));
+      // E-mails que o ASAAS guarda para o CPF dela: acha outros cadastros que não têm o CPF.
+      const emailsDoAsaas = [...new Set(doCpf.map((c) => String(c.email || '').trim().toLowerCase()).filter((e) => e && e !== emailDaPessoa))].slice(0, 2);
+      const porEmailAsaas = await Promise.all(emailsDoAsaas.map((e) => pedirClientes(`email=${encodeURIComponent(e)}`).catch(() => null)));
+      ids = [...new Set([
+        ...ids, ...doCpf.map((c) => c.id),
+        ...clientesDe(porNomeCadastro).filter(mesmaPessoa).map((c) => c.id),
+        ...[porEmailCadastro, ...porEmailAsaas].flatMap((r) => clientesDe(r).filter(mesmaPessoa).map((c) => c.id)),
+      ])];
       const pagamentos = [];
       await Promise.all([
         codigo && chamarAsaas(PREFIXO[k], 'GET', `/payments/pay_${encodeURIComponent(codigo)}`, null, ESPERA_BUSCA_MS.cobrancas)
