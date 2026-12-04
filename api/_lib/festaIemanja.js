@@ -18,7 +18,7 @@
 //   GET /api/oferendas?lista=festaIemanja[&atualizar=1] → admin: { admin: true, config, podeEditar, periodo: { de, ate }, completo,
 //       parou, varridoAte, atualizadoEm, avisos, pessoas: [...], fora: [...] }; desligada: { admin: true, desligado: true, config,
 //       podeEditar }, sem chamar o ASAAS. Os outros: { admin: false, periodo, completo, atualizadoEm, pessoas: [{ grupo, turma?, nome,
-//       situacao }] } ou { admin: false, desligado: true }. Todos: pagar: { link, valor } | null (botão para pagar) e
+//       situacao }] } (responsável por oferenda: também chave) ou { admin: false, desligado: true }. Todos: pagar: { link, valor } | null (botão para pagar) e
 //       minha: { situacao, semCpf, faturas: [{ tipo, valor, vencimento, link }], desconto: { link, valor } | null } | null — de quem
 //       está vendo, se está no cadastro: semCpf (sem CPF no Perfil, o pagamento não é ligado a ela), as faturas das próprias
 //       cobranças pendentes e, para quem só pagou o sinal, o link Parcial para pagar a diferença. Só o admin recebe sinal
@@ -276,9 +276,11 @@ export async function festaIemanja(eu, query = {}) {
     desconto: minhaSit === 'diferenca' && links._parcial ? links._parcial : null,
   } : null;
   if (!admin) {
+    // O responsável por uma oferenda recebe também a chave, para a situação aparecer junto do nome nos grupos.
+    const responsavel = !!eu.pessoaId && (await db.rpc('iemanja_resumo')).some((ev) => ev.responsaveis.includes(eu.pessoaId));
     return { ...base, periodo, minha, completo: varredura.completo, atualizadoEm, pessoas: gente.map(({ chave, grupo, turma, nome }) => {
       const sit = situacaoDe(deQuem.get(chave) || [], dinheiro.has(chave));
-      return { grupo, ...(grupo === 'alunos' ? { turma: turma || '' } : {}), nome, situacao: sit === 'diferenca' ? 'pendente' : sit };
+      return { ...(responsavel ? { chave } : {}), grupo,...(grupo === 'alunos' ? { turma: turma || '' } : {}), nome, situacao: sit === 'diferenca' ? 'pendente' : sit };
     }) };
   }
   const sinal = [...deQuem.values()].filter((cs) => cs.some((c) => c.sinal)).length;

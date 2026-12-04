@@ -46,6 +46,14 @@ function opcoesPessoas(C, ja = new Set()) {
   }).join('');
 }
 
+// Situação na Festa de Iemanjá, junto do nome (admins do evento). Sem a leitura da festa (ou desligada), não aparece nada.
+const FESTA_SELO = { pago: ['pago', '✅ Pago'], diferenca: ['pendente', '🟠 Falta diferença'], pendente: ['pendente', '⏳ Pendente'], sem: ['nao_vai', '⬜ Sem link'] };
+function seloFesta(chave) {
+  const F = estado.festa;
+  const s = F && !F.desligado && FESTA_SELO[F.pessoas?.find((p) => p.chave === chave)?.situacao];
+  return s ? `<br><small class="st-med ${s[0]}">${s[1]}</small>` : '';
+}
+
 // Pessoas do grupo separadas por lista (Corrente, Curimba, cada turma), nomes em duas colunas.
 // Tocar no subtítulo da lista minimiza e expande. Associar e trocar pessoas ficam no bloco ADMIN ROOT (só o root).
 function blocoPessoas(g, ev, adm) {
@@ -53,7 +61,7 @@ function blocoPessoas(g, ev, adm) {
   const retira = adm && !ev.encerradoEm;
   // Admin: borda verde-limão em quem já escolheu item para levar nesta oferenda; vermelha em quem ainda não tem.
   const temItem = (m) => temItemNo(g, m.chave);
-  const pessoa = (m) => `<div class="iem-p${adm ? (temItem(m) ? ' com-item' : ' sem-item') : ''}" ${adm ? `title="${temItem(m) ? 'Já escolheu item' : 'Ainda sem item'}"` : ''}><span>${esc(m.nome)}</span>${retira ? `<button class="btn small" data-act="iemretirar" data-g="${g.id}" data-c="${esc(m.chave)}" aria-label="Retirar ${esc(m.nome)} do grupo">✕</button>` : ''}</div>`;
+  const pessoa = (m) => `<div class="iem-p${adm ? (temItem(m) ? ' com-item' : ' sem-item') : ''}" ${adm ? `title="${temItem(m) ? 'Já escolheu item' : 'Ainda sem item'}"` : ''}><span>${esc(m.nome)}${adm && !ev.encerradoEm ? seloFesta(m.chave) : ''}</span>${retira ?`<button class="btn small" data-act="iemretirar" data-g="${g.id}" data-c="${esc(m.chave)}" aria-label="Retirar ${esc(m.nome)} do grupo">✕</button>` : ''}</div>`;
   const listas = porListaIemanja(g.membros).map(([lista, ms]) => {
     const kl = `pl:${g.id}:${lista}`;   // presente = minimizada
     const min = ui.abertos.has(kl);
