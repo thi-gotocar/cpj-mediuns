@@ -565,9 +565,9 @@ export async function buscaAsaas(eu, query) {
         nome ? pedirClientes(`name=${encodeURIComponent(nome)}`) : null,
         emailDaPessoa ? pedirClientes(`email=${encodeURIComponent(emailDaPessoa)}`).catch(() => null) : null,
       ]);
-      // O ASAAS pode ignorar o filtro e devolver clientes quaisquer: o CPF do cliente tem de ser o dela e o nome tem de bater.
+      // O ASAAS pode ignorar o filtro e devolver clientes quaisquer: o CPF do cliente tem de ser o dela (com o CPF igual, o nome não importa).
       const soDigitos = (v) => String(v || '').replace(/\D/g, '');
-      const doCpf = clientesDe(porCpf).filter((c) => soDigitos(c.cpfCnpj) === cpfDaPessoa && (!nome || nomeContem(c.name, nome)));
+      const doCpf = clientesDe(porCpf).filter((c) => soDigitos(c.cpfCnpj) === cpfDaPessoa);
       // Pessoa escolhida: o cliente vale se o nome dele contém o do cadastro (ou o do ASAAS para o CPF dela), ou o contrário.
       // O e-mail, que pode ser de mais de uma pessoa, só vale junto com o nome.
       const nomesCertos = [nome, ...doCpf.map((c) => c.name)].filter(Boolean);
@@ -588,7 +588,8 @@ export async function buscaAsaas(eu, query) {
       // Os clientes que o app já guarda também passam pelo nome (um deles pode ser de outra pessoa que usa o mesmo e-mail).
       if (chave && ids.length) {
         const infos = await clientesAsaas(k, ids, { ms: ESPERA_BUSCA_MS.dados });
-        ids = ids.filter((id) => { const nomeCli = infos.get(id)?.nome; return !nomeCli || nomesCertos.some((n) => nomeContem(nomeCli, n)); });
+        const hashDela = local.gente[0]?.hash;
+        ids = ids.filter((id) => { const cli = infos.get(id); return !cli?.nome || (hashDela && cli.cpfHash === hashDela) || nomesCertos.some((n) => nomeContem(cli.nome, n)); });
       }
       const pagamentos = [];
       await Promise.all([
