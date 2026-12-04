@@ -34,7 +34,8 @@
 
 import { HttpError, hojeBR } from './http.js';
 import { db } from './db.js';
-import { chamarAsaas, clientesAsaas, nomeContem } from './asaas.js';
+import { chamarAsaas, clientesAsaas, nomeContem, cpfDaChave } from './asaas.js';
+import { cpfMascarado } from '../../shared/perfil.js';
 import { pode } from '../../shared/permissoes.js';
 import { hashCpf } from './cpf.js';
 
@@ -376,7 +377,7 @@ export async function festaFluxo(eu, query = {}) {
           const cpf = String(c?.cpfCnpj || '').replace(/\D/g, '');
           let hash = '';
           if (cpf.length === 11) { try { hash = hashCpf(cpf); } catch { /* sem CPF_CHAVE */ } }
-          agora.set(id, { nome: String(c?.name || ''), email: String(c?.email || ''), hash, excluido: !!c?.deleted });
+          agora.set(id, { nome: String(c?.name || ''), email: String(c?.email || ''), hash, cpf: cpfMascarado(cpf), excluido: !!c?.deleted });
         } catch (e) { agora.set(id, { erro: e.message }); }
       }));
     }
@@ -402,16 +403,26 @@ export async function festaFluxo(eu, query = {}) {
       if (v.erro) d += ` · agora no ASAAS: erro (${v.erro})`;
       else {
         const igual = !!cli && v.hash === cli.cpfHash && v.nome === cli.nome;
-        d += ` · AGORA no ASAAS: ${v.nome || 'sem nome'} · CPF ${curto(v.hash)}${v.email ? ' · ' + v.email : ''}${v.excluido ? ' · excluído' : ''}${igual ? '' : ' · ⚠️ DIFERENTE do guardado'}`;
+        d += ` · AGORA no ASAAS: ${v.nome || 'sem nome'} · CPF ${v.cpf || 'sem CPF'}${v.email ? ' · ' + v.email : ''}${v.excluido ? ' · excluído' : ''}${igual ? '' : ' · ⚠️ DIFERENTE do guardado'}`;
         if (!igual) alerta = true;
       }
     }
     return { t: `${id} · ${n} ${n === 1 ? 'cobrança' : 'cobranças'}`, d, alerta };
   });
   const porCli = (c) => clientes.get(c.customer) || {};
+  // CPF das pessoas ligadas (só com vivo=1, no máximo 40): o final do CPF no cadastro, para conferir com o do cliente no ASAAS.
+  const cpfPessoa = new Map();
+  if (agora.size) {
+    const chaves = [...new Set(validas.map((c) => ligacao(clientes.get(c.customer) || {}, porHash, gente).g?.chave).filter(Boolean))].slice(0, 40);
+    await Promise.all(chaves.map(async (k) => { const d = await cpfDaChave(k); cpfPessoa.set(k, d ? cpfMascarado(d) : 'sem CPF'); }));
+  }
   const etapa5 = validas.map((c) => {
-    const { g, como } = ligacao(porCli(c), porHash, gente);
-    return { t: `${c.tipo} · ${c.status} · ${R(c.valor)} → ${g ? quem(g) : 'FORA DO CADASTRO'}`, d: `cobrança ${c.id} · cliente ${porCli(c).nome || c.customer} · ligada ${como === 'cpf' ? 'pelo CPF' : como === 'nome' ? 'pelo nome' : 'por nada'}`, alerta: !g || como === 'nome' };
+    const cli = porCli(c);
+    const { g, como } = ligacao(cli, porHash, gente);
+    const v = agora.get(c.customer);
+    const cpfs = v && !v.erro ? ` · CPF do cliente agora ${v.cpf || 'sem CPF'}${g ? ` · CPF da pessoa no cadastro ${cpfPessoa.get(g.chave) || '?'} · ${v.hash && v.hash === g.hash ? '✔ CPF igual' : '✘ CPF DIFERENTE'}` : ''}` : '';
+    const nomeAgora = v && !v.erro && v.nome !== cli.nome ? ` · nome agora: ${v.nome}` : '';
+    return { t: `${c.tipo} · ${c.status} · ${R(c.valor)} → ${g ? quem(g) : 'FORA DO CADASTRO'}`, d: `cobrança ${c.id} · cliente ${cli.nome || c.customer}${nomeAgora} · ligada ${como === 'cpf' ? 'pelo CPF' : como === 'nome' ? 'pelo nome' : 'por nada'}${cpfs}${agora.size ? '' : ' · (toque em "Comparar com o ASAAS agora" para ver os CPFs)'}`, alerta: !g || como === 'nome' || (!!cpfs && g && v.hash !== g.hash) };
   });
   const deQuem = new Map();
   for (const c of validas) {
@@ -423,7 +434,7 @@ export async function festaFluxo(eu, query = {}) {
   const SIT = { pago: '✅ pago', diferenca: '🟠 falta a diferença', pendente: '⏳ pendente', sem: '⬜ sem link' };
   const etapa6 = [...gente.filter((g) => deQuem.has(g.chave) || dinheiro.has(g.chave)).map((g) => {
     const cs = deQuem.get(g.chave) || [];
-    return { t: `${quem(g)}: ${SIT[situacaoDe(cs, dinheiro.has(g.chave))]}`, d: `${dinheiro.has(g.chave) ? 'marcado pago em dinheiro · ' : ''}CPF no cadastro ${curto(g.hash)} · ${cs.map((c) => `${c.tipo} ${c.status}`).join(', ') || 'sem cobranças'}`, alerta: !g.hash };
+    return { t: `${quem(g)}: ${SIT[situacaoDe(cs, dinheiro.has(g.chave))]}`, d: `${dinheiro.has(g.chave) ? 'marcado pago em dinheiro · ' : ''}CPF no cadastro ${cpfPessoa.get(g.chave) || curto(g.hash)} · ${cs.map((c) => `${c.tipo} ${c.status}`).join(', ') || 'sem cobranças'}`, alerta: !g.hash };
   }), ...[...deQuem.entries()].filter(([k]) => k.startsWith('c:')).map(([k, cs]) => ({ t: `Fora do cadastro: ${clientes.get(k.slice(2))?.nome || k.slice(2)}: ${SIT[situacaoDe(cs)]}`, d: cs.map((c) => `${c.tipo} ${c.status}`).join(', '), alerta: true }))];
 
   const nAlerta = (l) => l.filter((i) => i.alerta).length;
