@@ -4287,10 +4287,10 @@ test('PDFs (v195): root cadastra o PDF e envia o arquivo; compra pelo ASAAS e do
     const tela = (await api('GET', '/api/oferendas?lista=ebook', ADMIN)).json;
     assert.equal(tela.produtos.find((x) => x.id === lk.id)?.link, 'https://www.asaas.com/c/abc123');
     assert.equal((await eb(ADMIN, { op: 'pagar', produtoId: lk.id, nome: 'Root Teste', email: 'root@exemplo.com' })).status, 404, 'link não se compra pelo app');
-    const itemAxe = () => sql(`select descricao || '|' || valor || '|' || visivel || '|' || link from guias_itens where id = (select item_id from ebook_produtos where id = '${lk.id}')`);
-    assert.equal(itemAxe(), 'Rifa da festa|25.00|t|https://www.asaas.com/c/abc123', 'item no grupo Axé');
+    const itemAxe = () => sql(`select descricao || '|' || valor || '|' || visivel::text || '|' || link from guias_itens where id = (select item_id from ebook_produtos where id = '${lk.id}')`);
+    assert.equal(itemAxe(), 'Rifa da festa|25.00|true|https://www.asaas.com/c/abc123', 'item no grupo Axé');
     assert.equal((await eb(ADMIN, { op: 'salvar', id: lk.id, tipo: 'link', link: 'https://www.asaas.com/c/abc123', visivel: false })).status, 200);
-    assert.equal(itemAxe().split('|')[2], 'f', 'Visível acompanha');
+    assert.equal(itemAxe().split('|')[2], 'false', 'Visível acompanha');
     r = await eb(ADMIN, { op: 'salvar', id: lk.id, tipo: 'link', link: 'https://www.asaas.com/c/abc123', descricao: 'Texto do pop up' });
     assert.equal(r.json.produtos.find((x) => x.id === lk.id).descricao, 'Texto do pop up', 'a descrição digitada vale sobre a do ASAAS');
     r = await eb(ADMIN, { op: 'salvar', tipo: 'aviso', titulo: 'Gira cancelada', popup: true });
