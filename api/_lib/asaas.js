@@ -399,7 +399,8 @@ async function respostaRoot(eu) {
 //               ou, sem nenhum, no próprio ASAAS (GET /customers?name=). Com chave (a pessoa escolhida do cadastro, na tela):
 //               só ela — os clientes dela (Compras, hash do CPF e o CPF dela no ASAAS: GET /customers?cpfCnpj=) ou, sem
 //               nenhum, o cliente do ASAAS com o mesmo nome —,
-//               até 100 cobranças por cliente;
+//               até 300 cobranças por cliente (páginas de 100); o cliente do ASAAS com o nome também entra,
+//               mesmo que o app já guarde outros;
 //   link      — a cobrança da fatura (/i/<código>) direto no ASAAS (GET /payments/pay_<código>);
 //   valor     — todas as cobranças com vencimento no período (de/ate) no ASAAS (GET /payments?dueDate[ge]=&dueDate[le]=,
 //               páginas de 100, várias ao mesmo tempo); o filtro pelo valor é feito aqui. O guardado só completa nome e
@@ -427,6 +428,7 @@ const ESPERA_BUSCA_MS = { clientes: 4000, cobrancas: 5000, dados: 4000 };
 const POR_PAGINA = 100;
 const PAGINAS_JUNTAS = 5;
 const MAX_PAGINAS_PERIODO = 30;
+const MAX_PAGINAS_CLIENTE = 3;
 const TEMPO_PAGINAS_MS = 9000;
 const MAX_DIAS_PERIODO = 366;
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
@@ -551,18 +553,22 @@ export async function buscaAsaas(eu, query) {
         const r = await chamarAsaas(PREFIXO[k], 'GET', `/customers?cpfCnpj=${cpfDaPessoa}&limit=${MAX_CLIENTES_BUSCA}`, null, ESPERA_BUSCA_MS.clientes).catch(() => null);
         ids = [...new Set([...ids, ...(r?.data || []).filter((c) => !c.deleted).map((c) => c.id)])];
       }
-      if (!ids.length && nome) {
+      if (nome) {
         const r = await chamarAsaas(PREFIXO[k], 'GET', `/customers?name=${encodeURIComponent(nome)}&limit=${MAX_CLIENTES_BUSCA + 1}`, null, ESPERA_BUSCA_MS.clientes);
         // Pessoa escolhida: só o cliente com o mesmo nome (o ASAAS acha também quem tem o nome dentro do dele).
-        ids = (r?.data || []).filter((c) => !c.deleted && (!chave || normalizarNome(c.name) === normalizarNome(nome))).map((c) => c.id);
+        const porNome = (r?.data || []).filter((c) => !c.deleted && (!chave || normalizarNome(c.name) === normalizarNome(nome))).map((c) => c.id);
+        ids = [...new Set([...ids, ...porNome])];
       }
       const pagamentos = [];
       await Promise.all([
         codigo && chamarAsaas(PREFIXO[k], 'GET', `/payments/pay_${encodeURIComponent(codigo)}`, null, ESPERA_BUSCA_MS.cobrancas)
           .then((pg) => { if (pg?.id && !pg.deleted) pagamentos.push(pg); }, () => {}),
         ...ids.slice(0, MAX_CLIENTES_BUSCA).map(async (id) => {
-          const r = await chamarAsaas(PREFIXO[k], 'GET', `/payments?customer=${encodeURIComponent(id)}&limit=${chave ? 100 : 20}`, null, ESPERA_BUSCA_MS.cobrancas);
-          pagamentos.push(...(r?.data || []).filter((pg) => !pg.deleted));
+          for (let n = 0; n < MAX_PAGINAS_CLIENTE; n++) {
+            const r = await chamarAsaas(PREFIXO[k], 'GET', `/payments?customer=${encodeURIComponent(id)}&limit=${POR_PAGINA}&offset=${n * POR_PAGINA}`, null, ESPERA_BUSCA_MS.cobrancas);
+            pagamentos.push(...(r?.data || []).filter((pg) => !pg.deleted));
+            if (!r?.hasMore) break;
+          }
         }),
       ]);
       const clientes = await clientesAsaas(k, pagamentos.map((pg) => pg.customer), { ms: ESPERA_BUSCA_MS.dados });
