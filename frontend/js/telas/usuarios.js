@@ -6,7 +6,7 @@ import { SEM_CADASTRO, ABAS, ABAS_CONSULENTE, ABAS_ALUNO, PERFIS_SISTEMA, PIN_NO
 import { estado, pessoasOrd, carregarAlunos, carregarUsuarios, carregarVisitas, carregarPerfil, criarUsuario, atualizarUsuario, excluirUsuario, atualizarPessoa, acaoUsuarios, salvarApelidosEntidade, salvarConfigCasa, salvarRegrasCasa, avisar } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
 import { ICONE_WHATS } from './giraComum.js';
-import { ABAS_VISITA, VISITAS_DIAS, agruparVisitas, textoVisitas } from '/shared/visitas.js';
+import { ABAS_VISITA, TODAS_ABAS, VISITAS_DIAS, agruparVisitas, diasVisitas, rotuloAba, textoVisitas } from '/shared/visitas.js';
 import { emDemo } from '../auth.js';
 import { api } from '../api.js';
 import { renderAjustesPerfil, formSenha } from './perfil.js';
@@ -90,8 +90,9 @@ export function render() {
 }
 
 // ---------- quem entrou nas abas ----------
-// Últimos 3 dias, uma aba por vez (começa em Compras), agrupado pelo grupo do cadastro; o WhatsApp manda a lista.
-let abaVisitas = 'guias';
+// Tabela dos últimos dias (uma coluna por dia), em todas as abas ou numa só, agrupada pelo grupo do cadastro;
+// o WhatsApp manda a lista.
+let abaVisitas = TODAS_ABAS;
 function quandoVisita(iso) {
   const d = new Date(iso);
   const dia = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -106,17 +107,24 @@ function cardVisitas() {
   if (!ab) return h + '</div>';
   if (estado.visitas === null) { estado.visitas = undefined; carregarVisitas(); }
   if (!Array.isArray(estado.visitas)) return h + '<div class="loading">Carregando…</div></div>';
-  const pessoasNa = (k) => new Set(estado.visitas.filter((v) => v.aba === k).map((v) => v.chave)).size;
+  const pessoasNa = (k) => new Set(estado.visitas.filter((v) => k === TODAS_ABAS || v.aba === k).map((v) => v.chave)).size;
   const grupos = agruparVisitas(estado.visitas, abaVisitas);
   const total = grupos.reduce((s, g) => s + g.pessoas.length, 0);
   const txt = textoVisitas(grupos, abaVisitas, quandoVisita);
-  h += `<div class="vis-topo"><label class="field grow">Aba<select data-act="visaba">${ABAS_VISITA.map(([k, t]) => `<option value="${k}" ${k === abaVisitas ? 'selected' : ''}>${t} (${pessoasNa(k)})</option>`).join('')}</select></label>
+  h += `<div class="vis-topo"><label class="field grow">Aba<select data-act="visaba">${[TODAS_ABAS, ...ABAS_VISITA.map(([k]) => k)].map((k) => `<option value="${k}" ${k === abaVisitas ? 'selected' : ''}>${rotuloAba(k)} (${pessoasNa(k)})</option>`).join('')}</select></label>
     ${total ? `<a class="btn wa-bt vis-wa" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener"><span class="wa-ico" aria-hidden="true">${ICONE_WHATS}</span> Exportar</a>` : ''}
     <button class="btn vis-atual" data-act="visatualizar" title="Atualizar a lista" aria-label="Atualizar a lista">↻</button></div>`;
-  if (!total) return h + `<p class="muted" style="margin:0">Ninguém entrou nesta aba nos últimos ${VISITAS_DIAS} dias.</p></div>`;
-  h += grupos.map((g) => `<div class="vis-grupo"><div class="grp-h"><h3>${esc(g.grupo)}</h3><span class="count">${g.pessoas.length}</span></div>
-    ${g.pessoas.map((p) => `<div class="vis-linha"><span class="nm">${esc(p.nome)}</span><span class="muted">${quandoVisita(p.ultima)}${p.vezes > 1 ? ` · ${p.vezes}×` : ''}</span></div>`).join('')}</div>`).join('');
-  return h + `<p class="muted" style="margin:0;font-size:.8rem">Hora da última entrada · × = quantas vezes abriu nos ${VISITAS_DIAS} dias. O root não entra na lista.</p></div>`;
+  if (!total) return h + `<p class="muted" style="margin:0">Ninguém entrou nos últimos ${VISITAS_DIAS} dias.</p></div>`;
+  const dias = diasVisitas(hoje());
+  const cabDia = (d) => {
+    const data = new Date(d + 'T12:00:00');
+    return `<th scope="col"${d === hoje() ? ' class="hoje"' : ''}><small>${'DSTQQSS'[data.getDay()]}</small>${data.getDate()}</th>`;
+  };
+  const linha = (p) => `<tr><th scope="row">${esc(p.nome)}<small>${quandoVisita(p.ultima)}</small></th>${dias.map((d) => (p.datas.has(d)
+    ? '<td class="sim"><span role="img" aria-label="entrou">●</span></td>' : '<td><span aria-hidden="true">·</span></td>')).join('')}<td class="tot">${p.dias}</td></tr>`;
+  h += `<table class="vis-tab"><thead><tr><th scope="col">Nome</th>${dias.map(cabDia).join('')}<th scope="col" title="Dias em que entrou">Dias</th></tr></thead>
+    ${grupos.map((g) => `<tbody><tr class="vis-g"><th colspan="${dias.length + 2}" scope="colgroup">${esc(g.grupo)} <span>· ${g.pessoas.length}</span></th></tr>${g.pessoas.map(linha).join('')}</tbody>`).join('')}</table>`;
+  return h + `<p class="muted" style="margin:0;font-size:.8rem">● = entrou no dia · embaixo do nome, a última entrada. Quem não entrou em nenhum dia não aparece, e o root não entra na lista.</p></div>`;
 }
 
 // Uma pessoa com acesso: nome (do cadastro), e-mail, troca de perfil, Nova senha e Excluir.

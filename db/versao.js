@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 220;  // v220: Iemanjá — Vai / Não vai nas Pessoas do grupo
+export const VERSAO = 221;  // v221: quem entrou nas abas guarda 7 dias

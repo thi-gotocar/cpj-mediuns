@@ -763,11 +763,21 @@ button.eu-avatar{cursor:zoom-in}
 .vis-wa,.vis-atual{min-height:44px;flex:none}
 .vis-wa{text-decoration:none}
 .vis-atual{width:44px;padding:0}
-.vis-grupo{display:grid;gap:2px}
-.vis-grupo .grp-h h3{margin:0;font-size:.95rem}
-.vis-linha{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:.92rem}
-.vis-linha .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.vis-linha .muted{flex:none;font-size:.8rem}
+/* Tabela dos acessos: nome, um dia por coluna e o total. */
+.vis-tab{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.9rem}
+.vis-tab th,.vis-tab td{padding:5px 0;border-bottom:1px solid var(--line);text-align:center;vertical-align:middle}
+.vis-tab thead th{width:26px;font-size:.8rem;line-height:1.15}
+.vis-tab thead th:first-child{width:auto;text-align:left}
+.vis-tab thead th:last-child{width:34px}
+.vis-tab thead small{display:block;color:var(--muted);font-weight:500}
+.vis-tab thead .hoje{color:var(--accent)}
+.vis-tab tbody th{text-align:left;font-weight:500;overflow-wrap:anywhere;line-height:1.2;padding-right:4px}
+.vis-tab tbody th small{display:block;color:var(--muted);font-size:.72rem}
+.vis-tab td{color:var(--muted)}
+.vis-tab td.sim{color:var(--ok);font-size:1.05rem}
+.vis-tab td.tot{color:var(--ink);font-weight:700}
+.vis-tab .vis-g th{padding-top:12px;font-size:.78rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.vis-tab .vis-g span{color:var(--muted);font-weight:500;letter-spacing:0}
 .root-secao{margin:8px 0 -6px;font:700 .8rem var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 /* Admin root → Acessos e perfis: um grupo por perfil */
 .acessos-topo{display:flex;gap:8px;align-items:center}

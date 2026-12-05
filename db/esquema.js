@@ -7742,4 +7742,42 @@ export const MIGRACOES = [
      ) order by (e.encerrado_em is not null), e.encerrado_em desc nulls first, e.data desc), '[]'::jsonb)
      from iemanja_eventos e
    $$`,
+  // ================================================== v221: quem entrou nas abas passa a guardar 7 dias (era 3)
+  `create or replace function visita_registrar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_hoje date := (now() at time zone 'America/Sao_Paulo')::date;
+   begin
+     insert into visitas_abas (chave, aba, dia, nome) values (p ->> 'chave', p ->> 'aba', v_hoje, coalesce(p ->> 'nome', ''))
+     on conflict (chave, aba, dia) do update set vezes = visitas_abas.vezes + 1, ultima = now(), nome = excluded.nome;
+     delete from visitas_abas where dia < v_hoje - 6;
+     return '{}'::jsonb;
+   end;
+   $$`,
+  `create or replace function visitas_registrar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_hoje date := (now() at time zone 'America/Sao_Paulo')::date;
+   begin
+     insert into visitas_abas (chave, aba, dia, nome)
+     select p ->> 'chave', a, v_hoje, coalesce(p ->> 'nome', '')
+       from (select distinct jsonb_array_elements_text(coalesce(p -> 'abas', '[]'::jsonb)) as a) x
+     on conflict (chave, aba, dia) do update set vezes = visitas_abas.vezes + 1, ultima = now(), nome = excluded.nome;
+     delete from visitas_abas where dia < v_hoje - 6;
+     return '{}'::jsonb;
+   end;
+   $$`,
+  `create or replace function visitas_listar(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(jsonb_build_object(
+         'chave', v.chave, 'aba', v.aba, 'dia', v.dia, 'vezes', v.vezes, 'ultima', v.ultima,
+         'nome', coalesce(pe.nome, al.nome, nullif(v.nome, ''), 'Sem nome'),
+         'grupo', case when pe.id is not null then case when pe.funcao = 'curimba' then 'Curimba' else 'Corrente CPJ' end
+                       when al.id is not null then coalesce(t.nome, 'Alunos sem turma')
+                       else 'Outros' end
+       ) order by v.ultima desc), '[]'::jsonb)
+     from visitas_abas v
+     left join pessoas pe on v.chave like 'p:%' and pe.id::text = substr(v.chave, 3)
+     left join alunos al on v.chave like 'a:%' and al.id::text = substr(v.chave, 3)
+     left join turmas_alunos t on t.id = al.turma_id
+     where v.dia >= (now() at time zone 'America/Sao_Paulo')::date - 6
+   $$`,
 ];

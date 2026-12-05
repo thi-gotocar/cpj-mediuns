@@ -2,7 +2,9 @@
 // uma linha por pessoa, aba e dia (com quantas vezes e a última hora) e apaga o que tem mais de VISITAS_DIAS dias.
 // O root não entra na lista, nem o "Ver como".
 
-export const VISITAS_DIAS = 3;
+export const VISITAS_DIAS = 7;
+// Opção da lista que junta todas as abas.
+export const TODAS_ABAS = 'todas';
 
 // Abas que contam, com o nome que aparece na tela (data-tab do index.html → rótulo).
 export const ABAS_VISITA = [
@@ -11,7 +13,7 @@ export const ABAS_VISITA = [
   ['amaci', 'Amaci'], ['fotos', 'Fotos'], ['curimba', 'Curimba'], ['videos', 'Vídeos'], ['transparencia', 'Transparência'], ['financeiro', 'Financeiro'],
   ['oraculo', 'Oráculo'], ['gratidao', 'Gratidão 21 dias'],
 ];
-export const rotuloAba = (k) => ABAS_VISITA.find(([x]) => x === k)?.[1] || k;
+export const rotuloAba = (k) => (k === TODAS_ABAS ? 'Todas' : ABAS_VISITA.find(([x]) => x === k)?.[1] || k);
 export const abaValida = (k) => ABAS_VISITA.some(([x]) => x === k);
 
 // Ordem dos grupos do cadastro na lista: Corrente CPJ, Curimba, as turmas de alunos (por nome), os sem turma e os outros.
@@ -22,14 +24,22 @@ export function ordemGrupo(a, b) {
   return pos(a) - pos(b) || a.localeCompare(b, 'pt-BR', { numeric: true });
 }
 
-// Linhas do banco ({ chave, aba, dia, nome, grupo, vezes, ultima }) de uma aba → [{ grupo, pessoas: [{ nome, ultima, vezes, dias }] }].
+// Os dias da tabela, do mais antigo até hoje ('aaaa-mm-dd').
+export function diasVisitas(hoje) {
+  const [a, m, d] = hoje.split('-').map(Number);
+  return Array.from({ length: VISITAS_DIAS }, (_, i) => new Date(Date.UTC(a, m - 1, d - (VISITAS_DIAS - 1 - i))).toISOString().slice(0, 10));
+}
+
+// Linhas do banco ({ chave, aba, dia, nome, grupo, vezes, ultima }) de uma aba (ou todas)
+// → [{ grupo, pessoas: [{ nome, ultima, vezes, dias, datas }] }].
 export function agruparVisitas(linhas, aba) {
   const porPessoa = new Map();
   for (const v of linhas || []) {
-    if (v.aba !== aba) continue;
-    const p = porPessoa.get(v.chave) || { nome: v.nome, grupo: v.grupo, ultima: '', vezes: 0, dias: 0 };
+    if (aba !== TODAS_ABAS && v.aba !== aba) continue;
+    const p = porPessoa.get(v.chave) || { nome: v.nome, grupo: v.grupo, ultima: '', vezes: 0, dias: 0, datas: new Set() };
     p.vezes += Number(v.vezes) || 0;
-    p.dias += 1;
+    p.datas.add(v.dia);
+    p.dias = p.datas.size;
     if (v.ultima > p.ultima) p.ultima = v.ultima;
     porPessoa.set(v.chave, p);
   }
@@ -42,13 +52,13 @@ export function agruparVisitas(linhas, aba) {
     .map(([grupo, pessoas]) => ({ grupo, pessoas: pessoas.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')) }));
 }
 
-// Texto para o WhatsApp: título, e por grupo os nomes com a última entrada.
+// Texto para o WhatsApp: título, e por grupo os nomes com os dias de uso e a última entrada.
 export function textoVisitas(grupos, aba, quando) {
   const total = grupos.reduce((s, g) => s + g.pessoas.length, 0);
-  const L = [`👀 *Quem entrou na aba ${rotuloAba(aba)}*`, `Últimos ${VISITAS_DIAS} dias · ${total} pessoa${total === 1 ? '' : 's'}`];
+  const L = [aba === TODAS_ABAS ? '👀 *Quem usou o app*' : `👀 *Quem entrou na aba ${rotuloAba(aba)}*`, `Últimos ${VISITAS_DIAS} dias · ${total} pessoa${total === 1 ? '' : 's'}`];
   for (const g of grupos) {
     L.push('', `*${g.grupo}* (${g.pessoas.length})`);
-    g.pessoas.forEach((p) => L.push(`• ${p.nome} — ${quando(p.ultima)}`));
+    g.pessoas.forEach((p) => L.push(`• ${p.nome} — ${p.dias} de ${VISITAS_DIAS} dias · ${quando(p.ultima)}`));
   }
   if (!total) L.push('', 'Ninguém entrou nesses dias.');
   return L.join('\n');

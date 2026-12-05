@@ -2,7 +2,7 @@
 // GET  /api/usuarios?lista=perfis   perfis e o que cada um vê/edita por aba
 // GET  /api/usuarios?lista=senhas   pessoas da corrente e se têm senha (PIN)
 // GET  /api/usuarios?lista=tudo     { usuarios, perfis, senhas } numa chamada só (abertura da aba Admin root)
-// GET  /api/usuarios?lista=visitas  quem entrou em cada aba nos últimos 3 dias: [{ chave, aba, dia, nome, grupo, vezes, ultima }]
+// GET  /api/usuarios?lista=visitas  quem entrou em cada aba nos últimos 7 dias: [{ chave, aba, dia, nome, grupo, vezes, ultima }]
 // POST /api/usuarios   { papel, pessoaId }  põe uma pessoa da corrente num perfil (ela entra pelo login da corrente)
 //                      { acao: 'perfil', chave?, nome, abas }  cria ou edita um perfil → perfis
 //                      { acao: 'excluirPerfil', chave }        → perfis
