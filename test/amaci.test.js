@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { ORIXAS, ORIXA_KEYS, ordenarOrixas, ultimoLiberado, limparOrientacao, ORIENTACAO_LINHAS, ORIENTACAO_LETRAS, orixasDoNome } from '../shared/amaci.js';
 import { AMACI } from '../api/_lib/amaciDados.js';
+import { amacisAbertos, faltasParaRepor, origemDaReposicao, lerValor } from '../shared/amaciExtra.js';
 import { liberadosPara } from '../api/_lib/amaci.js';
 import { PERFIS_PADRAO, PERMISSOES_GRUPO, permissoesDe } from '../shared/permissoes.js';
 
@@ -69,4 +70,33 @@ test('amaci: duas turmas em paralelo, cada aluno só com os orixás da sua', () 
   const aluno = (turmaId) => ({ grupo: 'alunos', turmaId, permissoes: PERMISSOES_GRUPO.alunos });
   assert.deepEqual(liberadosPara(aluno('t9'), turmas), ['oxala', 'oxum']);
   assert.deepEqual(liberadosPara(aluno('t10'), turmas), ['loguna']);
+});
+
+test('amaci extra: calendário só das turmas em aberto', () => {
+  const eventos = [{ id: 'a', turmas: ['t9'] }, { id: 'b', turmas: ['t9', 't10'] }, { id: 'c', turmas: ['t10'] }];
+  const turmas = [{ id: 't9', concluida: true }, { id: 't10', concluida: false }];
+  assert.deepEqual(amacisAbertos(eventos, turmas).map((e) => e.id), ['b', 'c']);
+});
+
+test('amaci extra: repõe a falta só no mesmo orixá, em outra turma, uma vez', () => {
+  const eventos = [
+    { id: 'f1', data: '2026-01-10', nome: 'Amaci de Oxum', turmas: ['t9'] },
+    { id: 'f2', data: '2026-02-10', nome: 'Amaci de Ogum', turmas: ['t9'] },
+    { id: 'x', data: '2026-03-10', nome: 'Amaci de Obá', turmas: ['t10'] },
+  ];
+  const base = { eventos, turmaId: 't9', presencas: { f2: 'p' }, compras: [], hoje: '2026-06-01' };
+  const faltas = faltasParaRepor(base);
+  assert.deepEqual(faltas.map((f) => f.id), ['f1'], 'presente não é falta; amaci de outra turma não conta');
+  assert.equal(origemDaReposicao({ nome: 'Amaci de Oxum (reposição)', turmas: ['t10'] }, faltas, 't9').id, 'f1');
+  assert.equal(origemDaReposicao({ nome: 'Amaci de Oxumaré', turmas: ['t10'] }, faltas, 't9'), null, 'outro orixá');
+  assert.equal(origemDaReposicao({ nome: 'Amaci de Oxum', turmas: ['t9'] }, faltas, 't9'), null, 'a própria turma não');
+  assert.deepEqual(faltasParaRepor({ ...base, compras: [{ tipo: 'reposicao', status: 'aguardando', origemId: 'f1' }] }), []);
+});
+
+test('amaci extra: valores digitados', () => {
+  assert.equal(lerValor('80'), 80);
+  assert.equal(lerValor('R$ 1.234,50'), 1234.5);
+  assert.equal(lerValor(''), 0);
+  assert.equal(lerValor('-1'), null);
+  assert.equal(lerValor('abc'), null);
 });

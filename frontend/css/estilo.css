@@ -2104,6 +2104,54 @@ section.panel.gi-tela{gap:12px}
 .am-turma-h{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 12px;background:none;border:0;color:var(--ink);font:inherit;font-size:.95rem;text-align:left;cursor:pointer}
 .am-turma-x{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:.85rem;white-space:nowrap}
 .am-turma-x .seta{color:var(--accent);font-size:1rem}
+.ax{display:grid;gap:12px}
+.ax .card{margin:0}
+.ax-plano{display:grid;gap:6px;padding:16px;border-radius:14px;border:1px solid var(--accent);background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 22%,var(--bg)),var(--bg))}
+.ax-plano-t{font-size:.8rem;font-weight:700;color:var(--muted)}
+.ax-plano b{font-size:1.6rem;line-height:1.2}
+.ax-plano small{color:var(--muted);font-size:.86rem}
+.ax-plano.ativo{border-color:var(--ok)}
+.ax-plano.ativo b{color:var(--ok);font-size:1.2rem}
+.ax-cal{display:grid;gap:10px}
+.ax-cal-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ax-cal-h b::first-letter{text-transform:uppercase}
+.ax-cal-h .btn{min-width:44px;min-height:40px}
+.ax-grade{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;justify-items:center}
+.ax-sem{font-size:.72rem;font-weight:700;color:var(--muted)}
+.ax-dia{width:100%;max-width:42px;aspect-ratio:1;padding:0;border:2px solid transparent;border-radius:50%;background:none;color:var(--muted);font:inherit;font-size:.9rem}
+.ax-dia.tem{background:color-mix(in srgb,var(--accent) 24%,transparent);color:var(--ink);font-weight:700;cursor:pointer}
+.ax-dia.meu{background:var(--ok-soft);color:var(--ok)}
+.ax-dia.passou{opacity:.6}
+.ax-dia.hoje{text-decoration:underline;text-underline-offset:3px}
+.ax-dia.sel{border-color:var(--accent);opacity:1}
+.ax-leg{display:flex;align-items:center;justify-content:center;gap:6px;margin:0;font-size:.78rem}
+.ax-p{width:10px;height:10px;border-radius:50%;margin-left:6px}
+.ax-p.tem{background:color-mix(in srgb,var(--accent) 55%,transparent)}
+.ax-p.meu{background:var(--ok)}
+.ax-ev{display:flex;gap:12px;align-items:flex-start}
+.ax-folha{flex:none;display:grid;justify-items:center;width:52px;padding:6px 0;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+.ax-folha b{font-size:1.35rem;line-height:1.1}
+.ax-folha small{font-size:.68rem;color:var(--muted)}
+.ax-ev-c{display:grid;gap:8px;flex:1 1 auto;min-width:0}
+.ax-ev-h{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.ax-ev-h small{flex:none}
+.ax-quero{min-height:46px}
+.ax-opcoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.ax-opcoes .btn{min-height:46px;white-space:normal}
+.ax-nota{margin:0;font-size:.84rem}
+.ax-ok{margin:0;color:var(--ok);font-weight:700}
+.ax-pix{display:grid;gap:8px;justify-items:start}
+.ax-pix img{border-radius:8px;background:#fff;padding:6px;max-width:100%;height:auto}
+.ax-bts{gap:8px;flex-wrap:wrap}
+.ax-h{margin:0 0 8px;font-size:1.02rem}
+.ax-lista{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ax-lista li{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;padding-top:8px;border-top:1px solid var(--line)}
+.ax-n{display:grid;gap:2px;min-width:0;flex:1 1 140px}
+.ax-a{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.btn.ax-presente{border-color:var(--ok);color:var(--ok)}
+.ax-campos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ax-lista input.ax-vagas{width:72px;flex:none;text-align:center}
+.ax-vazio{margin:0;text-align:center}
 .am-lemb{display:grid;gap:6px}
 .am-lemb-t{font-size:.8rem;font-weight:700;color:var(--muted)}
 .am-lemb ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
@@ -2111,7 +2159,7 @@ section.panel.gi-tela{gap:12px}
 .am-lemb li.urgente{border-color:var(--accent);border-left-width:4px}
 .am-lemb-a{display:flex;flex-wrap:wrap;gap:6px}
 .am-lemb-ok{color:var(--ok);font-weight:700}
-.am-ocultar{display:flex;justify-content:flex-end;padding:0 8px 8px}
+.am-ocultar{display:flex;flex-wrap:wrap;justify-content:flex-end;padding:0 8px 8px}
 .am-ocultas-bt{justify-self:start}
 .am-oculta{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px 6px 12px;color:var(--muted)}
 .am-chips{display:flex;flex-wrap:wrap;gap:6px;padding:2px 12px 12px}

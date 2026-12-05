@@ -248,8 +248,6 @@ async function iniciar() {
   main.innerHTML = '<div class="loading">Carregando a corrente…</div>';
   // Ao abrir o app (ou entrar), começa em Geral; a visão root começa no perfil Root.
   prefs.tab = 'gira';
-  // Aberto pela notificação do Oráculo (consulta paga): começa na agenda do Admin do Oráculo.
-  if (location.hash === '#oraculo') { prefs.tab = 'oraculoAdm'; history.replaceState(null, '', location.pathname + location.search); }
   estado.visaoRoot = 'root';
   try {
     await carregarTudo();
@@ -258,12 +256,6 @@ async function iniciar() {
     main.innerHTML = `<div class="card"><p class="erro">${esc(e.message)}</p><button class="btn" data-conta="recarregar">Tentar de novo</button></div>`;
   }
 }
-
-// Toque na notificação com o app já aberto: o service worker pede para ir à agenda do Admin do Oráculo.
-navigator.serviceWorker?.addEventListener('message', (e) => {
-  if (e.data !== 'abrir-oraculo' || !logado() || !estado.pronto) return;
-  tabs.querySelector('[data-tab="oraculoAdm"]')?.click();
-});
 
 quandoSessaoExpirar(() => {
   definirVerComo('');

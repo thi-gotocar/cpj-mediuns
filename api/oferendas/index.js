@@ -37,6 +37,7 @@ import { respostaOraculo, acaoOraculo, avisarPagos, agendaIcs } from '../_lib/or
 import { respostaConvites, acaoConvites } from '../_lib/convites.js';
 import { respostaEbook, respostaEbookAdmin, acaoEbook } from '../_lib/ebook.js';
 import { galeria } from '../_lib/galeria.js';
+import { avisarAmaciPago } from '../_lib/amaciExtra.js';
 
 const STATUS = ['rascunho', 'aguardando', 'publicado', 'encerrado'];
 // abas: as sub-abas, quando já vieram junto (a leitura da aba busca as duas em paralelo).
@@ -137,8 +138,8 @@ export default rota({
     return respostaOferendas(eu, oferendas, abas, total, anteriores);
   },
   POST: async (req, res) => {
-    // Conta A: a cobrança do Oráculo paga avisa quem administra (notificação no aparelho).
-    if (req.query.webhook === 'asaas') { const r = await webhookAsaas(req); await avisarPagos(); return r; }
+    // Conta A: a cobrança do Oráculo ou do amaci extra paga avisa quem administra (notificação no aparelho).
+    if (req.query.webhook === 'asaas') { const r = await webhookAsaas(req); await avisarPagos(); await avisarAmaciPago(); return r; }
     if (req.query.webhook === 'asaas2') return webhookAsaas(req, 'B');   // conta B: Pix dos itens de doação
     const b = corpo(req);
     if (b.acao === 'iemanja') return acaoIemanja(await exigir(req), b);

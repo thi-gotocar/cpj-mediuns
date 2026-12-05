@@ -28,6 +28,7 @@ export const estado = {
   ervasHist: null,     // Histórico de compras (admin): lista, undefined = carregando, { erro }
   guias: null,         // aba Compras (GET /api/oferendas?lista=guias)
   amaci: null,         // aba Amaci (GET /api/pessoas?lista=amaci)
+  amaciExtra: null,    // sub-aba Ex-alunos (GET /api/pessoas?lista=amaciExtra)
   transparencia: null, // aba Transparência (GET /api/giras?lista=transparencia)
   asaas: null,         // aba ASAAS: root e quem tem a aba no perfil (GET /api/oferendas?lista=asaas)
   festa: null,         // aba Financeiro, bloco Festa de Iemanjá (GET /api/oferendas?lista=festaIemanja)
@@ -196,7 +197,7 @@ export async function carregarTudo() {
 
 // Listas das abas que dependem de quem está logado: trocar de pessoa busca de novo.
 function limparListasDaPessoa() {
-  Object.assign(estado, { oferendas: null, oferendasAnteriores: false, iemanja: null, ervas: null, guias: null, amaci: null, amaciPres: undefined, amaciVou: null, asaas: null, festa: null, pedidos: null, transparencia: null, perfil: null,
+  Object.assign(estado, { oferendas: null, oferendasAnteriores: false, iemanja: null, ervas: null, guias: null, amaci: null, amaciExtra: null, amaciPres: undefined, amaciVou: null, asaas: null, festa: null, pedidos: null, transparencia: null, perfil: null,
     anamnese: null, fotosPessoa: {}, curimba: null, minhaCurimba: null, videos: null, fotos: null, conduta: null, atrasos: null, usuarios: null,
     perfisCfg: null, senhas: null, eventosTipos: null, stPerfis: null, ervasHist: null, img: null, confirm: null,
     cvGeral: null, galeria: null, diario: null, ebook: null });

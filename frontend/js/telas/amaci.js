@@ -1,20 +1,22 @@
 // Tela "Amaci": a apostila do orixá em primeiro lugar. De cima para baixo: o trono e o nome do orixá com a trilha dos 14
 // (na ordem da apostila; o aluno só abre os liberados para a turma, os outros ficam tracejados); para o aluno, o cartão
 // Hoje (confirmar a presença no terreiro, pela localização do celular) e Minha presença (todos os amacis da turma, com os
-// retroativos para marcar); a apostila (recado da casa, ervas, velas, ponto riscado e fatores, texto literal). O root tem
-// a sub-aba Configuração (visibilidade e orixás por turma, presenças e teste de localização).
+// retroativos para marcar); a apostila (recado da casa, ervas, velas, ponto riscado e fatores, texto literal). Sub-abas:
+// Ex-alunos (amaciExtra.js) e, para o root, Configuração (visibilidade e orixás por turma, presenças, ex-alunos e teste de
+// localização).
 
 import { estado, pode, visaoAtiva, carregarAmaci, acaoAmaci, confirmarPresencaAmaci, carregarEventosTipos, cadastrarAmaciPassado, acaoEventos, avisar } from '../estado.js';
 import { esc, toast, hoje, dLong, dDM, dShort } from '../util.js';
 import { emDemo } from '../auth.js';
 import { ORIXAS, ordenarOrixas, ultimoLiberado, ORIENTACAO_LINHAS, ORIENTACAO_LETRAS, ORIENTACAO_VISIVEIS, TERREIRO, RAIO_TERREIRO_M, noTerreiro, distanciaM, orixasDoNome } from '/shared/amaci.js';
+import * as extra from './amaciExtra.js';
 
 const NOME = Object.fromEntries(ORIXAS.map((o) => [o.k, o]));
 
 // Estado só desta tela (volta ao padrão ao trocar de aba, como o estado.amaci).
 const ui = {
   sel: '',              // orixá escolhido ('' = o último liberado)
-  aba: 'apostila',      // sub-aba do root: 'apostila' ou 'config'
+  aba: 'apostila',      // sub-aba: 'apostila', 'extra' (Ex-alunos) ou 'config' (root)
   config: false,        // bloco 🌿 Orixás e visibilidade aberto (começa minimizado)
   turmas: new Set(),    // turmas abertas no bloco 🌿 Orixás e visibilidade
   ocultas: false,       // lista das turmas ocultas aberta
@@ -58,6 +60,7 @@ export function limpar() {
   ui.editar = null;
   ui.geo = null;
   ui.geoAberto = false;
+  extra.limpar();
 }
 
 const admin = () => pode('amaci:editar') && !!estado.amaci?.admin;
@@ -75,7 +78,7 @@ const emDias = (n) => (n === 0 ? 'hoje' : n === 1 ? 'amanhã' : `em ${n} dias`);
 // para aquela turma, o orixá citado no nome do evento. Fica em destaque quando falta uma semana ou menos.
 function lembrete(A, turmas) {
   const P = A.presencaAdmin;
-  const linhasL = turmas.map((t) => {
+  const linhasL = turmas.filter((t) => !t.concluida).map((t) => {
     const ev = (P?.proximos || []).find((e) => e.turmas.includes(t.id));
     if (!ev) return '';
     const n = diasAte(ev.data, P.hoje);
@@ -101,10 +104,10 @@ function cardTurmas(A) {
     const ate = lib.length ? ` · até ${esc(NOME[lib.at(-1)].curto)}` : '';
     return `<div class="am-turma">
       <button class="am-turma-h" data-act="amturma" data-id="${t.id}" aria-expanded="${aberta}">
-        <b>${esc(t.nome)}</b><span class="am-turma-x">${lib.length} de ${ORIXAS.length}${ate}<span class="seta" aria-hidden="true">${aberta ? '▴' : '▾'}</span></span>
+        <b>${esc(t.nome)}${t.concluida ? ' <span class="badge">concluída</span>' : ''}</b><span class="am-turma-x">${lib.length} de ${ORIXAS.length}${ate}<span class="seta" aria-hidden="true">${aberta ? '▴' : '▾'}</span></span>
       </button>
       ${aberta ? `<div class="am-chips">${ORIXAS.map((o) => `<label class="chip"><input type="checkbox" data-act="amlib" data-id="${t.id}" value="${o.k}" ${lib.includes(o.k) ? 'checked' : ''}> ${esc(o.curto)}</label>`).join('')}</div>
-      <div class="am-ocultar"><button type="button" class="btn small link" data-act="amocultar" data-id="${t.id}">Ocultar turma desta lista</button></div>` : ''}
+      <div class="am-ocultar"><button type="button" class="btn small link" data-act="amconcluir" data-id="${t.id}">${t.concluida ? 'Reabrir turma' : 'Marcar como concluída'}</button><button type="button" class="btn small link" data-act="amocultar" data-id="${t.id}">Ocultar turma desta lista</button></div>` : ''}
     </div>`;
   };
   const corpo = turmas.length ? turmas.map(item).join('')
@@ -127,11 +130,19 @@ function cardTurmas(A) {
 function abaConfig(A) {
   const geo = `<div class="card am-adm-sec"><button class="grp-h dobra am-cfg-h" data-act="amgeoabrir" aria-expanded="${ui.geoAberto}"><h3><span aria-hidden="true">📍</span> Testar localização</h3>
     <span class="am-turma-x">${ui.geoAberto ? '' : '<small>Se daqui o aluno conseguiria confirmar</small>'}<span class="seta" aria-hidden="true">${ui.geoAberto ? '▴' : '▾'}</span></span></button>${ui.geoAberto ? testeLocalizacao() : ''}</div>`;
-  return (A.admin ? cardTurmas(A) : '') + cardPresencaAdmin(A) + geo;
+  return (A.admin ? cardTurmas(A) : '') + cardPresencaAdmin(A) + extra.blocoConfig() + geo;
 }
 
-const barraAbas = () => `<div class="subabas subabas-topo" role="tablist" aria-label="Amaci">${[['apostila', 'Apostila'], ['config', 'Configuração']]
-  .map(([k, t]) => `<button class="subaba" role="tab" data-act="amaba" data-v="${k}" aria-selected="${ui.aba === k}">${t}</button>`).join('')}</div>`;
+// Sub-abas que a pessoa vê. Ex-alunos: quem administra, o ex-aluno e quem tem o que repor ou já pediu (aí é Reposição).
+function subAbas() {
+  const abas = [['apostila', 'Apostila']];
+  const E = ehAluno() || admin() ? extra.dados() : null;
+  if (E?.visivel && !(ehAluno() && E.admin)) abas.push(['extra', E.admin || E.concluido ? 'Ex-alunos' : 'Reposição']);
+  if (raiz()) abas.push(['config', 'Configuração']);
+  return abas;
+}
+const barraAbas = (abas) => (abas.length < 2 ? '' : `<div class="subabas subabas-topo" role="tablist" aria-label="Amaci">${abas
+  .map(([k, t]) => `<button class="subaba" role="tab" data-act="amaba" data-v="${k}" aria-selected="${ui.aba === k}">${t}</button>`).join('')}</div>`);
 
 // ---------- pessoa ----------
 const raiz = () => pode('usuarios:gerenciar');
@@ -427,10 +438,11 @@ export function render() {
   const A = estado.amaci;
   if (A.erro) return `<div class="card"><p class="erro">${esc(A.erro)}</p><button class="btn" data-act="amrecarregar">Tentar de novo</button></div>`;
   let h = '<section class="panel am-tela">';
-  if (raiz()) {
-    h += barraAbas();
-    if (ui.aba === 'config') return h + abaConfig(A) + '</section>';
-  }
+  const abas = subAbas();
+  const aba = abas.some(([k]) => k === ui.aba) ? ui.aba : 'apostila';
+  h += barraAbas(abas);
+  if (aba === 'config') return h + abaConfig(A) + '</section>';
+  if (aba === 'extra') return h + extra.render() + '</section>';
   if (!A.orixas.length) {
     const turma = A.turmaNome ? `da ${esc(A.turmaNome)}` : 'da sua turma';
     return h + cabecalho(A, '') + cardHoje(A) + cardPresenca(A) + `<p class="muted am-vazio">Nenhum orixá liberado ainda para os alunos ${turma}.</p></section>`;
@@ -515,6 +527,16 @@ export const cliques = {
     else el.disabled = false;
   },
   amocultas() { ui.ocultas = !ui.ocultas; avisar(); },
+  async amconcluir(el) {
+    const turma = (estado.amaci.turmas || []).find((x) => x.id === el.dataset.id);
+    if (!turma) return;
+    const concluida = !turma.concluida;
+    if (await acaoAmaci('concluir', { turmaId: turma.id, concluida })) {
+      estado.amaciExtra = null;   // o calendário dos ex-alunos muda
+      avisar();
+      toast(concluida ? `${turma.nome} concluída: os alunos dela passam a ser ex-alunos.` : `${turma.nome} reaberta.`);
+    }
+  },
   async amocultar(el) {
     const turma = (estado.amaci.turmas || []).find((x) => x.id === el.dataset.id);
     if (!turma) return;
@@ -591,9 +613,11 @@ export const cliques = {
   },
   amoricancel() { ui.editando = null; avisar(); },
   amrecarregar() { estado.amaci = null; avisar(); },
+  ...extra.cliques,
 };
 
 export const mudancas = {
+  ...extra.mudancas,
   amescolher(t) { ui.sel = t.value; ui.editando = null; avisar(); },
   amescolha(t) { ui.escolha[t.dataset.id] = t.value; },
   ampresturma(t) { ui.presTurma = t.value; ui.presEv = null; ui.presQ = null; ui.novoMsg = null; avisar(); },

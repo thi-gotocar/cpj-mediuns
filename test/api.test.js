@@ -4331,3 +4331,77 @@ test('v216: Financeiro — pessoas por grupo para a busca por nome e busca só p
   assert.ok(Array.isArray(s.json.resultados));
   assert.equal((await api('GET', '/api/oferendas?lista=asaasbusca&tipo=nome&chave=x:1', ADMIN)).status, 400, 'chave inválida');
 });
+
+test('amaci extra: turma concluída, vagas, reposição confirmada pelo admin e plano', async () => {
+  const post = (t, b) => api('POST', '/api/pessoas', t, b);
+  const cfg = (b) => post(ADMIN, { acao: 'amaciExtra', ...b });
+  const ver = async (t) => (await api('GET', '/api/pessoas?lista=amaciExtra', t)).json;
+  const turma = async (nome) => (await post(ADMIN, { acao: 'turma', nome })).json;
+  await turma('Turma Extra A');
+  await turma('Turma Extra B');
+  const turmas = (await api('GET', '/api/pessoas?lista=alunos', ADMIN)).json.turmas;
+  const a = turmas.find((t) => t.nome === 'Turma Extra A').id;
+  const b = turmas.find((t) => t.nome === 'Turma Extra B').id;
+  await post(ADMIN, { acao: 'alunos', nome: 'Aluno Extra', turmaId: a });
+  sql(`update alunos set pin_hash = 'x' where nome = 'Aluno Extra'`);   // pagar e repor pedem senha
+  const aluno = await tokenAluno('aluno extra');
+  const tipo = async (nome, id) => (await api('POST', '/api/giras', ADMIN, { acao: 'eventoTipo', nome, turmas: [id] })).json.tipos.find((t) => t.nome === nome).chave;
+  const ta = await tipo('Extra A - Amaci', a);
+  const tb = await tipo('Extra B - Amaci', b);
+  const evento = async (data, nome, chave) => (await api('POST', '/api/giras', ADMIN, { acao: 'evento', data, nome, tipo: chave })).json.find((e) => e.nome === nome).id;
+  const perdido = await evento('2020-03-07', 'Amaci de Oxum perdido', ta);
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const reposicao = await evento(hoje, 'Amaci de Oxum extra', tb);
+  await post(ADMIN, { acao: 'amaci', op: 'publicar', publicada: true });
+
+  assert.equal((await post(aluno, { acao: 'amaciExtra', op: 'config', valor: '1' })).status, 403);
+  assert.equal((await cfg({ op: 'config', valor: 'x' })).status, 400);
+  assert.equal((await cfg({ op: 'config', valor: '80,00', vagas: 0, planoValor: '500', planoVisivel: true })).json.config.valor, 80);
+
+  // Aluno atual com falta: pode pagar ou repor; com o Repor desligado, só pagar.
+  let t = await ver(aluno);
+  assert.equal(t.concluido, false);
+  assert.equal(t.eventos.find((e) => e.id === reposicao).origemId, perdido);
+  const doDia = async () => (await ver(aluno)).eventos.find((e) => e.id === reposicao);
+  assert.deepEqual([(await doDia()).podePagar, (await doDia()).podeRepor], [true, true]);
+  await cfg({ op: 'config', valor: '80', vagas: 1, repor: false });
+  assert.deepEqual([(await doDia()).podePagar, (await doDia()).podeRepor], [true, false]);
+  assert.equal((await post(aluno, { acao: 'amaciExtra', op: 'repor', eventoId: reposicao })).status, 409);
+  assert.equal((await post(aluno, { acao: 'amaciExtra', op: 'plano' })).status, 403, 'plano é só para ex-aluno');
+  await cfg({ op: 'config', valor: '80', vagas: 0, planoValor: '500', planoVisivel: true });
+  assert.equal((await post(aluno, { acao: 'amaciExtra', op: 'repor', eventoId: reposicao })).status, 400, 'sem vaga');
+  await cfg({ op: 'vagas', eventoId: reposicao, vagas: 1 });
+  t = (await post(aluno, { acao: 'amaciExtra', op: 'repor', eventoId: reposicao })).json;
+  const pedido = t.compras.find((c) => c.tipo === 'reposicao');
+  assert.equal(pedido.status, 'aguardando');
+  assert.equal((await post(aluno, { acao: 'amaciExtra', op: 'presenca', id: pedido.id, presente: true })).status, 403);
+  await cfg({ op: 'presenca', id: pedido.id, presente: true });
+  assert.equal(sql(`select status || ':' || por from amaci_presencas where evento_id = '${perdido}'`), 'p:reposicao');
+  await cfg({ op: 'presenca', id: pedido.id, presente: false });
+  assert.equal(sql(`select count(*) from amaci_presencas where evento_id = '${perdido}'`), '0');
+  t = (await post(aluno, { acao: 'amaciExtra', op: 'desistir', id: pedido.id })).json;
+  assert.equal(t.compras.length, 0);
+
+  // Turma concluída: vira ex-aluno; o plano pago confirma o dia sem pagar de novo.
+  await post(ADMIN, { acao: 'amaci', op: 'concluir', turmaId: a, concluida: true });
+  assert.equal((await ver(aluno)).concluido, true);
+  const alunoId = sql(`select id from alunos where nome = 'Aluno Extra'`);
+  assert.equal((await post(aluno, { acao: 'amaciExtra', op: 'usarPlano', eventoId: reposicao })).status, 400, 'sem plano');
+  sql(`insert into amaci_extra_compras (aluno_id, tipo, ano, status) values ('${alunoId}', 'plano', ${hoje.slice(0, 4)}, 'paga')`);
+  t = (await post(aluno, { acao: 'amaciExtra', op: 'usarPlano', eventoId: reposicao })).json;
+  assert.equal(t.compras.find((c) => c.tipo === 'plano_dia').status, 'paga');
+  const adm = await ver(ADMIN);
+  assert.equal(adm.compras.find((c) => c.tipo === 'plano_dia').alunoNome, 'Aluno Extra');
+
+  // A cobrança paga confirma a compra avulsa.
+  sql(`delete from amaci_extra_compras where aluno_id = '${alunoId}'`);
+  const r = sql(`select amaci_extra_cobrar('{"alunoId":"${alunoId}","nome":"Aluno Extra","eventoId":"${reposicao}"}'::jsonb) ->> 'id'`);
+  sql(`update asaas_cobrancas set status = 'paga' where id = '${r}'`);
+  assert.equal(sql(`select status || ':' || avisar from amaci_extra_compras where aluno_id = '${alunoId}'`), 'paga:true');
+  // Pagou para repor a falta: a presença no extra também vale no amaci perdido.
+  sql(`update amaci_extra_compras set origem_id = '${perdido}' where aluno_id = '${alunoId}'`);
+  await cfg({ op: 'presenca', id: sql(`select id from amaci_extra_compras where aluno_id = '${alunoId}'`), presente: true });
+  assert.equal(sql(`select status || ':' || por from amaci_presencas where evento_id = '${perdido}'`), 'p:reposicao');
+  await post(ADMIN, { acao: 'amaci', op: 'concluir', turmaId: a, concluida: false });
+  await post(ADMIN, { acao: 'amaci', op: 'publicar', publicada: false });
+});

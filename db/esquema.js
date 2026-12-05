@@ -7348,4 +7348,363 @@ export const MIGRACOES = [
      return amaci_estado();
    end;
    $$`,
+  // ================================================== v219: Amaci — sub-aba Ex-alunos (aula avulsa, plano anual, reposição)
+  // Turma concluída: os alunos dela são os ex-alunos (continuam entrando no app) e os amacis dela saem do calendário.
+  `alter table amaci_turmas add column if not exists concluida boolean not null default false`,
+  `create or replace function amaci_estado(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'publicada', amaci_publicada(),
+       'turmas', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'nome', t.nome, 'orixas', coalesce(a.orixas, '[]'::jsonb),
+                                                              'oculta', coalesce(a.oculta, false), 'concluida', coalesce(a.concluida, false)) order by lower(t.nome))
+                           from turmas_alunos t left join amaci_turmas a on a.turma_id = t.id
+                          where t.id is distinct from (select turma_oferenda_id())
+                            and (t.id is distinct from (select turma_consulentes_id())
+                                 or coalesce((select (abas -> 'amaci' ->> 'ver')::boolean or (abas -> 'amaci' ->> 'editar')::boolean
+                                              from perfis where chave = 'consulente'), false))), '[]'::jsonb),
+       'orientacoes', coalesce((select jsonb_object_agg(o.orixa, o.texto) from amaci_orientacoes o where o.texto <> ''), '{}'::jsonb))
+   $$`,
+  `create or replace function amaci_turma_concluir(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if not exists (select 1 from turmas_alunos where id = (p ->> 'turmaId')::uuid) then raise exception 'Turma não encontrada.'; end if;
+     insert into amaci_turmas (turma_id, concluida) values ((p ->> 'turmaId')::uuid, (p ->> 'concluida')::boolean)
+     on conflict (turma_id) do update set concluida = excluded.concluida, atualizado_em = now();
+     return amaci_estado();
+   end;
+   $$`,
+  // Cada linha é um lugar: aula avulsa (paga por Pix), plano anual (a compra), dia usado pelo plano ou pedido de reposição.
+  // O retrato do evento (data e nome) fica, para a compra não sumir se o evento for excluído.
+  `create table if not exists amaci_extra_compras (
+     id          uuid primary key default gen_random_uuid(),
+     aluno_id    uuid references alunos (id) on delete set null,
+     nome        text not null default '',
+     tipo        text not null check (tipo in ('avulso', 'plano', 'plano_dia', 'reposicao')),
+     evento_id   uuid references eventos (id) on delete set null,
+     evento_data date,
+     evento_nome text,
+     ano         int,
+     origem_id   uuid references eventos (id) on delete set null,
+     valor       numeric(10,2) not null default 0,
+     status      text not null default 'aguardando' check (status in ('aguardando', 'paga', 'cancelada')),
+     presente    boolean not null default false,
+     avisar      boolean not null default false,
+     criado_em   timestamptz not null default now(),
+     pago_em     timestamptz
+   )`,
+  `create unique index if not exists amaci_extra_dia on amaci_extra_compras (aluno_id, evento_id) where status <> 'cancelada' and evento_id is not null`,
+  `create unique index if not exists amaci_extra_plano on amaci_extra_compras (aluno_id, ano) where status <> 'cancelada' and tipo = 'plano'`,
+  `create unique index if not exists amaci_extra_origem on amaci_extra_compras (aluno_id, origem_id) where status <> 'cancelada' and tipo = 'reposicao'`,
+  // Vagas diferentes do padrão num amaci.
+  `create table if not exists amaci_extra_vagas (
+     evento_id uuid primary key references eventos (id) on delete cascade,
+     vagas     int not null check (vagas >= 0)
+   )`,
+  // Aparelhos de quem pediu aviso de pagamento do amaci extra.
+  `create table if not exists amaci_push (
+     endpoint  text primary key,
+     chave     text not null,
+     criado_em timestamptz not null default now()
+   )`,
+  `alter table asaas_cobrancas add column if not exists amaci_id uuid references amaci_extra_compras (id) on delete set null`,
+  `create or replace function amaci_extra_config(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object('valor', 0, 'vagas', 0, 'planoValor', 0, 'planoVisivel', false, 'repor', true)
+            || coalesce((select valor::jsonb from sistema where chave = 'amaci_extra'), '{}'::jsonb)
+   $$`,
+  `create or replace function amaci_extra_config_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     insert into sistema (chave, valor) values ('amaci_extra', p::text) on conflict (chave) do update set valor = excluded.valor;
+     return amaci_extra_config();
+   end;
+   $$`,
+  `create or replace function amaci_extra_vagas_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if p ->> 'vagas' is null then
+       delete from amaci_extra_vagas where evento_id = (p ->> 'eventoId')::uuid;
+     else
+       insert into amaci_extra_vagas (evento_id, vagas) values ((p ->> 'eventoId')::uuid, (p ->> 'vagas')::int)
+       on conflict (evento_id) do update set vagas = excluded.vagas;
+     end if;
+     return jsonb_build_object('ok', true);
+   end;
+   $$`,
+  // Vagas tomadas: confirmadas, reposições aguardando e Pix gerado há menos de 24 horas.
+  `create or replace function amaci_extra_ocupadas(p_evento uuid)
+   returns int language sql stable as $$
+     select count(*)::int from amaci_extra_compras
+      where evento_id = p_evento and (status = 'paga' or (status = 'aguardando' and (tipo = 'reposicao' or criado_em > now() - interval '24 hours')))
+   $$`,
+  // O amaci de hoje em diante, com o limite de vagas; trava para duas pessoas não pegarem a última vaga.
+  `create or replace function amaci_extra_evento(p_evento uuid)
+   returns jsonb language plpgsql as $$
+   declare v jsonb;
+   begin
+     perform pg_advisory_xact_lock(hashtext('amaci_extra'));
+     select jsonb_build_object('data', e.data, 'nome', e.nome, 'limite', coalesce(g.vagas, (amaci_extra_config() ->> 'vagas')::int))
+       into v
+       from eventos e join eventos_tipos t on t.chave = e.tipo left join amaci_extra_vagas g on g.evento_id = e.id
+      where e.id = p_evento and (t.chave = 'amaci' or t.nome ilike '%amaci%') and e.data >= (now() at time zone 'America/Sao_Paulo')::date;
+     if v is null then raise exception 'Este amaci não está mais aberto.'; end if;
+     return v;
+   end;
+   $$`,
+  // p = { alunoId, nome, eventoId, origemId? } ou { alunoId, nome, plano: true } — o valor e as vagas saem do banco, nunca do navegador.
+  `create or replace function amaci_extra_cobrar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v_aluno uuid := (p ->> 'alunoId')::uuid;
+     v_plano boolean := coalesce((p ->> 'plano')::boolean, false);
+     v_evento uuid := nullif(p ->> 'eventoId', '')::uuid;
+     v_ano int := extract(year from now() at time zone 'America/Sao_Paulo')::int;
+     v_cfg jsonb := amaci_extra_config();
+     v_ev jsonb;
+     v amaci_extra_compras%rowtype;
+     v_valor numeric;
+     v_id uuid;
+   begin
+     if (select count(*) from asaas_cobrancas where chave = 'a:' || v_aluno::text and criado_em > now() - interval '1 hour') >= 20 then
+       raise exception 'Muitos links de pagamento em pouco tempo. Tente de novo mais tarde.';
+     end if;
+     perform pg_advisory_xact_lock(hashtext('amaci_extra'));
+     if v_plano then
+       v_valor := (v_cfg ->> 'planoValor')::numeric;
+       if not (v_cfg ->> 'planoVisivel')::boolean or v_valor <= 0 then raise exception 'O plano anual não está à venda.'; end if;
+       select * into v from amaci_extra_compras where aluno_id = v_aluno and tipo = 'plano' and ano = v_ano and status <> 'cancelada';
+       if found and v.status = 'paga' then raise exception 'Você já tem o plano deste ano.'; end if;
+       if v.id is null then
+         insert into amaci_extra_compras (aluno_id, nome, tipo, ano, valor) values (v_aluno, p ->> 'nome', 'plano', v_ano, v_valor) returning * into v;
+       end if;
+     else
+       v_ev := amaci_extra_evento(v_evento);
+       v_valor := (v_cfg ->> 'valor')::numeric;
+       if v_valor <= 0 then raise exception 'O valor da aula avulsa ainda não foi definido.'; end if;
+       select * into v from amaci_extra_compras where aluno_id = v_aluno and evento_id = v_evento and status <> 'cancelada';
+       if found and v.status = 'paga' then raise exception 'Sua vaga neste amaci já está confirmada.'; end if;
+       if v.id is not null and v.tipo <> 'avulso' then raise exception 'Você já pediu reposição neste amaci. Desista dela para pagar.'; end if;
+       if (v.id is null or v.criado_em <= now() - interval '24 hours') and amaci_extra_ocupadas(v_evento) >= (v_ev ->> 'limite')::int then
+         raise exception 'As vagas deste amaci acabaram.';
+       end if;
+       if v.id is null then
+         insert into amaci_extra_compras (aluno_id, nome, tipo, evento_id, evento_data, evento_nome, valor, origem_id)
+         values (v_aluno, p ->> 'nome', 'avulso', v_evento, (v_ev ->> 'data')::date, v_ev ->> 'nome', v_valor, nullif(p ->> 'origemId', '')::uuid)
+         returning * into v;
+       else
+         update amaci_extra_compras set criado_em = now() where id = v.id;
+       end if;
+     end if;
+     if exists (select 1 from asaas_cobrancas where amaci_id = v.id and status in ('criando', 'pendente', 'paga')) then
+       return jsonb_build_object('existe', true);
+     end if;
+     update amaci_extra_compras set valor = v_valor where id = v.id;
+     insert into asaas_cobrancas (chave, nome, pedido, valor, conta, amaci_id)
+     values ('a:' || v_aluno::text, p ->> 'nome', 0, v_valor, 'A', v.id) returning id into v_id;
+     return jsonb_build_object('id', v_id, 'valor', v_valor);
+   end;
+   $$`,
+  // Sem cobrança: p = { alunoId, nome, eventoId, tipo: 'plano_dia' | 'reposicao', origemId? }.
+  `create or replace function amaci_extra_incluir(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v_aluno uuid := (p ->> 'alunoId')::uuid;
+     v_evento uuid := (p ->> 'eventoId')::uuid;
+     v_tipo text := p ->> 'tipo';
+     v_ev jsonb;
+   begin
+     v_ev := amaci_extra_evento(v_evento);
+     if exists (select 1 from amaci_extra_compras where aluno_id = v_aluno and evento_id = v_evento and status <> 'cancelada') then
+       raise exception 'Você já tem um pedido neste amaci. Desista dele antes.';
+     end if;
+     if v_tipo = 'plano_dia' and not exists (select 1 from amaci_extra_compras where aluno_id = v_aluno and tipo = 'plano' and status = 'paga'
+                                              and ano = extract(year from (v_ev ->> 'data')::date)::int) then
+       raise exception 'O seu plano anual não cobre este amaci.';
+     end if;
+     if amaci_extra_ocupadas(v_evento) >= (v_ev ->> 'limite')::int then raise exception 'As vagas deste amaci acabaram.'; end if;
+     insert into amaci_extra_compras (aluno_id, nome, tipo, evento_id, evento_data, evento_nome, origem_id, status, pago_em)
+     values (v_aluno, p ->> 'nome', v_tipo, v_evento, (v_ev ->> 'data')::date, v_ev ->> 'nome', nullif(p ->> 'origemId', '')::uuid,
+             case when v_tipo = 'plano_dia' then 'paga' else 'aguardando' end, case when v_tipo = 'plano_dia' then now() end);
+     return jsonb_build_object('ok', true);
+   end;
+   $$`,
+  // p = { id, alunoId } (a pessoa: o que não foi pago, ou o dia do plano que ainda não chegou) · { id } (admin recusa a reposição).
+  `create or replace function amaci_extra_cancelar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v amaci_extra_compras%rowtype;
+     v_aluno uuid := nullif(p ->> 'alunoId', '')::uuid;
+   begin
+     select * into v from amaci_extra_compras where id = (p ->> 'id')::uuid and status <> 'cancelada'
+        and (v_aluno is null or aluno_id = v_aluno) for update;
+     if not found then raise exception 'Pedido não encontrado.'; end if;
+     if v_aluno is null and (v.tipo <> 'reposicao' or v.status = 'paga') then raise exception 'Só dá para recusar reposição aguardando.'; end if;
+     if v_aluno is not null and v.status = 'paga'
+        and not (v.tipo = 'plano_dia' and v.evento_data > (now() at time zone 'America/Sao_Paulo')::date) then
+       raise exception 'Este amaci já está confirmado. Fale com a administração.';
+     end if;
+     if exists (select 1 from asaas_cobrancas where amaci_id = v.id and status = 'criando') then
+       raise exception 'O link ainda está sendo gerado. Tente de novo em instantes.';
+     end if;
+     update amaci_extra_compras set status = 'cancelada' where id = v.id;
+     return jsonb_build_object('pendentes', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'asaasId', asaas_id))
+       from asaas_cobrancas where amaci_id = v.id and status = 'pendente'), '[]'::jsonb));
+   end;
+   $$`,
+  // p = { id, presente } — admin. Quem foi repor uma falta (de graça ou pagando) fica também Presente no amaci perdido.
+  `create or replace function amaci_extra_presenca(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v amaci_extra_compras%rowtype;
+     v_sim boolean := (p ->> 'presente')::boolean;
+     v_data date;
+   begin
+     select * into v from amaci_extra_compras where id = (p ->> 'id')::uuid and tipo <> 'plano' and status <> 'cancelada' for update;
+     if not found or (v.status <> 'paga' and v.tipo <> 'reposicao') then raise exception 'Só dá para marcar quem está confirmado.'; end if;
+     select coalesce((select data from eventos where id = v.evento_id), v.evento_data) into v_data;
+     if v_data > (now() at time zone 'America/Sao_Paulo')::date then raise exception 'A presença é marcada no dia do amaci.'; end if;
+     if v.tipo = 'reposicao' then
+       update amaci_extra_compras set presente = v_sim, status = case when v_sim then 'paga' else 'aguardando' end,
+              pago_em = case when v_sim then now() end where id = v.id;
+     else
+       update amaci_extra_compras set presente = v_sim where id = v.id;
+     end if;
+     if v.origem_id is not null and v.aluno_id is not null then
+       if v_sim then
+         insert into amaci_presencas (evento_id, aluno_id, status, por) values (v.origem_id, v.aluno_id, 'p', 'reposicao')
+         on conflict (evento_id, aluno_id) do update set status = 'p', por = 'reposicao', em = now();
+       else
+         delete from amaci_presencas where evento_id = v.origem_id and aluno_id = v.aluno_id and por = 'reposicao';
+       end if;
+     end if;
+     return jsonb_build_object('ok', true);
+   end;
+   $$`,
+  // A cobrança paga confirma a vaga (mesmo que a pessoa tenha desistido: o dinheiro entrou); estornada, libera.
+  `create or replace function amaci_extra_cobranca_paga()
+   returns trigger language plpgsql as $$
+   declare v amaci_extra_compras%rowtype;
+   begin
+     if new.status = 'estornada' then
+       update amaci_extra_compras set status = 'cancelada' where id = new.amaci_id;
+       return new;
+     end if;
+     if new.status <> 'paga' or old.status = 'paga' then return new; end if;
+     select * into v from amaci_extra_compras where id = new.amaci_id;
+     begin
+       update amaci_extra_compras set status = 'paga', pago_em = now(), avisar = true where id = v.id and status <> 'paga';
+     exception when unique_violation then
+       -- Pagou o link antigo depois de pedir de novo: confirma o pedido que está valendo.
+       update amaci_extra_compras set status = 'paga', pago_em = now(), avisar = true, valor = new.valor
+        where aluno_id = v.aluno_id and status = 'aguardando' and tipo = v.tipo
+          and evento_id is not distinct from v.evento_id and ano is not distinct from v.ano;
+     end;
+     return new;
+   end;
+   $$`,
+  `drop trigger if exists amaci_extra_cobranca_paga on asaas_cobrancas`,
+  `create trigger amaci_extra_cobranca_paga after update of status on asaas_cobrancas
+   for each row when (new.amaci_id is not null) execute function amaci_extra_cobranca_paga()`,
+  `create or replace function oraculo_evento_resultado()
+   returns trigger language plpgsql as $$
+   begin
+     if new.resultado like 'paga, mas %' then
+       if exists (select 1 from asaas_cobrancas where id = new.cobranca_id and oraculo_id is not null) then new.resultado := 'paga (Oráculo)';
+       elsif exists (select 1 from asaas_cobrancas where id = new.cobranca_id and ebook_id is not null) then new.resultado := 'paga (E-book)';
+       elsif exists (select 1 from asaas_cobrancas where id = new.cobranca_id and amaci_id is not null) then new.resultado := 'paga (Amaci)';
+       end if;
+     end if;
+     return new;
+   end;
+   $$`,
+  // O Pix da pessoa nas Compras também não mostra as cobranças do amaci extra.
+  `create or replace function asaas_minhas(p jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'cliente', (select cliente_id from asaas_clientes where chave = p ->> 'chave' and conta = 'A'),
+       'clienteB', (select cliente_id from asaas_clientes where chave = p ->> 'chave' and conta = 'B'),
+       'credito', exists (select 1 from asaas_credito where chave = p ->> 'chave'),
+       'cobrancas', coalesce((select jsonb_agg(x.j order by x.ordem) from (
+           select row_number() over (order by (c.status = 'pendente') desc, c.criado_em desc) as ordem,
+                  jsonb_build_object('id', c.id, 'conta', c.conta, 'pedido', c.pedido, 'valor', c.valor, 'status', c.status, 'link', c.link, 'forma', c.forma,
+                    'pixPayload', case when c.status = 'pendente' then c.pix_payload end,
+                    'pixImagem', case when c.status = 'pendente' then c.pix_imagem end,
+                    'vencimento', c.vencimento, 'criadoEm', c.criado_em, 'pagoEm', c.pago_em,
+                    'itens', coalesce((select jsonb_agg(l.quantidade || 'x ' || l.descricao order by l.criado_em) from guias_linhas l where l.cobranca_id = c.id), c.itens_cancelados, '[]'::jsonb)) as j
+             from asaas_cobrancas c where c.chave = p ->> 'chave' and c.status <> 'criando' and c.oraculo_id is null and c.ebook_id is null and c.amaci_id is null
+            order by (c.status = 'pendente') desc, c.criado_em desc limit 10) x), '[]'::jsonb))
+   $$`,
+  // p = { alunoId } (só o dela, com o Pix pendente) ou {} (admin: todos).
+  `create or replace function amaci_extra_tela(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     with a as (select nullif(p ->> 'alunoId', '')::uuid as id)
+     select jsonb_build_object(
+       'publicada', amaci_publicada(),
+       'config', amaci_extra_config(),
+       'cliente', exists (select 1 from asaas_clientes k, a where k.chave = 'a:' || a.id::text and k.conta = 'A'),
+       'turmas', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'nome', t.nome, 'concluida', coalesce(m.concluida, false)))
+                           from turmas_alunos t left join amaci_turmas m on m.turma_id = t.id), '[]'::jsonb),
+       'eventos', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'data', e.data, 'nome', e.nome, 'turmas', to_jsonb(t.turmas),
+                                              'vagas', g.vagas, 'ocupadas', amaci_extra_ocupadas(e.id)) order by e.data, lower(e.nome))
+                            from eventos e join eventos_tipos t on t.chave = e.tipo left join amaci_extra_vagas g on g.evento_id = e.id
+                           where t.chave = 'amaci' or t.nome ilike '%amaci%'), '[]'::jsonb),
+       'presencas', coalesce((select jsonb_object_agg(x.evento_id, x.status) from amaci_presencas x, a where x.aluno_id = a.id), '{}'::jsonb),
+       'compras', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'tipo', c.tipo, 'status', c.status, 'presente', c.presente,
+                 'eventoId', c.evento_id, 'data', coalesce(e.data, c.evento_data), 'evento', coalesce(e.nome, c.evento_nome), 'ano', c.ano,
+                 'origemId', c.origem_id, 'origem', o.nome, 'valor', c.valor,
+                 'alunoNome', coalesce(al.nome, c.nome), 'turma', tu.nome,
+                 'pix', (select jsonb_build_object('payload', b.pix_payload, 'imagem', b.pix_imagem, 'link', b.link)
+                           from asaas_cobrancas b where (select id from a) is not null and b.amaci_id = c.id and b.status in ('criando', 'pendente')
+                          order by b.criado_em desc limit 1))
+                 order by coalesce(e.data, c.evento_data) nulls first, lower(coalesce(al.nome, c.nome)))
+          from amaci_extra_compras c
+          left join eventos e on e.id = c.evento_id
+          left join eventos o on o.id = c.origem_id
+          left join alunos al on al.id = c.aluno_id
+          left join turmas_alunos tu on tu.id = al.turma_id
+         where c.status <> 'cancelada' and ((select id from a) is null or c.aluno_id = (select id from a))), '[]'::jsonb))
+   $$`,
+  `create or replace function amaci_extra_pendentes(p jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'asaasId', b.asaas_id)), '[]'::jsonb)
+       from asaas_cobrancas b join amaci_extra_compras c on c.id = b.amaci_id
+      where b.status = 'pendente' and b.asaas_id is not null and c.aluno_id = (p ->> 'alunoId')::uuid
+   $$`,
+  // p = { endpoint, chave } ou { endpoint, remover: true }.
+  `create or replace function amaci_push_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if coalesce((p ->> 'remover')::boolean, false) then
+       delete from amaci_push where endpoint = p ->> 'endpoint';
+     else
+       insert into amaci_push (endpoint, chave) values (p ->> 'endpoint', p ->> 'chave')
+       on conflict (endpoint) do update set chave = excluded.chave, criado_em = now();
+     end if;
+     return jsonb_build_object('ok', true);
+   end;
+   $$`,
+  // Aparelho que não recebe mais (ou desligado no Oráculo, que cancela a inscrição do navegador) sai das duas listas.
+  `create or replace function push_inscrever(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if coalesce((p ->> 'remover')::boolean, false) then
+       delete from push_inscricoes where endpoint = p ->> 'endpoint';
+       delete from amaci_push where endpoint = p ->> 'endpoint';
+     else
+       insert into push_inscricoes (endpoint, chave) values (p ->> 'endpoint', p ->> 'chave')
+       on conflict (endpoint) do update set chave = excluded.chave, criado_em = now();
+     end if;
+     return jsonb_build_object('ok', true);
+   end;
+   $$`,
+  `create or replace function amaci_extra_avisos(p jsonb default '{}'::jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_n int;
+   begin
+     update amaci_extra_compras set avisar = false where avisar;
+     get diagnostics v_n = row_count;
+     return jsonb_build_object('pagos', v_n,
+       'inscricoes', case when v_n > 0 then coalesce((select jsonb_agg(endpoint) from amaci_push), '[]'::jsonb) else '[]'::jsonb end);
+   end;
+   $$`,
 ];
