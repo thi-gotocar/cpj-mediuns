@@ -71,17 +71,23 @@ function blocoPessoas(g, ev, adm) {
   const eu = estado.iemanja.eu?.chave;
   // Admin: borda verde-limão em quem já escolheu item para levar nesta oferenda; vermelha em quem ainda não tem.
   const temItem = (m) => temItemNo(g, m.chave);
-  // ❗ em quem não vai e tem item no nome.
-  const alerta = (m) => (m.vai === false && itensNoNome(g.itens, m.chave).length
-    ? `<span class="iem-alerta" role="img" aria-label="Não vai e tem item no nome" title="Não vai e tem item no nome">!</span>` : '');
-  const pessoa = (m) => `<div class="iem-p${adm ? (temItem(m) ? ' com-item' : ' sem-item') : ''}" ${adm ? `title="${temItem(m) ? 'Já escolheu item' : 'Ainda sem item'}"` : ''}>${alerta(m)}<span class="iem-p-nome">${esc(m.nome)}${adm && !ev.encerradoEm ? seloFesta(m.chave) : ''}</span>${respostaVai(g, m, !ev.encerradoEm && (adm || m.chave === eu))}${retira ? `<button class="btn small iem-x" data-act="iemretirar" data-g="${g.id}" data-c="${esc(m.chave)}" aria-label="Retirar ${esc(m.nome)} do grupo">✕</button>` : ''}</div>`;
+  // ❗ cheio em quem não vai e tem item no nome; só o contorno em quem ainda não confirmou (evento em andamento).
+  const alerta = (m) => {
+    const semResposta = m.vai == null && !ev.encerradoEm;
+    if (!semResposta && !(m.vai === false && itensNoNome(g.itens, m.chave).length)) return '';
+    const rotulo = semResposta ? 'ainda não confirmou' : 'não vai e tem item no nome';
+    return `<button class="iem-alerta${semResposta ? ' sem-resposta' : ''}" data-act="iemalerta" data-g="${g.id}" data-c="${esc(m.chave)}" aria-label="${esc(m.nome)} ${rotulo}: ver detalhes" title="Ver detalhes">!</button>`;
+  };
+  // Quem não vai não mostra a pendência da festa (o Pago continua).
+  const festa = (m) => (adm && !ev.encerradoEm && (m.vai !== false || sitFesta(m.chave) === 'pago') ? seloFesta(m.chave) : '');
+  const pessoa = (m) => `<div class="iem-p${adm ? (temItem(m) ? ' com-item' : ' sem-item') : ''}" ${adm ? `title="${temItem(m) ? 'Já escolheu item' : 'Ainda sem item'}"` : ''}>${alerta(m)}<span class="iem-p-nome">${esc(m.nome)}${festa(m)}</span>${respostaVai(g, m, !ev.encerradoEm && (adm || m.chave === eu))}${retira ? `<button class="btn small iem-x" data-act="iemretirar" data-g="${g.id}" data-c="${esc(m.chave)}" aria-label="Retirar ${esc(m.nome)} do grupo">✕</button>` : ''}</div>`;
   const listas = porListaIemanja(g.membros).map(([lista, ms]) => {
     const kl = `pl:${g.id}:${lista}`;   // presente = minimizada
     const min = ui.abertos.has(kl);
     return `<div class="iem-pg-l"><button class="iem-pg-t dobra" data-act="iemdobra" data-k="${esc(kl)}" aria-expanded="${!min}">${esc(lista)} <span>· ${ms.length}</span> <span class="seta" aria-hidden="true">${min ? '▸' : '▾'}</span></button>${min ? '' : `<div class="iem-pg-linhas">${ms.map(pessoa).join('')}</div>`}</div>`;
   }).join('');
   return `<div class="iem-mini"><button class="iem-itens-bt" data-act="iemdobra" data-k="${k}" aria-expanded="${ui.abertos.has(k)}"><span><span aria-hidden="true">👥</span> Pessoas do grupo <span class="iem-itens-n">${g.membros.length}</span></span><span class="iem-itens-acao">${ui.abertos.has(k) ? 'Fechar ▾' : 'Ver pessoas ▸'}</span></button>
-    ${ui.abertos.has(k) ? (listas ? `<div class="iem-pg">${listas}</div>` : '<p class="muted" style="margin:0">Ninguém no grupo ainda.</p>') : ''}</div>`;
+    ${ui.abertos.has(k) ? (listas ? `${adm ? `<button class="btn wa-bt" data-act="iemimgpresenca" data-g="${g.id}"><span class="wa-ico" aria-hidden="true">${ICONE_WHATS}</span> Enviar imagem</button>` : ''}<div class="iem-pg">${listas}</div>` : '<p class="muted" style="margin:0">Ninguém no grupo ainda.</p>') : ''}</div>`;
 }
 
 function cardGrupo(ev, g, adm) {
@@ -243,6 +249,15 @@ const nomeImg = (m) => {
 const dadosPessoas = (ev, g) => ({ titulo: `${ev.nome} · ${nomeGrupo(g)}`, data: ev.data, responsavel: g.responsavel,
   ...(ui.comStatus ? { rotulo: 'PESSOAS DO GRUPO · PAGAMENTO DA FESTA' } : {}),
   listas: porListaIemanja(g.membros).map(([lista, ms]) => [lista, ms.map(nomeImg)]) });
+
+// Imagem do bloco Pessoas do grupo: Vai / Não vai / sem confirmação e o aviso de quem não vai com item. Sem a situação da festa.
+const respostaImg = (g, m) => {
+  if (m.vai === true) return [['Vai', true]];
+  if (m.vai == null) return [['Sem confirmação', false]];
+  return [['Não vai', false, '#b3322e'], ...(itensNoNome(g.itens, m.chave).length ? [['Tem item no nome', false, '#b3322e']] : [])];
+};
+const dadosPresenca = (ev, g) => ({ titulo: `${ev.nome} · ${nomeGrupo(g)}`, data: ev.data, responsavel: g.responsavel, rotulo: 'PESSOAS DO GRUPO · PRESENÇA',
+  listas: porListaIemanja(g.membros).map(([lista, ms]) => [lista, ms.map((m) => ({ nome: m.nome, status: respostaImg(g, m) }))]) });
 
 // ---------- Listas de todas as oferendas — uma imagem por grupo, compartilhadas de uma vez ----------
 // tipo 'pessoas' (Lista de pessoas) ou 'itens' (Lista de itens). As imagens são feitas quando a janela abre:
@@ -624,6 +639,19 @@ function janela() {
     <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-act="iemjanelanao">${voltar}</button><button class="btn ${cor}" data-act="iemjanelasim">${bt}</button></div></div></div>`;
 }
 
+// ❗: a situação da pessoa (não vai ou sem resposta) e os itens no nome dela.
+function janelaAlerta() {
+  const g = ui.alerta && eventoAberto()?.grupos.find((x) => x.id === ui.alerta.g);
+  const m = g?.membros.find((x) => x.chave === ui.alerta.c);
+  if (!m) return '';
+  const itens = itensNoNome(g.itens, m.chave).map((i) => `<li><b>${qtdAntes(i.doacoes.find((d) => d.chave === m.chave).quantidade, i.unidade)}</b> ${esc(i.nome)}${i.entregue ? ' <span class="muted">· entregue</span>' : ''}</li>`).join('');
+  const semResposta = m.vai == null;
+  return `<div class="modal-fundo" role="dialog" aria-modal="true" aria-labelledby="iem-al-t"><div class="modal">
+    <h3 id="iem-al-t">${semResposta ? 'Sem confirmação' : 'Itens no nome'}</h3><p style="margin:0"><b>${esc(m.nome)}</b> ${semResposta ? 'ainda não confirmou se vai' : `está como <b>${m.vai ? 'Vai' : 'Não vai'}</b>`}.</p>
+    ${itens ? `<ul style="margin:0">${itens}</ul>` : '<p class="muted" style="margin:0">Nenhum item no nome.</p>'}
+    <div class="row" style="justify-content:flex-end"><button class="btn" data-act="iemalertafechar">Fechar</button></div></div></div>`;
+}
+
 // Ao abrir a aba, a oferenda (grupo) de quem está logado já vem expandida; uma vez por abertura,
 // para não reabrir se a pessoa fechar.
 let abriuMeu = false;
@@ -643,7 +671,7 @@ export function conteudo() {
   // Detalhes do evento em andamento, acima do bloco do evento (ADMIN).
   const det = aberto ? blocoDetalhes(aberto.id, aberto.detalhes, comoAdmin(aberto), 'iemdetsalvar') : '';
   // No topo: quem já pagou a festa (lista dos links do ASAAS; festaIemanja.js).
-  return `${cardFesta('iemanja')}${novo}${det}${aberto ? blocoEvento(aberto) : ''}${blocoHistorico(I.eventos.filter((e) => e.encerradoEm))}${janela()}${janelaEscolha()}${janelaItens()}${janelaTodas()}${janelaResumo()}`;
+  return `${cardFesta('iemanja')}${novo}${det}${aberto ? blocoEvento(aberto) : ''}${blocoHistorico(I.eventos.filter((e) => e.encerradoEm))}${janela()}${janelaEscolha()}${janelaItens()}${janelaTodas()}${janelaResumo()}${janelaAlerta()}`;
 }
 
 // Oferenda criada ou excluída durante a edição: mantém o que já foi escolhido nas outras.
@@ -709,6 +737,11 @@ export const cliques = {
     try {
       compartilharPng(await gerarImagemPessoas(dadosPessoas(ev, g)), `pessoas-${arquivo(g)}${ui.comStatus ? '-status' : ''}-${ev.data}.png`, `${ev.nome} · ${nomeGrupo(g)}`);
     } catch (e) { toast(e.message); }
+  },
+  async iemimgpresenca(el) {
+    const { ev, g } = grupoDe(el.dataset.g);
+    if (!g) return;
+    try { compartilharPng(await gerarImagemPessoas(dadosPresenca(ev, g)), `presenca-${arquivo(g)}-${ev.data}.png`, `${ev.nome} · ${nomeGrupo(g)}`); } catch (e) { toast(e.message); }
   },
   // Sorteio: "Listas de pessoas" de todos os grupos — abre a janela e já prepara as imagens.
   iemtodaspessoas() { abrirTodas('pessoas'); },
@@ -853,6 +886,8 @@ export const cliques = {
     ui.janela = { t: 'vai', g: el.dataset.g, c: el.dataset.c, v };
     avisar();
   },
+  iemalerta(el) { ui.alerta = { g: el.dataset.g, c: el.dataset.c }; avisar(); },
+  iemalertafechar() { ui.alerta = null; avisar(); },
   // ✕ da pessoa do grupo: pergunta antes de tirar.
   iemretirar(el) { ui.janela = { t: 'retirar', g: el.dataset.g, c: el.dataset.c }; avisar(); },
   iemdelitem(el) { acaoIemanja('excluirItem', { itemId: el.dataset.id }); },

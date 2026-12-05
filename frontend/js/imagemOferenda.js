@@ -150,7 +150,7 @@ function cortar(ctx, t, max) {
 }
 
 // Pessoas de um grupo, separadas por lista (Corrente, Curimba, turmas): um cartão por lista, nomes em duas colunas.
-// g: { titulo, data, responsavel, rotulo?, listas: [[nomeDaLista, [nome | { nome, status: [[texto, ok]] }]]] }
+// g: { titulo, data, responsavel, rotulo?, listas: [[nomeDaLista, [nome | { nome, status: [[texto, ok, cor?]] }]]] }
 // Com status (transporte), cada nome ganha uma linha pequena: verde quando ok, amarela quando falta.
 function desenharPessoas(ctx, g, pintar) {
   const fonte = fonteDe(ctx);
@@ -195,8 +195,8 @@ function desenharPessoas(ctx, g, pintar) {
           if (st) {
             fonte(700, 13);
             let xs = xc + 16;
-            st.forEach(([t, ok]) => {
-              ctx.fillStyle = ok ? C.ok : '#9a6a10';
+            st.forEach(([t, ok, cor]) => {
+              ctx.fillStyle = cor || (ok ? C.ok : '#9a6a10');
               const txt = (ok ? '✓ ' : '• ') + t;
               ctx.fillText(txt, xs, yy + ls.length * LH - 2);
               xs += ctx.measureText(txt).width + 10;

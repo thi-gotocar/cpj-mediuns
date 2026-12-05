@@ -277,7 +277,9 @@ table.pedidos tfoot td,table.pedidos tfoot th{font-weight:700;background:var(--b
 .iem-p .btn.iem-vai.sim[aria-pressed="true"]{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 28%,transparent)}
 .iem-p .btn.iem-vai.nao[aria-pressed="true"]{border-color:var(--off);background:color-mix(in srgb,var(--off) 28%,transparent)}
 .iem-p .btn.iem-x{width:32px;height:32px;margin-left:4px}
-.iem-alerta{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#ffc533;color:#1b1400;font-weight:800;font-size:.95rem}
+.iem-alerta{position:relative;flex:none;display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:#ffc533;color:#1b1400;font-weight:800;font-size:1rem;cursor:pointer}
+.iem-alerta::after{content:"";position:absolute;inset:-8px}
+.iem-alerta.sem-resposta{background:transparent;border:2px solid #ffc533;color:#ffc533}
 /* WhatsApp do grupo: "Lista pessoas" e "Lista de itens" (e Texto / Imagem na janela), lado a lado e do mesmo tamanho. */
 .iem-wa-bts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .iem-wa-bts .btn{width:100%;min-width:0;margin:0;height:48px;padding:4px 8px;box-sizing:border-box;border-width:1px;border-radius:10px;font-size:.9rem;line-height:1.15;white-space:normal;text-align:center;text-decoration:none;gap:6px}
