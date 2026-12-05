@@ -412,7 +412,7 @@ Estado atual das regras da casa e do app. Código: `shared/regras.js` (e demais 
 ### Festa de Iemanjá: visão do admin root
 
 - No bloco da festa da sub-aba Iemanjá, só o root: quadrados **Pagamento parcial**, **Pagamento total** e **Pagamento Mata**, com quantas cobranças **pagas** há em cada link (inclusive de quem está fora do cadastro); tocar abre a lista.
-- **Verificar faltantes** lê o ASAAS na hora e mostra **Devem parcial** (pagou a Mata e não pagou o resto) e **Devem total** (não pagou nada). Só entra quem está no cadastro; pago em dinheiro não deve. Avisa à parte quem pagou o Parcial sem a Mata e quantos de fora do cadastro pagaram a Mata sem o Parcial.
+- **Verificar faltantes** lê o ASAAS na hora e mostra **Devem parcial** (pagou a Mata e não pagou o resto) e **Devem total** (não pagou nada), cada lista separada pelos grupos do cadastro (Corrente e cada turma). Só entra quem está no cadastro; pago em dinheiro não deve. Avisa à parte quem pagou o Parcial sem a Mata e quantos de fora do cadastro pagaram a Mata sem o Parcial.
 
 ## Fila de senhas (no lugar do cartão de papel)
 

@@ -213,9 +213,11 @@ function rootFesta(F, todas, rotGrupo, porNome) {
     devemTotal: noCadastro.filter((p) => p.situacao !== 'pago' && !(p.cobrancas || []).some((c) => c.sinal)).sort(porNome),
   };
   const quadro = (k, rot, n, cls) => `<button type="button" class="pf-of-total ${cls}${ui.rootSel === k ? ' selecionado' : ''}" data-act="festaroot" data-k="${k}" aria-expanded="${ui.rootSel === k}" ${n ? '' : 'disabled'}><b>${n}</b><span>${rot}</span></button>`;
-  const item = (p, detalhe) => `<li><span class="as-l1"><b>${esc(p.nome)}</b><span class="muted">${esc(rotGrupo(p))}</span></span>${detalhe}</li>`;
-  const lista = pagas[ui.rootSel]?.map(({ p, c }) => item(p, `<span class="as-l2 muted">${R(c.valor)}${c.pagoEm ? ' · pago ' + data(c.pagoEm) : ''}${c.link ? ` · <a href="${esc(c.link)}" target="_blank" rel="noopener">fatura</a>` : ''}</span>`))
-    || (ui.faltantes && devem[ui.rootSel]?.map((p) => item(p, '')));
+  const pagos = pagas[ui.rootSel]?.map(({ p, c }) => `<li><span class="as-l1"><b>${esc(p.nome)}</b><span class="muted">${esc(rotGrupo(p))}</span></span><span class="as-l2 muted">${R(c.valor)}${c.pagoEm ? ' · pago ' + data(c.pagoEm) : ''}${c.link ? ` · <a href="${esc(c.link)}" target="_blank" rel="noopener">fatura</a>` : ''}</span></li>`);
+  // Quem deve, separado pelos grupos do cadastro (Corrente e cada turma).
+  const faltam = ui.faltantes && devem[ui.rootSel] ? gruposFesta(devem[ui.rootSel]).filter(([, , ps]) => ps.length)
+    .map(([, rot, ps]) => `<div class="as-grupo-h"><b>${esc(rot)}</b><span class="muted">${plural(ps.length, 'pessoa', 'pessoas')}</span></div>
+    <ul class="as-lista" style="max-height:none">${ps.map((p) => `<li><span class="as-l1"><b>${esc(p.nome)}</b></span></li>`).join('')}</ul>`).join('') : '';
   // Parcial pago sem a Mata: conta como pago, mas o valor pode estar faltando; o root confere.
   const semMata = noCadastro.filter((p) => !p.dinheiro && !(p.cobrancas || []).some((c) => c.sinal || (c.tipo === 'integral' && c.status === 'pago'))
     && (p.cobrancas || []).some((c) => c.tipo === 'parcial' && c.status === 'pago')).sort(porNome);
@@ -226,7 +228,7 @@ function rootFesta(F, todas, rotGrupo, porNome) {
     ${F.completo ? '' : '<p class="muted" style="margin:0;font-size:.85rem">Ainda lendo o ASAAS: as listas podem mudar.</p>'}
     ${semMata.length ? `<p class="muted" style="margin:0;font-size:.85rem">⚠️ Pagaram o Parcial sem a Oferenda Mata (não entram nas listas): ${esc(semMata.map((p) => p.nome).join(', '))}.</p>` : ''}
     ${mataFora ? `<p class="muted" style="margin:0;font-size:.85rem">⚠️ Fora do cadastro com a Mata paga e sem o Parcial (não entram): ${mataFora}.</p>` : ''}` : ''}
-    ${lista?.length ? `<ul class="as-lista">${lista.join('')}</ul>` : ''}
+    ${pagos?.length ? `<ul class="as-lista">${pagos.join('')}</ul>` : ''}${faltam}
     <div class="cp-bts"><button type="button" class="btn primary" data-act="festafaltantes">Verificar faltantes</button></div></div>`;
 }
 
