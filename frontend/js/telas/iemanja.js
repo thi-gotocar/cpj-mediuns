@@ -250,12 +250,16 @@ const dadosPessoas = (ev, g) => ({ titulo: `${ev.nome} · ${nomeGrupo(g)}`, data
   ...(ui.comStatus ? { rotulo: 'PESSOAS DO GRUPO · PAGAMENTO DA FESTA' } : {}),
   listas: porListaIemanja(g.membros).map(([lista, ms]) => [lista, ms.map(nomeImg)]) });
 
-// Imagem do bloco Pessoas do grupo: Vai / Não vai / sem confirmação, o aviso de quem não vai com item pendente e os itens
-// de cada pessoa (✓ = entregue). Sem a situação da festa.
-const respostaImg = (g, m) => {
-  if (m.vai === true) return [['Vai', true]];
-  if (m.vai == null) return [['Sem confirmação', false]];
-  return [['Não vai', false, '#b3322e'], ...(itensPendentes(g.itens, m.chave).length ? [['Item pendente', false, '#b3322e']] : [])];
+// Imagem do bloco Pessoas do grupo, separada por resposta (Vai / Não vai / Não respondeu): o aviso de quem não vai com
+// item pendente, o pagamento da festa (como na tela: quem não vai só mostra se pagou) e os itens de cada pessoa (✓ = entregue).
+const RESPOSTAS_IMG = [['Vai', true], ['Não vai', false], ['Não respondeu', null]];
+const statusImg = (g, m) => {
+  const s = sitFesta(m.chave);
+  const st = [
+    ...(m.vai === false && itensPendentes(g.itens, m.chave).length ? [['Item pendente', false, '#b3322e']] : []),
+    ...(STATUS_IMG[s] && (m.vai !== false || s === 'pago') ? [[`Festa: ${STATUS_IMG[s]}`, s === 'pago']] : []),
+  ];
+  return st.length ? st : undefined;
 };
 const itensImg = (g, m) => g.itens.flatMap((i) => {
   const d = i.doacoes.find((x) => x.chave === m.chave);
@@ -263,7 +267,8 @@ const itensImg = (g, m) => g.itens.flatMap((i) => {
 });
 const dadosPresenca = (ev, g) => ({ todos: g.itens.filter((i) => i.todos).map((i) => `${qtdAntes(i.quantidade, i.unidade)} ${i.nome}${i.entregue ? ' ✓' : ''}`),
   titulo: `${ev.nome} · ${nomeGrupo(g)}`, data: ev.data, responsavel: g.responsavel, rotulo: 'PESSOAS DO GRUPO · PRESENÇA',
-  listas: porListaIemanja(g.membros).map(([lista, ms]) => [lista, ms.map((m) => ({ nome: m.nome, status: respostaImg(g, m), itens: itensImg(g, m) }))]) });
+  listas: RESPOSTAS_IMG.map(([titulo, vai]) => [titulo, g.membros.filter((m) => (m.vai ?? null) === vai)
+    .map((m) => ({ nome: m.nome, status: statusImg(g, m), itens: itensImg(g, m) }))]).filter(([, ps]) => ps.length) });
 
 // ---------- Listas de todas as oferendas — uma imagem por grupo, compartilhadas de uma vez ----------
 // tipo 'pessoas' (Lista de pessoas) ou 'itens' (Lista de itens). As imagens são feitas quando a janela abre:
