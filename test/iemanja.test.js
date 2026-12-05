@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sortearIemanja, pctItens, nomeGrupoValido, listasDoSorteio, porListaIemanja, itensNoNome } from '../shared/iemanja.js';
+import { sortearIemanja, pctItens, nomeGrupoValido, listasDoSorteio, porListaIemanja, itensPendentes } from '../shared/iemanja.js';
 import { abasOcultas, temAbaPublica, porCategoria, textoOferenda } from '../shared/oferendas.js';
 import { ligacao } from '../api/_lib/festaIemanja.js';
 
@@ -98,8 +98,8 @@ test('festa: ligação pelo CPF ou pelo nome, nunca pelo nome com CPF diferente'
   assert.deepEqual(de('João Carlos Lima', 'outro'), ['p:2', 'nome']);
 });
 
-test('iemanjá: itens no nome da pessoa — só o que ela assumiu, não o item de todos', () => {
-  const itens = [{ id: 1, doacoes: [{ chave: 'p:1' }] }, { id: 2, todos: true, doacoes: [] }, { id: 3, doacoes: [{ chave: 'p:2' }] }];
-  assert.deepEqual(itensNoNome(itens, 'p:1').map((i) => i.id), [1]);
-  assert.deepEqual(itensNoNome(itens, 'p:9'), []);
+test('iemanjá: itens pendentes da pessoa — só o assumido e não entregue, sem o item de todos', () => {
+  const itens = [{ id: 1, doacoes: [{ chave: 'p:1' }] }, { id: 2, todos: true, doacoes: [] }, { id: 3, doacoes: [{ chave: 'p:2' }] }, { id: 4, entregue: true, doacoes: [{ chave: 'p:1' }] }];
+  assert.deepEqual(itensPendentes(itens, 'p:1').map((i) => i.id), [1]);
+  assert.deepEqual(itensPendentes(itens, 'p:9'), []);
 });

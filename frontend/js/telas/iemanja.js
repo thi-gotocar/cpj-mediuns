@@ -3,7 +3,7 @@
 import { estado, avisar, acaoIemanja } from '../estado.js';
 import { esc, toast, baixar, podeCompartilharImagem, compartilharImagem } from '../util.js';
 import { ORIXAS } from '/shared/regras.js';
-import { NOMES_ENTIDADES, LISTA_CURIMBA, porListaIemanja, itensNoNome } from '/shared/iemanja.js';
+import { NOMES_ENTIDADES, LISTA_CURIMBA, porListaIemanja, itensPendentes } from '/shared/iemanja.js';
 import { gerarImagemPessoas, gerarImagemOferenda, gerarImagemResumo } from '../imagemOferenda.js';
 import { dataBR, faixaPct, textoEntrega, qtdTxt, qtdAntes, situacao, arred, passoLevar, responsaveisItem } from '/shared/oferendas.js';
 import { U, Dia, camposItem, listaItens, textoCompartilhar, blocoDetalhes, salvarDetalhes } from './oferendaComum.js';
@@ -71,11 +71,11 @@ function blocoPessoas(g, ev, adm) {
   const eu = estado.iemanja.eu?.chave;
   // Admin: borda verde-limão em quem já escolheu item para levar nesta oferenda; vermelha em quem ainda não tem.
   const temItem = (m) => temItemNo(g, m.chave);
-  // ❗ cheio em quem não vai e tem item no nome; só o contorno em quem ainda não confirmou (evento em andamento).
+  // ❗ só em quem tem item pendente: cheio se não vai; só o contorno se ainda não confirmou.
   const alerta = (m) => {
-    const semResposta = m.vai == null && !ev.encerradoEm;
-    if (!semResposta && !(m.vai === false && itensNoNome(g.itens, m.chave).length)) return '';
-    const rotulo = semResposta ? 'ainda não confirmou' : 'não vai e tem item no nome';
+    const semResposta = m.vai == null;
+    if (m.vai === true || !itensPendentes(g.itens, m.chave).length) return '';
+    const rotulo = semResposta ? 'ainda não confirmou e tem item pendente' : 'não vai e tem item pendente';
     return `<button class="iem-alerta${semResposta ? ' sem-resposta' : ''}" data-act="iemalerta" data-g="${g.id}" data-c="${esc(m.chave)}" aria-label="${esc(m.nome)} ${rotulo}: ver detalhes" title="Ver detalhes">!</button>`;
   };
   // Quem não vai não mostra a pendência da festa (o Pago continua).
@@ -250,14 +250,20 @@ const dadosPessoas = (ev, g) => ({ titulo: `${ev.nome} · ${nomeGrupo(g)}`, data
   ...(ui.comStatus ? { rotulo: 'PESSOAS DO GRUPO · PAGAMENTO DA FESTA' } : {}),
   listas: porListaIemanja(g.membros).map(([lista, ms]) => [lista, ms.map(nomeImg)]) });
 
-// Imagem do bloco Pessoas do grupo: Vai / Não vai / sem confirmação e o aviso de quem não vai com item. Sem a situação da festa.
+// Imagem do bloco Pessoas do grupo: Vai / Não vai / sem confirmação, o aviso de quem não vai com item pendente e os itens
+// de cada pessoa (✓ = entregue). Sem a situação da festa.
 const respostaImg = (g, m) => {
   if (m.vai === true) return [['Vai', true]];
   if (m.vai == null) return [['Sem confirmação', false]];
-  return [['Não vai', false, '#b3322e'], ...(itensNoNome(g.itens, m.chave).length ? [['Tem item no nome', false, '#b3322e']] : [])];
+  return [['Não vai', false, '#b3322e'], ...(itensPendentes(g.itens, m.chave).length ? [['Item pendente', false, '#b3322e']] : [])];
 };
-const dadosPresenca = (ev, g) => ({ titulo: `${ev.nome} · ${nomeGrupo(g)}`, data: ev.data, responsavel: g.responsavel, rotulo: 'PESSOAS DO GRUPO · PRESENÇA',
-  listas: porListaIemanja(g.membros).map(([lista, ms]) => [lista, ms.map((m) => ({ nome: m.nome, status: respostaImg(g, m) }))]) });
+const itensImg = (g, m) => g.itens.flatMap((i) => {
+  const d = i.doacoes.find((x) => x.chave === m.chave);
+  return d ? [`${qtdAntes(d.quantidade, i.unidade)} ${i.nome}${i.entregue ? ' ✓' : ''}`] : [];
+});
+const dadosPresenca = (ev, g) => ({ todos: g.itens.filter((i) => i.todos).map((i) => `${qtdAntes(i.quantidade, i.unidade)} ${i.nome}${i.entregue ? ' ✓' : ''}`),
+  titulo: `${ev.nome} · ${nomeGrupo(g)}`, data: ev.data, responsavel: g.responsavel, rotulo: 'PESSOAS DO GRUPO · PRESENÇA',
+  listas: porListaIemanja(g.membros).map(([lista, ms]) => [lista, ms.map((m) => ({ nome: m.nome, status: respostaImg(g, m), itens: itensImg(g, m) }))]) });
 
 // ---------- Listas de todas as oferendas — uma imagem por grupo, compartilhadas de uma vez ----------
 // tipo 'pessoas' (Lista de pessoas) ou 'itens' (Lista de itens). As imagens são feitas quando a janela abre:
@@ -618,8 +624,8 @@ function textosJanela(j) {
     if (!m) return null;
     const quem = `<b>${esc(m.nome)}</b>`;
     if (j.v === null) return ['Limpar a resposta?', `${quem} volta a ficar sem resposta.`, 'Limpar', 'primary', 'Cancelar'];
-    const itens = j.v ? [] : itensNoNome(g.itens, m.chave);
-    const aviso = itens.length ? `<br><span class="muted">❗ Tem item no nome: ${itens.map((i) => esc(i.nome)).join(', ')}.</span>` : '';
+    const itens = j.v ? [] : itensPendentes(g.itens, m.chave);
+    const aviso = itens.length ? `<br><span class="muted">❗ Item pendente: ${itens.map((i) => esc(i.nome)).join(', ')}.</span>` : '';
     return [j.v ? 'Confirmar: vai?' : 'Confirmar: não vai?', `Marcar ${quem} como <b>${j.v ? 'Vai' : 'Não vai'}</b>?${aviso}`, j.v ? 'Vai' : 'Não vai', j.v ? 'primary' : 'danger', 'Cancelar'];
   }
   if (j.t === 'retirar') {
@@ -639,16 +645,16 @@ function janela() {
     <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-act="iemjanelanao">${voltar}</button><button class="btn ${cor}" data-act="iemjanelasim">${bt}</button></div></div></div>`;
 }
 
-// ❗: a situação da pessoa (não vai ou sem resposta) e os itens no nome dela.
+// ❗: a situação da pessoa (não vai ou sem resposta) e os itens pendentes dela.
 function janelaAlerta() {
   const g = ui.alerta && eventoAberto()?.grupos.find((x) => x.id === ui.alerta.g);
   const m = g?.membros.find((x) => x.chave === ui.alerta.c);
   if (!m) return '';
-  const itens = itensNoNome(g.itens, m.chave).map((i) => `<li><b>${qtdAntes(i.doacoes.find((d) => d.chave === m.chave).quantidade, i.unidade)}</b> ${esc(i.nome)}${i.entregue ? ' <span class="muted">· entregue</span>' : ''}</li>`).join('');
+  const itens = itensPendentes(g.itens, m.chave).map((i) => `<li><b>${qtdAntes(i.doacoes.find((d) => d.chave === m.chave).quantidade, i.unidade)}</b> ${esc(i.nome)}</li>`).join('');
   const semResposta = m.vai == null;
   return `<div class="modal-fundo" role="dialog" aria-modal="true" aria-labelledby="iem-al-t"><div class="modal">
-    <h3 id="iem-al-t">${semResposta ? 'Sem confirmação' : 'Itens no nome'}</h3><p style="margin:0"><b>${esc(m.nome)}</b> ${semResposta ? 'ainda não confirmou se vai' : `está como <b>${m.vai ? 'Vai' : 'Não vai'}</b>`}.</p>
-    ${itens ? `<ul style="margin:0">${itens}</ul>` : '<p class="muted" style="margin:0">Nenhum item no nome.</p>'}
+    <h3 id="iem-al-t">${semResposta ? 'Sem confirmação' : 'Item pendente'}</h3><p style="margin:0"><b>${esc(m.nome)}</b> ${semResposta ? 'ainda não confirmou se vai' : `está como <b>${m.vai ? 'Vai' : 'Não vai'}</b>`}.</p>
+    ${itens ? `<ul style="margin:0">${itens}</ul>` : '<p class="muted" style="margin:0">Nenhum item pendente.</p>'}
     <div class="row" style="justify-content:flex-end"><button class="btn" data-act="iemalertafechar">Fechar</button></div></div></div>`;
 }
 

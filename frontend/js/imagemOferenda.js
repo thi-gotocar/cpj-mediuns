@@ -150,7 +150,7 @@ function cortar(ctx, t, max) {
 }
 
 // Pessoas de um grupo, separadas por lista (Corrente, Curimba, turmas): um cartão por lista, nomes em duas colunas.
-// g: { titulo, data, responsavel, rotulo?, listas: [[nomeDaLista, [nome | { nome, status: [[texto, ok, cor?]] }]]] }
+// g: { titulo, data, responsavel, rotulo?, listas: [[nomeDaLista, [nome | { nome, status: [[texto, ok, cor?]], itens?: [texto] }]]], todos?: [texto] }
 // Com status (transporte), cada nome ganha uma linha pequena: verde quando ok, amarela quando falta.
 function desenharPessoas(ctx, g, pintar) {
   const fonte = fonteDe(ctx);
@@ -162,12 +162,15 @@ function desenharPessoas(ctx, g, pintar) {
   const COL = (CW - 36 - GAP) / 2;
   const LH = 27;
   const SL = 20;   // linha do status
+  const IL = 20;   // linha de item
   g.listas.forEach(([lista, nomesBrutos]) => {
     const nomes = nomesBrutos.map((n) => (typeof n === 'string' ? { nome: n } : n));
     fonte(500, 19);
     // Cada nome ocupa as linhas que precisar na coluna; a linha da tabela tem a altura do maior dos dois.
     const linhas = nomes.map((n) => quebrar(ctx, n.nome, COL - 16));
-    const alto = (k) => (linhas[k] ? linhas[k].length * LH + (nomes[k].status ? SL : 0) : 0);
+    fonte(400, 15);
+    const itens = nomes.map((n) => (n.itens || []).flatMap((t) => quebrar(ctx, t, COL - 16)));
+    const alto = (k) => (linhas[k] ? linhas[k].length * LH + (nomes[k].status ? SL : 0) + itens[k].length * IL : 0);
     const alturas = [];
     for (let k = 0; k < linhas.length; k += 2) alturas.push(Math.max(alto(k), alto(k + 1)) + 8);
     const h = 18 + 30 + alturas.reduce((s, a) => s + a, 0) + 10;
@@ -203,12 +206,32 @@ function desenharPessoas(ctx, g, pintar) {
             });
             fonte(500, 19);
           }
+          const it = itens[r * 2 + c];
+          if (it.length) {
+            fonte(400, 15); ctx.fillStyle = C.muted;
+            it.forEach((l, k) => ctx.fillText(l, xc + 16, yy + ls.length * LH + (st ? SL : 0) - 2 + k * IL));
+            fonte(500, 19);
+          }
         });
         yy += a;
       });
     }
     y += h + 12;
   });
+  // Itens de Todos do grupo: um cartão só, em vez de repetir em cada nome.
+  if (g.todos?.length) {
+    fonte(500, 17);
+    const ls = g.todos.flatMap((t) => quebrar(ctx, t, CW - 36));
+    const h = 16 + 32 + ls.length * 24 + 12;
+    if (pintar) {
+      ctx.fillStyle = C.card; ctx.strokeStyle = C.line; ctx.lineWidth = 1;
+      caixa(ctx, P, y, CW, h, 12); ctx.fill(); ctx.stroke();
+      fonte(700, 15); ctx.fillStyle = C.accent; espacado(ctx, '2px'); ctx.fillText('TODOS DO GRUPO', P + 18, y + 16); espacado(ctx, '0px');
+      fonte(500, 17); ctx.fillStyle = C.ink;
+      ls.forEach((l, k) => ctx.fillText(l, P + 18, y + 48 + k * 24));
+    }
+    y += h + 12;
+  }
   return y + P - 12;
 }
 

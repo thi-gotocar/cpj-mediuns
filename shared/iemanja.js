@@ -18,8 +18,8 @@ export function listasDoSorteio(listas, turmas) {
 
 export const pctItens = (itens) => percentualDoado({ itens });
 
-// Itens do grupo que a pessoa assumiu (item de Todos do grupo não está no nome de ninguém).
-export const itensNoNome = (itens, chave) => (itens || []).filter((i) => i.doacoes.some((d) => d.chave === chave));
+// Itens do grupo que a pessoa assumiu e ainda não foram entregues (item de Todos do grupo não está no nome de ninguém).
+export const itensPendentes = (itens, chave) => (itens || []).filter((i) => !i.entregue && i.doacoes.some((d) => d.chave === chave));
 
 // Pessoas do grupo separadas pela lista de cada uma (vem do banco): Corrente, Curimba, as turmas em ordem de nome
 // e "Alunos sem turma" no fim. Só as listas com alguém. Sem lista conta como Corrente.
