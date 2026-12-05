@@ -13,13 +13,13 @@ const R = (v) => reais(centavos(v));
 const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 
-// aberto: bloco aberto em cada lugar (no Financeiro começa aberto; na sub-aba Iemanjá, minimizado, só com o status da pessoa
-// e o botão de pagar); festaSel: grupo → quadradinho aberto; festaCfg: Período e descrições aberto
+// aberto: bloco aberto em cada lugar (minimizado, na sub-aba Iemanjá, só com o status da pessoa e o botão de pagar; para o
+// root, na sub-aba, começa aberto: null = não tocou); festaSel: grupo → quadradinho aberto; festaCfg: Período e descrições aberto
 // festaSinal: lista aberta do quadrado da Oferenda Mata ('pagos', 'estornados' ou null); festaDin: Pagos em dinheiro aberto
-const ui = { aberto: { financeiro: false, iemanja: false }, festaSel: {}, festaCfg: false, festaSinal: null, festaDin: false, rootSel: null, faltantes: false };   // rootSel e faltantes: visão do admin root
+const ui = { aberto: { financeiro: false, iemanja: null }, festaSel: {}, festaCfg: false, festaSinal: null, festaDin: false, rootSel: null, porGrupo: false };   // rootSel e porGrupo: visão do root na sub-aba Iemanjá
 // fluxo: Mapa do fluxo (só o root): aberto, dados do servidor, etapa aberta e se está carregando.
 const fluxo = { aberto: false, dados: null, sel: null, carregando: false, erro: '' };
-export function limpar() { ui.aberto.financeiro = false; ui.festaSel = {}; ui.festaCfg = false; ui.festaSinal = null; ui.festaDin = false; ui.rootSel = null; ui.faltantes = false; fluxo.aberto = false; fluxo.dados = null; fluxo.sel = null; fluxo.erro = ''; }
+export function limpar() { ui.aberto.financeiro = false; ui.festaSel = {}; ui.festaCfg = false; ui.festaSinal = null; ui.festaDin = false; ui.rootSel = null; ui.porGrupo = false; fluxo.aberto = false; fluxo.dados = null; fluxo.sel = null; fluxo.erro = ''; }
 
 // 🔎 Mapa do fluxo (root): um quadradinho por etapa, da leitura do ASAAS até a situação de cada pessoa; tocar mostra os itens.
 // "Comparar com o ASAAS agora" relê os clientes das cobranças (sem guardar) e marca o que difere do que o app guarda.
@@ -155,6 +155,8 @@ async function marcarDinheiro(chave, pago) {
       p.situacao = pago || cs.some((c) => c.status === 'pago' && !c.sinal) ? 'pago' : cs.some((c) => c.sinal) ? 'diferenca'
         : cs.some((c) => c.status === 'pendente') ? 'pendente' : 'sem';
     }
+    // Leitura em andamento traria a marca antiga: começa outra, e a que está no ar é descartada.
+    if (estado.festa?.atualizando) carregarFesta();
     toast(pago ? `${p?.nome || 'Pessoa'} marcada como paga em dinheiro.` : `${p?.nome || 'Pessoa'} saiu dos pagos em dinheiro.`);
     avisar();
   } catch (e) { toast(e.message); }
@@ -199,38 +201,53 @@ function pagarFesta(F) {
     <p class="muted" style="margin:0;font-size:.85rem">Abre a página do ASAAS: preencha o nome e o mesmo CPF do seu Perfil e escolha como pagar. O ASAAS gera a sua cobrança; em até 10 minutos ela aparece aqui como pendente e, depois de paga, como pago.</p></div>`;
 }
 
-// Sub-aba Iemanjá, só o admin root: as cobranças pagas de cada link (Parcial, Total e Oferenda Mata) e, depois de
-// "Verificar faltantes", quem do cadastro deve: o Parcial (pagou a Mata e não pagou o resto) ou o Total (não pagou nada).
-// Quem foi marcado como pago em dinheiro não deve.
+// Sub-aba Iemanjá, só o admin root: um bloco no topo com as cobranças pagas de cada link (Parcial, Total e Oferenda Mata)
+// e a situação das pessoas: Mata já pagou tudo, quem deve o Parcial (pagou a Mata e não pagou o resto), quem deve o Total
+// (não pagou nada; pago em dinheiro não deve) e os estornados da Mata. Para o root, substitui os quadrados "Oferenda".
 const PAGOS_Q = [['parcial', 'Pagamento parcial', 'parcial'], ['total', 'Pagamento total', 'integral'], ['mata', 'Pagamento Mata', 'sinal']];
-function rootFesta(F, todas, rotGrupo, porNome) {
-  if (!F.root) return '';
+// [chave na tela, lista de cardFesta, rótulo, cor]
+const SITUACAO_Q = [['pagoTotal', 'pagoTotal', 'Mata: já pagou tudo', 'as-q-ok'], ['devemParcial', 'faltaParcial', 'Devem parcial', 'as-q-est'],
+  ['devemTotal', 'naoPagou', 'Devem total', 'as-q-pend'], ['estornados', 'estornados', 'Mata: estornados', 'as-q-atr']];
+function rootFesta(F, { todas, listas, textoSinal, rotGrupo, porNome, consultado }) {
   const noCadastro = todas.filter((p) => p.grupo !== 'fora');
   const pagas = Object.fromEntries(PAGOS_Q.map(([k, , tipo]) => [k, todas.flatMap((p) => (p.cobrancas || [])
     .filter((c) => c.tipo === tipo && c.status === 'pago').map((c) => ({ p, c }))).sort((a, b) => porNome(a.p, b.p))]));
-  const devem = {
-    devemParcial: noCadastro.filter((p) => p.situacao === 'diferenca').sort(porNome),
-    devemTotal: noCadastro.filter((p) => p.situacao !== 'pago' && !(p.cobrancas || []).some((c) => c.sinal)).sort(porNome),
-  };
   const quadro = (k, rot, n, cls) => `<button type="button" class="pf-of-total ${cls}${ui.rootSel === k ? ' selecionado' : ''}" data-act="festaroot" data-k="${k}" aria-expanded="${ui.rootSel === k}" ${n ? '' : 'disabled'}><b>${n}</b><span>${rot}</span></button>`;
-  const pagos = pagas[ui.rootSel]?.map(({ p, c }) => `<li><span class="as-l1"><b>${esc(p.nome)}</b><span class="muted">${esc(rotGrupo(p))}</span></span><span class="as-l2 muted">${R(c.valor)}${c.pagoEm ? ' · pago ' + data(c.pagoEm) : ''}${c.link ? ` · <a href="${esc(c.link)}" target="_blank" rel="noopener">fatura</a>` : ''}</span></li>`);
-  // Quem deve, separado pelos grupos do cadastro (Corrente e cada turma).
-  const faltam = ui.faltantes && devem[ui.rootSel] ? gruposFesta(devem[ui.rootSel]).filter(([, , ps]) => ps.length)
+  const pagos = pagas[ui.rootSel]?.map(({ p, c }) => `<li><span class="as-l1"><b>${esc(p.nome)}</b><span class="muted">${esc(rotGrupo(p))}</span></span><span class="as-l2 muted">${R(c.valor)}${c.pagoEm ? ' · pago ' + data(c.pagoEm) : ''}${c.peloNome ? ' · só pelo nome' : ''}${c.link ? ` · <a href="${esc(c.link)}" target="_blank" rel="noopener">fatura</a>` : ''}</span></li>`);
+  // A lista de uma situação, separada pelos grupos do cadastro, com as cobranças de cada um e o envio pelo WhatsApp.
+  const sel = SITUACAO_Q.find(([k]) => k === ui.rootSel);
+  const doGrupo = sel && listas[sel[1]].length ? `${gruposFesta(listas[sel[1]]).filter(([, , ps]) => ps.length)
     .map(([, rot, ps]) => `<div class="as-grupo-h"><b>${esc(rot)}</b><span class="muted">${plural(ps.length, 'pessoa', 'pessoas')}</span></div>
-    <ul class="as-lista" style="max-height:none">${ps.map((p) => `<li><span class="as-l1"><b>${esc(p.nome)}</b></span></li>`).join('')}</ul>`).join('') : '';
+    <ul class="as-lista" style="max-height:none">${ps.map(linhaFesta).join('')}</ul>`).join('')}
+    <div class="cp-bts">${linkWhats(textoSinal(sel[1], sel[2]), 'Enviar esta lista')}</div>` : '';
   // Parcial pago sem a Mata: conta como pago, mas o valor pode estar faltando; o root confere.
   const semMata = noCadastro.filter((p) => !p.dinheiro && !(p.cobrancas || []).some((c) => c.sinal || (c.tipo === 'integral' && c.status === 'pago'))
     && (p.cobrancas || []).some((c) => c.tipo === 'parcial' && c.status === 'pago')).sort(porNome);
+  // Dois pagamentos no mesmo link (o link do ASAAS aceita quantos vierem) e quem foi ligado sem o CPF: o root confere.
+  const emDobro = [...noCadastro].sort(porNome).flatMap((p) => PAGOS_Q.flatMap(([, rot, tipo]) => {
+    const n = (p.cobrancas || []).filter((c) => c.tipo === tipo && c.status === 'pago').length;
+    return n > 1 ? [`${p.nome} (${n}× ${rot})`] : [];
+  }));
+  const peloNome = noCadastro.filter((p) => (p.cobrancas || []).some((c) => c.peloNome)).sort(porNome);
   const mataFora = todas.filter((p) => p.grupo === 'fora' && p.situacao === 'diferenca').length;
+  const nota = (t) => `<p class="muted" style="margin:0;font-size:.85rem">${t}</p>`;
+  const aviso = F.atualizando || F.falhou;
   return `<div class="as-grupo"><div class="as-grupo-h"><b>Admin root</b><span class="muted">cobranças pagas</span></div>
+    ${aviso ? nota(consultado) : ''}
     <div class="pf-of-totais as-quadros tres">${PAGOS_Q.map(([k, rot]) => quadro(k, rot, pagas[k].length, 'as-q-ok')).join('')}</div>
-    ${ui.faltantes ? `<div class="pf-of-totais as-quadros dois">${quadro('devemParcial', 'Devem parcial', devem.devemParcial.length, 'as-q-est')}${quadro('devemTotal', 'Devem total', devem.devemTotal.length, 'as-q-pend')}</div>
-    ${F.completo ? '' : '<p class="muted" style="margin:0;font-size:.85rem">Ainda lendo o ASAAS: as listas podem mudar.</p>'}
-    ${semMata.length ? `<p class="muted" style="margin:0;font-size:.85rem">⚠️ Pagaram o Parcial sem a Oferenda Mata (não entram nas listas): ${esc(semMata.map((p) => p.nome).join(', '))}.</p>` : ''}
-    ${mataFora ? `<p class="muted" style="margin:0;font-size:.85rem">⚠️ Fora do cadastro com a Mata paga e sem o Parcial (não entram): ${mataFora}.</p>` : ''}` : ''}
-    ${pagos?.length ? `<ul class="as-lista">${pagos.join('')}</ul>` : ''}${faltam}
-    <div class="cp-bts"><button type="button" class="btn primary" data-act="festafaltantes">Verificar faltantes</button></div></div>`;
+    ${pagos?.length ? `<ul class="as-lista">${pagos.join('')}</ul>` : ''}
+    <div class="as-grupo-h"><b>Pessoas</b><span class="muted">${plural(F.sinal || 0, 'pagou', 'pagaram')} a Mata</span></div>
+    <div class="pf-of-totais as-quadros">${SITUACAO_Q.map(([k, l, rot, cls]) => quadro(k, rot, listas[l].length, cls)).join('')}</div>
+    ${doGrupo}
+    ${emDobro.length ? nota(`⚠️ Pagaram mais de uma vez no mesmo link: ${esc(emDobro.join(', '))}.`) : ''}
+    ${peloNome.length ? nota(`⚠️ Ligados só pelo nome (confira o CPF na aba Thi): ${esc(peloNome.map((p) => p.nome).join(', '))}.`) : ''}
+    ${semMata.length ? nota(`⚠️ Pagaram o Parcial sem a Oferenda Mata (não entram nas listas): ${esc(semMata.map((p) => p.nome).join(', '))}.`) : ''}
+    ${mataFora ? nota(`⚠️ Fora do cadastro com a Mata paga e sem o Parcial (não entram): ${mataFora}.`) : ''}
+    <div class="cp-bts"><button type="button" class="btn primary" data-act="festaatualizar" ${F.atualizando ? 'disabled' : ''}><span aria-hidden="true">↻</span> ${F.atualizando ? 'Atualizando…' : 'Verificar faltantes'}</button></div>
+    ${aviso ? '' : nota(consultado)}</div>`;
 }
+
+const abertoEm = (onde, F) => ui.aberto[onde] ?? (onde === 'iemanja' && !!F?.root);
 
 // onde: 'financeiro' (bloco ADMIN FINANCEIRO, com o interruptor e o Período e descrições) ou 'iemanja' (sub-aba Iemanjá das
 // Oferendas, para todos). Quem não é admin recebe do servidor só nome, grupo, turma e situação.
@@ -242,11 +259,14 @@ export function cardFesta(onde) {
   const card = fin ? 'card adm adm-financeiro' : 'card';
   const titulo = '<h2><span aria-hidden="true">🌊</span> Festa de Iemanjá</h2>';
   if (F === null) { carregarFesta(); estado.festa = undefined; }
+  // Veio guardada e vencida (pela aba Geral): mostra e busca a nova.
+  else if (F?.velha) { estado.festa = { ...F, velha: false, atualizando: true }; carregarFesta(); }
   if (!F) return `<div class="${card}"><div class="grp-h">${titulo}</div><p class="muted" style="margin:0">Consultando…</p></div>`;
   if (F.erro) return `<div class="${card}"><div class="grp-h">${titulo}</div><p class="erro">${esc(F.erro)}</p><button class="btn" data-act="festaatualizar">Tentar de novo</button></div>`;
   // Desligada: quem não é admin vê só o botão de pagar (se houver); o admin vê o aviso (e, no Financeiro, o interruptor).
   if (F.desligado && !F.admin) return fin || !pagarFesta(F) ? '' : `<div class="${card}"><div class="grp-h">${titulo}</div>${pagarFesta(F)}</div>`;
-  const aberto = ui.aberto[onde];
+  const aberto = abertoEm(onde, F);
+  const root = !fin && !!F.root;
   const dobra = (resumo) => `<button class="grp-h dobra" data-act="festadobrar" data-onde="${onde}" aria-expanded="${aberto}">${titulo}
     <span class="count">${resumo} <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>`;
   // Minimizado: no Financeiro, só o cabeçalho; na sub-aba Iemanjá, também o status da pessoa e o botão de pagar.
@@ -281,10 +301,7 @@ export function cardFesta(onde) {
     ['naoPagou', 'Oferenda: não pagou', 'as-q-pend'],
     ['estornados', 'Oferenda: estornados', 'as-q-atr'],
   ];
-  const textoSinal = (k) => [`*Festa de Iemanjá* · ${k === 'pagoTotal' ? 'Oferenda: já pagou tudo'
-    : k === 'faltaParcial' ? 'Oferenda: falta parcial'
-      : k === 'naoPagou' ? 'Oferenda: não pagou'
-        : 'Oferenda: estornados'} (${listas[k].length})`,
+  const textoSinal = (k, titulo = QS.find(([q]) => q === k)[1]) => [`*Festa de Iemanjá* · ${titulo} (${listas[k].length})`,
     ...listas[k].map((p) => `• ${p.nome} (${rotGrupo(p)})${k === 'pagoTotal' ? ' — diferença paga'
       : k === 'faltaParcial' ? ' — falta a diferença'
         : k === 'naoPagou' ? ` — ${txtNaoPagou(p)}`
@@ -294,16 +311,33 @@ export function cardFesta(onde) {
     <p class="muted" style="margin:0;font-size:.85rem">Pagaram a Oferenda Mata: ${F.sinal || 0}. Estornados: ${F.estornados || 0}.</p>
     ${abertaSinal ? `<ul class="as-lista">${listas[abertaSinal].map((p) => linhaFesta(p).replace('<span class="as-l2', `<span class="as-l2 muted">${esc(rotGrupo(p))}</span><span class="as-l2`)).join('')}</ul>
     <div class="cp-bts">${linkWhats(textoSinal(abertaSinal), 'Enviar esta lista')}</div>` : ''}` : '';
+  const avisos = (F.avisos || []).map((a) => `<p class="muted" style="margin:0">${esc(a)}</p>`).join('');
+  const porGrupo = `<div class="as-grupos">${grupos.map(([g, rot, ps]) => grupoFesta(F, g, rot, ps)).join('')}</div>`;
+  const lidaEm = F.atualizadoEm ? quando(F.atualizadoEm) : '';
+  const consultado = F.falhou ? `⚠️ Não deu para atualizar: ${esc(F.falhou)} Os números são da leitura de ${lidaEm}.`
+    : F.atualizando && F.completo ? `Atualizando… os números são da leitura de ${lidaEm}.` : `${lendo ? `Lendo o ASAAS… cobranças até ${data(F.varridoAte || F.periodo.de)}.` : F.atualizadoEm ? `Consultado ${quando(F.atualizadoEm)}${F.completo ? '' : ' (ainda lendo o ASAAS)'}.` : 'Ainda não consultado no ASAAS.'}${fin ? '' : ` Pagamentos dos links da festa feitos de ${data(F.periodo.de)} a ${data(F.periodo.ate)}.`}`;
+  // Root na sub-aba Iemanjá: o bloco do admin primeiro; os quadradinhos por grupo ficam recolhidos.
+  if (root) {
+    return `<div class="${card}">${cab}
+    ${avisos}
+    ${rootFesta(F, { todas, listas, textoSinal, rotGrupo, porNome, consultado })}
+    ${pagarFesta(F)}
+    <div class="as-sub"><button type="button" class="as-sub-h" data-act="festaporgrupo" aria-expanded="${ui.porGrupo}"><b>👥 Por grupo: pago, diferença, pendente e sem link</b>
+      <span class="as-sub-x"><span class="seta" aria-hidden="true">${ui.porGrupo ? '▾' : '▸'}</span></span></button>
+    ${ui.porGrupo ? `<div class="as-sub-c" style="padding-top:10px">${porGrupo}</div>` : ''}</div>
+    ${dinheiroFesta(F)}
+    <div class="cp-bts">${linkWhats(textoResumo(F, grupos), 'Enviar resumo')}</div>
+    ${swGeral(F)}</div>`;
+  }
   return `<div class="${card}">${cab}
     ${fin ? '' : pagarFesta(F)}
-    ${(F.avisos || []).map((a) => `<p class="muted" style="margin:0">${esc(a)}</p>`).join('')}
-    ${fin ? '' : rootFesta(F, todas, rotGrupo, porNome)}
+    ${avisos}
     ${sinal}
-    <div class="as-grupos">${grupos.map(([g, rot, ps]) => grupoFesta(F, g, rot, ps)).join('')}</div>
+    ${porGrupo}
     ${dinheiroFesta(F)}
     ${fin ? fluxoFesta(F) : ''}
-    <p class="muted" style="margin:0;font-size:.85rem">${lendo ? `Lendo o ASAAS… cobranças até ${data(F.varridoAte || F.periodo.de)}.` : F.atualizadoEm ? `Consultado ${quando(F.atualizadoEm)}${F.completo ? '' : ' (ainda lendo o ASAAS)'}.` : 'Ainda não consultado no ASAAS.'}${fin ? '' : ` Pagamentos dos links da festa feitos de ${data(F.periodo.de)} a ${data(F.periodo.ate)}.`}</p>
-    <div class="cp-bts"><button class="btn" data-act="festaatualizar"><span aria-hidden="true">↻</span> Atualizar</button>${linkWhats(textoResumo(F, grupos), 'Enviar resumo')}</div>
+    <p class="muted" style="margin:0;font-size:.85rem">${consultado}</p>
+    <div class="cp-bts"><button class="btn" data-act="festaatualizar" ${F.atualizando ? 'disabled' : ''}><span aria-hidden="true">↻</span> ${F.atualizando ? 'Atualizando…' : 'Atualizar'}</button>${linkWhats(textoResumo(F, grupos), 'Enviar resumo')}</div>
     ${fin ? configFesta(F) : swGeral(F)}</div>`;
 }
 
@@ -328,15 +362,19 @@ export function cardFestaGeral() {
 }
 
 export const cliques = {
-  festadobrar(el) { const o = el.dataset.onde; ui.aberto[o] = !ui.aberto[o]; avisar(); },
+  festadobrar(el) { const o = el.dataset.onde; ui.aberto[o] = !abertoEm(o, estado.festa); avisar(); },
+  festaporgrupo() { ui.porGrupo = !ui.porGrupo; avisar(); },
   festaquadro(el) { const g = el.dataset.g; ui.festaSel[g] = ui.festaSel[g] === el.dataset.k ? null : el.dataset.k; avisar(); },
   // O admin lê o ASAAS na hora; os outros recebem a leitura guardada (vale 10 min).
-  festaatualizar() { const admin = !!estado.festa?.admin; estado.festa = undefined; carregarFesta(admin); avisar(); },
+  festaatualizar() {
+    const F = estado.festa;
+    estado.festa = F?.pessoas ? { ...F, velha: false, falhou: '', atualizando: true } : undefined;
+    carregarFesta(!!F?.admin);
+    avisar();
+  },
   festacfg() { ui.festaCfg = !ui.festaCfg; avisar(); },
   festasinal(el) { ui.festaSinal = ui.festaSinal === el.dataset.k ? null : el.dataset.k; avisar(); },
   festaroot(el) { ui.rootSel = ui.rootSel === el.dataset.k ? null : el.dataset.k; avisar(); },
-  // Lê o ASAAS na hora (como o Atualizar) e mostra os quadrados de quem deve.
-  festafaltantes() { ui.faltantes = true; ui.rootSel = null; estado.festa = undefined; carregarFesta(true); avisar(); },
   festadin() { ui.festaDin = !ui.festaDin; avisar(); },
   festafluxo() { fluxo.aberto = !fluxo.aberto; if (fluxo.aberto && !fluxo.dados) return carregarFluxo(false); avisar(); },
   festafluxoetapa(el) { fluxo.sel = fluxo.sel === el.dataset.k ? null : el.dataset.k; avisar(); },

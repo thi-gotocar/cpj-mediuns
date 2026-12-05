@@ -655,8 +655,11 @@ export async function carregarAsaas() {
 // Festa de Iemanjá (aba Financeiro e sub-aba Iemanjá): a leitura do ASAAS é feita em pedaços. Para o admin, enquanto não
 // vier completo (e sem erro), pede de novo, até 15 vezes seguidas; o que já foi lido aparece no meio do caminho.
 // forcar (Atualizar do admin): lê o ASAAS na hora, sem esperar a leitura guardada vencer (10 min).
+// A tela não apaga enquanto lê: na primeira abertura vem o guardado (?guardado=1, sem ASAAS) e, se estiver vencido, ele fica na
+// tela com atualizando: true até chegar a leitura nova; se ela falhar, fica com falhou: <motivo>.
 // Quem não é admin pede uma vez só: o servidor devolve a leitura guardada ou faz uma leitura curta.
 // geral: pedido da aba Geral (com o bloco fora da Geral, o servidor não lê nada e responde soGeral).
+let vezFesta = 0;
 export async function carregarFesta(forcar = false, geral = false) {
   // Aba Geral: um pedido só, junto com os outros blocos da Geral (o servidor não lê o ASAAS por aqui).
   if (geral) {
@@ -664,10 +667,31 @@ export async function carregarFesta(forcar = false, geral = false) {
     avisar();
     return;
   }
+  const vez = ++vezFesta;
+  // Outra leitura começou, ou o app zerou a festa (troca de visão, Salvar): esta não escreve mais nada.
+  const velhaVez = () => vez !== vezFesta || estado.festa === null;
+  const pedir = async (extra) => {
+    try { return await api('GET', '/oferendas?lista=festaIemanja' + extra); } catch (e) { return { erro: e.message }; }
+  };
+  if (!forcar && !estado.festa?.pessoas) {
+    const g = await pedir('&guardado=1');
+    if (velhaVez()) return;
+    if (g.erro || g.desligado || !g.velha) { estado.festa = g; avisar(); return; }
+    // Nunca lido: sem nada para mostrar (todos apareceriam como devendo).
+    if (g.atualizadoEm) { estado.festa = { ...g, velha: false, atualizando: true }; avisar(); }
+  }
   for (let i = 0; i < 15; i++) {
-    try { estado.festa = await api('GET', '/oferendas?lista=festaIemanja' + (forcar && i === 0 ? '&atualizar=1' : '')); } catch (e) { estado.festa = { erro: e.message }; }
+    const r = await pedir(forcar && i === 0 ? '&atualizar=1' : '');
+    if (velhaVez()) return;
+    if (r.erro) {
+      estado.festa = estado.festa?.pessoas ? { ...estado.festa, velha: false, atualizando: false, falhou: r.erro } : r;
+      avisar();
+      return;
+    }
+    const fim = !r.admin || r.desligado || r.completo || r.parou || i === 14;
+    estado.festa = { ...r, velha: false, atualizando: !fim };
     avisar();
-    if (!estado.festa.admin || estado.festa.erro || estado.festa.completo || estado.festa.parou) return;
+    if (fim) return;
   }
 }
 // Interruptor, período e descrições da Festa de Iemanjá (ASAAS → Editar); depois lê de novo. → resposta, ou null se falhou.

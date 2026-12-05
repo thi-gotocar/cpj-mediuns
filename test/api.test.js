@@ -4438,6 +4438,9 @@ test('aba Thi: só o root; cobranças dos links Parcial e Integral, como o ASAAS
     const c = (await api('GET', '/api/oferendas?lista=thi&clientes=cus_1', ADMIN)).json;
     assert.deepEqual(c.clientes, { cus_1: { id: 'cus_1', name: 'Fulano' } });
     assert.deepEqual(c.cadastro, { cus_1: null }, 'nome de uma palavra só não liga');
+    // Festa com ?guardado=1: responde do banco, sem chamar o ASAAS.
+    globalThis.fetch = async (url, op) => { assert.ok(!String(url).startsWith('http://asaas.teste'), 'não chama o ASAAS'); return fetchReal(url, op); };
+    assert.equal((await api('GET', '/api/oferendas?lista=festaIemanja&guardado=1', ADMIN)).status, 200);
   } finally {
     globalThis.fetch = fetchReal;
     for (const k of nomes) if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k];

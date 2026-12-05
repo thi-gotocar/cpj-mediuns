@@ -6,12 +6,13 @@
 // Ler tudo num pedido só passava do tempo do ASAAS; por isso a leitura é incremental: cada pedido varre algumas
 // semanas a partir de onde parou (festa_leitura.varrido_ate), guarda as cobranças da festa (festa_cobrancas) e confere de
 // novo as pendentes. Enquanto não chegar ao fim do período (ou a hoje), a resposta vem com completo: false e a tela pede de novo.
-// A pessoa é achada pelo hash do CPF da cobrança (quem pagou; nada é decifrado); sem ele, pelo nome, se só uma combina. A etiqueta do cliente ('p:'/'a:') não entra.
+// A pessoa é achada pelo hash do CPF da cobrança (quem pagou; nada é decifrado); sem ele, pelo nome, se só uma combina e o CPF do Perfil dela não for outro. A etiqueta do cliente ('p:'/'a:') não entra.
 // Situação de cada pessoa: pago (alguma cobrança paga), diferenca (só pagou o sinal: veja SINAL), pendente (gerou e não pagou)
 // ou sem link (nem gerou).
 // Cache: a leitura guardada vale 10 minutos (VALIDADE_MS); dentro dela, a resposta sai só do banco. Vencida, o primeiro pedido
 // reserva a leitura (festa_reservar, 30 s) e lê o ASAAS; os outros, ao mesmo tempo, recebem o que está guardado. O Atualizar
-// do admin (?atualizar=1) lê sempre.
+// do admin (?atualizar=1) lê sempre. Com ?guardado=1 nunca lê: responde o que está no banco. Resposta sem leitura e com a
+// guardada vencida leva velha: true, e a tela mostra o que veio enquanto pede de novo.
 // Quem vê: o admin (aba ASAAS) vê tudo; a corrente e os alunos (fora o grupo Oferenda) veem só nome, grupo, turma e situação,
 // sem valores, links, telefone nem quem pagou fora do cadastro.
 //
@@ -81,12 +82,14 @@ function pelaNome(nome, gente) {
   const achadas = gente.filter((g) => nomeContem(g.nome, nome));
   return achadas.length === 1 ? achadas[0] : null;
 }
-// Como o cliente da cobrança é ligado à pessoa do cadastro: pelo hash do CPF, senão pelo nome. → { g, como: 'cpf' | 'nome' | null }
+// Como o cliente da cobrança é ligado à pessoa do cadastro: pelo hash do CPF, senão pelo nome — menos quando os dois têm CPF e
+// são diferentes (é outra pessoa de nome parecido). → { g, como: 'cpf' | 'nome' | null }
 export function ligacao(cli, porHash, gente) {
   const doCpf = cli.cpfHash ? porHash.get(cli.cpfHash) : null;
   if (doCpf) return { g: doCpf, como: 'cpf' };
   const doNome = pelaNome(cli.nome, gente);
-  return doNome ? { g: doNome, como: 'nome' } : { g: null, como: null };
+  const outroCpf = !!cli.cpfHash && !!doNome?.hash && doNome.hash !== cli.cpfHash;
+  return doNome && !outroCpf ? { g: doNome, como: 'nome' } : { g: null, como: null };
 }
 export const tipoDoNome = (s, cfg) => { const n = norm(s); return TIPOS.find((t) => n.startsWith(norm(cfg.nomes[t]))) || (n.startsWith(norm(SINAL.nome)) ? 'sinal' : null); };
 const dataValida = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T12:00:00Z')) && new Date(d + 'T12:00:00Z').toISOString().slice(0, 10) === d;
@@ -234,7 +237,7 @@ export async function festaIemanja(eu, query = {}) {
   let ler = forcar;
   // Aba Geral (vai no lote dos blocos da Geral): nunca lê o ASAAS, para não segurar o lote; usa o que está guardado,
   // que a sub-aba Iemanjá e o Financeiro atualizam (leitura de 10 em 10 min).
-  if (!fresca && !forcar && query.geral !== '1') ler = !!(await db.rpc('festa_reservar', { festa: FESTA }))?.ok;
+  if (!fresca && !forcar && query.geral !== '1' && query.guardado !== '1') ler = !!(await db.rpc('festa_reservar', { festa: FESTA }))?.ok;
   let novas = [];
   let varredura = { completo: chegou(leitura.varridoAte), varridoAte: leitura.varridoAte || null, erro: '' };
   let avisos = [];
@@ -259,14 +262,16 @@ export async function festaIemanja(eu, query = {}) {
   for (const { customer, criado, ...c } of validas) {
     const cli = clientes.get(customer) || {};
     // Link genérico da festa: a baixa vai para quem pagou, pelo CPF da cobrança. A etiqueta do cliente (referencia) não entra.
-    // Sem o CPF ligado (pagou com outro CPF ou a pessoa não tem CPF no Perfil): vale o nome, se só uma pessoa do cadastro combina.
-    const { g } = ligacao(cli, porHash, gente);
+    // Sem o CPF ligado (cobrança sem CPF ou pessoa sem CPF no Perfil): vale o nome, se só uma pessoa do cadastro combina;
+    // a cobrança leva peloNome, para o root conferir.
+    const { g, como } = ligacao(cli, porHash, gente);
     const k = g ? g.chave : 'c:' + customer;
     if (!g) nomeFora.set(k, { nome: cli.nome || 'Cliente ainda não lido do ASAAS', celular: cli.telefone || '' });
     if (!deQuem.has(k)) deQuem.set(k, []);
-    deQuem.get(k).push(ehSinal(c) ? { ...c, sinal: true } : c);
+    deQuem.get(k).push({ ...c, ...(ehSinal(c) ? { sinal: true } : {}), ...(como === 'nome' ? { peloNome: true } : {}) });
   }
   const periodo = { de: cfg.de, ate: cfg.ate };
+  const velha = !ler && !fresca ? { velha: true } : {};
   // A situação de quem está vendo (para o botão de pagar sumir de quem já pagou).
   const minhaChave = eu.alunoId ? 'a:' + eu.alunoId : eu.pessoaId ? 'p:' + eu.pessoaId : null;
   const eu_ = minhaChave && gente.find((g) => g.chave === minhaChave);
@@ -280,7 +285,7 @@ export async function festaIemanja(eu, query = {}) {
   if (!admin) {
     // O responsável por uma oferenda recebe também a chave, para a situação aparecer junto do nome nos grupos.
     const responsavel = !!eu.pessoaId && (await db.rpc('iemanja_resumo')).some((ev) => ev.responsaveis.includes(eu.pessoaId));
-    return { ...base, periodo, minha, completo: varredura.completo, atualizadoEm, pessoas: gente.map(({ chave, grupo, turma, nome }) => {
+    return { ...base, ...velha, periodo, minha, completo: varredura.completo, atualizadoEm, pessoas: gente.map(({ chave, grupo, turma, nome }) => {
       const sit = situacaoDe(deQuem.get(chave) || [], dinheiro.has(chave));
       return { ...(responsavel ? { chave } : {}), grupo,...(grupo === 'alunos' ? { turma: turma || '' } : {}), nome, situacao: sit === 'diferenca' ? 'pendente' : sit };
     }) };
@@ -297,7 +302,7 @@ export async function festaIemanja(eu, query = {}) {
     return { chave, grupo: 'fora', ...f, situacao: situacaoDe(cs), cobrancas: cs };
   }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   return {
-    ...base, periodo, minha, sinal, estornados, completo: varredura.completo, parou: !!varredura.erro, varridoAte: varredura.varridoAte || leitura.varridoAte || null,
+    ...base, ...velha, periodo, minha, sinal, estornados, completo: varredura.completo, parou: !!varredura.erro, varridoAte: varredura.varridoAte || leitura.varridoAte || null,
     atualizadoEm, avisos, pessoas, fora,
   };
 }

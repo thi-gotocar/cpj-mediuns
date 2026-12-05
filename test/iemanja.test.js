@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sortearIemanja, pctItens, nomeGrupoValido, listasDoSorteio, porListaIemanja } from '../shared/iemanja.js';
 import { abasOcultas, temAbaPublica, porCategoria, textoOferenda } from '../shared/oferendas.js';
+import { ligacao } from '../api/_lib/festaIemanja.js';
 
 const NOMES = ['Iemanjá', 'Oxum', 'Ogum', 'Caboclo', 'Exu'];
 const grupos = (fixos = 0) => NOMES.map((nome, i) => ({ id: 'g' + i, nome, fixos }));
@@ -85,4 +86,14 @@ test('iemanjá: itens separados por categoria, sem diferenciar maiúsculas, e os
   assert.deepEqual(r2.map(([c, l]) => [c, l.map((i) => i.nome)]), [['Flores', ['Rosas']], ['Elemento', ['Abebé']], ['Frutas', ['Pera']]]);
   const txt = textoOferenda({ titulo: 'Iemanjá', data: '2026-12-12', itens: r.flatMap(([, l]) => l) });
   assert.ok(txt.indexOf('*ELEMENTO*') < txt.indexOf('*Abebé*') && txt.indexOf('*Leque*') < txt.indexOf('*FLORES*'));
+});
+
+test('festa: ligação pelo CPF ou pelo nome, nunca pelo nome com CPF diferente', () => {
+  const gente = [{ chave: 'p:1', nome: 'Maria Aparecida Souza', hash: 'h1' }, { chave: 'p:2', nome: 'João Carlos Lima', hash: '' }];
+  const porHash = new Map([['h1', gente[0]]]);
+  const de = (nome, cpfHash) => { const r = ligacao({ nome, cpfHash }, porHash, gente); return [r.g?.chave || null, r.como]; };
+  assert.deepEqual(de('Pedro Alves', 'h1'), ['p:1', 'cpf']);
+  assert.deepEqual(de('Maria Souza', 'outro'), [null, null]);
+  assert.deepEqual(de('Maria Souza', ''), ['p:1', 'nome']);
+  assert.deepEqual(de('João Carlos Lima', 'outro'), ['p:2', 'nome']);
 });
