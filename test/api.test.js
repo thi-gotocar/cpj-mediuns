@@ -4435,7 +4435,9 @@ test('aba Thi: só o root; cobranças dos links Parcial e Integral, como o ASAAS
     assert.deepEqual([r.json.links.parcial[0].id, r.json.links.integral[0].id], ['lk_p', 'lk_i']);
     assert.equal(r.json.periodo.ate, hoje);
     if (hoje >= '2026-10-01') assert.deepEqual(r.json.pagamentos.map((p) => [p.id, p.tipo]), [['pay_1', 'parcial']]);
-    assert.deepEqual((await api('GET', '/api/oferendas?lista=thi&clientes=cus_1', ADMIN)).json.clientes, { cus_1: { id: 'cus_1', name: 'Fulano' } });
+    const c = (await api('GET', '/api/oferendas?lista=thi&clientes=cus_1', ADMIN)).json;
+    assert.deepEqual(c.clientes, { cus_1: { id: 'cus_1', name: 'Fulano' } });
+    assert.deepEqual(c.cadastro, { cus_1: null }, 'nome de uma palavra só não liga');
   } finally {
     globalThis.fetch = fetchReal;
     for (const k of nomes) if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k];

@@ -82,7 +82,7 @@ function pelaNome(nome, gente) {
   return achadas.length === 1 ? achadas[0] : null;
 }
 // Como o cliente da cobrança é ligado à pessoa do cadastro: pelo hash do CPF, senão pelo nome. → { g, como: 'cpf' | 'nome' | null }
-function ligacao(cli, porHash, gente) {
+export function ligacao(cli, porHash, gente) {
   const doCpf = cli.cpfHash ? porHash.get(cli.cpfHash) : null;
   if (doCpf) return { g: doCpf, como: 'cpf' };
   const doNome = pelaNome(cli.nome, gente);

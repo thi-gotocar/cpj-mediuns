@@ -616,7 +616,7 @@ export async function acaoTransparencia(op, dados = {}) {
 // Pagamentos da Festa de Iemanjá direto do ASAAS: primeiro as cobranças (em pedaços), depois os clientes (de 20 em 20).
 // Cada leitura é um objeto novo em estado.thi; se ele for trocado (Atualizar, sair), a leitura antiga para.
 export async function carregarThi() {
-  const T = { lendo: true, erro: '', periodo: null, links: null, pagamentos: [], clientes: {} };
+  const T = { lendo: true, erro: '', periodo: null, links: null, pagamentos: [], clientes: {}, cadastro: {} };
   estado.thi = T;
   const vivo = () => estado.thi === T;
   try {
@@ -637,6 +637,7 @@ export async function carregarThi() {
       const r = await api('GET', '/oferendas?lista=thi&clientes=' + ids.slice(i, i + 20).map(encodeURIComponent).join(','));
       if (!vivo()) return;
       Object.assign(T.clientes, r.clientes);
+      Object.assign(T.cadastro, r.cadastro);
     }
   } catch (e) {
     if (!vivo()) return;

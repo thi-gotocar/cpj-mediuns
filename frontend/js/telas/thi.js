@@ -40,12 +40,22 @@ function resumoStatus(L) {
   return [...m.entries()].map(([s, x]) => { const [t, cor] = situacao(s); return `<span class="badge ${cor}">${esc(t)}: ${x.n} · ${reais(x.v)}</span>`; }).join(' ');
 }
 
+// Quem o app achou no cadastro para o cliente da cobrança (undefined: o cliente ainda não foi lido).
+function doCadastro(T, p) {
+  const g = T.cadastro[p.customer];
+  if (g === undefined) return `<span class="as-l2 muted">Cadastro: ${T.lendo ? 'procurando…' : 'não deu para conferir'}</span>`;
+  if (!g) return '<span class="as-l2"><span class="badge re">Não identificado no cadastro</span></span>';
+  const grupo = g.grupo === 'corrente' ? 'Corrente' : g.turma ? 'Aluno · ' + g.turma : 'Aluno sem turma';
+  return `<span class="as-l2">Cadastro: <b>${esc(g.nome)}</b> · ${esc(grupo)} <span class="badge ${g.como === 'cpf' ? 'new' : 'hot'}">${g.como === 'cpf' ? 'pelo CPF' : 'só pelo nome'}</span></span>`;
+}
+
 function linha(T, p) {
   const [t, cor] = situacao(p.status);
   const cli = T.clientes[p.customer];
   return `<li>
     <span class="as-l1"><b>${esc(nomeDe(T, p))}</b><span class="badge ${cor}">${esc(t)}</span></span>
     <span class="as-l2">${R(p.value)} · ${esc(p.billingType || '—')}${p.dateCreated ? ' · criada ' + esc(p.dateCreated.split('-').reverse().join('/')) : ''}</span>
+    ${doCadastro(T, p)}
     <span class="as-l2">${botao(p.id, 'Todas as informações')}</span>
     ${ui.abertos.has(p.id) ? tabela('Cobrança', p) + (cli ? tabela('Cliente', cli) : '<div class="as-l2 muted">Cliente ainda não lido.</div>') : ''}</li>`;
 }

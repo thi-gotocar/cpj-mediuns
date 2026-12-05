@@ -5,11 +5,13 @@
 //
 //   GET /api/oferendas?lista=thi[&desde=AAAA-MM-DD] → { periodo: { de, ate }, links: { parcial: [link], integral: [link] },
 //       pagamentos: [cobrança + { tipo }], proximo: 'AAAA-MM-DD' (de onde continuar) | null }
-//   GET /api/oferendas?lista=thi&clientes=<id,id,...> → { clientes: { <id>: cliente | { erro } } }   (até MAX_CLIENTES)
+//   GET /api/oferendas?lista=thi&clientes=<id,id,...> → { clientes: { <id>: cliente | { erro } },   (até MAX_CLIENTES)
+//       cadastro: { <id>: { nome, grupo, turma, como: 'cpf' | 'nome' } | null (ninguém) } } — a mesma ligação da Festa (Financeiro)
 import { HttpError, hojeBR } from './http.js';
 import { db } from './db.js';
 import { chamarAsaas } from './asaas.js';
-import { FESTA, configDe, tipoDoNome, janela, maisDias } from './festaIemanja.js';
+import { FESTA, configDe, tipoDoNome, janela, maisDias, ligacao } from './festaIemanja.js';
+import { hashCpf } from './cpf.js';
 import { pode } from '../../shared/permissoes.js';
 
 const INICIO = '2026-10-01';
@@ -66,5 +68,16 @@ async function clientes(texto) {
       try { achados[id] = await chamarAsaas('ASAAS', 'GET', `/customers/${encodeURIComponent(id)}`, null, ESPERA_MS); } catch (e) { achados[id] = { erro: e.message }; }
     }));
   }
-  return { clientes: achados };
+  const gente = await db.rpc('festa_gente');
+  const porHash = new Map(gente.filter((g) => g.hash).map((g) => [g.hash, g]));
+  const cadastro = {};
+  for (const [id, c] of Object.entries(achados)) {
+    if (c.erro) continue;
+    const cpf = String(c.cpfCnpj || '').replace(/\D/g, '');
+    let cpfHash = '';
+    if (cpf.length === 11) { try { cpfHash = hashCpf(cpf); } catch { /* sem CPF_CHAVE: só pelo nome */ } }
+    const { g, como } = ligacao({ nome: String(c.name || ''), cpfHash }, porHash, gente);
+    cadastro[id] = g ? { nome: g.nome, grupo: g.grupo, turma: g.turma || '', como } : null;
+  }
+  return { clientes: achados, cadastro };
 }
