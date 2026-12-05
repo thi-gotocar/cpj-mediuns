@@ -88,7 +88,10 @@ async function cobrar(eu, b, plano, origemId) {
   if (!r.existe) await cobrarAvulso(eu, chave, r, plano ? DESCRICAO_PLANO : DESCRICAO_AVULSO, b);
 }
 
+const OPS_ADMIN = ['presenca', 'recusar', 'config', 'vagas', 'push'];
+
 async function acaoAluno(eu, b) {
+  if (OPS_ADMIN.includes(b.op)) throw new HttpError(403, 'Só quem administra a aba Amaci pode mudar isso.');
   if (semSenha(eu)) throw new HttpError(403, 'Crie a sua senha para comprar ou pedir reposição.');
   const t = await tela(eu);   // confere a aba visível e o que esta pessoa pode
   const dados = { alunoId: eu.alunoId, nome: eu.nome };
