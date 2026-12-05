@@ -28,6 +28,14 @@ export const ordenarOrixas = (lista) => {
 // O que fica selecionado ao abrir: o último liberado (na ordem da apostila); sem nenhum, vazio.
 export const ultimoLiberado = (liberados) => ordenarOrixas(liberados).at(-1) || '';
 
+// Orixás citados no nome do evento de amaci ("Amaci de Oxum (1ª aula)" → ['oxum']), sem ligar para acento ou maiúscula.
+// Palavra inteira: "Oxumaré" não é Oxum.
+const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+export function orixasDoNome(nome) {
+  const palavras = new Set(semAcento(nome).split(/[^a-z]+/));
+  return ORIXAS.filter((o) => palavras.has(semAcento(o.curto))).map((o) => o.k);
+}
+
 // Orientação (texto livre do admin, por orixá): até 10 linhas e 1000 letras; a tela mostra 5 e rola o resto.
 export const ORIENTACAO_LINHAS = 10;
 export const ORIENTACAO_LETRAS = 1000;

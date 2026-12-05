@@ -1894,6 +1894,12 @@ test('amaci: Visível para todos; orixás liberados por turma; o aluno vê só o
   assert.equal((await acao(ADMIN, { op: 'turma', turmaId: t09, orixas: ['xxx'] })).status, 400);
   const lib = (await acao(ADMIN, { op: 'turma', turmaId: t09, orixas: ['loguna', 'oxala', 'oxala'] })).json;
   assert.deepEqual(lib.turmas.find((t) => t.id === t09).orixas, ['oxala', 'loguna'], 'na ordem da apostila, sem repetir');
+  // Ocultar a turma da lista: não mexe nos orixás liberados.
+  assert.equal((await acao(aluno, { op: 'ocultar', turmaId: t09, oculta: true })).status, 403);
+  assert.equal((await acao(ADMIN, { op: 'ocultar', turmaId: t09, oculta: 'sim' })).status, 400);
+  const oc = (await acao(ADMIN, { op: 'ocultar', turmaId: t09, oculta: true })).json.turmas.find((t) => t.id === t09);
+  assert.deepEqual([oc.oculta, oc.orixas], [true, ['oxala', 'loguna']]);
+  await acao(ADMIN, { op: 'ocultar', turmaId: t09, oculta: false });
   const doAluno = (await am(aluno)).json;
   assert.deepEqual(doAluno.orixas.map((o) => o.k), ['oxala', 'loguna']);
   assert.equal(doAluno.turmaNome, 'Turma 09');

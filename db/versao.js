@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 217;  // v217: e-mail da pessoa na busca do Financeiro (asaas_email_da_chave)
+export const VERSAO = 218;  // v218: Amaci — ocultar turma da lista Orixás e visibilidade

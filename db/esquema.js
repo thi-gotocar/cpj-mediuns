@@ -7322,4 +7322,30 @@ export const MIGRACOES = [
        (select nullif(lower(btrim(pe.perfil -> 'info' ->> 'email')), '') from pessoas pe where 'p:' || pe.id::text = p ->> 'chave'),
        (select nullif(lower(btrim(al.perfil -> 'info' ->> 'email')), '') from alunos al where 'a:' || al.id::text = p ->> 'chave'))
    $$`,
+  // ================================================== v218: Amaci — ocultar turma da lista Orixás e visibilidade
+  // Só some da lista da Configuração: o que os alunos da turma veem não muda.
+  `alter table amaci_turmas add column if not exists oculta boolean not null default false`,
+  `create or replace function amaci_estado(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'publicada', amaci_publicada(),
+       'turmas', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'nome', t.nome, 'orixas', coalesce(a.orixas, '[]'::jsonb),
+                                                              'oculta', coalesce(a.oculta, false)) order by lower(t.nome))
+                           from turmas_alunos t left join amaci_turmas a on a.turma_id = t.id
+                          where t.id is distinct from (select turma_oferenda_id())
+                            and (t.id is distinct from (select turma_consulentes_id())
+                                 or coalesce((select (abas -> 'amaci' ->> 'ver')::boolean or (abas -> 'amaci' ->> 'editar')::boolean
+                                              from perfis where chave = 'consulente'), false))), '[]'::jsonb),
+       'orientacoes', coalesce((select jsonb_object_agg(o.orixa, o.texto) from amaci_orientacoes o where o.texto <> ''), '{}'::jsonb))
+   $$`,
+  // p = { turmaId, oculta }
+  `create or replace function amaci_turma_ocultar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if not exists (select 1 from turmas_alunos where id = (p ->> 'turmaId')::uuid) then raise exception 'Turma não encontrada.'; end if;
+     insert into amaci_turmas (turma_id, oculta) values ((p ->> 'turmaId')::uuid, (p ->> 'oculta')::boolean)
+     on conflict (turma_id) do update set oculta = excluded.oculta, atualizado_em = now();
+     return amaci_estado();
+   end;
+   $$`,
 ];

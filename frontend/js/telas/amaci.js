@@ -1,26 +1,28 @@
 // Tela "Amaci": a apostila do orixá em primeiro lugar. De cima para baixo: o trono e o nome do orixá com a trilha dos 14
 // (na ordem da apostila; o aluno só abre os liberados para a turma, os outros ficam tracejados); para o aluno, o cartão
 // Hoje (confirmar a presença no terreiro, pela localização do celular) e Minha presença (todos os amacis da turma, com os
-// retroativos para marcar); a apostila (recado da casa, ervas, velas, ponto riscado e fatores, texto literal); e, no fim,
-// a Configuração de quem administra (visibilidade e orixás por turma, presenças e teste de localização do root).
+// retroativos para marcar); a apostila (recado da casa, ervas, velas, ponto riscado e fatores, texto literal). O root tem
+// a sub-aba Configuração (visibilidade e orixás por turma, presenças e teste de localização).
 
 import { estado, pode, visaoAtiva, carregarAmaci, acaoAmaci, confirmarPresencaAmaci, carregarEventosTipos, cadastrarAmaciPassado, acaoEventos, avisar } from '../estado.js';
 import { esc, toast, hoje, dLong, dDM, dShort } from '../util.js';
 import { emDemo } from '../auth.js';
-import { ORIXAS, ordenarOrixas, ultimoLiberado, ORIENTACAO_LINHAS, ORIENTACAO_LETRAS, ORIENTACAO_VISIVEIS, TERREIRO, RAIO_TERREIRO_M, noTerreiro, distanciaM } from '/shared/amaci.js';
+import { ORIXAS, ordenarOrixas, ultimoLiberado, ORIENTACAO_LINHAS, ORIENTACAO_LETRAS, ORIENTACAO_VISIVEIS, TERREIRO, RAIO_TERREIRO_M, noTerreiro, distanciaM, orixasDoNome } from '/shared/amaci.js';
 
 const NOME = Object.fromEntries(ORIXAS.map((o) => [o.k, o]));
 
 // Estado só desta tela (volta ao padrão ao trocar de aba, como o estado.amaci).
 const ui = {
   sel: '',              // orixá escolhido ('' = o último liberado)
-  config: false,        // bloco ⚙️ Configuração do admin aberto (começa minimizado)
-  turmas: new Set(),    // turmas abertas no bloco do admin
+  aba: 'apostila',      // sub-aba do root: 'apostila' ou 'config'
+  config: false,        // bloco 🌿 Orixás e visibilidade aberto (começa minimizado)
+  turmas: new Set(),    // turmas abertas no bloco 🌿 Orixás e visibilidade
+  ocultas: false,       // lista das turmas ocultas aberta
   editando: null,       // recado em edição: { orixa, texto }
   pres: false,          // bloco Presença do aluno aberto
   escolha: {},          // amaci de hoje → 'p' (Presente) ou 'a' (Ausente, o padrão)
   confirmando: false,   // pegando a localização / enviando
-  presAdm: false,       // bloco Presença nos amacis do root aberto
+  presAdm: true,        // bloco Presenças do root aberto (começa aberto)
   presTurma: '',        // turma escolhida no bloco do root ('' = a primeira)
   presEv: null,         // amaci aberto no bloco do root (um por vez; todos começam minimizados)
   presQ: null,          // quadradinho aberto no bloco do root: 'eventoId:p' (presentes) ou 'eventoId:a' (ausentes)
@@ -33,18 +35,19 @@ const ui = {
   excluindo: false,
   editar: null,         // amaci com o ✎ aberto no bloco do root: { id, data, nome } (o que foi digitado volta depois de um erro)
   editSalvando: false,
-  adm: false,           // bloco ⚙️ Admin (Configuração + Presenças) aberto (começa minimizado)
   geo: null,            // teste de localização do root: { pegando } ou { ok, dist, prec } ou { erro }
   geoAberto: false,     // parte Testar localização da Configuração aberta
 };
 export function limpar() {
   ui.sel = '';
+  ui.aba = 'apostila';
   ui.config = false;
   ui.turmas.clear();
+  ui.ocultas = false;
   ui.editando = null;
   ui.pres = false;
   ui.escolha = {};
-  ui.presAdm = false;
+  ui.presAdm = true;
   ui.presTurma = '';
   ui.presEv = null;
   ui.presQ = null;
@@ -53,7 +56,6 @@ export function limpar() {
   ui.novoMsg = null;
   ui.abrirNovo = null;
   ui.editar = null;
-  ui.adm = false;
   ui.geo = null;
   ui.geoAberto = false;
 }
@@ -65,10 +67,35 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const lista = (itens) => `<ul class="am-lista">${itens.map((t) => (Array.isArray(t) ? `<li>${esc(t[0])}${lista(t[1])}</li>` : `<li>${esc(t)}</li>`)).join('')}</ul>`;
 const linhas = (s) => (s ? s.split('\n').length : 0);
 
-// ---------- admin ----------
-function cardAdmin(A) {
-  const turmas = A.turmas || [];
-  const corpo = turmas.length ? turmas.map((t) => {
+// ---------- configuração (root) ----------
+const diasAte = (data, hojeData) => Math.round((Date.parse(data) - Date.parse(hojeData)) / 86400000);
+const emDias = (n) => (n === 0 ? 'hoje' : n === 1 ? 'amanhã' : `em ${n} dias`);
+
+// Lembrete no topo de Orixás e visibilidade: o próximo amaci de cada turma (de hoje em diante) e o botão que libera, só
+// para aquela turma, o orixá citado no nome do evento. Fica em destaque quando falta uma semana ou menos.
+function lembrete(A, turmas) {
+  const P = A.presencaAdmin;
+  const linhasL = turmas.map((t) => {
+    const ev = (P?.proximos || []).find((e) => e.turmas.includes(t.id));
+    if (!ev) return '';
+    const n = diasAte(ev.data, P.hoje);
+    const ks = orixasDoNome(ev.nome);
+    const faltam = ks.filter((k) => !t.orixas.includes(k));
+    const acao = !ks.length ? '<small class="muted">O nome do evento não diz o orixá. Corrija no ＋ Evento da aba Geral (ex.: Amaci de Oxum).</small>'
+      : !faltam.length ? `<small class="am-lemb-ok">✓ ${ks.map((k) => esc(NOME[k].curto)).join(' e ')} liberado para a turma</small>`
+      : faltam.map((k) => `<button type="button" class="btn small primary" data-act="amliberar" data-id="${t.id}" data-k="${k}">Liberar ${esc(NOME[k].curto)}</button>`).join('');
+    return `<li class="${n <= 7 && (faltam.length || !ks.length) ? 'urgente' : ''}"><b>${esc(t.nome)}</b><span>${esc(ev.nome)} · ${dDM(ev.data)} (${emDias(n)})</span><div class="am-lemb-a">${acao}</div></li>`;
+  }).join('');
+  if (!linhasL) return '';
+  const escondida = A.publicada ? '' : '<small class="muted">A aba está escondida: os alunos só veem depois de ligar o Visível para todos.</small>';
+  return `<div class="am-lemb"><span class="am-lemb-t">Próximo amaci</span><ul>${linhasL}</ul>${escondida}</div>`;
+}
+
+function cardTurmas(A) {
+  const todas = [...(A.turmas || [])].sort((a, b) => b.nome.localeCompare(a.nome, 'pt-BR', { numeric: true }));
+  const turmas = todas.filter((t) => !t.oculta);
+  const ocultas = todas.filter((t) => t.oculta);
+  const item = (t) => {
     const lib = ordenarOrixas(t.orixas);
     const aberta = ui.turmas.has(t.id);
     const ate = lib.length ? ` · até ${esc(NOME[lib.at(-1)].curto)}` : '';
@@ -76,32 +103,35 @@ function cardAdmin(A) {
       <button class="am-turma-h" data-act="amturma" data-id="${t.id}" aria-expanded="${aberta}">
         <b>${esc(t.nome)}</b><span class="am-turma-x">${lib.length} de ${ORIXAS.length}${ate}<span class="seta" aria-hidden="true">${aberta ? '▴' : '▾'}</span></span>
       </button>
-      ${aberta ? `<div class="am-chips">${ORIXAS.map((o) => `<label class="chip"><input type="checkbox" data-act="amlib" data-id="${t.id}" value="${o.k}" ${lib.includes(o.k) ? 'checked' : ''}> ${esc(o.curto)}</label>`).join('')}</div>` : ''}
+      ${aberta ? `<div class="am-chips">${ORIXAS.map((o) => `<label class="chip"><input type="checkbox" data-act="amlib" data-id="${t.id}" value="${o.k}" ${lib.includes(o.k) ? 'checked' : ''}> ${esc(o.curto)}</label>`).join('')}</div>
+      <div class="am-ocultar"><button type="button" class="btn small link" data-act="amocultar" data-id="${t.id}">Ocultar turma desta lista</button></div>` : ''}
     </div>`;
-  }).join('') : '<p class="muted" style="margin:0">Nenhuma turma de alunos cadastrada (Perfil → Pessoas → Alunos).</p>';
+  };
+  const corpo = turmas.length ? turmas.map(item).join('')
+    : `<p class="muted" style="margin:0">${ocultas.length ? 'Todas as turmas estão ocultas.' : 'Nenhuma turma de alunos cadastrada (Perfil → Pessoas → Alunos).'}</p>`;
+  const escondidas = !ocultas.length ? '' : `<button type="button" class="btn small link am-ocultas-bt" data-act="amocultas" aria-expanded="${ui.ocultas}">${plural(ocultas.length, 'turma oculta', 'turmas ocultas')} ${ui.ocultas ? '▴' : '▾'}</button>
+    ${ui.ocultas ? ocultas.map((t) => `<div class="am-turma am-oculta"><b>${esc(t.nome)}</b><button type="button" class="btn small" data-act="amocultar" data-id="${t.id}">Mostrar</button></div>`).join('') : ''}`;
   const lib = turmas.filter((t) => t.orixas.length).length;
   const resumo = `${A.publicada ? 'Visível para todos' : 'Escondida'} · ${lib} de ${turmas.length} ${turmas.length === 1 ? 'turma' : 'turmas'} com orixás`;
   const topo = `<button class="grp-h dobra am-cfg-h" data-act="amconfig" aria-expanded="${ui.config}"><h3><span aria-hidden="true">🌿</span> Orixás e visibilidade</h3><span class="am-turma-x">${ui.config ? '' : `<small>${resumo}</small>`}<span class="seta" aria-hidden="true">${ui.config ? '▴' : '▾'}</span></span></button>`;
-  if (!ui.config) return `<div class="am-adm-sec">${topo}</div>`;
-  return `<div class="am-adm-sec">${topo}
+  const aviso = lembrete(A, turmas);
+  if (!ui.config) return `<div class="card am-adm-sec">${topo}${aviso}</div>`;
+  return `<div class="card am-adm-sec">${topo}${aviso}
     <label class="of-sw"><input type="checkbox" role="switch" data-act="ampub" ${A.publicada ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Visível para todos</b></label>
     <div class="am-adm-t"><h3>Orixás liberados por turma</h3><span class="muted">Cada turma só vê os orixás marcados.</span></div>
-    ${corpo}
+    ${corpo}${escondidas}
   </div>`;
 }
 
-// Um bloco ADMIN só, minimizado: a configuração (quem administra a aba) e as presenças (só o root), cada uma dobrável.
-function cardAdminAmaci(A) {
-  const cfg = admin() ? cardAdmin(A) : '';
-  const pres = cardPresencaAdmin(A);
-  if (!cfg && !pres) return '';
-  const geo = raiz() ? `<div class="am-adm-sec"><button class="grp-h dobra am-cfg-h" data-act="amgeoabrir" aria-expanded="${ui.geoAberto}"><h3><span aria-hidden="true">📍</span> Testar localização</h3>
-    <span class="am-turma-x">${ui.geoAberto ? '' : '<small>Se daqui o aluno conseguiria confirmar</small>'}<span class="seta" aria-hidden="true">${ui.geoAberto ? '▴' : '▾'}</span></span></button>${ui.geoAberto ? testeLocalizacao() : ''}</div>` : '';
-  const resumo = `${A.publicada ? 'Visível para todos' : 'Escondida'}${pres ? ` · ${plural(A.presencaAdmin.amacis.length, 'amaci realizado', 'amacis realizados')}` : ''}`;
-  const cab = `<button class="grp-h dobra am-cfg-h" data-act="amadm" aria-expanded="${ui.adm}"><h2><span aria-hidden="true">⚙️</span> Configuração</h2>
-    <span class="am-turma-x">${ui.adm ? '' : `<small>${resumo}</small>`}<span class="seta" aria-hidden="true">${ui.adm ? '▴' : '▾'}</span></span></button>`;
-  return `<div class="card adm am-adm">${cab}${ui.adm ? cfg + pres + geo : ''}</div>`;
+// Sub-aba Configuração (só o root): três blocos, cada um dobrável.
+function abaConfig(A) {
+  const geo = `<div class="card am-adm-sec"><button class="grp-h dobra am-cfg-h" data-act="amgeoabrir" aria-expanded="${ui.geoAberto}"><h3><span aria-hidden="true">📍</span> Testar localização</h3>
+    <span class="am-turma-x">${ui.geoAberto ? '' : '<small>Se daqui o aluno conseguiria confirmar</small>'}<span class="seta" aria-hidden="true">${ui.geoAberto ? '▴' : '▾'}</span></span></button>${ui.geoAberto ? testeLocalizacao() : ''}</div>`;
+  return (A.admin ? cardTurmas(A) : '') + cardPresencaAdmin(A) + geo;
 }
+
+const barraAbas = () => `<div class="subabas subabas-topo" role="tablist" aria-label="Amaci">${[['apostila', 'Apostila'], ['config', 'Configuração']]
+  .map(([k, t]) => `<button class="subaba" role="tab" data-act="amaba" data-v="${k}" aria-selected="${ui.aba === k}">${t}</button>`).join('')}</div>`;
 
 // ---------- pessoa ----------
 const raiz = () => pode('usuarios:gerenciar');
@@ -190,13 +220,13 @@ function cardPresenca(A) {
 // registro); tocar abre a lista dos alunos da turma (cadastro de alunos), onde o root marca presença, falta ou ausente.
 function cardPresencaAdmin(A) {
   const P = A.presencaAdmin;
-  if (!P || !raiz()) return '';
+  if (!P) return '';
   const turma = P.turmas.find((t) => t.id === ui.presTurma) || P.turmas[0];
   const sel = P.turmas.length ? `<select class="am-padm-t" data-act="ampresturma" aria-label="Turma">${P.turmas.map((t) => `<option value="${t.id}"${t.id === turma.id ? ' selected' : ''}>${esc(t.nome)}</option>`).join('')}</select>` : '';
   const cab = `<div class="am-padm-h"><button class="grp-h dobra am-cfg-h" data-act="ampresadm" aria-expanded="${ui.presAdm}"><h3><span aria-hidden="true">📋</span> Presenças</h3>
     <span class="am-turma-x"><span class="seta" aria-hidden="true">${ui.presAdm ? '▴' : '▾'}</span></span></button>${sel}</div>`;
-  if (!ui.presAdm) return `<div class="am-adm-sec">${cab}</div>`;
-  if (!turma) return `<div class="am-adm-sec">${cab}<p class="muted" style="margin:0">Cadastre um tipo de evento com Amaci no nome (ex.: T09 - Amaci), marque a turma nele (Geral → ＋ Evento → Tipos de evento) e os alunos aparecem aqui.</p></div>`;
+  if (!ui.presAdm) return `<div class="card am-adm-sec">${cab}</div>`;
+  if (!turma) return `<div class="card am-adm-sec">${cab}<p class="muted" style="margin:0">Cadastre um tipo de evento com Amaci no nome (ex.: T09 - Amaci), marque a turma nele (Geral → ＋ Evento → Tipos de evento) e os alunos aparecem aqui.</p></div>`;
   const amacis = P.amacis.filter((ev) => !ev.turmas || ev.turmas.includes(turma.id));
   if (ui.abrirNovo) {
     const n = amacis.find((ev) => ev.data === ui.abrirNovo.data && ev.nome === ui.abrirNovo.nome);
@@ -204,9 +234,9 @@ function cardPresencaAdmin(A) {
     ui.abrirNovo = null;
   }
   const novo = blocoNovoAmaci(turma);
-  if (!amacis.length) return `<div class="am-adm-sec">${cab}${novo}<p class="muted" style="margin:0">Nenhum amaci da ${esc(turma.nome)} realizado ainda.</p></div>`;
+  if (!amacis.length) return `<div class="card am-adm-sec">${cab}${novo}<p class="muted" style="margin:0">Nenhum amaci da ${esc(turma.nome)} realizado ainda.</p></div>`;
   const alunos = P.alunos.filter((a) => a.turmaId === turma.id);
-  if (!alunos.length) return `<div class="am-adm-sec">${cab}<p class="muted" style="margin:0">Nenhum aluno cadastrado na ${esc(turma.nome)}.</p></div>`;
+  if (!alunos.length) return `<div class="card am-adm-sec">${cab}<p class="muted" style="margin:0">Nenhum aluno cadastrado na ${esc(turma.nome)}.</p></div>`;
   const corpo = amacis.map((ev) => {
     const m = P.marcas[ev.id] || {};
     const grupos = { p: alunos.filter((a) => m[a.id] === 'p'), a: alunos.filter((a) => m[a.id] !== 'p') };
@@ -234,7 +264,7 @@ function cardPresencaAdmin(A) {
     return `<div class="am-turma">${topo}<div class="am-padm-ev">
       <div class="pf-of-totais am-padm-q">${quad('p', 'Presentes', 'am-q-p')}${quad('a', 'Ausentes', 'am-q-a')}</div>${lista}</div></div>`;
   }).join('');
-  return `<div class="am-adm-sec">${cab}${novo}<p class="muted am-pres-nota">${esc(turma.nome)} · ${plural(alunos.length, 'aluno', 'alunos')} · ${plural(amacis.length, 'amaci', 'amacis')}</p><div class="am-padm-lista">${corpo}</div></div>`;
+  return `<div class="card am-adm-sec">${cab}${novo}<p class="muted am-pres-nota">${esc(turma.nome)} · ${plural(alunos.length, 'aluno', 'alunos')} · ${plural(amacis.length, 'amaci', 'amacis')}</p><div class="am-padm-lista">${corpo}</div></div>`;
 }
 
 // Root: corrige o nome e a data de um amaci (o mesmo evento do ＋ Evento da Geral; o tipo continua o mesmo).
@@ -397,9 +427,13 @@ export function render() {
   const A = estado.amaci;
   if (A.erro) return `<div class="card"><p class="erro">${esc(A.erro)}</p><button class="btn" data-act="amrecarregar">Tentar de novo</button></div>`;
   let h = '<section class="panel am-tela">';
+  if (raiz()) {
+    h += barraAbas();
+    if (ui.aba === 'config') return h + abaConfig(A) + '</section>';
+  }
   if (!A.orixas.length) {
     const turma = A.turmaNome ? `da ${esc(A.turmaNome)}` : 'da sua turma';
-    return h + cabecalho(A, '') + cardHoje(A) + cardPresenca(A) + `<p class="muted am-vazio">Nenhum orixá liberado ainda para os alunos ${turma}.</p>` + cardAdminAmaci(A) + '</section>';
+    return h + cabecalho(A, '') + cardHoje(A) + cardPresenca(A) + `<p class="muted am-vazio">Nenhum orixá liberado ainda para os alunos ${turma}.</p></section>`;
   }
   const libs = A.orixas.map((o) => o.k);
   const sel = libs.includes(ui.sel) ? ui.sel : ultimoLiberado(libs);
@@ -414,7 +448,7 @@ export function render() {
   h += blocoPontos(o);
   h += blocoFatores(o);
   h += '<p class="muted am-fonte">Fonte: Apostila Orixás da Casa do Pai João.</p></div>';
-  return h + cardAdminAmaci(A) + '</section>';
+  return h + '</section>';
 }
 
 // ---------- eventos ----------
@@ -471,7 +505,25 @@ export const cliques = {
     }
     avisar();
   },
-  amadm() { ui.adm = !ui.adm; avisar(); },
+  amaba(el) { ui.aba = el.dataset.v; ui.editando = null; avisar(); },
+  async amliberar(el) {
+    const turma = (estado.amaci.turmas || []).find((x) => x.id === el.dataset.id);
+    if (!turma) return;
+    el.disabled = true;
+    const orixas = ordenarOrixas([...turma.orixas, el.dataset.k]);
+    if (await acaoAmaci('turma', { turmaId: turma.id, orixas })) toast(`${NOME[el.dataset.k].curto} liberado para a ${turma.nome}.`);
+    else el.disabled = false;
+  },
+  amocultas() { ui.ocultas = !ui.ocultas; avisar(); },
+  async amocultar(el) {
+    const turma = (estado.amaci.turmas || []).find((x) => x.id === el.dataset.id);
+    if (!turma) return;
+    const oculta = !turma.oculta;
+    if (await acaoAmaci('ocultar', { turmaId: turma.id, oculta })) {
+      ui.turmas.delete(turma.id);
+      toast(oculta ? `${turma.nome} oculta desta lista.` : `${turma.nome} de volta à lista.`);
+    }
+  },
   async amtestargeo() {
     ui.geo = { pegando: true };
     avisar();

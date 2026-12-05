@@ -2033,7 +2033,7 @@ section.panel.gi-tela{gap:12px}
 .am-padm-h .grp-h{flex:1 1 auto;min-width:0}
 .am-padm-h h3{white-space:nowrap}
 .am-padm-t{width:auto;max-width:45%;flex:none}
-.am-adm-sec{display:grid;gap:10px;padding-top:10px;border-top:1px solid var(--line)}
+.am-adm-sec{display:grid;gap:10px}
 .am-adm-sec h3{display:flex;align-items:center;gap:8px;margin:0;font-size:1.02rem}
 .am-geo-t{display:grid;gap:6px;justify-items:start}
 .am-geo{margin:0;font-size:.88rem;font-weight:600}
@@ -2096,7 +2096,6 @@ section.panel.gi-tela{gap:12px}
 .am-ori textarea{min-height:0;height:calc(7em + 20px);font-family:var(--f-body);font-size:1rem;line-height:1.4;resize:none;overflow-y:auto}
 .am-conta{font-size:.82rem}
 .am-fonte{font-size:.8rem;text-align:center;margin:0}
-.am-adm{gap:10px}
 .am-cfg-h h2{display:flex;align-items:center;gap:8px;margin:0;flex:0 1 auto}
 .am-cfg-h .am-turma-x small{color:var(--muted);font-size:.8rem;white-space:normal;text-align:right}
 .am-adm-t{display:grid;gap:2px}
@@ -2105,6 +2104,16 @@ section.panel.gi-tela{gap:12px}
 .am-turma-h{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 12px;background:none;border:0;color:var(--ink);font:inherit;font-size:.95rem;text-align:left;cursor:pointer}
 .am-turma-x{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:.85rem;white-space:nowrap}
 .am-turma-x .seta{color:var(--accent);font-size:1rem}
+.am-lemb{display:grid;gap:6px}
+.am-lemb-t{font-size:.8rem;font-weight:700;color:var(--muted)}
+.am-lemb ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.am-lemb li{display:grid;gap:4px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:.9rem}
+.am-lemb li.urgente{border-color:var(--accent);border-left-width:4px}
+.am-lemb-a{display:flex;flex-wrap:wrap;gap:6px}
+.am-lemb-ok{color:var(--ok);font-weight:700}
+.am-ocultar{display:flex;justify-content:flex-end;padding:0 8px 8px}
+.am-ocultas-bt{justify-self:start}
+.am-oculta{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px 6px 12px;color:var(--muted)}
 .am-chips{display:flex;flex-wrap:wrap;gap:6px;padding:2px 12px 12px}
 .am-chips .chip{font-size:.82rem;padding:4px 9px}
 /* Pix na aba Compras */

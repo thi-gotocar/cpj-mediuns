@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { ORIXAS, ORIXA_KEYS, ordenarOrixas, ultimoLiberado, limparOrientacao, ORIENTACAO_LINHAS, ORIENTACAO_LETRAS } from '../shared/amaci.js';
+import { ORIXAS, ORIXA_KEYS, ordenarOrixas, ultimoLiberado, limparOrientacao, ORIENTACAO_LINHAS, ORIENTACAO_LETRAS, orixasDoNome } from '../shared/amaci.js';
 import { AMACI } from '../api/_lib/amaciDados.js';
 import { liberadosPara } from '../api/_lib/amaci.js';
 import { PERFIS_PADRAO, PERMISSOES_GRUPO, permissoesDe } from '../shared/permissoes.js';
@@ -54,4 +54,19 @@ test('amaci: orientação até 10 linhas, sem espaços nas pontas', () => {
   assert.equal(limparOrientacao(Array(ORIENTACAO_LINHAS + 1).fill('x').join('\n')), null);
   assert.equal(limparOrientacao('x'.repeat(ORIENTACAO_LETRAS + 1)), null);
   assert.equal(limparOrientacao(null), '');
+});
+
+test('amaci: orixá tirado do nome do evento (palavra inteira, sem acento)', () => {
+  assert.deepEqual(orixasDoNome('Amaci de Oxum (1ª aula)'), ['oxum']);
+  assert.deepEqual(orixasDoNome('AMACI OXUMARE'), ['oxumare']);
+  assert.deepEqual(orixasDoNome('Amaci de Obaluayê'), ['obaluaye']);
+  assert.deepEqual(orixasDoNome('Amaci de Obá e Logunã'), ['loguna', 'oba']);
+  assert.deepEqual(orixasDoNome('Amaci da T10'), []);
+});
+
+test('amaci: duas turmas em paralelo, cada aluno só com os orixás da sua', () => {
+  const turmas = [{ id: 't9', orixas: ['oxala', 'oxum'] }, { id: 't10', orixas: ['loguna'] }];
+  const aluno = (turmaId) => ({ grupo: 'alunos', turmaId, permissoes: PERMISSOES_GRUPO.alunos });
+  assert.deepEqual(liberadosPara(aluno('t9'), turmas), ['oxala', 'oxum']);
+  assert.deepEqual(liberadosPara(aluno('t10'), turmas), ['loguna']);
 });

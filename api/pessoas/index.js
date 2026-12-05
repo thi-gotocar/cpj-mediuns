@@ -17,7 +17,7 @@
 //                              { acao: 'curimbaPresenca', aulaId, alunoId, status: 'p'|'f'|'' }  → { alunos, aulas, presencas }
 // GET  /api/pessoas?lista=amaci  aba Amaci: os orixás liberados para quem está logado (+ turmas, para quem administra)
 // GET  /api/pessoas?lista=amaciPresenca  Geral: só a presença do aluno nos amacis da turma → { presenca } (vale com a aba fechada)
-// POST /api/pessoas            { acao: 'amaci', op: 'publicar', publicada } · { op: 'turma', turmaId, orixas: [..] }
+// POST /api/pessoas            { acao: 'amaci', op: 'publicar', publicada } · { op: 'turma', turmaId, orixas: [..] } · { op: 'ocultar', turmaId, oculta }
 //                              · { op: 'orientacao', orixa, texto }  (só quem administra a aba; veja api/_lib/amaci.js)
 //                              · { op: 'presenca', eventoId, alunoId, status: 'p'|'f'|'' }  (só o admin root) → { presencaAdmin }
 //                              { acao: 'amaciPresenca', eventoId, lat?, lon? }  o aluno confirma a própria presença → { presenca }

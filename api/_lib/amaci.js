@@ -60,6 +60,7 @@ async function presencaAmaci(eu) {
     presencaAdmin: {
       hoje,
       amacis: P.eventos.filter((e) => e.data <= hoje).reverse(),
+      proximos: P.eventos.filter((e) => e.data >= hoje),   // lembrete de liberar o orixá (já vêm por data)
       turmas: al.turmas.filter((t) => comAmaci.has(t.id)),
       alunos: al.alunos.filter((a) => comAmaci.has(a.turmaId)),
       marcas,
@@ -90,6 +91,8 @@ export async function presencaAluno(eu, b) {
 
 export async function acaoAmaci(eu, b) {
   if (!ehAdmin(eu)) throw new HttpError(403, 'Só quem administra a aba Amaci pode mudar isso.');
+  // Sub-aba Configuração: só o root. O Admin continua escrevendo os Recados.
+  if (['publicar', 'turma', 'ocultar'].includes(b.op) && !ehRoot(eu)) throw new HttpError(403, 'Só o admin root muda a configuração do Amaci.');
   if (b.op === 'publicar') {
     if (typeof b.publicada !== 'boolean') throw new HttpError(400, 'Informe se a aba fica visível para todos.');
     return amaci(eu, await db.rpc('amaci_publicar', { publicada: b.publicada }));
@@ -97,6 +100,10 @@ export async function acaoAmaci(eu, b) {
   if (b.op === 'turma') {
     if (!Array.isArray(b.orixas) || b.orixas.some((k) => !ORIXA_KEYS.includes(k))) throw new HttpError(400, 'Orixá inválido.');
     return amaci(eu, await db.rpc('amaci_turma', { turmaId: validarId(b.turmaId, 'Turma'), orixas: ordenarOrixas(b.orixas) }));
+  }
+  if (b.op === 'ocultar') {
+    if (typeof b.oculta !== 'boolean') throw new HttpError(400, 'Informe se a turma fica oculta.');
+    return amaci(eu, await db.rpc('amaci_turma_ocultar', { turmaId: validarId(b.turmaId, 'Turma'), oculta: b.oculta }));
   }
   if (b.op === 'orientacao') {
     if (!ORIXA_KEYS.includes(b.orixa)) throw new HttpError(400, 'Orixá inválido.');
