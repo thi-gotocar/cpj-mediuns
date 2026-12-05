@@ -7707,4 +7707,39 @@ export const MIGRACOES = [
        'inscricoes', case when v_n > 0 then coalesce((select jsonb_agg(endpoint) from amaci_push), '[]'::jsonb) else '[]'::jsonb end);
    end;
    $$`,
+  // ================================================== v220: Iemanjá — Vai / Não vai de cada pessoa do grupo (nulo = sem resposta)
+  `alter table iemanja_membros add column if not exists vai boolean`,
+  // p = { grupoId, chave, vai: true | false | null }.
+  `create or replace function iemanja_membro_vai(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     update iemanja_membros set vai = (p ->> 'vai')::boolean where grupo_id = (p ->> 'grupoId')::uuid and chave = p ->> 'chave';
+     if not found then raise exception 'Pessoa não encontrada neste grupo.'; end if;
+     return iemanja_estado();
+   end;
+   $$`,
+  // iemanja_estado com o vai de cada pessoa.
+  `create or replace function iemanja_estado(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(jsonb_build_object(
+       'id', e.id, 'nome', e.nome, 'data', e.data, 'visivel', e.visivel, 'sorteado', e.sorteado, 'encerradoEm', e.encerrado_em, 'fora', to_jsonb(e.fora), 'listas', to_jsonb(e.listas), 'categorias', to_jsonb(e.categorias),
+       'detalhes', e.detalhes,
+       'grupos', (select coalesce(jsonb_agg(jsonb_build_object(
+           'id', g.id, 'ordem', g.ordem, 'nome', g.nome, 'responsavelId', g.responsavel_id,
+           'responsavel', case when e.encerrado_em is not null then g.responsavel_nome
+                               else (select pe.nome from pessoas pe where pe.id = g.responsavel_id) end,
+           'membros', (select coalesce(jsonb_agg(jsonb_build_object('chave', m.chave, 'nome', m.nome, 'fixo', m.fixo, 'vai', m.vai,
+               'lista', case when m.chave like 'a:%'
+                               then coalesce((select t.nome from alunos a join turmas_alunos t on t.id = a.turma_id where a.id::text = substr(m.chave, 3)), 'Alunos sem turma')
+                             when (select pe.funcao from pessoas pe where pe.id::text = substr(m.chave, 3)) = 'curimba' then 'Curimba'
+                             else 'Corrente' end) order by lower(m.nome)), '[]'::jsonb)
+                       from iemanja_membros m where m.grupo_id = g.id),
+           'itens', (select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'nome', i.nome, 'categoria', i.categoria, 'quantidade', i.quantidade, 'unidade', i.unidade, 'entrega', i.entrega, 'entregue', i.entregue, 'todos', i.todos,
+               'doacoes', (select coalesce(jsonb_agg(jsonb_build_object('chave', d.chave, 'nome', d.nome, 'quantidade', d.quantidade) order by lower(d.nome)), '[]'::jsonb)
+                           from iemanja_doacoes d where d.item_id = i.id)) order by i.criado_em), '[]'::jsonb)
+                     from iemanja_itens i where i.grupo_id = g.id)
+         ) order by g.ordem), '[]'::jsonb) from iemanja_grupos g where g.evento_id = e.id)
+     ) order by (e.encerrado_em is not null), e.encerrado_em desc nulls first, e.data desc), '[]'::jsonb)
+     from iemanja_eventos e
+   $$`,
 ];

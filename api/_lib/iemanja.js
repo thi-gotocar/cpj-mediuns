@@ -127,6 +127,14 @@ export async function acaoIemanja(eu, b) {
     await db.rpc('iemanja_transporte_vaga', { transporteId: b.transporteId, chave, chaveNome: 'n:' + normalizarNome(nome), nome, lista: onde, sair: b.sair === true });
     return devolver(lista);
   }
+  // Vai / Não vai: o admin do evento marca qualquer pessoa; cada um marca a si mesmo.
+  if (b.op === 'vai') {
+    const chave = String(b.chave || '');
+    if (!adminDe(eu, ev) && !(veEvento(eu, ev) && chave === chaveDe(eu))) throw new HttpError(403, 'Você só marca a sua própria presença.');
+    if (!grupo || !grupo.membros.some((m) => m.chave === chave)) throw new HttpError(404, 'Pessoa não encontrada neste grupo.');
+    if (![true, false, null].includes(b.vai)) throw new HttpError(400, 'Resposta inválida.');
+    return devolver(await db.rpc('iemanja_membro_vai', { grupoId: grupo.id, chave, vai: b.vai }));
+  }
   if (!adminDe(eu, ev)) throw new HttpError(403, 'Só os admins deste evento fazem isso.');
   // Bloco ADMIN ROOT: o sorteio (listas, tirar do sorteio, sortear, cancelar) é só do root, como associar e trocar.
   if (['listas', 'fora', 'sortear', 'cancelarSorteio', 'categorias'].includes(b.op) && !ehRoot(eu)) throw new HttpError(403, 'Só o admin root faz isso (bloco Configuração evento).');

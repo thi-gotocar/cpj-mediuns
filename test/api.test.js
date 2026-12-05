@@ -2318,6 +2318,35 @@ test('orações: some em até 4 dias ou na sexta seguinte ao dia em que foi pedi
   assert.equal(exp('2026-11-21 09:00-03'), '2026-11-25 09:00', 'sábado: 4 dias');
 });
 
+test('iemanjá: vai / não vai — o admin marca qualquer um do grupo; cada um marca só a si mesmo', async () => {
+  const iem = (b, tok = ADMIN) => api('POST', '/api/oferendas', tok, { acao: 'iemanja', ...b });
+  const lido = (await api('GET', '/api/oferendas?lista=iemanja', ADMIN)).json;
+  const ev = lido.eventos.find((e) => !e.encerradoEm);
+  await iem({ op: 'visivel', id: ev.id, visivel: true });
+  const eu = (await api('GET', '/api/oferendas?lista=iemanja', USER)).json.eu.chave;
+  const grupoDe = (r, chave) => r.json.eventos.find((e) => e.id === ev.id).grupos.find((g) => g.membros.some((m) => m.chave === chave));
+  const vaiDe = (r, chave) => grupoDe(r, chave).membros.find((m) => m.chave === chave).vai;
+  const usados = new Set(ev.grupos.flatMap((g) => g.membros.map((m) => m.chave)));
+  const outro = lido.candidatos.corrente.find((p) => !usados.has(p.chave) && p.chave !== eu).chave;
+  const grupoId = ev.grupos[0].id;
+  let r = await iem({ op: 'adicionar', grupoId, chave: outro });
+  assert.equal(vaiDe(r, outro), null, 'entra sem resposta');
+  r = await iem({ op: 'vai', grupoId, chave: outro, vai: false });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(vaiDe(r, outro), false);
+  assert.equal(vaiDe(await iem({ op: 'vai', grupoId, chave: outro, vai: null }), outro), null);
+  assert.equal((await iem({ op: 'vai', grupoId, chave: outro, vai: 'sim' })).status, 400);
+  assert.equal((await iem({ op: 'vai', grupoId, chave: 'p:ninguem', vai: true })).status, 404);
+  assert.equal((await iem({ op: 'vai', grupoId, chave: outro, vai: true }, USER)).status, 403, 'não marca os outros');
+  const meuGrupo = ev.grupos.find((g) => g.membros.some((m) => m.chave === eu))?.id;
+  if (!meuGrupo) assert.equal((await iem({ op: 'adicionar', grupoId, chave: eu })).status, 200);
+  r = await iem({ op: 'vai', grupoId: meuGrupo || grupoId, chave: eu, vai: true }, USER);
+  assert.equal(r.status, 200, 'marca a si mesmo: ' + JSON.stringify(r.json));
+  assert.equal(vaiDe(r, eu), true);
+  if (!meuGrupo) await iem({ op: 'retirar', grupoId, chave: eu });
+  await iem({ op: 'retirar', grupoId, chave: outro });
+});
+
 test('iemanjá: transporte — admin cria, puxa a corrente, adiciona alguém, marca pago e pulseira; só o root exclui', async () => {
   const iem = (b, tok = ADMIN) => api('POST', '/api/oferendas', tok, { acao: 'iemanja', ...b });
   const ev = (await api('GET', '/api/oferendas?lista=iemanja', ADMIN)).json.eventos.find((e) => !e.encerradoEm);

@@ -3,7 +3,7 @@
 import { estado, avisar, acaoIemanja } from '../estado.js';
 import { esc, toast, baixar, podeCompartilharImagem, compartilharImagem } from '../util.js';
 import { ORIXAS } from '/shared/regras.js';
-import { NOMES_ENTIDADES, LISTA_CURIMBA, porListaIemanja } from '/shared/iemanja.js';
+import { NOMES_ENTIDADES, LISTA_CURIMBA, porListaIemanja, itensNoNome } from '/shared/iemanja.js';
 import { gerarImagemPessoas, gerarImagemOferenda, gerarImagemResumo } from '../imagemOferenda.js';
 import { dataBR, faixaPct, textoEntrega, qtdTxt, qtdAntes, situacao, arred, passoLevar, responsaveisItem } from '/shared/oferendas.js';
 import { U, Dia, camposItem, listaItens, textoCompartilhar, blocoDetalhes, salvarDetalhes } from './oferendaComum.js';
@@ -55,18 +55,30 @@ function seloFesta(chave) {
   return s ? `<br><small class="st-med ${s[0]}">${s[1]}</small>` : '';
 }
 
-// Pessoas do grupo separadas por lista (Corrente, Curimba, cada turma), nomes em duas colunas.
+// Vai / Não vai de uma pessoa do grupo: botões para quem pode marcar (admin do evento ou a própria pessoa);
+// os outros só leem a resposta.
+function respostaVai(g, m, pode) {
+  if (!pode) return m.vai == null ? '' : `<small class="st-med ${m.vai ? 'pago' : 'nao_vai'}">${m.vai ? 'Vai' : 'Não vai'}</small>`;
+  const bt = (v, ico, rotulo) => `<button class="btn small iem-vai ${v ? 'sim' : 'nao'}" data-act="iemvai" data-g="${g.id}" data-c="${esc(m.chave)}" data-v="${v ? 1 : 0}" aria-pressed="${m.vai === v}" aria-label="${rotulo}: ${esc(m.nome)}" title="${rotulo}"><span aria-hidden="true">${ico}</span></button>`;
+  return bt(true, '👍', 'Vai') + bt(false, '👎', 'Não vai');
+}
+
+// Pessoas do grupo separadas por lista (Corrente, Curimba, cada turma), uma pessoa por linha.
 // Tocar no subtítulo da lista minimiza e expande. Associar e trocar pessoas ficam no bloco ADMIN ROOT (só o root).
 function blocoPessoas(g, ev, adm) {
   const k = 'p:' + g.id;
   const retira = adm && !ev.encerradoEm;
+  const eu = estado.iemanja.eu?.chave;
   // Admin: borda verde-limão em quem já escolheu item para levar nesta oferenda; vermelha em quem ainda não tem.
   const temItem = (m) => temItemNo(g, m.chave);
-  const pessoa = (m) => `<div class="iem-p${adm ? (temItem(m) ? ' com-item' : ' sem-item') : ''}" ${adm ? `title="${temItem(m) ? 'Já escolheu item' : 'Ainda sem item'}"` : ''}><span>${esc(m.nome)}${adm && !ev.encerradoEm ? seloFesta(m.chave) : ''}</span>${retira ?`<button class="btn small" data-act="iemretirar" data-g="${g.id}" data-c="${esc(m.chave)}" aria-label="Retirar ${esc(m.nome)} do grupo">✕</button>` : ''}</div>`;
+  // ❗ em quem não vai e tem item no nome.
+  const alerta = (m) => (m.vai === false && itensNoNome(g.itens, m.chave).length
+    ? `<span class="iem-alerta" role="img" aria-label="Não vai e tem item no nome" title="Não vai e tem item no nome">!</span>` : '');
+  const pessoa = (m) => `<div class="iem-p${adm ? (temItem(m) ? ' com-item' : ' sem-item') : ''}" ${adm ? `title="${temItem(m) ? 'Já escolheu item' : 'Ainda sem item'}"` : ''}>${alerta(m)}<span class="iem-p-nome">${esc(m.nome)}${adm && !ev.encerradoEm ? seloFesta(m.chave) : ''}</span>${respostaVai(g, m, !ev.encerradoEm && (adm || m.chave === eu))}${retira ? `<button class="btn small iem-x" data-act="iemretirar" data-g="${g.id}" data-c="${esc(m.chave)}" aria-label="Retirar ${esc(m.nome)} do grupo">✕</button>` : ''}</div>`;
   const listas = porListaIemanja(g.membros).map(([lista, ms]) => {
     const kl = `pl:${g.id}:${lista}`;   // presente = minimizada
     const min = ui.abertos.has(kl);
-    return `<div class="iem-pg-l"><button class="iem-pg-t dobra" data-act="iemdobra" data-k="${esc(kl)}" aria-expanded="${!min}">${esc(lista)} <span>· ${ms.length}</span> <span class="seta" aria-hidden="true">${min ? '▸' : '▾'}</span></button>${min ? '' : `<div class="iem-pg-nomes">${ms.map(pessoa).join('')}</div>`}</div>`;
+    return `<div class="iem-pg-l"><button class="iem-pg-t dobra" data-act="iemdobra" data-k="${esc(kl)}" aria-expanded="${!min}">${esc(lista)} <span>· ${ms.length}</span> <span class="seta" aria-hidden="true">${min ? '▸' : '▾'}</span></button>${min ? '' : `<div class="iem-pg-linhas">${ms.map(pessoa).join('')}</div>`}</div>`;
   }).join('');
   return `<div class="iem-mini"><button class="iem-itens-bt" data-act="iemdobra" data-k="${k}" aria-expanded="${ui.abertos.has(k)}"><span><span aria-hidden="true">👥</span> Pessoas do grupo <span class="iem-itens-n">${g.membros.length}</span></span><span class="iem-itens-acao">${ui.abertos.has(k) ? 'Fechar ▾' : 'Ver pessoas ▸'}</span></button>
     ${ui.abertos.has(k) ? (listas ? `<div class="iem-pg">${listas}</div>` : '<p class="muted" style="margin:0">Ninguém no grupo ainda.</p>') : ''}</div>`;
@@ -586,6 +598,15 @@ function textosJanela(j) {
   if (!j.g) return [...TEXTOS[j.t], 'primary'];
   const g = eventoAberto()?.grupos.find((x) => x.id === j.g);
   if (!g) return null;
+  if (j.t === 'vai') {
+    const m = g.membros.find((x) => x.chave === j.c);
+    if (!m) return null;
+    const quem = `<b>${esc(m.nome)}</b>`;
+    if (j.v === null) return ['Limpar a resposta?', `${quem} volta a ficar sem resposta.`, 'Limpar', 'primary', 'Cancelar'];
+    const itens = j.v ? [] : itensNoNome(g.itens, m.chave);
+    const aviso = itens.length ? `<br><span class="muted">❗ Tem item no nome: ${itens.map((i) => esc(i.nome)).join(', ')}.</span>` : '';
+    return [j.v ? 'Confirmar: vai?' : 'Confirmar: não vai?', `Marcar ${quem} como <b>${j.v ? 'Vai' : 'Não vai'}</b>?${aviso}`, j.v ? 'Vai' : 'Não vai', j.v ? 'primary' : 'danger', 'Cancelar'];
+  }
   if (j.t === 'retirar') {
     const m = g.membros.find((x) => x.chave === j.c);
     if (!m) return null;
@@ -648,7 +669,7 @@ export const cliques = {
   iemjanela(el) { ui.janela = { t: el.dataset.t, g: el.dataset.g }; avisar(); },
   iemjanelanao() { ui.janela = null; avisar(); },
   async iemjanelasim() {
-    const { t, g, i, c } = ui.janela;
+    const { t, g, i, c, v } = ui.janela;
     ui.trocaPendente = ui.janela;
     ui.janela = null;
     if (t === 'excluirTransporte') {
@@ -660,6 +681,8 @@ export const cliques = {
       await acaoIemanja('transportePessoa', { id: eventoAberto().id, transporteId: ui.trocaPendente.tr, chave: c, remover: true });
     } else if (t === 'trocar') {
       if (await acaoIemanja('trocar', { id: eventoAberto().id, a: ui.trocaPendente.a, b: ui.trocaPendente.b })) { ui.sel.trocaA = ''; ui.sel.trocaB = ''; toast('Troca feita.'); }
+    } else if (t === 'vai') {
+      if (await acaoIemanja('vai', { grupoId: g, chave: c, vai: v })) toast(v === null ? 'Resposta limpa.' : v ? 'Marcado: vai.' : 'Marcado: não vai.');
     } else if (t === 'retirar') {
       const nome = grupoDe(g).g?.membros.find((m) => m.chave === c)?.nome || 'A pessoa';
       if (await acaoIemanja('retirar', { grupoId: g, chave: c })) toast(`${nome} saiu do grupo.`);
@@ -822,6 +845,12 @@ export const cliques = {
     const { trocaA: a, trocaB: b } = ui.sel;
     if (!a || !b) { toast('Escolha as duas pessoas.'); return; }
     ui.janela = { t: 'trocar', a, b };
+    avisar();
+  },
+  // 👍 / 👎 da pessoa do grupo: pergunta antes; tocar na resposta já marcada limpa.
+  iemvai(el) {
+    const v = el.getAttribute('aria-pressed') === 'true' ? null : el.dataset.v === '1';
+    ui.janela = { t: 'vai', g: el.dataset.g, c: el.dataset.c, v };
     avisar();
   },
   // ✕ da pessoa do grupo: pergunta antes de tirar.
