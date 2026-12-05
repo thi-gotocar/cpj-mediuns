@@ -39,7 +39,7 @@ import { cpfMascarado } from '../../shared/perfil.js';
 import { pode } from '../../shared/permissoes.js';
 import { hashCpf } from './cpf.js';
 
-const FESTA = 'iemanja2026';
+export const FESTA = 'iemanja2026';
 // Período (data de criação da cobrança no ASAAS, inclusive) e descrições dos links, quando o admin não gravou outros.
 const PADRAO = {
   ativo: true, de: '2026-10-15', ate: '2026-12-15',
@@ -88,14 +88,14 @@ function ligacao(cli, porHash, gente) {
   const doNome = pelaNome(cli.nome, gente);
   return doNome ? { g: doNome, como: 'nome' } : { g: null, como: null };
 }
-const tipoDoNome = (s, cfg) => { const n = norm(s); return TIPOS.find((t) => n.startsWith(norm(cfg.nomes[t]))) || (n.startsWith(norm(SINAL.nome)) ? 'sinal' : null); };
+export const tipoDoNome = (s, cfg) => { const n = norm(s); return TIPOS.find((t) => n.startsWith(norm(cfg.nomes[t]))) || (n.startsWith(norm(SINAL.nome)) ? 'sinal' : null); };
 const dataValida = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T12:00:00Z')) && new Date(d + 'T12:00:00Z').toISOString().slice(0, 10) === d;
 // Link de pagamento do ASAAS (página do link: /c/<código>).
 const linkAsaas = (u) => /^https:\/\/(www|sandbox)\.asaas\.com\/[A-Za-z0-9/_-]+$/.test(u);
-const maisDias = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+export const maisDias = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 
 // Configuração em uso: o que o admin gravou ou o padrão.
-function configDe(c = {}) {
+export function configDe(c = {}) {
   return {
     ativo: c.ativo !== false, de: c.de || PADRAO.de, ate: c.ate || PADRAO.ate,
     nomes: { ...PADRAO.nomes, ...Object.fromEntries(TIPOS.filter((t) => c.nomes?.[t]).map((t) => [t, c.nomes[t]])) },
@@ -136,7 +136,7 @@ function daFesta(pg, links, cfg) {
 }
 
 // Cobranças criadas entre de e ate (inclusive). → lista, ou null se não deu tempo de ler a janela inteira.
-async function janela(de, ate, t0) {
+export async function janela(de, ate, t0) {
   const base = `/payments?${encodeURIComponent('dateCreated[ge]')}=${de}&${encodeURIComponent('dateCreated[le]')}=${ate}&limit=${POR_PAGINA}`;
   const pagina = (n) => chamarAsaas('ASAAS', 'GET', `${base}&offset=${n * POR_PAGINA}`, null, ESPERA_MS);
   const p0 = await pagina(0);

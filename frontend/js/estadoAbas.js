@@ -612,6 +612,40 @@ export async function acaoTransparencia(op, dados = {}) {
   }
 }
 
+// ---------- Thi (só o root) ----------
+// Pagamentos da Festa de Iemanjá direto do ASAAS: primeiro as cobranças (em pedaços), depois os clientes (de 20 em 20).
+// Cada leitura é um objeto novo em estado.thi; se ele for trocado (Atualizar, sair), a leitura antiga para.
+export async function carregarThi() {
+  const T = { lendo: true, erro: '', periodo: null, links: null, pagamentos: [], clientes: {} };
+  estado.thi = T;
+  const vivo = () => estado.thi === T;
+  try {
+    const porId = new Map();
+    for (let desde = '', i = 0; i < 40; i++) {
+      const r = await api('GET', '/oferendas?lista=thi' + (desde ? '&desde=' + desde : ''));
+      if (!vivo()) return;
+      r.pagamentos.forEach((p) => porId.set(p.id, p));
+      Object.assign(T, { periodo: r.periodo, links: r.links, pagamentos: [...porId.values()] });
+      if (!r.proximo) break;
+      if (r.proximo === desde) throw new Error('O ASAAS está lento: a leitura parou em ' + desde + '. Tente de novo.');
+      desde = r.proximo;
+      avisar();
+    }
+    const ids = [...new Set(T.pagamentos.map((p) => p.customer).filter(Boolean))];
+    for (let i = 0; i < ids.length; i += 20) {
+      avisar();
+      const r = await api('GET', '/oferendas?lista=thi&clientes=' + ids.slice(i, i + 20).map(encodeURIComponent).join(','));
+      if (!vivo()) return;
+      Object.assign(T.clientes, r.clientes);
+    }
+  } catch (e) {
+    if (!vivo()) return;
+    T.erro = e.message;
+  }
+  T.lendo = false;
+  avisar();
+}
+
 // ---------- ASAAS (só o root) ----------
 export async function carregarAsaas() {
   try { estado.asaas = await api('GET', '/oferendas?lista=asaas'); } catch (e) { estado.asaas = estado.asaas && !estado.asaas.erro ? estado.asaas : { erro: e.message }; }
