@@ -209,15 +209,22 @@ test('curimba: entra na limpeza, mas não na presença', async () => {
 });
 
 test('configurações da casa: padrão, campo vazio e textos da prévia', async () => {
-  const { CONFIG_PADRAO, REGRAS_PADRAO, configCasa, definirConfig } = await import('../shared/config.js');
+  const { CONFIG_PADRAO, REGRAS_PADRAO, CASA_PADRAO, lerLocal, configCasa, definirConfig } = await import('../shared/config.js');
   const { textoLimpeza } = await import('../shared/resumoGira.js');
   const { ehDirigente } = await import('../shared/regras.js');
-  assert.deepEqual(configCasa(null), { ...CONFIG_PADRAO, regras: REGRAS_PADRAO });
+  assert.deepEqual(configCasa(null), { ...CONFIG_PADRAO, regras: REGRAS_PADRAO, casa: CASA_PADRAO });
+  assert.deepEqual(lerLocal('-23.65749, -46.66805'), { lat: -23.65749, lon: -46.66805 });
+  assert.deepEqual(lerLocal(' '), { lat: null, lon: null });
+  assert.equal(lerLocal('95, 10'), null, 'latitude fora do limite');
+  assert.equal(configCasa({ casa: { logo: 'https://x.com/a.png' } }).casa.logo, '', 'logo só do próprio app');
   assert.deepEqual(configCasa({ regras: { suporteMinimo: 9, segundoCambone: 'x', turmasLimpeza: '5' } }).regras,
     { ...REGRAS_PADRAO, turmasLimpeza: 5 }, 'regra fora do limite usa o padrão');
   assert.equal(configCasa({ responsavel: '  ' }).responsavel, CONFIG_PADRAO.responsavel, 'vazio usa o padrão');
   assert.equal(configCasa({ desconhecido: 'x' }).desconhecido, undefined);
+  assert.equal(ehDirigente({ nome: '' }), false, 'sem dirigente cadastrado');
+  definirConfig({ dirigente: 'Mãe Vê' });
   assert.equal(ehDirigente({ nome: 'Mae Ve' }), true, 'acento e maiúscula não importam');
+  definirConfig(null);
   const g = { data: '2026-10-31', limpeza: 3, entidade: 'Caboclo', presenca: {}, papeis: {}, pendentePadrao: true };
   const pessoas = [{ id: 'a', nome: 'Ana', funcao: 'cambone', limpeza: 3, linhas: [], licencas: [] }];
   try {

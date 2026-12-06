@@ -4,13 +4,15 @@
 //
 // Cada consulta dura 1 hora. O padrão é remoto; o cliente pode pedir presencial, e a admin cobra uma taxa a mais.
 
+import { config } from './config.js';
 import { calendarioIcs, escIcs, stampIcs } from './ics.js';
 
 export const DURACAO_MIN = 60;
 // Quanto tempo o horário fica preso para quem tocou em Confirmar (antes de gerar o link) e depois de gerar o link.
 export const SEGURA_MIN = 15;
 export const SEGURA_PAGAMENTO_MIN = 30;
-export const ENDERECO = 'Rua Osmar Fregona, 137 · SP';
+// Endereço da casa (Admin root → Identidade da casa). No servidor, quem chama põe a config antes (definirConfig).
+export const enderecoCasa = () => config().casa.endereco;
 export const DESCRICAO_COBRANCA = 'Oráculo - Maria Mulambo';
 
 export const CONFIG_PADRAO = {
@@ -181,7 +183,7 @@ export function mensagemCancelamento(c, motivo = '') {
 export function mensagemLembrete(c) {
   const primeiro = String(c.nome || '').trim().split(/\s+/)[0] || '';
   const hora = c.hora || c.inicio;
-  const onde = c.presencial === 'pago' ? `Atendimento presencial: ${ENDERECO}.` : c.hora ? 'O atendimento é a distância.' : '';
+  const onde = c.presencial === 'pago' ? `Atendimento presencial${enderecoCasa() ? ': ' + enderecoCasa() : ''}.` : c.hora ? 'O atendimento é a distância.' : '';
   return [
     `Olá${primeiro ? ', ' + primeiro : ''}! Aqui é da Casa do Pai João.`,
     '',
@@ -197,7 +199,7 @@ function eventoAgenda(c) {
   const presencial = c.presencial === 'pago';
   return { ini: utc(c.data, c.hora), fim: utc(c.data, fim), titulo: 'Oráculo de Maria Mulambo',
     detalhes: `Consulta com o Oráculo de Maria Mulambo (Casa do Pai João). ${presencial ? 'Atendimento presencial.' : 'Atendimento a distância.'}`,
-    local: presencial ? ENDERECO : '' };
+    local: presencial ? enderecoCasa() : '' };
 }
 export function linkGoogleAgenda(c) {
   const e = eventoAgenda(c);
@@ -223,7 +225,7 @@ export function icsAgenda(a, agora = new Date()) {
   const eventos = (a.consultas || []).map((c) => {
     const presencial = c.presencial === 'pago';
     return ev(`oraculo-${c.id}`, utc(c.data, c.hora), utcFim(c.data, maisHora(c.hora)), `Oráculo · ${c.nome || 'Consulta'}`,
-      presencial ? 'Consulta presencial.' : 'Consulta a distância.', presencial ? ENDERECO : '');
+      presencial ? 'Consulta presencial.' : 'Consulta a distância.', presencial ? enderecoCasa() : '');
   });
   for (const e of a.eventos || []) eventos.push(ev(`oraculo-ev-${e.id}`, utc(e.data, e.inicio), utcFim(e.data, e.fim), e.nome, e.nota, ''));
   return calendarioIcs('Oráculo · CPJ', eventos);

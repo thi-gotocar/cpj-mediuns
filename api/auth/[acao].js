@@ -1,5 +1,6 @@
 // Login e instalação.
-//   GET  /api/auth/estado   { instalado }  — o app já tem um admin?
+//   GET  /api/auth/estado   { instalado, casa: { nome, sigla, logo } }  — o app já tem um admin? e a identidade da casa
+//   GET  /api/auth/casa     { nome, sigla, logo } · /auth/logo?id= (PNG) · /auth/manifest  — públicos (api/_lib/casa.js)
 //   POST /api/auth/instalar { codigo, nome, email, senha }  — cria o primeiro admin
 //   POST /api/auth/entrar   { email, senha } ou { cpf, senha }  → { token, usuario }
 //                           "email" pode ser e-mail ou celular: usuário, corrente ou aluno com a senha que criou (3 erros bloqueiam 15 min)
@@ -31,6 +32,7 @@
 import { rota, corpo, validarId, HttpError } from '../_lib/http.js';
 import { db } from '../_lib/db.js';
 import { exigir, exigirComLeitura } from '../_lib/sessao.js';
+import { casaPublica, rotaCasa, imagemLogo, manifesto } from '../_lib/casa.js';
 import { abaIemanja } from '../_lib/iemanja.js';
 import { ocultarSorteios } from '../_lib/escala.js';
 import { oracoes } from '../_lib/oracoes.js';
@@ -323,8 +325,13 @@ const acoes = {
 
   async estado(req) {
     if (req.method !== 'GET') throw new HttpError(405, 'Método não permitido.');
-    return db.rpc('sistema_estado');
+    const [sistema, config] = await db.lote([{ funcao: 'sistema_estado' }, { funcao: 'config_casa' }]);
+    return { ...sistema, casa: casaPublica(config?.casa) };
   },
+
+  casa: (req, res) => rotaCasa(res),
+  logo: (req, res) => imagemLogo(req, res),
+  manifest: (req, res) => manifesto(res),
 
   async instalar(req) {
     if (req.method !== 'POST') throw new HttpError(405, 'Método não permitido.');

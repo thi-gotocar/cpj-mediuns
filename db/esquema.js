@@ -8040,4 +8040,54 @@ export const MIGRACOES = [
        'compras', coalesce((select jsonb_agg(jsonb_build_object('ref', 'g:' || i.id, 'v', i.foto_v, 'nome', i.descricao) order by lower(i.descricao))
                   from guias_itens i where i.foto_v is not null), '[]'::jsonb))
    $$`,
+
+  // ================================================== v224: identidade da casa (Admin root), para o app servir a outros terreiros
+  // Nome, sigla, endereço, localização e logo em sistema.casa (vai junto com a config). Roda uma vez: o banco que já tem
+  // usuários é o da CPJ e recebe o que antes era fixo no código; banco novo começa vazio (padrão neutro em shared/config.js).
+  `do $$ begin
+     if not exists (select 1 from sistema where chave = 'casa') then
+       if exists (select 1 from usuarios) then
+         insert into sistema (chave, valor) values ('casa', '{"nome": "Casa do Pai João", "sigla": "CPJ", "endereco": "Rua Osmar Fregona, 137 · SP", "lat": -23.657490334040926, "lon": -46.66805779097073, "raio": 200, "logo": "/img/terreiro.png"}');
+         update sistema set valor = ('{"responsavel": "Michelle", "dirigente": "Mãe Vê", "sugestao": "Mi/Mãe Vê"}'::jsonb || valor::jsonb)::text where chave = 'config_casa';
+       else
+         insert into sistema (chave, valor) values ('casa', '{}');
+       end if;
+     end if;
+   end $$`,
+  // Só a logo atual; o id é o md5 da imagem.
+  `create table if not exists casa_logos (
+     id         uuid primary key,
+     imagem     text not null,
+     criado_em  timestamptz not null default now()
+   )`,
+  `create or replace function config_casa(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce((select valor::jsonb from sistema where chave = 'config_casa'), '{}'::jsonb)
+         || jsonb_build_object('diaGira', coalesce((select valor from sistema where chave = 'dia_gira'), '3'),
+                               'recado', coalesce((select valor from sistema where chave = 'recado_corrente'), ''),
+                               'regras', coalesce((select valor::jsonb from sistema where chave = 'regras_casa'), '{}'::jsonb),
+                               'casa', coalesce((select valor::jsonb from sistema where chave = 'casa'), '{}'::jsonb));
+   $$`,
+  // p = { casa } (já validada no servidor; a logo é gravada à parte e continua) → a config da casa.
+  `create or replace function casa_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     update sistema set valor = (valor::jsonb || (p -> 'casa'))::text where chave = 'casa';
+     return config_casa();
+   end;
+   $$`,
+  `create or replace function casa_logo_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_id uuid := md5(p ->> 'logo')::uuid;
+   begin
+     delete from casa_logos where id <> v_id;
+     insert into casa_logos (id, imagem) values (v_id, p ->> 'logo') on conflict (id) do nothing;
+     update sistema set valor = (valor::jsonb || jsonb_build_object('logo', '/api/auth/logo?id=' || v_id))::text where chave = 'casa';
+     return config_casa();
+   end;
+   $$`,
+  `create or replace function casa_logo(p jsonb)
+   returns jsonb language sql stable as $$
+     select to_jsonb(imagem) from casa_logos where id = (p ->> 'id')::uuid
+   $$`,
 ];

@@ -73,8 +73,10 @@ before(async () => {
 });
 after(() => srv?.close());
 
+const TERREIRO = { lat: -23.657490334040926, lon: -46.66805779097073 };
+
 test('instalação: código obrigatório e só uma vez', async () => {
-  assert.deepEqual((await api('GET', '/api/auth/estado')).json, { instalado: false });
+  assert.deepEqual((await api('GET', '/api/auth/estado')).json, { instalado: false, casa: { nome: 'Nosso terreiro', sigla: '', logo: '' } });
   const dados = { nome: 'Mãe Joana', email: 'Admin@Corrente.org', senha: 'senha-forte-1' };
   assert.equal((await api('POST', '/api/auth/instalar', null, { ...dados, codigo: 'errado' })).status, 403);
   assert.equal((await api('POST', '/api/auth/instalar', null, { ...dados, codigo: 'codigo-de-teste', senha: '123' })).status, 400);
@@ -86,9 +88,32 @@ test('instalação: código obrigatório e só uma vez', async () => {
   const de2 = await api('POST', '/api/auth/instalar', null, { ...dados, email: 'outro@x.org', codigo: 'codigo-de-teste' });
   assert.equal(de2.status, 400);
   assert.match(de2.json.erro, /já foi instalado/);
-  assert.deepEqual((await api('GET', '/api/auth/estado')).json, { instalado: true });
+  assert.equal((await api('GET', '/api/auth/estado')).json.instalado, true);
   // senha guardada com hash, nunca em texto
   assert.match(sql("select senha_hash from usuarios"), /^scrypt\$/);
+});
+
+test('v224: identidade da casa — só o root grava; nome e logo são públicos', async () => {
+  const casa = { nome: 'Casa de Teste', sigla: 'CT', endereco: 'Rua A, 1', local: `${TERREIRO.lat}, ${TERREIRO.lon}`, raio: 200 };
+  assert.equal((await api('POST', '/api/usuarios', null, { acao: 'casa', casa })).status, 401);
+  assert.equal((await api('POST', '/api/usuarios', ADMIN, { acao: 'casa', casa: { ...casa, local: 'abc' } })).status, 400);
+  assert.equal((await api('POST', '/api/usuarios', ADMIN, { acao: 'casa', casa: { ...casa, nome: ' ' } })).status, 400);
+  const r = await api('POST', '/api/usuarios', ADMIN, { acao: 'casa', casa });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual(r.json.casa, { nome: 'Casa de Teste', sigla: 'CT', endereco: 'Rua A, 1', ...TERREIRO, raio: 200, logo: '' });
+  assert.deepEqual((await api('GET', '/api/auth/casa')).json, { nome: 'Casa de Teste', sigla: 'CT', logo: '' });
+  // Logo: só PNG; gravar os dados de novo não a apaga.
+  assert.equal((await api('POST', '/api/usuarios', ADMIN, { acao: 'casaLogo', logo: 'x'.repeat(400) })).status, 400);
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200, 7)]);
+  const logo = (await api('POST', '/api/usuarios', ADMIN, { acao: 'casaLogo', logo: png.toString('base64') })).json.casa.logo;
+  assert.match(logo, /^\/api\/auth\/logo\?id=/);
+  assert.equal((await api('POST', '/api/usuarios', ADMIN, { acao: 'casa', casa })).json.casa.logo, logo);
+  const img = await fetch(base + logo);
+  assert.equal(img.headers.get('content-type'), 'image/png');
+  assert.ok(Buffer.from(await img.arrayBuffer()).equals(png));
+  const m = await (await fetch(base + '/api/auth/manifest')).json();
+  assert.equal(m.short_name, 'CT');
+  assert.equal(m.icons[0].src, logo);
 });
 
 test('login: senha certa, errada e bloqueio', async () => {
@@ -3436,7 +3461,6 @@ test('v161: abertura com ?parcial=1 traz 12 meses de giras e, na volta, só a pa
 });
 
 test('v164: fila de senhas — sem login, no terreiro, preferencial primeiro, limite só no atendimento', async () => {
-  const { TERREIRO } = await import('../shared/amaci.js');
   const { hojeBR } = await import('../api/_lib/http.js');
   const hoje = hojeBR();
   const rota = '/api/giras/' + hoje;
@@ -3589,7 +3613,6 @@ test('v166: a página /fila recebe o nome e o telefone do cadastro de quem está
   await api('DELETE', '/api/giras/' + hojeBR(), ADMIN);
   await api('PUT', '/api/giras/' + hojeBR(), ADMIN, { titulo: 'Gira do cadastro' });
   await api('POST', '/api/giras/' + hojeBR(), ADMIN, { acao: 'filaConfig', aberta: true });
-  const { TERREIRO } = await import('../shared/amaci.js');
   const pega = await fetch(base + '/api/giras/' + hojeBR(), { method: 'POST', headers: { 'X-Fila-Token': 'aparelho-cadastro-0000000001', Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
     body: JSON.stringify({ acao: 'filaEntrar', tipo: 'passe', lat: TERREIRO.lat, lon: TERREIRO.lon }) });
   assert.equal(pega.status, 200);
@@ -3602,7 +3625,6 @@ test('v166: a página /fila recebe o nome e o telefone do cadastro de quem está
 
 test('v194: senha pega para outra pessoa: telefone obrigatório e a pessoa vê a senha ao entrar com esse celular', async () => {
   const { hojeBR } = await import('../api/_lib/http.js');
-  const { TERREIRO } = await import('../shared/amaci.js');
   const g = '/api/giras/' + hojeBR();
   const cel = async (aparelho, auth, corpo) => {
     const r = await fetch(base + g + (corpo ? '' : '?lista=fila'), { method: corpo ? 'POST' : 'GET',
@@ -3763,7 +3785,6 @@ test('v173: dia da semana das giras — só o root marca; vem na config e o Salv
 });
 
 test('v174: fila só com senha manual — o celular não pega senha; o balcão emite', async () => {
-  const { TERREIRO } = await import('../shared/amaci.js');
   const { hojeBR } = await import('../api/_lib/http.js');
   const rota = '/api/giras/' + hojeBR();
   await api('DELETE', rota, ADMIN);

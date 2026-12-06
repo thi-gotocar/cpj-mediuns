@@ -1,5 +1,7 @@
 // Peças comuns dos geradores de imagem (canvas): quebra de texto, retângulo arredondado, logo e o PNG.
 
+import { logoCasa } from '/shared/config.js';
+
 // Quebra o texto em linhas que cabem em max (respeita as quebras de linha do texto). Palavra maior que a linha é partida.
 export function quebrar(ctx, texto, max) {
   const linhas = [];
@@ -39,7 +41,7 @@ export function retangulo(ctx, x, y, w, h, r) {
 export async function carregarLogo() {
   try {
     const img = new Image();
-    img.src = '/img/terreiro.png';
+    img.src = logoCasa();
     await img.decode();
     return img;
   } catch { return null; }

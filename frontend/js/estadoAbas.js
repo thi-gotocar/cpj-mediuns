@@ -53,6 +53,15 @@ export async function salvarConfigCasa(dados) {
   } catch (e) { toast(e.message); return false; }
 }
 
+// Identidade da casa (Admin root): { acao: 'casa', casa } ou { acao: 'casaLogo', logo }.
+export async function salvarCasa(corpo) {
+  try {
+    definirConfig(await api('POST', '/usuarios', corpo));
+    avisar();
+    return true;
+  } catch (e) { toast(e.message); return false; }
+}
+
 // Regras da casa (Admin root): Suporte mínimo, 2º cambone e turmas da limpeza.
 export async function salvarRegrasCasa(regras) {
   try {

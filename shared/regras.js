@@ -427,7 +427,7 @@ export const cambonaHoje = (p, g) => {
 export const recebe = (p) => p.funcao === 'medium' || p.funcao === 'extra';
 export const ehCambone = (p) => p.funcao === 'cambone';
 // A dirigente da casa (Configurações da casa) vem sempre primeiro na lista de médiuns.
-export const ehDirigente = (p) => normalizar(p?.nome) === normalizar(config().dirigente);
+export const ehDirigente = (p) => !!config().dirigente && normalizar(p?.nome) === normalizar(config().dirigente);
 export function ordRecebe(a, b) {
   return (a.funcao === b.funcao ? 0 : a.funcao === 'medium' ? -1 : 1) || ehDirigente(b) - ehDirigente(a) || a.nome.localeCompare(b.nome, 'pt-BR');
 }

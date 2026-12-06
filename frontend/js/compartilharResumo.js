@@ -72,7 +72,7 @@ function dadosImagem(g, CR) {
     });
   }
   const nomeDaGira = d.gira ? (giraEspecial(g.entidade) ? d.gira : `Gira de ${d.gira}`) : 'Gira';
-  return { rotulo: `RESUMO DO EVENTO - DIRIGENTE ${config().dirigente}`, titulo: nomeDaGira, subtitulo: `${d.orixa ? `Orixá ${d.orixa} · ` : ''}${dShort(g.data)}`, cartoes };
+  return { rotulo: `RESUMO DO EVENTO${config().dirigente ? ` - DIRIGENTE ${config().dirigente}` : ''}`, titulo: nomeDaGira, subtitulo: `${d.orixa ? `Orixá ${d.orixa} · ` : ''}${dShort(g.data)}`, cartoes };
 }
 
 // Botão que abre o painel (só para gira encerrada).

@@ -8,7 +8,8 @@
 import { estado, pode, visaoAtiva, carregarAmaci, acaoAmaci, confirmarPresencaAmaci, carregarEventosTipos, cadastrarAmaciPassado, acaoEventos, avisar } from '../estado.js';
 import { esc, toast, hoje, dLong, dDM, dShort } from '../util.js';
 import { emDemo } from '../auth.js';
-import { ORIXAS, ordenarOrixas, ultimoLiberado, ORIENTACAO_LINHAS, ORIENTACAO_LETRAS, ORIENTACAO_VISIVEIS, TERREIRO, RAIO_TERREIRO_M, noTerreiro, distanciaM, orixasDoNome } from '/shared/amaci.js';
+import { ORIXAS, ordenarOrixas, ultimoLiberado, ORIENTACAO_LINHAS, ORIENTACAO_LETRAS, ORIENTACAO_VISIVEIS, terreiro, raioTerreiro, MSG_SEM_LOCAL, noTerreiro, distanciaM, orixasDoNome } from '/shared/amaci.js';
+import { config, logoCasa, temLocal } from '/shared/config.js';
 import * as extra from './amaciExtra.js';
 
 const NOME = Object.fromEntries(ORIXAS.map((o) => [o.k, o]));
@@ -192,7 +193,7 @@ function testeLocalizacao() {
   const G = ui.geo;
   const res = !G || G.pegando ? ''
     : G.erro ? `<p class="erro am-pres-nota">${esc(G.erro)}</p>`
-    : `<p class="am-geo ${G.ok ? 'ok' : 'fora'}">${G.ok ? '✅ Localização ok: dentro do terreiro' : '📍 Fora do terreiro'} · ${fmtDist(G.dist)} do terreiro (limite ${RAIO_TERREIRO_M} m)${G.prec ? ` · precisão ±${G.prec} m` : ''}</p>`;
+    : `<p class="am-geo ${G.ok ? 'ok' : 'fora'}">${G.ok ? '✅ Localização ok: dentro do terreiro' : '📍 Fora do terreiro'} · ${fmtDist(G.dist)} do terreiro (limite ${raioTerreiro()} m)${G.prec ? ` · precisão ±${G.prec} m` : ''}</p>`;
   return `<div class="am-geo-t"><button class="btn small" data-act="amtestargeo"${G?.pegando ? ' disabled' : ''}>${G?.pegando ? 'Pegando a localização…' : '📍 Testar localização'}</button>${res}</div>`;
 }
 
@@ -414,13 +415,13 @@ function blocoFatores(o) {
 }
 
 // Recados: texto livre de quem administra a aba, um por orixá (no banco é a "orientação"). Sem texto, não aparece.
-const ICONE_CASA = '<span class="am-ico am-ico-casa" aria-hidden="true"><img src="/img/terreiro.png" alt=""></span>';
+const iconeCasa = () => `<span class="am-ico am-ico-casa" aria-hidden="true"><img src="${logoCasa()}" alt=""></span>`;
 function blocoOrientacao(o) {
   const ed = ui.editando?.orixa === o.k ? ui.editando : null;
   if (ed) {
     const n = linhas(ed.texto);
     return `<form class="card am-bloco am-ori" id="f-amaci-ori" data-k="${o.k}" autocomplete="off">
-      <div class="am-bloco-h">${ICONE_CASA}<h3>Recados</h3></div>
+      <div class="am-bloco-h">${iconeCasa()}<h3>Recados</h3></div>
       <textarea id="am-ori" rows="${ORIENTACAO_VISIVEIS}" maxlength="${ORIENTACAO_LETRAS}" placeholder="Escreva o recado para ${esc(NOME[o.k].nome)}.">${esc(ed.texto)}</textarea>
       <span class="muted am-conta">Cabem até ${ORIENTACAO_LINHAS} linhas (${ORIENTACAO_LETRAS} letras) · <span id="am-ori-n">${n}/${ORIENTACAO_LINHAS} linhas</span></span>
       <div class="row" style="justify-content:flex-end;gap:8px"><button type="button" class="btn" data-act="amoricancel">Cancelar</button><button class="btn primary" type="submit">Salvar</button></div>
@@ -429,7 +430,7 @@ function blocoOrientacao(o) {
   // Sem texto, o bloco não aparece; quem administra vê para poder escrever.
   if (!o.orientacao && !admin()) return '';
   const bt = admin() ? `<button class="btn link small" data-act="amoried">✎ ${o.orientacao ? 'Editar' : 'Escrever'}</button>` : '';
-  return `<div class="am-recado">${ICONE_CASA}<div class="am-recado-c"><div class="am-recado-h"><span>Recados</span>${bt}</div>
+  return `<div class="am-recado">${iconeCasa()}<div class="am-recado-c"><div class="am-recado-h"><span>Recados</span>${bt}</div>
     ${o.orientacao ? `<p class="am-ori-txt">${esc(o.orientacao)}</p>` : '<p class="muted" style="margin:0">Sem recado: o bloco fica escondido para a corrente e os alunos.</p>'}</div></div>`;
 }
 
@@ -547,13 +548,14 @@ export const cliques = {
     }
   },
   async amtestargeo() {
+    if (!temLocal()) { toast('Cadastre a localização em Admin root → Identidade da casa.'); return; }
     ui.geo = { pegando: true };
     avisar();
     try {
       const pos = await pegarLocalizacao();
       const { latitude: lat, longitude: lon, accuracy } = pos.coords;
       const ok = noTerreiro(lat, lon, accuracy);
-      ui.geo = { ok, dist: Math.round(distanciaM(TERREIRO, { lat, lon })), prec: Math.round(accuracy || 0) };
+      ui.geo = { ok, dist: Math.round(distanciaM(terreiro(), { lat, lon })), prec: Math.round(accuracy || 0) };
       toast(ok ? 'Localização ok: dentro do terreiro.' : 'Fora do terreiro.');
     } catch (e) {
       ui.geo = { erro: msgGeo(e) };
@@ -579,14 +581,15 @@ export const cliques = {
         return;
       }
       if (emDemo()) {
-        ({ lat, lon } = TERREIRO);
+        ({ lat, lon } = terreiro());
         toast('Demonstração: localização simulada no terreiro.');
       } else {
         if (!navigator.geolocation) { toast('Este aparelho não informa a localização.'); return; }
         const pos = await new Promise((ok, erro) => navigator.geolocation.getCurrentPosition(ok, erro, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }));
         ({ latitude: lat, longitude: lon, accuracy: prec } = pos.coords);
+        if (!temLocal()) { toast(MSG_SEM_LOCAL); return; }
         if (!noTerreiro(lat, lon, prec)) {
-          toast(`Você precisa estar no Terreiro Pai João para confirmar a presença (o celular indicou ${fmtDist(distanciaM(TERREIRO, { lat, lon }))} do terreiro, precisão ±${Math.round(prec || 0)} m). Se estiver lá, ligue o GPS e tente de novo.`);
+          toast(`Você precisa estar no terreiro (${config().casa.nome}) para confirmar a presença (o celular indicou ${fmtDist(distanciaM(terreiro(), { lat, lon }))} do terreiro, precisão ±${Math.round(prec || 0)} m). Se estiver lá, ligue o GPS e tente de novo.`);
           return;
         }
       }
