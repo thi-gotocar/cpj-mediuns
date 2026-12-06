@@ -1,11 +1,15 @@
 // Build do frontend para a Vercel: copia frontend/ e shared/ para dist/.
-// Não há compilação: o navegador carrega os módulos JS direto. O build só acrescenta
-// o pré-carregamento dos módulos da abertura (index.html) e gera o service worker (sw.js).
+// Não há compilação: o navegador carrega os módulos JS direto. O build só tira os
+// comentários (JS e CSS), acrescenta o pré-carregamento dos módulos da abertura (index.html)
+// e gera o service worker (sw.js).
 
 import { cp, rm, readFile, writeFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { tirarComentariosJs, tirarComentariosCss } from './comentarios.js';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(RAIZ, 'dist');
@@ -43,6 +47,21 @@ async function listar(dir, prefixo = '') {
 await rm(DIST, { recursive: true, force: true });
 await cp(path.join(RAIZ, 'frontend'), DIST, { recursive: true });
 await cp(path.join(RAIZ, 'shared'), path.join(DIST, 'shared'), { recursive: true });
+
+// Arquivo que não puder ser limpo com segurança (ou que o Node não aceite depois) vai como está no fonte: nunca derruba o build.
+async function limpar(url) {
+  const original = await readFile(arquivo(url), 'utf8');
+  const js = url.endsWith('.js');
+  try {
+    await writeFile(arquivo(url), js ? tirarComentariosJs(original) : tirarComentariosCss(original));
+    if (js) await promisify(execFile)(process.execPath, ['--check', arquivo(url)]);
+  } catch (e) {
+    await writeFile(arquivo(url), original);
+    console.warn(`Comentários mantidos em ${url}: ${e.message}`);
+  }
+}
+const aLimpar = (await listar(DIST)).filter((u) => /\.(js|css)$/.test(u));
+await Promise.all(Array.from({ length: 8 }, async () => { while (aLimpar.length) await limpar(aLimpar.pop()); }));
 
 const modulos = await modulosDaAbertura();
 const html = await readFile(path.join(DIST, 'index.html'), 'utf8');
