@@ -2690,13 +2690,10 @@ div.pf-of-total{cursor:default}
 .di-emo-pronto{justify-self:start}
 .di-termo{display:grid;gap:8px;padding:12px;border-radius:14px;border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 70%,transparent)}
 .di-banho{display:grid;gap:10px}
-.di-cuids.cinco{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
-.di-cuids.cinco .di-cuid-t{font-size:.66rem}
 .di-cuid-ciclo{--c:var(--di-rosa)}
 .di-cuids.seis{grid-template-columns:repeat(3,minmax(0,1fr))}
 .di-cuid-glic{--c:var(--di-azul)}
 /* Glicemia (só para quem liga): bloco nos cuidados do dia e o card Sua glicemia */
-.di-gl-link{justify-self:start;color:var(--muted);font-weight:600}
 .di-gl{display:grid;gap:10px;min-width:0}
 .di-gl-form{display:grid;gap:10px;min-width:0}
 .di-gl-form .di-priv{font-size:.82rem}

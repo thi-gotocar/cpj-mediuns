@@ -211,6 +211,10 @@ test('diabetes: configuração vale dali em diante, campo a campo; faixa de jeju
   assert.deepEqual(configDiabetesEm(dias, '2026-11-20').alvo, { min: 70, max: 160 });
   assert.equal(configDiabetesEm(dias, '2026-11-20').insulina, true);
   assert.equal(configDiabetesEm(dias, '2026-12-02').ativo, false);
+  // Altura apagada: grava 0 e daí em diante fica sem altura.
+  const apagada = [...dias, { data: '2026-12-03', dados: normalizarDia({ diabetes: { altura: 0 } }) }];
+  assert.equal(configDiabetesEm(apagada, '2026-12-02').altura, 165);
+  assert.equal(configDiabetesEm(apagada, '2026-12-04').altura, null);
   assert.deepEqual([classificarGlicemia(65, 'depoisAlmoco'), classificarGlicemia(75, 'jejum'), classificarGlicemia(140, 'antesJantar'), classificarGlicemia(140, 'depoisAlmoco')],
     ['hipo', 'baixa', 'alta', 'alvo']);
 });

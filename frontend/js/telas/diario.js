@@ -134,7 +134,7 @@ const ICONE_CUIDADO = {
   agua: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
   banho: '<path d="M5 19c8 0 13-5 14-14-9 1-14 6-14 14z"/><path d="M5 19l7-7"/>',
   ciclo: '<path d="M12 3s5.5 6 5.5 10.5a5.5 5.5 0 0 1-11 0C6.5 9 12 3 12 3z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/>',
-  glic: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/><path d="M8 14h2l1.5-3 2 5 1-2h1.5"/>',
+  glic: '<rect x="6" y="2.5" width="12" height="16" rx="2.5"/><rect x="8.5" y="5" width="7" height="4.5" rx="1"/><circle cx="12" cy="13.5" r="1.3"/><path d="M11 18.5h2v3h-2z"/>',
 };
 // Sintomas do ciclo (em grupos), a intensidade da dor e o remédio: no dia menstruada e, para quem usa o ciclo, em
 // qualquer dia (a TPM vem antes da menstruação).
@@ -174,14 +174,14 @@ function cuidados(d) {
   const blocoCiclo = `<button type="button" class="di-cuid di-cuid-ciclo" data-act="diciclo" aria-pressed="${!!(C.menstruada || C.escape)}">
       <span class="di-cuid-i"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONE_CUIDADO.ciclo}</svg></span>
       <span class="di-cuid-t">Menstruada</span><small>${C.escape ? 'Escape' : C.menstruada ? (FLUXOS.find(([k]) => k === C.fluxo)?.[1] || 'sim') : 'tocar'}</small></button>`;
-  // Glicemia: só para quem ligou o acompanhamento (aí os blocos passam a 3 por linha).
+  // Glicemia: sempre ao lado da Menstruada; quem ainda não acompanha toca para ligar.
   const usaGlic = glic.ativo();
   const nGlic = (d.glicemia || []).length;
-  const blocoGlic = usaGlic ? `<button type="button" class="di-cuid di-cuid-glic" data-act="diglic" aria-pressed="${!!nGlic}" aria-expanded="${ui.cuid === 'glic'}">
+  const blocoGlic = `<button type="button" class="di-cuid di-cuid-glic" data-act="diglic" aria-pressed="${!!nGlic}" aria-expanded="${ui.cuid === 'glic'}">
       <span class="di-cuid-i"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONE_CUIDADO.glic}</svg></span>
-      <span class="di-cuid-t">Glicemia</span><small>${nGlic ? `${nGlic} ${nGlic === 1 ? 'medição' : 'medições'}` : 'tocar'}</small></button>` : '';
+      <span class="di-cuid-t">Glicemia</span><small>${!usaGlic ? 'ativar' : nGlic ? `${nGlic} ${nGlic === 1 ? 'medição' : 'medições'}` : 'tocar'}</small></button>`;
   let h = `<div class="di-hab"><p class="muted di-hab-n">Cuidados do dia · ${feitos} de 4</p>
-    <div class="di-cuids ${usaGlic ? 'seis' : 'cinco'}">${bloco('preceito', 'Preceito')}${bloco('atividade', 'Atividade física')}${bloco('agua', 'Água')}${bloco('banho', 'Banho de ervas')}${blocoCiclo}${blocoGlic}</div>`;
+    <div class="di-cuids seis">${bloco('preceito', 'Preceito')}${bloco('atividade', 'Atividade física')}${bloco('agua', 'Água')}${bloco('banho', 'Banho de ervas')}${blocoCiclo}${blocoGlic}</div>`;
   // Só os detalhes do último bloco tocado (e marcado): Água, Banho de ervas ou Menstruada.
   if (ui.cuid === 'ciclo' && (C.menstruada || C.escape)) h += painelCiclo(C);
   // Fora da menstruação, para quem usa o ciclo: os sintomas (TPM) em qualquer dia.
@@ -209,8 +209,8 @@ function cuidados(d) {
     }
     h += '</div>';
   }
-  if (usaGlic && ui.cuid === 'glic') h += glic.painel();
-  return h + glic.link() + '</div>';
+  if (ui.cuid === 'glic') h += usaGlic ? glic.painel() : glic.formAtivar();
+  return h + '</div>';
 }
 
 // Marcas do calendário (faixa da semana e mês): gira, manhã e noite, banho, atividade física, amaci, ciclo e glicemia.

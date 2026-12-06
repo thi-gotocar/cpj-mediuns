@@ -270,7 +270,7 @@ function configDiabetes(c) {
     tipo: umDe(c.tipo, TIPOS_DIABETES),
     insulina: typeof c.insulina === 'boolean' ? c.insulina : undefined,
     alvo: faixa(c.alvo), jejum: faixa(c.jejum),
-    altura: decimal(c.altura, 100, 230, 0),
+    altura: c.altura === 0 ? 0 : decimal(c.altura, 100, 230, 0),   // 0: a pessoa apagou a altura
   });
 }
 

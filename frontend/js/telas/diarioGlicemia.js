@@ -1,7 +1,7 @@
 // Glicemia na aba Diário (só para quem liga o acompanhamento): a ativação e a configuração, o bloco de toque nos cuidados
 // do dia (medições, remédios, insulina e hipoglicemia), o card 📈 Sua glicemia e o relatório em imagem para a consulta.
 // As regras e as contas ficam em shared/diario.js. O app só registra: nunca calcula nem sugere dose.
-//   telaGlicemia(ui) → { link, formAtivar, painel, card, limpar, enviar, cliques, mudancas }; ui é o da aba (dia e cuid).
+//   telaGlicemia(ui) → { ativo, formAtivar, painel, card, limpar, enviar, cliques, mudancas }; ui é o da aba (dia e cuid).
 
 import { estado, avisar, salvarDiaDiario } from '../estado.js';
 import { esc, toast, hoje, dDM, dShort, baixar, podeCompartilharImagem, compartilharImagem } from '../util.js';
@@ -74,10 +74,9 @@ export function telaGlicemia(ui) {
       ${novo ? '' : '<button type="button" class="btn link small di-gl-parar" data-act="diglicparar">Parar de acompanhar (os registros ficam)</button>'}</form>`;
   }
 
-  // Para quem não usa: o link discreto embaixo dos cuidados, que abre a ativação.
-  function link() {
-    if (ativo()) return '';
-    if (gl.form !== 'ativar') return '<button type="button" class="btn link small di-gl-link" data-act="diglicform" data-v="ativar">＋ Acompanhar glicemia</button>';
+  // Para quem não usa: tocar no bloco Glicemia dos cuidados abre a ativação.
+  function formAtivar() {
+    if (ativo() || gl.form !== 'ativar') return '';
     return `<div class="di-hab-sub di-gl"><p class="di-rot">🩸 Acompanhar glicemia</p>
       <p class="muted di-ac-nota">Para anotar o que você mede e toma. O app não calcula dose nem faz diagnóstico.</p>${formConfig(true)}</div>`;
   }
@@ -97,7 +96,7 @@ export function telaGlicemia(ui) {
     if (altura !== null && !(altura >= 100 && altura <= 230)) { toast('Altura em centímetros, de 100 a 230.'); return; }
     const novo = gl.form === 'ativar';
     if (!v('glTipo')) { toast('Escolha o tipo.'); return; }
-    const mudou = { ativo: true, tipo: v('glTipo'), insulina: v('glIns') === 'sim', alvo, jejum, ...(altura ? { altura: Math.round(altura) } : {}) };
+    const mudou = { ativo: true, tipo: v('glTipo'), insulina: v('glIns') === 'sim', alvo, jejum, altura: altura ? Math.round(altura) : 0 };   // 0: sem altura (apagada)
     const data = ui.dia;
     gl.form = null;
     if (novo) ui.cuid = 'glic';
@@ -221,7 +220,10 @@ export function telaGlicemia(ui) {
           : `<path d="M${px.toFixed(1)} ${(py + 4.5).toFixed(1)}l4.5 -8h-9z"/>`;
       return `<g class="di-gl-p ${c}">${forma}<title>${dDM(g.data)} ${g.h} · ${nomeMomento(g.m)} · ${g.v} mg/dL (${SITUACAO[c]})</title></g>`;
     };
-    const eixo = [...new Set([min, alvo.min, alvo.max, max])].map((v) => `<line class="di-gl-grade" x1="${E}" x2="${W - D}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text x="${E - 4}" y="${(y(v) + 3).toFixed(1)}" text-anchor="end">${v}</text>`).join('');
+    // Rótulos do eixo: a faixa alvo primeiro; o que ficaria a menos de 10 px de outro rótulo fica só com a linha.
+    const comRotulo = [];
+    for (const v of [alvo.min, alvo.max, min, max]) if (comRotulo.every((u) => Math.abs(y(u) - y(v)) >= 10)) comRotulo.push(v);
+    const eixo = [...new Set([min, alvo.min, alvo.max, max])].map((v) => `<line class="di-gl-grade" x1="${E}" x2="${W - D}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/>${comRotulo.includes(v) ? `<text x="${E - 4}" y="${(y(v) + 3).toFixed(1)}" text-anchor="end">${v}</text>` : ''}`).join('');
     const rotulos = [0, 4, 9, 13].map((i) => `<text x="${(E + larg * (i + 0.5)).toFixed(1)}" y="${H - 5}" text-anchor="middle">${dDM(datas[i])}</text>`).join('');
     return `<svg class="di-gl-graf" viewBox="0 0 ${W} ${H}" role="img" aria-label="Glicemia nos últimos 14 dias: ${med.length} medições; faixa alvo de ${alvo.min} a ${alvo.max} mg/dL">
       <rect class="di-gl-banda" x="${E}" y="${y(alvo.max).toFixed(1)}" width="${W - E - D}" height="${(y(alvo.min) - y(alvo.max)).toFixed(1)}"/>
@@ -367,6 +369,7 @@ export function telaGlicemia(ui) {
   // ---------- ações ----------
   const cliques = {
     diglic() {
+      if (!ativo()) gl.form = ui.cuid === 'glic' && gl.form === 'ativar' ? null : 'ativar';
       ui.cuid = ui.cuid === 'glic' ? null : 'glic';
       avisar();
       if (ui.cuid) document.getElementById('di-glV')?.focus({ preventScroll: true });   // ainda no toque: o teclado abre
@@ -429,5 +432,5 @@ export function telaGlicemia(ui) {
   const FORMS = { 'f-di-glic': salvarMedicao, 'f-di-glic-cfg': salvarConfig, 'f-di-glic-ins': salvarInsulina, 'f-di-glic-peso': salvarPeso, 'f-di-glic-hba1c': salvarExame };
   const enviar = (form) => FORMS[form.id]?.();
 
-  return { ativo, link, painel, card, limpar, enviar, cliques, mudancas };
+  return { ativo, formAtivar, painel, card, limpar, enviar, cliques, mudancas };
 }
