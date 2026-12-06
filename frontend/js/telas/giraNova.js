@@ -215,7 +215,7 @@ function quemNaoVem(ps, g) {
   const n = aus.length + fal.length + lic.length;
   if (!n) return '';
   const nomes = (l, cls) => l.map((p) => `<span class="gn-nome ${cls}">${esc(p.nome)}</span>`).join('');
-  return `<div class="gn-sec"><div class="gn-sec-h"><h3><span aria-hidden="true">🚫</span> Quem não vem</h3><span class="muted">${n}</span></div><div class="gn-fora">
+  return `<div class="gn-sec gn-s-fora"><div class="gn-sec-h"><h3><span aria-hidden="true">🚫</span> Quem não vem</h3><span class="evs-qtd">${n}</span></div><div class="gn-fora">
     ${aus.length ? `<span class="gn-fora-t aus"><span class="gn-x fino" aria-hidden="true">✕</span> Ausência</span><span>${nomes(aus, 'aus')}</span>` : ''}
     ${fal.length ? `<span class="gn-fora-t falta"><span class="gn-x grosso" aria-hidden="true">✖</span> Faltas</span><span>${nomes(fal, 'falta')}</span>` : ''}
     ${lic.length ? `<span class="gn-fora-t"><span class="cruz-vermelha" aria-hidden="true">✚</span> Licença</span><span>${lic.map((p) => `${esc(p.nome)} <span class="muted">até ${dDM(licencaEm(p, g.data).fim)}</span>`).join(', ')}</span>` : ''}
@@ -225,16 +225,16 @@ function quemNaoVem(ps, g) {
 function daCorrente(ctx) {
   const { g, ps, admin, editar, encerrada, temDuplas, realizado, escala } = ctx;
   const partes = [];
-  if (realizado) partes.push(`<div class="gn-sec gn-escala">${realizado}</div>`);
-  else if (escala) partes.push(`<div class="gn-sec">${escala}</div>`);
-  else if (editar && !g.evento && !encerrada) partes.push(`<div class="gn-sec"><div class="gn-sec-h"><h3><span aria-hidden="true">📋</span> Escala</h3><span class="gn-aviso-t">${temDuplas ? 'aguardando publicação' : 'ainda não sorteada'}</span></div><p class="muted gn-nota">A corrente vê a imagem da escala aqui assim que ela for publicada.</p></div>`);
-  if (!encerrada) { const l = blocoLimpeza(g); if (l) partes.push(`<div class="gn-sec">${l}</div>`); }
+  if (realizado) partes.push(`<div class="gn-sec gn-s-escala gn-escala">${realizado}</div>`);
+  else if (escala) partes.push(`<div class="gn-sec gn-s-escala">${escala}</div>`);
+  else if (editar && !g.evento && !encerrada) partes.push(`<div class="gn-sec gn-s-escala"><div class="gn-sec-h"><h3><span aria-hidden="true">📋</span> Escala</h3><span class="gn-aviso-t">${temDuplas ? 'aguardando publicação' : 'ainda não sorteada'}</span></div><p class="muted gn-nota">A corrente vê a imagem da escala aqui assim que ela for publicada.</p></div>`);
+  if (!encerrada) { const l = blocoLimpeza(g); if (l) partes.push(`<div class="gn-sec gn-s-limpeza">${l}</div>`); }
   const banho = blocoBanho(g);
-  if (banho) partes.push(`<div class="gn-sec">${banho}</div>`);
+  if (banho) partes.push(`<div class="gn-sec gn-s-banho">${banho}</div>`);
   partes.push(quemNaoVem(ps, g));
   partes.push(blocoTarefas(g));
   const tambem = blocoPedirErvas(g) + blocosOferenda(g);
-  if (tambem) partes.push(`<div class="gn-sec gn-tambem"><h3>Também nesta gira</h3>${tambem}</div>`);
+  if (tambem) partes.push(`<div class="gn-sec gn-s-tambem gn-tambem"><h3>Também nesta gira</h3>${tambem}</div>`);
   const html = partes.filter(Boolean).join('');
   if (!html) return '';
   return `<div class="gn-corrente">${admin && !encerrada ? '<small class="muted gn-legenda-c">Abaixo, o mesmo que a corrente vê</small>' : ''}${html}</div>`;
@@ -257,7 +257,7 @@ function blocoRecado() {
           <small class="muted">Em branco, o recado some para todos.</small></div></div></div>`;
   }
   if (!texto) {
-    return editar ? `<button type="button" class="gn-aviso-novo" data-act="gnrecado"><span aria-hidden="true">⚠️</span> Escrever um recado para a corrente</button>` : '';
+    return editar ? `<button type="button" class="gn-aviso-novo" data-act="gnrecado"><span aria-hidden="true">✏️</span> Escrever um recado para a corrente</button>` : '';
   }
   return `<div class="gn-aviso-rec" role="note"><span class="gn-aviso-ico" aria-hidden="true">⚠️</span>
     <div class="gn-aviso-c"><span class="gn-aviso-t">Recado da casa</span><p class="gn-aviso-txt">${esc(texto)}</p></div>

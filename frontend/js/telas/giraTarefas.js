@@ -89,7 +89,7 @@ export function blocoTarefas(g) {
     ${editando ? formNova(x) : ''}</div>`).join('');
   const novoGrupo = editando ? `<div class="tf-form tf-nova"><input type="text" id="tf-gnovo" maxlength="40" placeholder="Novo bloco (ex.: Pré Gira)" aria-label="Nome do novo bloco">
     <button type="button" class="btn small" data-act="tfgnovo">＋ Criar bloco</button></div>` : '';
-  return `<div class="gn-sec gn-tarefas"><div class="gn-sec-h"><h3><span aria-hidden="true">✅</span> Tarefas da corrente</h3>
+  return `<div class="gn-sec gn-s-tarefas gn-tarefas"><div class="gn-sec-h"><h3><span aria-hidden="true">✅</span> Tarefas da corrente</h3>
       <span class="tf-cab">${todas.length ? `<span class="muted">${feitas} de ${todas.length}</span>` : ''}
       ${admin ? `<button type="button" class="btn small" data-act="tfeditarlista" aria-pressed="${editando}">${editando ? 'Pronto' : 'Editar'}</button>` : ''}</span></div>
     ${r.length ? grupos : '<p class="muted tf-vazio">Nenhuma tarefa cadastrada. Toque em Editar para criar os blocos e as tarefas.</p>'}${novoGrupo}</div>`;

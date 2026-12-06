@@ -721,7 +721,7 @@ button.eu-avatar{cursor:zoom-in}
 /* Presença pela caixa amarela: pessoa, status, função e OK (verde) */
 .pres-rap{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .pres-rap select{width:auto;min-width:0;font-size:.85rem;padding:4px 6px}
-.pres-rap .pr-pessoa{flex:1 1 160px}
+.pres-rap .pr-pessoa{flex:1 1 160px;min-height:40px}
 .pres-rap .pr-ctl{display:flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0}
 .pres-rap .pr-ctl select{flex:1 1 0}
 /* Passo Escala: função nesta gira (combo, trocas do dia e quem não vem) */
@@ -2292,6 +2292,7 @@ div.pf-of-total{cursor:default}
 .tr-cred{border-top:3px solid var(--ok)}
 .tr-deb{border-top:3px solid var(--off)}
 .ano-orixa-h h3{margin:0;font-size:.95rem}
+.ano-h{min-height:40px}
 .ano-h h3{margin:0;font-size:1rem}
 .card.ano-fechado{padding-top:10px;padding-bottom:10px}
 
@@ -2509,7 +2510,8 @@ div.pf-of-total{cursor:default}
 .gn-sem{display:grid;gap:8px}
 .gn-sem-h{display:flex;align-items:center;gap:8px}
 .gn-sem-h b{flex:1;font-size:1rem}
-.gn-sem-h .gn-mes-bt{min-height:36px}
+.gn-sem-h .btn{min-height:40px;min-width:40px}
+.gn-sem-h .gn-mes-bt{margin-left:4px}
 .gn-dias{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .gn-dia{display:flex;flex-direction:column;align-items:center;gap:1px;min-height:58px;padding:6px 0 4px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
 .gn-dia small{font-size:.72rem;font-weight:700;color:var(--muted)}
@@ -2561,7 +2563,8 @@ div.pf-of-total{cursor:default}
 .gn-aviso-rec.ed{grid-template-columns:auto 1fr}
 .gn-aviso-bts{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .gn-aviso-novo{display:flex;align-items:center;gap:8px;width:100%;padding:10px 14px;border-radius:12px;background:transparent;
-  border:1px dashed color-mix(in srgb,var(--warn) 45%,transparent);color:var(--warn);font:inherit;font-size:.92rem;text-align:left;cursor:pointer}
+  border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:.92rem;font-weight:600;text-align:left;cursor:pointer;min-height:44px}
+.gn-aviso-novo:hover{border-color:var(--accent)}
 .gn-aviso-novo:focus-visible,.gn-aviso-ed:focus-visible{outline:2px solid var(--warn);outline-offset:2px}
 .gn-recado-ed{font-family:var(--f-body);font-size:1rem;min-height:calc(2lh + 20px);max-height:calc(5lh + 20px);height:auto;field-sizing:content;resize:none}
 .gn-barra{display:flex;gap:2px;height:10px;border-radius:6px;overflow:hidden}
@@ -2578,10 +2581,10 @@ div.pf-of-total{cursor:default}
 .gn-aviso{margin:0;font-size:.88rem;color:var(--warn)}
 .gn-aviso-t{font-size:.85rem;color:var(--warn)}
 /* Parte da corrente: seções separadas por fio, sem a borda colorida de cada bloco */
-.gn-corrente{display:grid;min-width:0}
-.gn-legenda-c{padding-bottom:6px}
-.gn-sec{display:grid;gap:8px;padding:16px 0;border-top:1px solid var(--line);min-width:0}
-.gn-corrente>.gn-legenda-c+.gn-sec{border-top:0}
+/* O que a corrente vê: cada bloco é um card com a faixa de cima na cor do bloco, como na aba Geral. */
+.gn-corrente{display:grid;gap:14px;min-width:0}
+.gn-sec{--fn:var(--line);display:grid;gap:8px;padding:16px;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--fn);border-radius:var(--r);min-width:0}
+.gn-s-escala{--fn:var(--accent)}.gn-s-limpeza,.gn-s-banho{--fn:var(--ok)}.gn-s-fora{--fn:var(--off)}.gn-s-tarefas{--fn:var(--gold)}.gn-s-tambem{--fn:var(--orange)}
 .gn-sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .gn-sec h3,.gn-tambem h3{font-family:var(--f-display);font-size:1.2rem;margin:0}
 .gn-sec .limpeza{border-left:0;background:none;padding:0;border-radius:0;font-size:.95rem}
@@ -3061,6 +3064,7 @@ button.am-vou-tg{text-decoration:underline dotted;text-underline-offset:3px}
 .er-pago.ok{background:var(--ok-soft);border-color:transparent}
 .er-pago.ok .er-pago-n{color:var(--ok)}
 .gn-admin{display:grid;gap:8px}
+.gn-admin select{min-height:40px}
 .gn-admin h3{margin:0}
 .gn-admin-nota{margin:0;font-size:.85rem}
 
