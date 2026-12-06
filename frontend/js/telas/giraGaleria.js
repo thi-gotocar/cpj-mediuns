@@ -27,11 +27,12 @@ export function cardGaleria() {
   h += L.length ? `<div class="di-gal-l" role="list">${L.map((f) => {
     const apagar = f.minha || G.root;
     const conf = estado.confirm === 'gal:' + f.id;
-    return `<figure class="di-gal-i" role="listitem"><img class="di-gal-zoom" src="${fotoUrl(f)}" alt="${esc(f.descricao || 'Foto de ' + f.nome)}" loading="lazy" data-act="galzoom" data-id="${f.id}" role="button" tabindex="0" aria-label="Ampliar a foto de ${esc(f.nome)}">
-      <figcaption><b>${esc(f.nome)}</b>${f.descricao ? `<span>${esc(f.descricao)}</span>` : ''}</figcaption>
+    // Nome em cima, foto, curtir/excluir logo abaixo (alinhados entre os cards) e a descrição no fim, como legenda.
+    return `<figure class="di-gal-i" role="listitem"><b class="di-gal-nome">${esc(f.nome)}</b><img class="di-gal-zoom" src="${fotoUrl(f)}" alt="${esc(f.descricao || 'Foto de ' + f.nome)}" loading="lazy" data-act="galzoom" data-id="${f.id}" role="button" tabindex="0" aria-label="Ampliar a foto de ${esc(f.nome)}">
       <div class="di-gal-a"><button type="button" class="di-cur" data-act="galcurtir" data-id="${f.id}" aria-pressed="${f.curti}" aria-label="${f.curti ? 'Descurtir' : 'Curtir'}">${f.curti ? '❤️' : '🤍'} ${f.curtidas}</button>
         ${apagar ? (conf ? `<button type="button" class="btn small danger" data-act="galexcluir" data-id="${f.id}">Excluir?</button>`
-          : `<button type="button" class="btn small" data-act="askdel" data-k="gal:${f.id}">Excluir</button>`) : ''}</div></figure>`;
+          : `<button type="button" class="btn small di-gal-x" data-act="askdel" data-k="gal:${f.id}" aria-label="Excluir foto" title="Excluir foto">🗑️</button>`) : ''}</div>
+      ${f.descricao ? `<figcaption>${esc(f.descricao)}</figcaption>` : ''}</figure>`;
   }).join('')}</div>` : '<p class="muted" style="margin:0">Nenhuma foto nesta semana ainda.</p>';
   if (podeSubir && g.foto) {
     h += `<div class="di-gal-novo"><img class="di-gal-prev" src="data:image/jpeg;base64,${g.foto}" alt="Foto escolhida">

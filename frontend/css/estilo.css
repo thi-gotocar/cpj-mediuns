@@ -2478,8 +2478,9 @@ div.pf-of-total{cursor:default}
 .di-gal-i{flex:0 0 82%;scroll-snap-align:center;margin:0;display:grid;gap:6px;align-content:start;padding:8px;border-radius:16px;background:var(--surface);border:1px solid var(--line)}
 .di-gal-i img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:12px;background:var(--bg);display:block}
 .di-gal-zoom{cursor:zoom-in}
-.di-gal-i figcaption{display:grid;gap:2px;font-size:.9rem;overflow-wrap:anywhere}
-.di-gal-i figcaption span{color:var(--muted);font-size:.85rem}
+.di-gal-nome{font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.di-gal-i figcaption{color:var(--muted);font-size:.85rem;overflow-wrap:anywhere}
+.btn.di-gal-x{min-width:40px;padding:4px 8px;font-size:1rem;line-height:1}
 .di-gal-a{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .di-cur{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:6px 12px;font:600 .9rem var(--f-body);cursor:pointer}
 .di-cur[aria-pressed="true"]{border-color:var(--off);background:var(--off-soft)}
