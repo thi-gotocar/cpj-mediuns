@@ -13,6 +13,7 @@ Leia o doc certo antes de mexer na área:
 | [docs/como-trabalhamos.md](docs/como-trabalhamos.md) | Git, deploy, fluxo de entrega, testes, convenções de código e de migração |
 | [docs/arquitetura.md](docs/arquitetura.md) | Stack, as funções de `api/`, estrutura de pastas, fluxo de dados, modelo de dados |
 | [docs/regras.md](docs/regras.md) | Regras de negócio: pessoas, presença, sorteio, escala, Gira, Perfil; jornada e diagramas de estado |
+| [docs/casa-nova.md](docs/casa-nova.md) | Abrir o app para outro terreiro (banco e projeto novos) |
 | [docs/visao.md](docs/visao.md) | Para quem é, intenção, roadmap/pendências e histórico de versões |
 
 ## Regras que não se quebram

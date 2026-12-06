@@ -84,11 +84,13 @@ Ao entrar por acesso de grupo, o navegador pede escolher o nome (Pessoas da corr
 
 ## Como colocar no ar
 
+Outro terreiro: siga [docs/casa-nova.md](docs/casa-nova.md).
+
 ### 1. Banco de dados (na Vercel)
 
 1. Abra o projeto na Vercel e vá na aba **Storage**.
 2. **Create Database → Neon** → **Continue**. Escolha a região (Washington D.C. / `iad1` é a mesma das funções da Vercel e deixa o app mais rápido), o plano gratuito, dê um nome e crie.
-3. Em **Storage → seu banco → Connect Project**, escolha o projeto **cpj-mediuns**, marque **Production** e **Preview**, deixe **Custom Prefix** vazio e não marque a criação de branch para Preview. Clique em **Connect**.
+3. Em **Storage → seu banco → Connect Project**, escolha o projeto **cpj-mediuns**, marque **só Production** (com Preview, abrir a prévia de um PR roda a migração no banco de verdade), deixe **Custom Prefix** vazio e não marque a criação de branch para Preview. Clique em **Connect**.
 
 A Vercel cadastra a variável `DATABASE_URL` sozinha. As tabelas são criadas pelo próprio app no primeiro acesso.
 
