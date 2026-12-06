@@ -4465,39 +4465,12 @@ test('amaci extra: turma concluída, vagas, reposição confirmada pelo admin e 
   await post(ADMIN, { acao: 'amaci', op: 'publicar', publicada: false });
 });
 
-test('aba Thi: só o root; cobranças dos links Parcial e Integral, como o ASAAS devolve', async () => {
+test('Festa de Iemanjá com ?guardado=1: responde do banco, sem chamar o ASAAS', async () => {
   const fetchReal = globalThis.fetch;
-  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
-  globalThis.fetch = async (url, op = {}) => {
-    const u = String(url);
-    if (!u.startsWith('http://asaas.teste/v3')) return fetchReal(url, op);
-    const c = new URL(u);
-    const json = (st, j) => new Response(JSON.stringify(j), { status: st, headers: { 'Content-Type': 'application/json' } });
-    if (c.pathname === '/v3/paymentLinks') {
-      const nome = c.searchParams.get('name');
-      return json(200, { data: [{ id: /Integral/.test(nome) ? 'lk_i' : 'lk_p', name: nome, value: 50 }] });
-    }
-    if (c.pathname === '/v3/payments') {
-      const primeira = c.searchParams.get('dateCreated[ge]') === '2026-10-01';
-      return json(200, { hasMore: false, data: primeira ? [{ id: 'pay_1', customer: 'cus_1', paymentLink: 'lk_p', status: 'RECEIVED', value: 50 }, { id: 'pay_2', paymentLink: 'outro' }] : [] });
-    }
-    if (c.pathname === '/v3/customers/cus_1') return json(200, { id: 'cus_1', name: 'Fulano' });
-    return json(404, { errors: [{ description: 'não encontrado' }] });
-  };
   const nomes = ['ASAAS_API_KEY', 'ASAAS_API_URL'];
   const env = Object.fromEntries(nomes.map((k) => [k, process.env[k]]));
   Object.assign(process.env, { ASAAS_API_KEY: 'chave-teste', ASAAS_API_URL: 'http://asaas.teste/v3' });
   try {
-    assert.equal((await api('GET', '/api/oferendas?lista=thi', USER)).status, 403);
-    const r = await api('GET', '/api/oferendas?lista=thi', ADMIN);
-    assert.equal(r.status, 200, JSON.stringify(r.json));
-    assert.deepEqual([r.json.links.parcial[0].id, r.json.links.integral[0].id], ['lk_p', 'lk_i']);
-    assert.equal(r.json.periodo.ate, hoje);
-    if (hoje >= '2026-10-01') assert.deepEqual(r.json.pagamentos.map((p) => [p.id, p.tipo]), [['pay_1', 'parcial']]);
-    const c = (await api('GET', '/api/oferendas?lista=thi&clientes=cus_1', ADMIN)).json;
-    assert.deepEqual(c.clientes, { cus_1: { id: 'cus_1', name: 'Fulano' } });
-    assert.deepEqual(c.cadastro, { cus_1: null }, 'nome de uma palavra só não liga');
-    // Festa com ?guardado=1: responde do banco, sem chamar o ASAAS.
     globalThis.fetch = async (url, op) => { assert.ok(!String(url).startsWith('http://asaas.teste'), 'não chama o ASAAS'); return fetchReal(url, op); };
     assert.equal((await api('GET', '/api/oferendas?lista=festaIemanja&guardado=1', ADMIN)).status, 200);
   } finally {

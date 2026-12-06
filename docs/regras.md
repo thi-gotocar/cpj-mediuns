@@ -220,14 +220,6 @@ Estado atual das regras da casa e do app. Código: `shared/regras.js` (e demais 
 - No topo do bloco (admin), a Oferenda Mata também fica separada em quatro listas rápidas: **Oferenda: já pagou tudo**, **Oferenda: falta parcial**, **Oferenda: não pagou** e **Oferenda: estornados**; cada uma abre a lista com **Enviar esta lista** para compartilhar no WhatsApp. Em **não pagou** não entra quem já está **Pago** (Integral, Parcial ou dinheiro), mesmo sem a Oferenda Mata.
 - Embaixo, os outros blocos **ADMIN FINANCEIRO**, que saíram da sub-aba ASAAS: **🔍 Buscar por valor ou nome**, **💳 Cartão de crédito** e **Retorno do ASAAS** (descritos em ASAAS).
 
-## Thi (aba própria; só o admin root)
-
-- Conferência dos pagamentos da Festa de Iemanjá direto no ASAAS (conta A), em duas sub-abas: **Parcial** (link Pagamento Parcial) e **Total** (link Integral). Os links são achados pelas mesmas descrições da Festa (Financeiro), inclusive os excluídos.
-- No topo, quantos links há, quantos pagamentos e, por status, quantidade e soma. Um bloco por link, com os pagamentos por nome; **Todas as informações** mostra todos os campos que o ASAAS devolve da cobrança e do cliente (inclusive o CPF), e **Informações do link**, os do link.
-- Cada pagamento mostra quem o app identificou no cadastro (nome e grupo), com a mesma ligação da Festa no Financeiro: **pelo CPF** do Perfil ou, sem ele, **só pelo nome** (quando uma única pessoa combina e o CPF do Perfil dela não é outro); sem ninguém, **Não identificado no cadastro**.
-- Só entram cobranças com o link de pagamento no ASAAS (uma cobrança feita à mão com a mesma descrição não entra, ao contrário do Financeiro), criadas desde 01/10/2026 (ou o início do período da festa, se for antes) até hoje.
-- Consulta ao vivo: nada é gravado. Lê ao abrir pela primeira vez; depois, só no **↻ Atualizar** (ou ao recarregar o app).
-
 ## Pagamentos em atraso (contas A e B do ASAAS; aba Geral e aba Financeiro)
 
 - A casa tem **duas contas no ASAAS**: a **A** é a das Compras (Pix das guias); a **B** é a de mensalidades, doações e outras cobranças, que são criadas **direto no ASAAS**, fora do app.

@@ -17,7 +17,6 @@
 // PDFs à venda (veja api/_lib/ebook.js): GET ?lista=ebook e ?lista=ebookAdmin (root); POST { acao: 'ebook', op, ... } (baixar devolve o PDF).
 // Festa de Iemanjá (veja api/_lib/festaIemanja.js): GET ?lista=festaIemanja (a lista) e ?lista=festaFluxo[&vivo=1] (mapa do fluxo, só o root).
 // Sub-aba Eventos (veja api/_lib/convites.js): GET ?lista=convites e POST { acao: 'convites', op, ... }.
-// Aba Thi (veja api/_lib/thi.js): GET ?lista=thi[&desde=|&clientes=], só o root.
 // Oráculo (veja api/_lib/oraculo.js): GET ?lista=oraculo e POST { acao: 'oraculo', op, ... }; qualquer pessoa logada.
 //          GET ?lista=oraculo-ics&chave=… — a agenda para o calendário do celular, sem sessão (a chave do link é a senha).
 // ASAAS (veja api/_lib/asaas.js): webhook sem sessão, com token, em POST ?webhook=asaas; aba ASAAS (root e quem tem a aba no perfil) em GET ?lista=asaas e POST { acao: 'asaas', op, ... }.
@@ -41,7 +40,6 @@ import { respostaConvites, acaoConvites } from '../_lib/convites.js';
 import { respostaEbook, respostaEbookAdmin, acaoEbook } from '../_lib/ebook.js';
 import { galeria } from '../_lib/galeria.js';
 import { amaciVou } from '../_lib/amaciVou.js';
-import { consultaThi } from '../_lib/thi.js';
 import { avisarAmaciPago } from '../_lib/amaciExtra.js';
 import { webhookMeta } from '../_lib/whatsapp.js';
 import { avisoDoWebhook, cronLembretes } from '../_lib/avisosCobranca.js';
@@ -147,7 +145,6 @@ export default rota({
     if (req.query.lista === 'asaaspessoas') return pessoasAsaas(await exigir(req));
     if (req.query.lista === 'festaFluxo') return festaFluxo(await exigir(req), req.query);   // mapa do fluxo da festa (só o root)
     if (req.query.lista === 'festaIemanja') return festaIemanja(await exigir(req), req.query);   // aba Financeiro e sub-aba Iemanjá (api/_lib/festaIemanja.js)
-    if (req.query.lista === 'thi') return consultaThi(await exigir(req), req.query);   // aba Thi (só o root)
     if (req.query.lista === 'pedidos') return respostaPedidos(await exigir(req));
     if (req.query.lista === 'geral') return respostaGeral(req);
     // Sessão, oferendas, sub-abas e quantas anteriores ficaram fora numa ida só (só leitura: os novos cadastrados

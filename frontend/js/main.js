@@ -29,7 +29,6 @@ const SOB_DEMANDA = {
   guias: () => import('./telas/guias.js'),
   amaci: () => import('./telas/amaci.js'),
   asaas: () => import('./telas/asaas.js'),
-  thi: () => import('./telas/thi.js'),
   financeiro: () => import('./telas/financeiro.js'),
   pedidos: () => import('./telas/pedidos.js'),
   diario: () => import('./telas/diario.js'),
@@ -160,8 +159,6 @@ function render() {
   if (visao === 'alunos' && estado.me.grupoOferenda) VE = { usuarios: false, asaas: false, financeiro: false, pedidos: false, transparencia: false, ervas: false, oferendas: veOferendas(), guias: false, amaci: false, hist: false, perfil: false, curimba: false, videos: false, fotos: false, diario: false, oraculo: veOraculo(), gira: true, agenda: false };
   // Aluno sem turma (cadastro novo pelo login): só a Geral, até a administração colocá-lo numa turma.
   if (visao === 'alunos' && estado.me.aguardando) VE = { usuarios: false, asaas: false, financeiro: false, pedidos: false, transparencia: false, ervas: false, oferendas: false, guias: false, amaci: false, hist: false, perfil: false, curimba: false, videos: false, fotos: false, diario: false, oraculo: veOraculo(), gira: true, agenda: false };
-  // Aba Thi: só o admin root, fora das visões dos acessos de grupo.
-  VE.thi = visao !== 'alunos' && pode('usuarios:gerenciar');
   // Sub-aba Gratidão 21 dias: quem vê o Diário, se o root pôs no ar (o aviso vem com o diário; enquanto ele carrega,
   // quem já estava nela continua nela).
   VE.gratidao = VE.diario && (pode('usuarios:gerenciar') || !!estado.diario?.gratidao || (prefs.tab === 'gratidao' && !estado.diario?.dias));
@@ -271,7 +268,6 @@ quandoSessaoExpirar(() => {
   estado.guias = null;
   estado.amaci = null;
   estado.asaas = null;
-  estado.thi = null;
   estado.transparencia = null;
   estado.diario = null;
   estado.oraculo = null;
@@ -311,7 +307,6 @@ tabs.addEventListener('click', (e) => {
   if (b.dataset.tab === 'asaas') { atualizarAoAbrir('asaas', '/oferendas?lista=asaas'); TELAS.asaas?.limpar(); }
   // Financeiro: os links vêm da mesma leitura da aba ASAAS.
   if (b.dataset.tab === 'financeiro') { atualizarAoAbrir('asaas', '/oferendas?lista=asaas'); TELAS.financeiro?.limpar(); }
-  if (b.dataset.tab === 'thi') TELAS.thi?.limpar();
   if (b.dataset.tab === 'pedidos') { atualizarAoAbrir('pedidos', '/oferendas?lista=pedidos'); TELAS.pedidos?.limpar(); }
   // Geral: a Galeria de fotos muda a cada envio e curtida.
   if (b.dataset.tab === 'gira' && veGaleria()) atualizarAoAbrir('galeria', '/pessoas?lista=galeria');
@@ -355,7 +350,7 @@ async function cliqueConta(e) {
     sair();
     definirVerComo('');
     Object.assign(estado, { verComo: '', meRoot: null, vcLista: { pessoas: [], alunos: [], consulentes: [] } });
-    Object.assign(estado, { me: null, pessoas: [], giras: {}, oferendas: null, infoPessoa: null, pfUi: { abertos: {}, infoBuscaVisivel: false, infoBusca: '' }, recadoTxt: null, tituloTxt: null, usuarios: null, ervas: null, guias: null, amaci: null, asaas: null, thi: null, transparencia: null, diario: null, oraculo: null, ebook: null, ebookAdmin: null, iemanja: null, ervasPara: null, ervasCompra: null, perfil: null, alunos: null, curimba: null, minhaCurimba: null, curUi: null, videos: null, vidUi: null, fotos: null, fotUi: null, fotosPessoa: {}, visaoRoot: 'root', perfisCfg: null, senhas: null, pronto: false, img: null, evsCal: false, evsLink: null, cvGeral: null, galeria: null });
+    Object.assign(estado, { me: null, pessoas: [], giras: {}, oferendas: null, infoPessoa: null, pfUi: { abertos: {}, infoBuscaVisivel: false, infoBusca: '' }, recadoTxt: null, tituloTxt: null, usuarios: null, ervas: null, guias: null, amaci: null, asaas: null, transparencia: null, diario: null, oraculo: null, ebook: null, ebookAdmin: null, iemanja: null, ervasPara: null, ervasCompra: null, perfil: null, alunos: null, curimba: null, minhaCurimba: null, curUi: null, videos: null, vidUi: null, fotos: null, fotUi: null, fotosPessoa: {}, visaoRoot: 'root', perfisCfg: null, senhas: null, pronto: false, img: null, evsCal: false, evsLink: null, cvGeral: null, galeria: null });
     erroLogin = '';
     render();
   } else if (b.dataset.conta === 'senha') {

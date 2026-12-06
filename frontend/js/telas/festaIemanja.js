@@ -240,7 +240,7 @@ function rootFesta(F, { todas, listas, textoSinal, rotGrupo, porNome, consultado
     <div class="pf-of-totais as-quadros">${SITUACAO_Q.map(([k, l, rot, cls]) => quadro(k, rot, listas[l].length, cls)).join('')}</div>
     ${doGrupo}
     ${emDobro.length ? nota(`⚠️ Pagaram mais de uma vez no mesmo link: ${esc(emDobro.join(', '))}.`) : ''}
-    ${peloNome.length ? nota(`⚠️ Ligados só pelo nome (confira o CPF na aba Thi): ${esc(peloNome.map((p) => p.nome).join(', '))}.`) : ''}
+    ${peloNome.length ? nota(`⚠️ Ligados só pelo nome (confira o CPF no ASAAS): ${esc(peloNome.map((p) => p.nome).join(', '))}.`) : ''}
     ${semMata.length ? nota(`⚠️ Pagaram o Parcial sem a Oferenda Mata (não entram nas listas): ${esc(semMata.map((p) => p.nome).join(', '))}.`) : ''}
     ${mataFora ? nota(`⚠️ Fora do cadastro com a Mata paga e sem o Parcial (não entram): ${mataFora}.`) : ''}
     <div class="cp-bts"><button type="button" class="btn primary" data-act="festaatualizar" ${F.atualizando ? 'disabled' : ''}><span aria-hidden="true">↻</span> ${F.atualizando ? 'Atualizando…' : 'Verificar faltantes'}</button></div>

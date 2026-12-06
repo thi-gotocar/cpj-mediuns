@@ -26,7 +26,6 @@ export const estado = {
   ervasFechar: false,  // janela "Fechar a lista?" aberta
   ervasNova: null,     // janela Nova compra: { passo: 'aviso' } (tem certeza?) ou { passo: 'escolher' } (encerrar ou descartar)
   ervasHist: null,     // Histórico de compras (admin): lista, undefined = carregando, { erro }
-  thi: null,           // aba Thi (GET /api/oferendas?lista=thi)
   guias: null,         // aba Compras (GET /api/oferendas?lista=guias)
   amaci: null,         // aba Amaci (GET /api/pessoas?lista=amaci)
   amaciExtra: null,    // sub-aba Ex-alunos (GET /api/pessoas?lista=amaciExtra)
