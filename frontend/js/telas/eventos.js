@@ -3,22 +3,66 @@
 
 import { lerDataCurta, dataCurta, TIPOS_EVENTO, TIPOS_TODOS_ALUNOS, rotuloTipo } from '/shared/eventos.js';
 import { estado, pode, acaoEventos, carregarEventosTipos, salvarEventoTipo, avisar } from '../estado.js';
+import { ORIXAS } from '/shared/amaci.js';
+import { api } from '../api.js';
+import { abrirImagem, reduzirJpeg, base64 } from '../foto.js';
 import { esc, toast, hoje, wd, ajustarRolagem } from '../util.js';
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const U = () => (estado.evUi ||= { novo: null, editar: null, passados: false });
 // Tipos cadastrados (carregados ao abrir o cadastro de eventos); antes de chegarem, os quatro de sempre.
 const listaTipos = () => estado.eventosTipos?.tipos?.map((t) => [t.chave, t.nome]) || TIPOS_EVENTO;
-const seletorTipo = (atual = 'evento') => `<label class="field ev-tipo">Tipo<select name="tipo">${listaTipos().map(([k, l]) => `<option value="${k}" ${k === atual ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
+const seletorTipo = (atual = 'evento', id = 'ev-tipo') => `<label class="field ev-tipo">Tipo<select id="${id}" name="tipo">${listaTipos().map(([k, l]) => `<option value="${k}" ${k === atual ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
 const dia = (d) => `${wd(d).replace(/^./, (c) => c.toUpperCase())} ${dataCurta(d)}`;
+
+// ---------- Foto do evento: 'f:' enviada, 'g:' item das Compras, 'o:' ponto riscado ----------
+const DESENHO = { oxossi: 'oxossi-2.png' };
+export const desenhoOrixa = (k) => `/img/amaci/${DESENHO[k] || k + '.png'}`;
+export function urlFotoEvento(ref, v) {
+  const id = encodeURIComponent(ref.slice(2));
+  return ref.startsWith('o:') ? desenhoOrixa(ref.slice(2))
+    : ref.startsWith('g:') ? `/api/oferendas?lista=guiaFoto&id=${id}&v=${v}` : `/api/giras?lista=eventoFoto&id=${id}`;
+}
+
+// A escolha ainda não salva de cada formulário (chave: id do evento, '' no cadastro): { nova } | { ref, v }; sem escolha, a salva.
+const escolhas = () => (U().fotos ||= {});
+const refDe = (id) => escolhas()[id] || { ref: (id && (estado.eventos || []).find((e) => e.id === id)?.foto) || '' };
+const urlDe = (f) => (f.nova ? `data:image/jpeg;base64,${f.nova}` : f.ref ? urlFotoEvento(f.ref, f.v) : '');
+
+function campoFoto(id) {
+  const f = refDe(id), url = urlDe(f), aberto = U().fotosApp === id;
+  return `<div class="ev-foto"><span class="ev-foto-rot">Foto (opcional)</span>
+    ${url ? `<img class="ev-foto-prev${f.ref?.startsWith('o:') ? ' desenho' : ''}" src="${url}" alt="Foto do evento">` : ''}
+    <div class="ev-foto-bts"><label class="btn small">📷 ${url ? 'Trocar' : 'Enviar foto'}<input type="file" accept="image/*" data-act="evfoto" data-id="${id}" hidden></label>
+      <button type="button" class="btn small" data-act="evfotosapp" data-id="${id}" aria-expanded="${aberto}">🖼️ Fotos do app</button>
+      ${url ? `<button type="button" class="btn small" data-act="evfotoescolher" data-id="${id}" data-ref="">Tirar foto</button>` : ''}</div>
+    ${aberto ? grade(id, f) : ''}</div>`;
+}
+
+function grade(id, atual) {
+  const L = U().fotosLista;
+  const grupo = (tit, itens, desenho) => (itens.length ? `<h4 class="ev-foto-tit">${tit}</h4><div class="ev-foto-grade">${itens.map((x) => `<button type="button" class="ev-foto-i${desenho ? ' desenho' : ''}" data-act="evfotoescolher" data-id="${id}" data-ref="${x.ref}" data-v="${x.v || ''}" aria-pressed="${!atual.nova && atual.ref === x.ref}"><img src="${urlFotoEvento(x.ref, x.v)}" alt="" loading="lazy"><span>${esc(x.nome || '')}</span></button>`).join('')}</div>` : '');
+  return `<div class="ev-foto-app">${!L ? '<p class="muted">Carregando…</p>' : grupo('De outros eventos', L.eventos) + grupo('Da aba Compras', L.compras)}
+    ${grupo('Pontos riscados', ORIXAS.map((o) => ({ ref: 'o:' + o.k, nome: o.curto })), true)}</div>`;
+}
+
+async function enviarFoto(id, arquivo) {
+  try {
+    const { blob } = await reduzirJpeg(await abrirImagem(arquivo), { lado: 1000, max: 200 * 1024, passo: 0.1 });
+    escolhas()[id] = { nova: await base64(blob) };
+    U().fotosApp = null;
+  } catch (e) { toast(e.message === 'foto grande demais' ? 'Foto grande demais.' : 'Não foi possível abrir essa foto.'); }
+  avisar();
+}
 
 function linha(e, editar) {
   const u = U();
   if (editar && u.editar === e.id) {
-    return `<form id="f-evento-ed" class="ev-form" data-id="${e.id}" autocomplete="off">
-      <label class="field ev-data">Data<input type="text" name="data" inputmode="numeric" maxlength="10" data-mascara="data" required value="${dataCurta(e.data)}/${e.data.slice(0, 4)}" placeholder="31/10"></label>
-      ${seletorTipo(e.tipo)}
-      <label class="field grow">Nome<input type="text" name="nome" maxlength="120" required value="${esc(e.nome)}"></label>
+    return `<form id="f-evento-ed" class="ev-form" data-rascunho data-id="${e.id}" autocomplete="off">
+      <label class="field ev-data">Data<input type="text" id="eved-data" name="data" inputmode="numeric" maxlength="10" data-mascara="data" required value="${dataCurta(e.data)}/${e.data.slice(0, 4)}" placeholder="31/10"></label>
+      ${seletorTipo(e.tipo, 'eved-tipo')}
+      <label class="field grow">Nome<input type="text" id="eved-nome" name="nome" maxlength="120" required value="${esc(e.nome)}"></label>
+      ${campoFoto(e.id)}
       <span class="row ev-bts"><button class="btn small primary" type="submit">Salvar</button><button class="btn small" type="button" data-act="evcancelar">Cancelar</button></span></form>`;
   }
   const conf = estado.confirm === 'ev:' + e.id;
@@ -48,10 +92,11 @@ export function blocosEventos(embutido = false) {
   if (editar) {
     const aberto = embutido || !!u.novo;
     h += `${embutido ? '' : `<div class="card adm"><button class="grp-h dobra" data-act="evnovo" aria-expanded="${aberto}"><h2>＋ Cadastrar evento</h2><span class="count"><span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>`}
-      ${aberto ? `<form id="f-evento" class="ev-form" autocomplete="off">
+      ${aberto ? `<form id="f-evento" class="ev-form" data-rascunho autocomplete="off">
         <label class="field ev-data">Data<input type="text" id="ev-data" name="data" inputmode="numeric" maxlength="10" data-mascara="data" required placeholder="31/10"></label>
         ${seletorTipo(estado.evUi?.ultimoTipo)}
         <label class="field grow">Nome<input type="text" id="ev-nome" name="nome" maxlength="120" required placeholder="Ex.: Festa de Iemanjá"></label>
+        ${campoFoto('')}
         <span class="row ev-bts"><button class="btn primary" type="submit">Cadastrar</button></span></form>
         <p class="muted ev-dica">Digite só dia e mês (3110 vira 31/10). Se a data deste ano já passou há mais de 2 meses, fica para o ano que vem; para outro ano, continue digitando o ano (31/10/2027).</p>` : ''}${fim}`;
   }
@@ -154,8 +199,18 @@ export const cliques = {
     setTimeout(ajustarRolagem, 0);
   },
   evlista(el) { U().lista = el.getAttribute('aria-expanded') !== 'true'; avisar(); },
-  eveditar(el) { U().editar = el.dataset.id; avisar(); },
-  evcancelar() { U().editar = null; avisar(); },
+  eveditar(el) { delete escolhas()[el.dataset.id]; U().editar = el.dataset.id; avisar(); },
+  evcancelar() { delete escolhas()[U().editar]; U().editar = null; avisar(); },
+  // A lista é buscada a cada vez que abre (as fotos das Compras e dos eventos mudam).
+  async evfotosapp(el) {
+    const u = U();
+    u.fotosApp = u.fotosApp === el.dataset.id ? null : el.dataset.id;
+    avisar();
+    if (u.fotosApp === null) return;
+    try { u.fotosLista = await api('GET', '/giras?lista=eventosFotos'); } catch (e) { u.fotosLista ||= { eventos: [], compras: [] }; toast(e.message); }
+    avisar();
+  },
+  evfotoescolher(el) { escolhas()[el.dataset.id] = { ref: el.dataset.ref, v: el.dataset.v }; U().fotosApp = null; avisar(); },
   evpassados() { U().passados = !U().passados; avisar(); },
   evtipos() { U().tipos = !U().tipos; avisar(); },
   evtiponovo() { U().tipoEd = ''; avisar(); },
@@ -163,6 +218,10 @@ export const cliques = {
   evtipocancelar() { U().tipoEd = null; avisar(); },
   async evtipoexcluir(el) { estado.confirm = null; if (await salvarEventoTipo({ chave: el.dataset.k }, 'excluirEventoTipo')) toast('Tipo excluído.'); },
   async evexcluir(el) { estado.confirm = null; if (await acaoEventos('excluirEvento', { id: el.dataset.id })) toast('Evento excluído.'); },
+};
+
+export const mudancas = {
+  evfoto(t) { const f = t.files?.[0], id = t.dataset.id; t.value = ''; if (f) enviarFoto(id, f); },
 };
 
 // Cadastrar (f-evento) ou salvar a edição (f-evento-ed).
@@ -174,11 +233,14 @@ export async function enviar(form) {
   const id = form.dataset.id || '';
   const tipo = form.elements.tipo.value;
   if (!id) U().ultimoTipo = tipo;
-  if (await acaoEventos('evento', { id, data, nome, tipo })) {
+  const f = escolhas()[id];
+  if (await acaoEventos('evento', { id, data, nome, tipo, ...(!f ? {} : f.nova ? { fotoNova: f.nova } : { foto: f.ref }) })) {
+    delete escolhas()[id];
+    U().fotosApp = null;
     if (id) { U().editar = null; toast('Evento alterado.'); avisar(); return; }
     toast(`Evento cadastrado para ${dataCurta(data)}/${data.slice(0, 4)}.`);
     const d = document.getElementById('ev-data');
     const n = document.getElementById('ev-nome');
-    if (d && n) { d.value = ''; n.value = ''; d.focus(); }
+    if (d && n) { d.value = ''; n.value = ''; avisar(); document.getElementById('ev-data')?.focus(); }
   }
 }

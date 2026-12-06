@@ -1493,6 +1493,24 @@ test('eventos: o admin cadastra, edita e exclui; todos leem', async () => {
   assert.ok(!fim.some((e) => e.id === ev.id));
 });
 
+test('eventos: foto enviada, reaproveitada, mantida e tirada', async () => {
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(200, 7)]).toString('base64');
+  const salvar = (x) => api('POST', '/api/giras', ADMIN, { acao: 'evento', data: '2036-03-01', tipo: 'evento', ...x });
+  const a = (await salvar({ nome: 'Com foto', fotoNova: jpeg })).json.find((e) => e.nome === 'Com foto');
+  assert.match(a.foto, /^f:/);
+  assert.equal((await api('GET', '/api/giras?lista=eventosFotos', USER)).status, 403);
+  assert.ok((await api('GET', '/api/giras?lista=eventosFotos', ADMIN)).json.eventos.some((x) => x.ref === a.foto));
+  const b = (await salvar({ nome: 'Reaproveita', foto: a.foto })).json.find((e) => e.nome === 'Reaproveita');
+  assert.equal(b.foto, a.foto);
+  assert.equal((await salvar({ id: a.id, nome: 'Com foto 2' })).json.find((e) => e.id === a.id).foto, a.foto, 'sem mandar a foto, ela fica');
+  assert.equal((await salvar({ id: a.id, nome: 'Com foto', foto: 'o:ogum' })).json.find((e) => e.id === a.id).foto, 'o:ogum');
+  assert.equal((await salvar({ id: a.id, nome: 'Com foto', foto: '' })).json.find((e) => e.id === a.id).foto, undefined);
+  assert.equal((await salvar({ nome: 'X', foto: 'o:nada' })).status, 400);
+  assert.equal((await salvar({ nome: 'X', fotoNova: 'AAAA' })).status, 400);
+  for (const id of [a.id, b.id]) await api('POST', '/api/giras', ADMIN, { acao: 'excluirEvento', id });
+  assert.ok(!(await api('GET', '/api/giras?lista=eventosFotos', ADMIN)).json.eventos.some((x) => x.ref === a.foto), 'sem uso, a foto sai');
+});
+
 test('tipos de evento: o root cria e edita; alunos veem gira, evento e os tipos da própria turma', async () => {
   const est = (await api('GET', '/api/giras?lista=eventosTipos', ADMIN)).json;
   assert.deepEqual(est.tipos.slice(0, 4).map((t) => t.chave), ['gira', 'amaci', 'aviso', 'evento']);

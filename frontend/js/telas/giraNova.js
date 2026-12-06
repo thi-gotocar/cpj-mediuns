@@ -14,6 +14,7 @@ import { blocoLimpeza, blocoBanho, blocoPedirErvas, blocosOferenda, escolhaTurma
 import { atualizarJanela } from './giraJanelas.js';
 import { blocoTarefas } from './giraTarefas.js';
 import { amaciVou } from './giraAmaci.js';
+import { desenhoOrixa, urlFotoEvento } from './eventos.js';
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const SEMANA = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -84,17 +85,18 @@ function extrasDoDia(data, titulo) {
 // ---------- dia sem gira cadastrada: cartões ----------
 // Desenho do orixá citado no nome (o ponto riscado da aba Amaci; baixado só quando aparece). DIAS_ORIXAS escreve Obaluaê
 // e Omulu; a apostila, Obaluayê e Omolu.
-const DESENHO = { oxossi: 'oxossi-2.png' };
 function desenhoDoOrixa(nome) {
   const k = orixasDoNome(nome.replace(/Obaluaê/i, 'Obaluayê').replace(/Omulu/i, 'Omolu'))[0];
-  return k ? `/img/amaci/${DESENHO[k] || k + '.png'}` : '';
+  return k ? desenhoOrixa(k) : '';
 }
 const ICONE_TIPO = { gira: '🕯️', amaci: '🕊️', aviso: '📣', orixa: '✨', evento: '🎉' };
 
 function cartaoEvento(e) {
   const k = e.orixa ? 'orixa' : ehAmaci(e) ? 'amaci' : ICONE_TIPO[e.tipo] ? e.tipo : 'evento';
-  const img = k === 'orixa' || k === 'amaci' ? desenhoDoOrixa(e.nome) : '';
-  return `<div class="card gn-dc gn-dc-${k}"><div class="gn-dc-capa" aria-hidden="true">${img ? `<img src="${img}" alt="">` : `<span>${ICONE_TIPO[k]}</span>`}</div>
+  // A foto do cadastro vale mais que o desenho do orixá e o ícone.
+  const foto = e.foto && !e.foto.startsWith('o:');
+  const img = e.foto ? urlFotoEvento(e.foto) : k === 'orixa' || k === 'amaci' ? desenhoDoOrixa(e.nome) : '';
+  return `<div class="card gn-dc gn-dc-${k}"><div class="gn-dc-capa${foto ? ' foto' : ''}" aria-hidden="true">${img ? `<img src="${img}" alt="">` : `<span>${ICONE_TIPO[k]}</span>`}</div>
     <div class="gn-dc-c"><span class="gn-dc-rot">${e.orixa ? 'Orixá' : esc(rotuloTipo(e))}</span><h2>${esc(e.nome)}</h2>${k === 'amaci' ? amaciVou(e) : ''}</div></div>`;
 }
 

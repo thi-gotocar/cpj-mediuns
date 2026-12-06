@@ -1000,6 +1000,20 @@ body.deslogado .rodape{display:none}
 .ev-form{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
 .ev-data{flex:0 1 120px}
 .ev-form .grow{flex:1 1 200px}
+.ev-foto{flex:1 1 100%;min-width:0;display:grid;gap:8px}
+.ev-foto-rot{font-size:.9rem;color:var(--muted)}
+.ev-foto-prev{width:100%;max-width:360px;aspect-ratio:16/9;object-fit:cover;border-radius:10px}
+.ev-foto-prev.desenho{object-fit:contain;padding:10px;background:#f4efe6}
+.ev-foto-bts{display:flex;flex-wrap:wrap;gap:6px}
+.ev-foto-bts .btn{display:inline-flex;align-items:center;cursor:pointer}
+.ev-foto-app{max-height:340px;overflow-y:auto;padding:10px;border:1px solid var(--line);border-radius:10px}
+.ev-foto-tit{margin:0 0 6px;font-size:.9rem}
+.ev-foto-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin-bottom:12px}
+.ev-foto-i{display:grid;gap:4px;align-content:start;min-width:0;padding:4px;border:2px solid transparent;border-radius:8px;background:var(--surface);color:inherit;font:inherit;font-size:.78rem;cursor:pointer}
+.ev-foto-i img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px}
+.ev-foto-i.desenho img{object-fit:contain;padding:6px;background:#f4efe6;box-sizing:border-box}
+.ev-foto-i span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev-foto-i[aria-pressed="true"]{border-color:var(--gold)}
 .ev-ano{font-size:.9rem;font-weight:400}
 .ev-lista{display:flex;flex-direction:column}
 .ev-l{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px 0;border-top:1px solid var(--line)}
@@ -2546,6 +2560,8 @@ div.pf-of-total{cursor:default}
 .gn-dc-capa span{font-size:2.6rem;line-height:1}
 .gn-dc-capa:has(img){height:132px}
 .gn-dc-capa img{box-sizing:border-box;width:108px;height:108px;padding:18px;border-radius:50%;object-fit:contain;background:#f4efe6;border:3px solid var(--faixa)}
+.gn-dc-capa.foto{height:auto;aspect-ratio:16/9}
+.gn-dc-capa.foto img{width:100%;height:100%;padding:0;border:0;border-radius:0;object-fit:cover}
 .gn-dc-c{display:grid;gap:4px;min-width:0}
 .gn-dc>.gn-dc-c{padding:14px 16px 16px}
 .gn-dc-c h2{overflow-wrap:anywhere}

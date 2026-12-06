@@ -7,7 +7,9 @@
 // GET  /api/giras?lista=eventos — eventos da casa (a corrente vê todos; alunos, gira, evento e os tipos da sua turma)
 // GET  /api/giras?lista=eventosLink — o link do calendário do celular de quem está logado  → { p, chave }
 // GET  /api/giras?lista=eventos-ics&p=…&chave=… — os mesmos eventos em iCalendar, sem sessão (api/_lib/eventos.js)
-// POST /api/giras  { acao: 'evento', id?, data: 'AAAA-MM-DD', nome, tipo: chave do tipo, retroativo? } · { acao: 'excluirEvento', id }  → eventos (só o admin root)
+// GET  /api/giras?lista=eventoFoto&id=<foto> — a foto do evento (JPEG, sem sessão, com cache longo)
+// GET  /api/giras?lista=eventosFotos — fotos do app para reaproveitar (só o root)  → { eventos: [{ ref, nome }], compras: [{ ref, v, nome }] }
+// POST /api/giras  { acao: 'evento', id?, data: 'AAAA-MM-DD', nome, tipo: chave do tipo, retroativo?, fotoNova? (JPEG em base64) | foto?: '' | 'f:id' | 'g:id' | 'o:orixá' } · { acao: 'excluirEvento', id }  → eventos (só o admin root)
 //                  retroativo (só ao criar, data até hoje): amaci que já passou cadastrado na aba Amaci — o aluno marca a presença sem localização
 // GET  /api/giras?lista=eventosTipos — tipos de evento (só o root)  → { tipos: [{ chave, nome, turmas }], turmas: [{ id, nome }], eventos }
 // POST /api/giras  { acao: 'eventoTipo', chave?, nome, turmas: [id..] } (só o root; sem chave cria)  → o mesmo de ?lista=eventosTipos
@@ -46,6 +48,7 @@ import { ACOES_CONDUTA, condutas, acaoConduta } from '../_lib/conduta.js';
 import { atrasos } from '../_lib/atrasos.js';
 import { transparencia, acaoTransparencia } from '../_lib/transparencia.js';
 import { eventosDe, linkEventos, eventosIcs } from '../_lib/eventos.js';
+import { fotoEvento, fotoDoPedido } from '../_lib/eventosFotos.js';
 import { ACOES_FOTOS, exigirFotosAtiva, fotosEstado, acaoFoto } from '../_lib/fotos.js';
 import { importar } from '../_lib/importar.js';
 import { tarefas, acaoTarefas } from '../_lib/tarefas.js';
@@ -90,6 +93,11 @@ export default rota({
     }
     if (req.query.lista === 'eventosLink') return linkEventos(await exigir(req));
     if (req.query.lista === 'eventos-ics') return eventosIcs(req, res);
+    if (req.query.lista === 'eventoFoto') return fotoEvento(req, res);
+    if (req.query.lista === 'eventosFotos') {
+      await exigir(req, 'usuarios:gerenciar');
+      return db.rpc('eventos_fotos_listar');
+    }
     if (req.query.lista === 'eventosTipos') {
       await exigir(req, 'usuarios:gerenciar');
       return db.rpc('eventos_tipos_estado');
@@ -219,6 +227,6 @@ export default rota({
     // retroativo: amaci que já passou cadastrado na aba Amaci (só ao criar; nele o aluno marca a presença sem localização).
     const retroativo = !b.id && b.retroativo === true;
     if (retroativo && data > hojeBR()) throw new HttpError(400, 'Amaci que já passou: a data não pode ser futura.');
-    return db.rpc('evento_salvar', { id: b.id ? validarId(b.id, 'Evento') : '', data, nome, tipo: b.tipo, retroativo });
+    return db.rpc('evento_salvar', { id: b.id ? validarId(b.id, 'Evento') : '', data, nome, tipo: b.tipo, retroativo, ...fotoDoPedido(b) });
   },
 });

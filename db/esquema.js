@@ -7969,4 +7969,75 @@ export const MIGRACOES = [
                     where casa = p ->> 'casa' and criado_em > now() - interval '30 days' group by status) s), '{}'::jsonb),
        'bloqueados', (select count(*) from notificacoes_bloqueio where casa = p ->> 'casa'))
    $$`,
+
+  // ================================================== v223: foto do evento
+  // eventos.foto: '' (sem foto), 'f:<id>' (eventos_fotos) ou 'o:<orixá>' (ponto riscado, arquivo do app). A imagem fica
+  // fora da tabela eventos e o id é o md5 dela: a mesma foto em vários eventos é guardada uma vez só, e o endereço nunca muda.
+  `create table if not exists eventos_fotos (
+     id         uuid primary key,
+     foto       text not null,
+     criado_em  timestamptz not null default now()
+   )`,
+  `alter table eventos add column if not exists foto text not null default ''`,
+  `create or replace function eventos_listar(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'data', e.data, 'nome', e.nome, 'tipo', e.tipo, 'tipoNome', t.nome)
+                     || case when e.foto = '' then '{}'::jsonb else jsonb_build_object('foto', e.foto) end
+                     order by e.data, lower(e.nome)), '[]'::jsonb)
+       from eventos e join eventos_tipos t on t.chave = e.tipo
+      where not coalesce((p ->> 'aluno')::boolean, false)
+         or e.tipo in ('gira', 'evento')
+         or nullif(p ->> 'turmaId', '')::uuid = any(t.turmas)
+   $$`,
+  // p = { ..., fotoNova?: base64, foto?: '' | 'f:<id>' | 'o:<orixá>' | 'g:<item das Compras>' }. Sem os dois, a foto fica como está.
+  // A foto das Compras é copiada: excluir ou trocar a do item não muda a do evento. Foto que nenhum evento usa sai do banco.
+  `create or replace function evento_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_foto text := p ->> 'foto'; v_img text := p ->> 'fotoNova';
+   begin
+     if not exists (select 1 from eventos_tipos where chave = p ->> 'tipo') then raise exception 'Escolha o tipo do evento.'; end if;
+     if v_img is null and v_foto like 'g:%' then
+       select foto into v_img from guias_itens where id = substr(v_foto, 3)::uuid;
+       if v_img is null then raise exception 'Foto não encontrada.'; end if;
+     end if;
+     if v_img is not null then
+       insert into eventos_fotos (id, foto) values (md5(v_img)::uuid, v_img) on conflict do nothing;
+       v_foto := 'f:' || md5(v_img)::uuid;
+     elsif v_foto like 'f:%' and not exists (select 1 from eventos_fotos where id = substr(v_foto, 3)::uuid) then
+       raise exception 'Foto não encontrada.';
+     end if;
+     if coalesce(p ->> 'id', '') = '' then
+       insert into eventos (data, nome, tipo, retroativo, foto)
+       values ((p ->> 'data')::date, btrim(p ->> 'nome'), p ->> 'tipo', coalesce((p ->> 'retroativo')::boolean, false), coalesce(v_foto, ''));
+     else
+       update eventos set data = (p ->> 'data')::date, nome = btrim(p ->> 'nome'), tipo = p ->> 'tipo', foto = coalesce(v_foto, foto)
+        where id = (p ->> 'id')::uuid;
+       if not found then raise exception 'Evento não encontrado.'; end if;
+     end if;
+     delete from eventos_fotos f where not exists (select 1 from eventos e where e.foto = 'f:' || f.id);
+     return eventos_listar();
+   end;
+   $$`,
+  `create or replace function evento_excluir(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     delete from eventos where id = (p ->> 'id')::uuid;
+     delete from eventos_fotos f where not exists (select 1 from eventos e where e.foto = 'f:' || f.id);
+     return eventos_listar();
+   end;
+   $$`,
+  `create or replace function evento_foto(p jsonb)
+   returns jsonb language sql stable as $$
+     select to_jsonb(foto) from eventos_fotos where id = (p ->> 'id')::uuid
+   $$`,
+  // Para o root reaproveitar: as fotos dos eventos (mais novas primeiro) e as dos itens das Compras. Só os endereços.
+  `create or replace function eventos_fotos_listar(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'eventos', coalesce((select jsonb_agg(jsonb_build_object('ref', 'f:' || f.id,
+                    'nome', (select e.nome from eventos e where e.foto = 'f:' || f.id order by e.data desc limit 1)) order by f.criado_em desc)
+                  from eventos_fotos f), '[]'::jsonb),
+       'compras', coalesce((select jsonb_agg(jsonb_build_object('ref', 'g:' || i.id, 'v', i.foto_v, 'nome', i.descricao) order by lower(i.descricao))
+                  from guias_itens i where i.foto_v is not null), '[]'::jsonb))
+   $$`,
 ];
