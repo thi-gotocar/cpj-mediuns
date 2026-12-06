@@ -27,7 +27,14 @@ nav.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(-
 /* minmax(0,1fr): a coluna nunca passa da largura da tela; sem isso, um texto que não quebra (ex.: nome longo de aula)
    alarga a página e o celular encolhe tudo para a metade esquerda. */
 section.panel{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
+/* Card padrão do app (o mesmo visual do Diário): degradê suave na cor do bloco a partir do canto de cima, borda fina com um
+   tom da mesma cor e cantos de 20 px. A cor vem de --faixa (azul do app se o bloco não tiver uma). Os blocos que já têm o
+   degradê próprio (Diário, Geral, Oferendas, Seu pedido, Contato…) definem o deles mais abaixo. */
+.card{background:linear-gradient(165deg,color-mix(in srgb,var(--faixa,var(--accent)) 12%,var(--surface)) 0%,var(--surface) 55%);
+  border:1px solid color-mix(in srgb,var(--faixa,var(--accent)) 22%,var(--line));border-radius:20px;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
+/* Os que já tinham degradê próprio continuam com o canto de antes (o cabeçalho das Oferendas acompanha esse canto). */
+.card:is(.of-card,.ervas-pedido,.pf-info-card){border-radius:var(--r)}
+.card.cvg{border-radius:var(--r);border-color:var(--line);border-top-color:var(--accent)}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
 .row>*{min-width:0}
 .grow{flex:1 1 180px}
@@ -443,7 +450,7 @@ body.deslogado header.top{min-height:0;padding-bottom:0}
 .of-item.completo .of-doadores,.of-item.completo .of-doad-adm{font-size:.85rem}
 .of-dobra{justify-self:start;padding:2px 0}
 /* Aba Oferendas: "Seus compromissos" no topo — por oferenda, a data do evento, o nome e o que levar */
-.card.of-meus{border-left:4px solid var(--accent);gap:10px}
+.card.of-meus{gap:10px}
 .of-meus h2{display:flex;align-items:center;gap:6px}
 .of-meus-g{display:grid;gap:4px;padding-top:10px;border-top:1px solid var(--line)}
 .of-meus-data{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
@@ -480,7 +487,7 @@ body.deslogado header.top{min-height:0;padding-bottom:0}
 .of-est-nomes td{text-align:left!important;border-top:0;padding-top:0;font-size:.85rem;overflow-wrap:anywhere}
 .btn.link.of-meus-tit{justify-self:start;padding:0;font:700 1.08rem var(--f-display);text-align:left;color:var(--ink);white-space:normal;overflow-wrap:anywhere}
 /* Aba Gira: compromissos nas oferendas (último bloco) */
-.card.comp-of{border-left:4px solid var(--warn)}
+.card.comp-of{--faixa:var(--warn)}
 .comp-of h2{display:flex;align-items:center;gap:6px;flex-shrink:1;min-width:0}   /* no celular o título quebra a linha em vez de passar da borda */
 .comp-of-g{display:grid;gap:2px;font-size:.92rem}
 .comp-of-med{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
@@ -969,7 +976,7 @@ body.deslogado .rodape{display:none}
 @media(max-width:420px){.eu-avatar{width:54px;height:54px}.eu-l{font-size:.9rem}.eu-aus{align-items:flex-start}.eu-aus select{flex:1 1 100%;width:100%}}
 /* Eventos da semana (topo da aba Gira) */
 /* Aba Gira → 📅 Eventos: cada evento numa caixinha com a "folhinha" da data, o nome e o tipo à direita */
-.ev-semana{gap:10px;padding-block:14px;border-top:4px solid var(--accent)}
+.ev-semana{gap:10px;padding-block:14px}
 .evs-tit{font-size:1.1rem}
 .evs-cal{align-self:flex-start}
 .evs-mais{align-self:center}
@@ -1331,7 +1338,7 @@ section.panel.pf-tela{gap:14px}
 .cad-acao{display:flex;gap:6px}
 .cad-acao select{flex:1;min-width:0}
 .pessoas-tela .fn-alunos{--fn:var(--accent)}
-.pessoas-tela .pp-card{border-top:4px solid var(--fn)}
+.pessoas-tela .pp-card{--faixa:var(--fn)}
 .pessoas-tela .estrela-ouro{color:var(--gold)}
 .pessoas-tela .nota{margin:0;font-size:.85rem;color:var(--muted)}
 /* Sub-blocos: sem moldura, separados por uma linha; o título é um pouco menor que o do bloco */
@@ -1443,8 +1450,8 @@ section.panel.pf-tela{gap:14px}
 /* aba Curimba (e o bloco Aula de curimba da aba Gira) */
 .mp-st.p{background:var(--ok-soft);color:var(--ok)}
 .mp-st.nada{background:var(--bg);color:var(--muted)}
-.card.comp-of.cur-gira{border-left-color:var(--accent)}
-.card.comp-of.cur-gira.ok{border-left-color:var(--ok)}.card.comp-of.cur-gira.medio{border-left-color:var(--warn)}.card.comp-of.cur-gira.baixo{border-left-color:var(--off)}
+.card.comp-of.cur-gira{--faixa:var(--accent)}
+.card.comp-of.cur-gira.ok{--faixa:var(--ok)}.card.comp-of.cur-gira.medio{--faixa:var(--warn)}.card.comp-of.cur-gira.baixo{--faixa:var(--off)}
 .cur-gira-pct{font-size:1.05rem}
 .cur-gira.ok .cur-gira-pct{color:var(--ok)}.cur-gira.medio .cur-gira-pct{color:var(--warn)}.cur-gira.baixo .cur-gira-pct{color:var(--off)}
 .cur-gira .mp-barra{margin:4px 0 2px}
@@ -1590,7 +1597,7 @@ button.eu-av{cursor:zoom-in}
 .or-nova{justify-self:start}
 
 /* Aba Geral: Gestão de Conduta e Risco (último bloco) */
-.cd-card{gap:10px;border-top:4px solid #64748b}
+.cd-card{gap:10px;--faixa:#64748b}
 .cd-card .grp-h h2{margin:0}
 .cd-intro,.cd-sigilo{margin:0;font-size:.92rem}
 .cd-sigilo{background:var(--accent-soft);color:var(--accent);border-radius:8px;padding:8px 12px;font-weight:600}
@@ -1841,7 +1848,7 @@ button.iem-tot-n{cursor:pointer}
 .gi-car-nav{display:flex;align-items:center;justify-content:center;gap:12px}
 .gi-car-nav .btn{min-width:44px;font-size:1.1rem}
 .gi-car-nav .muted{font-size:.85rem;font-variant-numeric:tabular-nums}
-.gi-tela>.card.gi-pagar{border-left-color:var(--warn)}
+.gi-tela>.card.gi-pagar{--faixa:var(--warn)}
 .gi-pix-linha{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .gi-pix-linha>span{display:grid;min-width:0}
 .gi-pix-linha .muted{font-size:.82rem;overflow-wrap:anywhere}
@@ -1851,7 +1858,6 @@ button.iem-tot-n{cursor:pointer}
    sombra leve, faixa colorida à esquerda nos blocos da pessoa e uma linha entre o título e o conteúdo. */
 section.panel.gi-tela{gap:12px}
 .gi-tela>.card{padding:12px;gap:10px;box-shadow:0 1px 3px rgba(0,0,0,.07)}
-.gi-tela>.card:not(.adm){border-left:4px solid var(--accent)}
 .gi-tela>.card>.grp-h h2{font-size:1.12rem;margin:0}
 .gi-tela>.card>.grp-h:not(:last-child){padding-bottom:8px;border-bottom:1px solid var(--line)}
 .gi-tela>.card.adm>.of-sw:only-child{margin:0}
@@ -2290,9 +2296,9 @@ div.pf-of-total{cursor:default}
 .tr-grupo-h b{font-size:.98rem}
 .tr-grupo .tr-tot{padding-top:6px}
 .tr-grupo .tr-nomes{background:var(--surface)}
-.tr-apo{border-top:3px solid var(--gold)}
-.tr-cred{border-top:3px solid var(--ok)}
-.tr-deb{border-top:3px solid var(--off)}
+.tr-apo{--faixa:var(--gold)}
+.tr-cred{--faixa:var(--ok)}
+.tr-deb{--faixa:var(--off)}
 .ano-orixa-h h3{margin:0;font-size:.95rem}
 .ano-h{min-height:40px}
 .ano-h h3{margin:0;font-size:1rem}
@@ -2950,9 +2956,9 @@ div.pf-of-total{cursor:default}
 .fila-vazia{display:grid;gap:4px;padding:16px;border:1px dashed var(--line);border-radius:12px}
 .fila-vazia p{margin:0;font-size:.92rem}
 /* Tela de login: atalho para a página pública da fila de senhas (quem vem para a gira não precisa de cadastro) */
-.login-fila{max-width:400px;margin:14px auto 0;width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;text-decoration:none;color:var(--ink);border-left:4px solid var(--accent)}
+.login-fila{max-width:400px;margin:14px auto 0;width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;text-decoration:none;color:var(--ink)}
 .login-fila:hover,.login-fila:focus-visible{border-color:var(--accent)}
-.login-fila.off{opacity:.6;border-left-color:var(--line)}
+.login-fila.off{opacity:.6;--faixa:var(--line)}
 .login-fila-ico{font-size:1.6rem}
 .login-fila b{display:block;font-size:1.05rem}
 .login-fila small{display:block;color:var(--muted);font-size:.88rem}
