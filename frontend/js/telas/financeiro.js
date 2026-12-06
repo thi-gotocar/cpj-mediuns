@@ -1,17 +1,14 @@
 // Aba "Financeiro" (o root e quem tem a aba ASAAS no perfil, como o Admin financeiro): os blocos ADMIN FINANCEIRO —
-// Festa de Iemanjá (no topo), CPJ - Pgto atrasado (veio da aba Geral), Links de pagamento (os links das Compras por grupo, com o Cancelar) e, da
+// CPJ - Pgto atrasado (veio da aba Geral), Links de pagamento (os links das Compras por grupo, com o Cancelar) e, da
 // sub-aba ASAAS, Buscar por valor ou nome, Cartão de crédito e Retorno do ASAAS (o código e o estado deles ficam em asaas.js;
 // os formulários vão para lá pelo main.js, pelo data-form).
 // Sem chamada nova: os atrasos vêm na abertura do app e o resto na mesma leitura da aba ASAAS (estado.asaas).
-// A Festa de Iemanjá é a exceção, com leitura própria; o bloco fica em festaIemanja.js (também usado na sub-aba Iemanjá).
 
 import { estado, pode, carregarAsaas, acaoAsaas, avisar } from '../estado.js';
 import { esc, toast } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
 import { cardAtrasos, cliquesAtrasos } from './giraAtrasos.js';
 import { cardBusca, cardCredito, cardEventos, cliques as cliquesAsaas, mudancas as mudancasAsaas, limpar as limparAsaas } from './asaas.js';
-import { cardFesta, cliques as cliquesFesta, mudancas as mudancasFesta, limpar as limparFesta } from './festaIemanja.js';
-export { enviar } from './festaIemanja.js';
 
 const R = (v) => reais(centavos(v));
 const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -22,7 +19,7 @@ const editar = () => pode('asaas:editar');
 const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 
 const ui = { links: false, sel: {} };   // links: bloco aberto (todos os blocos começam minimizados); sel: grupo → quadradinho aberto
-export function limpar() { ui.links = false; ui.sel = {}; limparFesta(); limparAsaas(); }
+export function limpar() { ui.links = false; ui.sel = {}; limparAsaas(); }
 
 // Junta em grupos mantendo a ordem em que aparecem (a lista já vem da mais nova para a mais antiga).
 function juntar(lista, chave) {
@@ -82,17 +79,16 @@ function cardLinks() {
 export function render() {
   const A = estado.asaas;
   const asaas = A && !A.erro ? cardBusca() + cardCredito(A) + cardEventos(A) : '';
-  return `<section class="panel">${cardFesta('financeiro')}${cardAtrasos({ financeiro: true })}${cardLinks()}${asaas}</section>`;
+  return `<section class="panel">${cardAtrasos({ financeiro: true })}${cardLinks()}${asaas}</section>`;
 }
 
 export const cliques = {
   ...cliquesAtrasos,
   ...cliquesAsaas,
-  ...cliquesFesta,
   findobrar() { ui.links = !ui.links; avisar(); },
   finquadro(el) { const g = el.dataset.g; ui.sel[g] = ui.sel[g] === el.dataset.k ? null : el.dataset.k; avisar(); },
   finatualizar() { estado.asaas = null; avisar(); },
   async fincancelar(el) { if (await acaoAsaas('cancelar', { id: el.dataset.id })) toast('Cobrança cancelada: os itens saíram do pedido e o estoque voltou.'); },
 };
 
-export const mudancas = { ...mudancasAsaas, ...mudancasFesta };
+export const mudancas = { ...mudancasAsaas };

@@ -617,7 +617,7 @@ export async function carregarAsaas() {
   try { estado.asaas = await api('GET', '/oferendas?lista=asaas'); } catch (e) { estado.asaas = estado.asaas && !estado.asaas.erro ? estado.asaas : { erro: e.message }; }
   avisar();
 }
-// Festa de Iemanjá (aba Financeiro e sub-aba Iemanjá): a leitura do ASAAS é feita em pedaços. Para o admin, enquanto não
+// Festa de Iemanjá (sub-aba Iemanjá): a leitura do ASAAS é feita em pedaços. Para o admin, enquanto não
 // vier completo (e sem erro), pede de novo, até 15 vezes seguidas; o que já foi lido aparece no meio do caminho.
 // forcar (Atualizar do admin): lê o ASAAS na hora, sem esperar a leitura guardada vencer (10 min).
 // A tela não apaga enquanto lê: na primeira abertura vem o guardado (?guardado=1, sem ASAAS) e, se estiver vencido, ele fica na

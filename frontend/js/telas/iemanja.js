@@ -8,7 +8,7 @@ import { gerarImagemPessoas, gerarImagemOferenda, gerarImagemResumo } from '../i
 import { dataBR, faixaPct, textoEntrega, qtdTxt, qtdAntes, situacao, arred, passoLevar, responsaveisItem } from '/shared/oferendas.js';
 import { U, Dia, camposItem, listaItens, textoCompartilhar, blocoDetalhes, salvarDetalhes } from './oferendaComum.js';
 import { ICONE_WHATS } from './giraComum.js';
-import { cardFesta, cliques as cliquesFesta, mudancas as mudancasFesta } from './festaIemanja.js';
+import { cardFesta, enviar as enviarFesta, cliques as cliquesFesta, mudancas as mudancasFesta } from './festaIemanja.js';
 
 // sel: o que está escolhido nos combos de Associar e Trocar (para um redesenho não apagar);
 // escolha: janela "de qual oferenda?" das listas de pessoas ou de itens.
@@ -682,7 +682,7 @@ export function conteudo() {
   // Detalhes do evento em andamento, acima do bloco do evento (ADMIN).
   const det = aberto ? blocoDetalhes(aberto.id, aberto.detalhes, comoAdmin(aberto), 'iemdetsalvar') : '';
   // No topo: quem já pagou a festa (lista dos links do ASAAS; festaIemanja.js).
-  return `${cardFesta('iemanja')}${novo}${det}${aberto ? blocoEvento(aberto) : ''}${blocoHistorico(I.eventos.filter((e) => e.encerradoEm))}${janela()}${janelaEscolha()}${janelaItens()}${janelaTodas()}${janelaResumo()}${janelaAlerta()}`;
+  return `${cardFesta()}${novo}${det}${aberto ? blocoEvento(aberto) : ''}${blocoHistorico(I.eventos.filter((e) => e.encerradoEm))}${janela()}${janelaEscolha()}${janelaItens()}${janelaTodas()}${janelaResumo()}${janelaAlerta()}`;
 }
 
 // Oferenda criada ou excluída durante a edição: mantém o que já foi escolhido nas outras.
@@ -933,6 +933,7 @@ function assumirDe(el, delta) {
 
 // Formulários: adicionar (com confirmação) e editar item, e doação por outra pessoa do grupo.
 export async function enviar(form) {
+  if (form.dataset.form === 'festacfg') return enviarFesta(form);
   const v = (n) => form.elements[n]?.value ?? '';
   if (form.dataset.form === 'iemcat') {
     const ev = eventoAberto();

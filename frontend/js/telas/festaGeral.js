@@ -1,4 +1,4 @@
-// Linha 🌊 Festa de Iemanjá da aba Geral. Fica fora do festaIemanja.js (o bloco inteiro, das abas Financeiro e Iemanjá)
+// Linha 🌊 Festa de Iemanjá da aba Geral. Fica fora do festaIemanja.js (o bloco inteiro, da sub-aba Iemanjá)
 // para a abertura do app não baixar aquele arquivo: o interruptor "Mostrar na aba Geral" começa desligado.
 
 import { estado, carregarFesta } from '../estado.js';

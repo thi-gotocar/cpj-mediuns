@@ -15,7 +15,7 @@
 //              GET ?lista=guiaFoto&id=<item>&v=<versão> — a foto do item (JPEG, sem sessão, com cache longo).
 //              GET ?lista=pedidos — sub-aba Pedidos (só quem administra as Compras); o andamento muda em POST { acao: 'guias', op: 'andamento' }.
 // PDFs à venda (veja api/_lib/ebook.js): GET ?lista=ebook e ?lista=ebookAdmin (root); POST { acao: 'ebook', op, ... } (baixar devolve o PDF).
-// Festa de Iemanjá (veja api/_lib/festaIemanja.js): GET ?lista=festaIemanja (a lista) e ?lista=festaFluxo[&vivo=1] (mapa do fluxo, só o root).
+// Festa de Iemanjá (veja api/_lib/festaIemanja.js): GET ?lista=festaIemanja.
 // Sub-aba Eventos (veja api/_lib/convites.js): GET ?lista=convites e POST { acao: 'convites', op, ... }.
 // Oráculo (veja api/_lib/oraculo.js): GET ?lista=oraculo e POST { acao: 'oraculo', op, ... }; qualquer pessoa logada.
 //          GET ?lista=oraculo-ics&chave=… — a agenda para o calendário do celular, sem sessão (a chave do link é a senha).
@@ -34,7 +34,7 @@ import { PAGAMENTO_KEYS, ENTREGA_KEYS, grupoOferendaValido, abasOcultas, temAbaP
 import { respostaIemanja, acaoIemanja } from '../_lib/iemanja.js';
 import { respostaGuias, acaoGuias, fotoGuia, respostaPedidos, respostaDoacoes } from '../_lib/guias.js';
 import { webhookAsaas, respostaAsaas, acaoAsaas, buscaAsaas, pessoasAsaas } from '../_lib/asaas.js';
-import { festaIemanja, festaFluxo, acaoFesta, acaoFestaGeral, acaoFestaDinheiro } from '../_lib/festaIemanja.js';
+import { festaIemanja, acaoFesta, acaoFestaGeral, acaoFestaDinheiro } from '../_lib/festaIemanja.js';
 import { respostaOraculo, acaoOraculo, avisarPagos, agendaIcs } from '../_lib/oraculo.js';
 import { respostaConvites, acaoConvites } from '../_lib/convites.js';
 import { respostaEbook, respostaEbookAdmin, acaoEbook } from '../_lib/ebook.js';
@@ -143,8 +143,7 @@ export default rota({
     if (req.query.lista === 'ebookAdmin') return respostaEbookAdmin(await exigir(req));
     if (req.query.lista === 'asaasbusca') return buscaAsaas(await exigir(req), req.query);
     if (req.query.lista === 'asaaspessoas') return pessoasAsaas(await exigir(req));
-    if (req.query.lista === 'festaFluxo') return festaFluxo(await exigir(req), req.query);   // mapa do fluxo da festa (só o root)
-    if (req.query.lista === 'festaIemanja') return festaIemanja(await exigir(req), req.query);   // aba Financeiro e sub-aba Iemanjá (api/_lib/festaIemanja.js)
+    if (req.query.lista === 'festaIemanja') return festaIemanja(await exigir(req), req.query);   // sub-aba Iemanjá (api/_lib/festaIemanja.js)
     if (req.query.lista === 'pedidos') return respostaPedidos(await exigir(req));
     if (req.query.lista === 'geral') return respostaGeral(req);
     // Sessão, oferendas, sub-abas e quantas anteriores ficaram fora numa ida só (só leitura: os novos cadastrados
@@ -172,7 +171,7 @@ export default rota({
     if (b.acao === 'iemanja') return acaoIemanja(await exigir(req), b);
     if (b.acao === 'guias') return acaoGuias(await exigir(req), b);
     if (b.acao === 'asaas') return acaoAsaas(await exigir(req), b);
-    if (b.acao === 'festaIemanja') return acaoFesta(await exigir(req), b);   // aba Financeiro: interruptor, período e descrições
+    if (b.acao === 'festaIemanja') return acaoFesta(await exigir(req), b);   // sub-aba Iemanjá: interruptor, período e descrições
     if (b.acao === 'festaGeral') return acaoFestaGeral(await exigir(req), b);   // sub-aba Iemanjá: bloco da festa também na aba Geral
     if (b.acao === 'festaDinheiro') return acaoFestaDinheiro(await exigir(req), b);   // Festa de Iemanjá: pago em dinheiro (marca/desmarca)
     if (b.acao === 'oraculo') return acaoOraculo(await exigir(req), b);

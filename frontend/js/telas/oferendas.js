@@ -593,7 +593,7 @@ export function avisoLevar(item, q) {
 
 // Formulários (criar oferenda, editar, adicionar/editar item).
 export async function enviar(form) {
-  if (form.dataset.form?.startsWith('iem')) return iemanja.enviar(form);
+  if (form.dataset.form?.startsWith('iem') || form.dataset.form === 'festacfg') return iemanja.enviar(form);
   if (form.dataset.form?.startsWith('cv')) return convites.enviar(form);
   const v = (n) => form.elements[n]?.value ?? '';
   if (form.id === 'f-of') {
