@@ -2537,6 +2537,29 @@ div.pf-of-total{cursor:default}
 .gn-selo.warn{background:var(--warn-soft);border-color:transparent;color:var(--warn)}
 .gn-selo.enc{background:var(--bg);color:var(--muted)}
 .gn-extra{margin:0;font-size:.9rem}
+/* Dia sem gira cadastrada: um cartão por evento (capa com o desenho do orixá ou o ícone do tipo), por aniversariante e a próxima gira */
+.gn-dia-tit{font-size:1.35rem}
+.gn-dia-vazio{margin:0}
+.gn-dc{--faixa:var(--accent);padding:0;gap:0;overflow:hidden}
+.gn-dc-amaci{--faixa:var(--ok)}.gn-dc-aviso{--faixa:var(--warn)}.gn-dc-orixa{--faixa:var(--gold)}.gn-dc-evento{--faixa:#2dd4bf}
+.gn-dc-capa{display:flex;align-items:center;justify-content:center;height:88px;background:linear-gradient(165deg,color-mix(in srgb,var(--faixa) 38%,var(--surface)),color-mix(in srgb,var(--faixa) 12%,var(--surface)))}
+.gn-dc-capa span{font-size:2.6rem;line-height:1}
+.gn-dc-capa:has(img){height:132px}
+.gn-dc-capa img{box-sizing:border-box;width:108px;height:108px;padding:18px;border-radius:50%;object-fit:contain;background:#f4efe6;border:3px solid var(--faixa)}
+.gn-dc-c{display:grid;gap:4px;min-width:0}
+.gn-dc>.gn-dc-c{padding:14px 16px 16px}
+.gn-dc-c h2{overflow-wrap:anywhere}
+.gn-dc-c p{margin:0;font-size:.92rem}
+.gn-dc-rot{font-size:.82rem;font-weight:700;color:var(--faixa)}
+.gn-dc .am-vou{margin-top:6px}
+.card.gn-dc-niver{--faixa:#f472b6;display:flex;align-items:center;gap:14px}
+.card.gn-dc-niver .eu-avatar{width:72px;height:72px;border-color:var(--faixa)}
+.card.gn-dc-prox{--faixa:var(--accent);display:flex;align-items:center;gap:12px;width:100%;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.gn-dc-prox .gn-dc-c{flex:1}
+.gn-dc-prox b{font:700 1.1rem var(--f-display);overflow-wrap:anywhere}
+.gn-dc-ico{font-size:1.6rem}
+.gn-dc-prox .seta{color:var(--accent);font-size:1.4rem}
+.btn.gn-add{width:100%;min-height:46px;border-style:dashed;background:none;color:var(--muted)}
 .gn-comp-bt{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;margin-top:4px}
 .gn-comp-ev small{display:block;color:var(--muted);font-size:.84rem}
 .gn-comp-ev{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}

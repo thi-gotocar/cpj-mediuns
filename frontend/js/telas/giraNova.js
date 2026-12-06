@@ -3,9 +3,10 @@
 // Presença → Encerrar) e, embaixo, o mesmo que a corrente vê.
 
 import { tituloGira, orixaDaGira, nomeEntidadeGira, status, presencaDe, licencaEm, temLimpeza, limpezaDaGira, linhaDaEntidade, giraEspecial, entidadeNova, proximaTurma } from '/shared/regras.js';
-import { aniversariantesDoDia, rotuloTipo, ehAmaci } from '/shared/eventos.js';
-import { estado, prefs, salvarPrefs, pode, girasLista, giraAtual, excluirGira, avisar } from '../estado.js';
-import { esc, dLong, dDM, hoje, toast } from '../util.js';
+import { aniversariantesDoDia, mensagensAniversario, orixasDoDia, rotuloTipo, ehAmaci } from '/shared/eventos.js';
+import { orixasDoNome } from '/shared/amaci.js';
+import { estado, prefs, salvarPrefs, pode, girasLista, giraAtual, excluirGira, carregarFoto, avisar } from '../estado.js';
+import { esc, dLong, dDM, hoje, iniciais, pd, toast } from '../util.js';
 import { api } from '../api.js';
 import { config } from '/shared/config.js';
 import { ICONE_WHATS, htmlStatus } from './giraComum.js';
@@ -66,11 +67,11 @@ function cabecalho(ctx) {
   return `<div class="gn-cab"><span class="gn-data">${esc(maiuscula(dLong(g.data)))}</span>
     ${titulo ? `<h1 class="gn-titulo">${esc(titulo)}</h1>` : ''}
     ${selos.length ? `<div class="gn-selos">${selos.join('')}</div>` : ''}
-    ${extrasDoDia(g.data, existe ? titulo : null)}
+    ${existe ? extrasDoDia(g.data, titulo) : ''}
     ${compartilhar(ctx)}</div>`;
 }
 
-// Os eventos da agenda na data (fora o que já é o título) e quem faz aniversário; também no dia sem gira cadastrada.
+// Dia com gira: os outros eventos da agenda na data (fora o que já é o título) e quem faz aniversário.
 function extrasDoDia(data, titulo) {
   // Cada evento numa linha, com o ícone de calendário; o amaci tem embaixo o Vou ao amaci da corrente.
   const agenda = (estado.eventos || []).filter((e) => e.data === data && e.nome !== titulo)
@@ -78,6 +79,53 @@ function extrasDoDia(data, titulo) {
   const niver = aniversariantesDoDia(estado.pessoas, data);
   return `${agenda.join('')}
     ${niver.length ? `<p class="gn-extra"><span aria-hidden="true">🎈</span> Aniversário: ${niver.map((p) => esc(p.nome)).join(', ')}</p>` : ''}`;
+}
+
+// ---------- dia sem gira cadastrada: cartões ----------
+// Desenho do orixá citado no nome (o ponto riscado da aba Amaci; baixado só quando aparece). DIAS_ORIXAS escreve Obaluaê
+// e Omulu; a apostila, Obaluayê e Omolu.
+const DESENHO = { oxossi: 'oxossi-2.png' };
+function desenhoDoOrixa(nome) {
+  const k = orixasDoNome(nome.replace(/Obaluaê/i, 'Obaluayê').replace(/Omulu/i, 'Omolu'))[0];
+  return k ? `/img/amaci/${DESENHO[k] || k + '.png'}` : '';
+}
+const ICONE_TIPO = { gira: '🕯️', amaci: '🕊️', aviso: '📣', orixa: '✨', evento: '🎉' };
+
+function cartaoEvento(e) {
+  const k = e.orixa ? 'orixa' : ehAmaci(e) ? 'amaci' : ICONE_TIPO[e.tipo] ? e.tipo : 'evento';
+  const img = k === 'orixa' || k === 'amaci' ? desenhoDoOrixa(e.nome) : '';
+  return `<div class="card gn-dc gn-dc-${k}"><div class="gn-dc-capa" aria-hidden="true">${img ? `<img src="${img}" alt="">` : `<span>${ICONE_TIPO[k]}</span>`}</div>
+    <div class="gn-dc-c"><span class="gn-dc-rot">${e.orixa ? 'Orixá' : esc(rotuloTipo(e))}</span><h2>${esc(e.nome)}</h2>${k === 'amaci' ? amaciVou(e) : ''}</div></div>`;
+}
+
+function cartaoNiver(p, msg, data) {
+  const F = estado.fotosPessoa;
+  if (F[p.id] === undefined) carregarFoto(p.id);
+  const foto = F[p.id]
+    ? `<button type="button" class="eu-avatar" data-act="eufoto" data-id="${p.id}" aria-label="Ver a foto de ${esc(p.nome)}"><img src="${F[p.id]}" alt=""></button>`
+    : `<span class="eu-avatar" aria-hidden="true"><span>${esc(iniciais(p.nome))}</span></span>`;
+  return `<div class="card gn-dc-niver">${foto}<div class="gn-dc-c"><span class="gn-dc-rot"><span aria-hidden="true">🎂</span> Aniversário${data === hoje() ? ' hoje' : ''}</span><h2>${esc(p.nome)}</h2><p class="muted">${esc(msg)}</p></div></div>`;
+}
+
+// A próxima gira de hoje em diante (fora o dia aberto): a já criada ou a que só está na agenda. Tocar abre o dia dela.
+function cartaoProxima(data) {
+  const hj = hoje();
+  const vale = (x) => x.data >= hj && x.data !== data;
+  const prox = [...girasLista().filter((x) => vale(x) && !x.evento && !x.encerrada).map((x) => ({ data: x.data, nome: tituloGira(x) })),
+    ...(estado.eventos || []).filter((x) => vale(x) && x.tipo === 'gira' && !estado.giras[x.data])].sort((a, b) => a.data.localeCompare(b.data))[0];
+  if (!prox) return '';
+  const n = Math.round((pd(prox.data) - pd(hj)) / 864e5);
+  return `<button type="button" class="card gn-dc-prox" data-act="giradia" data-d="${prox.data}"><span class="gn-dc-ico" aria-hidden="true">🕯️</span>
+    <span class="gn-dc-c"><span class="gn-dc-rot">Próxima gira · ${n === 0 ? 'hoje' : n === 1 ? 'amanhã' : `em ${n} dias`}</span><b>${esc(prox.nome)}</b><small class="muted">${esc(maiuscula(dLong(prox.data)))}</small></span><span class="seta" aria-hidden="true">›</span></button>`;
+}
+
+function cartoesDoDia(data) {
+  const eventos = [...(estado.eventos || []).filter((e) => e.data === data), ...orixasDoDia(data)];
+  const niver = aniversariantesDoDia(estado.pessoas, data);
+  const msgs = mensagensAniversario(niver.length, data);
+  return `<h2 class="gn-dia-tit">${esc(maiuscula(dLong(data)))}</h2>
+    ${eventos.map(cartaoEvento).join('')}${niver.map((p, i) => cartaoNiver(p, msgs[i], data)).join('')}
+    ${eventos.length || niver.length ? '' : '<p class="muted gn-dia-vazio">Nada na agenda neste dia.</p>'}${cartaoProxima(data)}`;
 }
 
 // ---------- Compartilhar: um botão só, com as opções que a pessoa tem ----------
@@ -269,8 +317,8 @@ export function montarNova(ctx) {
   const { g, semGira } = ctx;
   const faixa = faixaSemana(g, ctx.marcas, ctx.calendario);
   if (semGira) {
-    return `<section class="panel gn">${blocoRecado()}${faixa}<div class="gn-cab"><span class="gn-data">${esc(maiuscula(dLong(g.data)))}</span>${extrasDoDia(g.data, null)}</div>
-      <button class="btn primary btn-grande" data-act="criargira">＋ Adicionar evento</button>${ctx.ausPrevia || ''}${ctx.ano || ''}</section>`;
+    return `<section class="panel gn">${blocoRecado()}${faixa}${cartoesDoDia(g.data)}
+      <button class="btn gn-add" data-act="criargira">＋ Adicionar evento</button>${ctx.ausPrevia || ''}${ctx.ano || ''}</section>`;
   }
   const { existe, editar, encerrada } = ctx;
   let corpo = '';
@@ -279,7 +327,7 @@ export function montarNova(ctx) {
   else corpo = (editar ? conducao(ctx) : '') + daCorrente(ctx);
   // O bloco do ano (Atendimentos, sua presença, orixá de cabeça) vai no fim: os mesmos dados da Gira antiga.
   // O recado para a corrente é o primeiro bloco da aba.
-  return `<section class="panel gn">${blocoRecado()}${faixa}${cabecalho(ctx)}${corpo}${ctx.ano || ''}</section>`;
+  return `<section class="panel gn">${blocoRecado()}${faixa}${existe ? cabecalho(ctx) : cartoesDoDia(g.data)}${corpo}${ctx.ano || ''}</section>`;
 }
 
 export const cliquesNova = {
