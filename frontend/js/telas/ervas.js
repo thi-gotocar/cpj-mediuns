@@ -389,11 +389,15 @@ function corpoCobranca(E, r) {
   return `${exportacao(E, r, 'cobranca')}${r.pessoas.length ? listaPagos(r) : ''}`;
 }
 
-// Fim (admin): Nova compra e Visível para todos (o Histórico vem logo antes, no próprio bloco).
-function cardFim(pub) {
+// Topo (admin): Visível para todos, a primeira coisa da tela.
+function cardVisivel(pub) {
+  return `<div class="card adm ervas-pub"><label class="of-sw"><input type="checkbox" role="switch" data-act="ervaspub" ${pub ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Visível para todos</b></label></div>`;
+}
+
+// Fim (admin): Nova compra (o Histórico vem logo antes, no próprio bloco).
+function cardFim() {
   return `<div class="card adm ervas-fim">
-    <div class="ervas-fim-l"><span><b>Nova compra</b><small class="muted">Encerrar ou descartar a compra atual</small></span><button class="btn small" data-act="novaini"><span aria-hidden="true">🆕</span> Nova compra</button></div>
-    <label class="of-sw"><input type="checkbox" role="switch" data-act="ervaspub" ${pub ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Visível para todos</b></label></div>`;
+    <div class="ervas-fim-l"><span><b>Nova compra</b><small class="muted">Encerrar ou descartar a compra atual</small></span><button class="btn small" data-act="novaini"><span aria-hidden="true">🆕</span> Nova compra</button></div></div>`;
 }
 
 export function render() {
@@ -401,12 +405,12 @@ export function render() {
   const E = estado.ervas;
   const admin = pode('ervas:gerenciar');
   const pub = estado.me?.ervasPublicada !== false;
-  // Ervas é uma sub-aba da Gira (a barra das sub-abas vem do main.js). O cabeçalho, o meu pedido e, para o
-  // admin, a Gestão da compra em passos, o Histórico, a Nova compra e o Visível para todos (no fim).
-  let h = `<section class="panel ervas-tela">${cabecalho(E)}${cardEscolha(E)}`;
+  // Ervas é uma sub-aba da Gira (a barra das sub-abas vem do main.js). Para o admin, o Visível para todos no
+  // topo; depois o cabeçalho, o meu pedido e, para o admin, a Gestão da compra em passos, o Histórico e a Nova compra.
+  let h = `<section class="panel ervas-tela">${admin ? cardVisivel(pub) : ''}${cabecalho(E)}${cardEscolha(E)}`;
   if (admin) {
     const r = E.pedidos || calcularPedidos(E.ervas, [], E.frete);
-    h += gestao(E, r) + cardHistorico() + cardFim(pub);
+    h += gestao(E, r) + cardHistorico() + cardFim();
   }
   else h += cardStatus(E);
   return h + janelaFechar() + janelaNova() + `</section>`;

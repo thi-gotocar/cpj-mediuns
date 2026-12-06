@@ -29,11 +29,11 @@ nav.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(-
 section.panel{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 /* Card padrão do app (o mesmo visual do Diário): degradê suave na cor do bloco a partir do canto de cima, borda fina com um
    tom da mesma cor e cantos de 20 px. A cor vem de --faixa (azul do app se o bloco não tiver uma). Os blocos que já têm o
-   degradê próprio (Diário, Geral, Oferendas, Seu pedido, Contato…) definem o deles mais abaixo. */
+   degradê próprio (Diário, Geral, Oferendas, Contato…) definem o deles mais abaixo. */
 .card{background:linear-gradient(165deg,color-mix(in srgb,var(--faixa,var(--accent)) 12%,var(--surface)) 0%,var(--surface) 55%);
   border:1px solid color-mix(in srgb,var(--faixa,var(--accent)) 22%,var(--line));border-radius:20px;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
 /* Os que já tinham degradê próprio continuam com o canto de antes (o cabeçalho das Oferendas acompanha esse canto). */
-.card:is(.of-card,.ervas-pedido,.pf-info-card){border-radius:var(--r)}
+.card:is(.of-card,.pf-info-card){border-radius:var(--r)}
 .card.cvg{border-radius:var(--r);border-color:var(--line);border-top-color:var(--accent)}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
 .row>*{min-width:0}
@@ -178,7 +178,7 @@ details.linhas summary{cursor:pointer;font-size:.85rem;color:var(--accent);font-
 .resumo{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:10px;font-variant-numeric:tabular-nums}
 .resumo div{display:flex;justify-content:space-between}
 .resumo .tot{font-size:1.1rem}
-.ervas-pedido{gap:14px;border:1.5px solid color-mix(in srgb,var(--ok) 38%,var(--line));border-top:4px solid var(--ok);background:linear-gradient(145deg,color-mix(in srgb,var(--ok) 4%,var(--surface)),var(--surface) 44%)}
+.ervas-pedido{--faixa:var(--ok)}
 .ervas-pedido-cab{align-items:center;gap:10px}
 .ervas-pedido-cab>div{display:grid;gap:2px}
 .ervas-pedido-cab h2{margin:0}
@@ -342,6 +342,8 @@ table.pedidos tfoot td,table.pedidos tfoot th{font-weight:700;background:var(--b
 .ervas-pe-tot{display:flex;justify-content:space-between;padding-top:9px;border-top:1px solid var(--line);font-weight:700;font-variant-numeric:tabular-nums}
 .ervas-compra{display:grid;gap:12px;min-width:0}
 .ervas-fim{gap:12px}
+/* Blocos de admin da tela de Ervas: o degradê padrão em dourado, com a moldura ADMIN. */
+.ervas-tela>:is(.card.adm,.ervas-gestao){border-radius:20px;background:linear-gradient(165deg,color-mix(in srgb,var(--gold) 12%,var(--surface)) 0%,var(--surface) 55%)}
 .ervas-fim-l{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .ervas-fim-l>span{display:grid;gap:1px}
 .ervas-pessoa-sel select{flex:1 1 auto;min-width:0;max-width:100%;min-height:0;padding:0 2px;border:0;background:transparent;color:inherit;font:inherit;font-weight:700}
