@@ -60,8 +60,9 @@ export async function exigirComLeitura(req, permissao, montar, opcoes) {
 
 const DESLIGADO = 'Esta parte do app está desligada.';
 async function montarQuem(req, sessao, { registro, desligados }, permissao) {
-  const rota = req.query?.lista || (req.method !== 'GET' && req.body ? corpo(req).acao : '');
-  if (rotaDesligada(rota, desligados)) throw new HttpError(403, DESLIGADO);
+  // A lista e a acao, as duas: um POST com ?lista= qualquer não pode esconder a acao do corpo.
+  const rotas = [req.query?.lista, req.method !== 'GET' && req.body ? corpo(req).acao : ''];
+  if (rotas.some((r) => rotaDesligada(r, desligados))) throw new HttpError(403, DESLIGADO);
   if (sessao.grupo) {
     const aluno = registro;
     if (!aluno) throw new HttpError(401, 'Cadastro não encontrado. Entre de novo.');

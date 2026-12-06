@@ -65,6 +65,7 @@ before(async () => {
   // Casa nova: nada da CPJ no banco.
   CASA_NOVA = { turmas: sql("select count(*) from turmas_alunos where nome like 'Turma %'"), iemanja: sql('select count(*) from iemanja_eventos'),
     desligados: JSON.parse(sql("select valor from sistema where chave = 'modulos_desligados'")), casa: sql("select valor::jsonb ->> 'oraculo' from sistema where chave = 'casa'"),
+    festa: sql("select ativo from festa_leitura where festa = 'iemanja2026'"),
     cpj: sql("select count(*) from sistema where valor ~* 'cpj|pai joão|mulambo|aurora'") };
   montarCasa();
   usarBancoLocal();
@@ -101,7 +102,7 @@ test('instalação: código obrigatório e só uma vez', async () => {
 
 test('v226: banco novo nasce sem dados da CPJ e com os módulos desligados', async () => {
   const { MODULO_KEYS } = await import('../shared/permissoes.js');
-  assert.deepEqual({ ...CASA_NOVA, desligados: [...CASA_NOVA.desligados].sort() }, { turmas: '0', iemanja: '0', desligados: [...MODULO_KEYS].sort(), casa: '', cpj: '0' });
+  assert.deepEqual({ ...CASA_NOVA, desligados: [...CASA_NOVA.desligados].sort() }, { turmas: '0', iemanja: '0', desligados: [...MODULO_KEYS].sort(), casa: '', festa: 'f', cpj: '0' });
 });
 
 test('v226: módulo desligado some das permissões e as rotas recusam, até para o root', async () => {
@@ -116,7 +117,7 @@ test('v226: módulo desligado some das permissões e as rotas recusam, até para
     assert.ok(permissoes.includes('usuarios:gerenciar') && permissoes.includes('guias:gerenciar'));
     assert.ok(!permissoes.some((p) => /^(oraculo|ervas):/.test(p)));
     for (const rota of ['/api/oferendas?lista=oraculo', '/api/pessoas?lista=diario', '/api/ervas']) assert.equal((await api('GET', rota, ADMIN)).status, 403, rota);
-    assert.equal((await api('POST', '/api/oferendas', ADMIN, { acao: 'oraculo', op: 'publicar', publicado: true })).status, 403);
+    for (const url of ['/api/oferendas', '/api/oferendas?lista=x']) assert.equal((await api('POST', url, ADMIN, { acao: 'oraculo', op: 'publicar', publicado: true })).status, 403, url);
   } finally { await salvar([]); }
   assert.equal((await api('GET', '/api/oferendas?lista=oraculo', ADMIN)).status, 200);
 });
