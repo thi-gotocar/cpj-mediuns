@@ -288,8 +288,9 @@ function configOk(b, cfg) {
     c.inicio = inicio;
   }
   if ('valorMensalidade' in b) {
+    // Em branco não vale (zeraria sem querer); 0 vale: casa sem mensalidade.
+    if (!String(b.valorMensalidade ?? '').trim()) throw new HttpError(400, 'Mensalidade: informe o valor (0 se a casa não cobra).');
     c.valorMensalidade = valorOk(b.valorMensalidade, 'Mensalidade');
-    if (!c.valorMensalidade) throw new HttpError(400, 'Mensalidade: informe o valor.');
   }
   if ('saldoInicial' in b) {
     const n = Number(String(b.saldoInicial ?? '').replace(',', '.'));   // pode ser negativo (a casa pode começar devendo)

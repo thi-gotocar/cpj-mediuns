@@ -8156,4 +8156,11 @@ export const MIGRACOES = [
      select jsonb_build_object('registro', case p ->> 'tipo' when 'aluno' then aluno_acesso(p) when 'corrente' then corrente_sessao(p) else usuario_obter(p) end,
                                'desligados', modulos_desligados())
    $$`,
+
+  // ================================================== v227: Festa de Iemanjá desligada em casa nova
+  // Sem nada gravado, vale o padrão do código (os links e o período da CPJ). Só em banco novo (sem usuários).
+  `insert into festa_leitura (festa, ativo, nomes)
+   select 'iemanja2026', false, '{"integral": "Festa de Iemanjá - Integral", "parcial": "Festa de Iemanjá - Parcial"}'::jsonb
+    where not exists (select 1 from usuarios)
+   on conflict (festa) do nothing`,
 ];
