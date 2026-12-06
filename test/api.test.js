@@ -3968,6 +3968,14 @@ test('v181: Oráculo — agenda, reserva travada, pagamento conferido no ASAAS, 
     assert.equal(r.status, 200, JSON.stringify(r.json));
     c = r.json.minhas[0];
     assert.deepEqual([c.nome, c.nascimento, c.mae, c.whatsapp, c.status], ['Cliente Corrigido', '06/03/1988', 'Maria Corrigida', '11988887777', 'reservada']);
+    // O Financeiro mostra a cobrança do Oráculo com grupo e descrição, e não corta nos 100 links mais novos.
+    sql(`insert into asaas_cobrancas (chave, nome, pedido, valor, status) select 'p:teste-links', 'Links', 1, 10, 'paga' from generate_series(1, 120)`);
+    const links = (await api('GET', '/api/oferendas?lista=asaas', ADMIN)).json.cobrancas;
+    assert.equal(links.length, Number(sql(`select count(*) from asaas_cobrancas where status <> 'criando'`)));
+    const doOraculo = links.find((x) => x.valor === 290);
+    assert.deepEqual(doOraculo.grupos, ['Oráculo']);
+    assert.match(doOraculo.itens[0], /^Consulta · /);
+    sql(`delete from asaas_cobrancas where chave = 'p:teste-links'`);
     // As Compras não mostram a cobrança do Oráculo.
     assert.ok(!((await api('GET', '/api/oferendas?lista=guias', USER)).json.cobrancas || []).some((x) => x.valor === 290));
 

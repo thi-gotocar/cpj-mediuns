@@ -1,5 +1,5 @@
 // Aba "Financeiro" (o root e quem tem a aba ASAAS no perfil, como o Admin financeiro): os blocos ADMIN FINANCEIRO —
-// CPJ - Pgto atrasado (veio da aba Geral), Links de pagamento (os links das Compras por grupo, com o Cancelar) e, da
+// CPJ - Pgto atrasado (veio da aba Geral), Links de pagamento (todos os links criados pelo app, por grupo, com o Cancelar) e, da
 // sub-aba ASAAS, Buscar por valor ou nome, Cartão de crédito e Retorno do ASAAS (o código e o estado deles ficam em asaas.js;
 // os formulários vão para lá pelo main.js, pelo data-form).
 // Sem chamada nova: os atrasos vêm na abertura do app e o resto na mesma leitura da aba ASAAS (estado.asaas).
@@ -32,9 +32,9 @@ function linhaCobranca(c) {
   return `<li>
     <span class="as-l1"><b>${esc(c.nome)}</b>${c.conta === 'B' ? ' <span class="badge new" title="Conta B do ASAAS">Doação · conta B</span>' : ''}${c.forma === 'UNDEFINED' ? ' <span class="badge new" title="A pessoa escolhe na fatura">Pix ou cartão</span>' : ''}${badge(c.status)}</span>
     ${c.itens?.length ? `<span class="as-l2">${esc(c.itens.join(', '))}</span>` : ''}
-    <span class="as-l2 muted">Pedido nº ${c.pedido} · gerado ${quando(c.criadoEm)}${c.pagoEm ? ' · pago ' + quando(c.pagoEm) : c.status === 'pendente' && c.vencimento ? ' · vence ' + new Date(c.vencimento + 'T12:00:00').toLocaleDateString('pt-BR') : ''}${c.link ? ` · <a href="${esc(c.link)}" target="_blank" rel="noopener">link</a>` : ''}</span>
+    <span class="as-l2 muted">${c.pedido ? `Pedido nº ${c.pedido} · ` : ''}gerado ${quando(c.criadoEm)}${c.pagoEm ? ' · pago ' + quando(c.pagoEm) : c.status === 'pendente' && c.vencimento ? ' · vence ' + new Date(c.vencimento + 'T12:00:00').toLocaleDateString('pt-BR') : ''}${c.link ? ` · <a href="${esc(c.link)}" target="_blank" rel="noopener">link</a>` : ''}</span>
     <span class="as-l3"><b>${R(c.valor)}</b>${c.status === 'pendente' && editar()
-      ? (estado.confirm === 'asc:' + c.id ? `<button class="btn small danger" data-act="fincancelar" data-id="${c.id}">Cancelar link e itens</button>` : `<button class="btn small danger" data-act="askdel" data-k="asc:${c.id}">Cancelar</button>`)
+      ? (estado.confirm === 'asc:' + c.id ? `<button class="btn small danger" data-act="fincancelar" data-id="${c.id}">${c.pedido ? 'Cancelar link e itens' : 'Cancelar link'}</button>` : `<button class="btn small danger" data-act="askdel" data-k="asc:${c.id}">Cancelar</button>`)
       : ''}</span></li>`;
 }
 
@@ -60,7 +60,7 @@ function grupoCobrancas(nome, cs) {
     ${aberto && lista.length ? `<ul class="as-lista">${lista.map(linhaCobranca).join('')}</ul>` : ''}</div>`;
 }
 
-// Links de pagamento: os últimos 100 links das Compras, um grupo por vez, cada um com os seus quadradinhos.
+// Links de pagamento: todos os links criados pelo app (Compras, Oráculo, PDFs e Amaci), um grupo por vez, cada um com os seus quadradinhos.
 function cardLinks() {
   const A = estado.asaas;
   const titulo = '<h2><span aria-hidden="true">🔗</span> Links de pagamento</h2>';
@@ -88,7 +88,11 @@ export const cliques = {
   findobrar() { ui.links = !ui.links; avisar(); },
   finquadro(el) { const g = el.dataset.g; ui.sel[g] = ui.sel[g] === el.dataset.k ? null : el.dataset.k; avisar(); },
   finatualizar() { estado.asaas = null; avisar(); },
-  async fincancelar(el) { if (await acaoAsaas('cancelar', { id: el.dataset.id })) toast('Cobrança cancelada: os itens saíram do pedido e o estoque voltou.'); },
+  async fincancelar(el) {
+    const id = el.dataset.id;
+    const comPedido = estado.asaas?.cobrancas?.find((c) => c.id === id)?.pedido;   // Oráculo, PDFs e Amaci não têm pedido nem estoque
+    if (await acaoAsaas('cancelar', { id })) toast(comPedido ? 'Cobrança cancelada: os itens saíram do pedido e o estoque voltou.' : 'Cobrança cancelada.');
+  },
 };
 
 export const mudancas = { ...mudancasAsaas };
