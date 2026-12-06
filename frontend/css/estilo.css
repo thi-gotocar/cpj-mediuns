@@ -2584,9 +2584,10 @@ div.pf-of-total{cursor:default}
 .gn-aviso{margin:0;font-size:.88rem;color:var(--warn)}
 .gn-aviso-t{font-size:.85rem;color:var(--warn)}
 /* Parte da corrente: seções separadas por fio, sem a borda colorida de cada bloco */
-/* O que a corrente vê: cada bloco é um card com a faixa de cima na cor do bloco, como na aba Geral. */
+/* O que a corrente vê: cada bloco é um card com o degradê na cor do bloco, como na aba Geral e no Diário. */
 .gn-corrente{display:grid;gap:14px;min-width:0}
-.gn-sec{--fn:var(--line);display:grid;gap:8px;padding:16px;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--fn);border-radius:var(--r);min-width:0}
+.gn-sec{--fn:var(--line);display:grid;gap:8px;padding:16px;border:1px solid color-mix(in srgb,var(--fn) 22%,var(--line));border-radius:20px;min-width:0;
+  background:linear-gradient(165deg,color-mix(in srgb,var(--fn) 12%,var(--surface)) 0%,var(--surface) 55%)}
 .gn-s-escala{--fn:var(--accent)}.gn-s-limpeza,.gn-s-banho{--fn:var(--ok)}.gn-s-fora{--fn:var(--off)}.gn-s-tarefas{--fn:var(--gold)}.gn-s-tambem{--fn:var(--orange)}
 .gn-sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .gn-sec h3,.gn-tambem h3{font-family:var(--f-display);font-size:1.2rem;margin:0}
@@ -3077,9 +3078,10 @@ button.am-vou-tg{text-decoration:underline dotted;text-underline-offset:3px}
 .geral .card h2{font-size:1.2rem}
 .geral .card.ev-semana,.geral .card.cd-card{border-top:1px solid var(--line)}
 .geral .card.or-card{border-top-color:var(--line)}
-/* Aba Geral: um padrão só de borda (o do convite). Todo card tem a linha fina e uma faixa de 4 px em cima, numa cor por bloco
-   (a Aula de curimba e a fila mantêm a cor do status). Os blocos de admin (.adm) seguem o padrão deles. */
-.geral .card:not(.adm){border:1px solid var(--line);border-top:4px solid var(--faixa,var(--line))}
+/* Aba Geral: o mesmo visual dos cards do Diário. Cada bloco tem a sua cor (--faixa) num degradê suave a partir do canto de
+   cima e na borda fina (a Aula de curimba e a fila mantêm a cor do status). Os blocos de admin (.adm) seguem o padrão deles. */
+.geral .card:not(.adm){border:1px solid color-mix(in srgb,var(--faixa,var(--line)) 22%,var(--line));border-radius:20px;
+  background:linear-gradient(165deg,color-mix(in srgb,var(--faixa,var(--surface)) 12%,var(--surface)) 0%,var(--surface) 55%)}
 .geral .card.cvg{--faixa:#f472b6}
 .geral .card.comp-of{--faixa:var(--warn)}
 .geral .card.cur-gira{--faixa:var(--accent)}
