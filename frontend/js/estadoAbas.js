@@ -5,7 +5,7 @@
 import { estado, avisar, visaoAtiva, pode, nome, girasLista, carregarTudo, pedirNaGeral, ehConsulente } from './estado.js';
 import { api } from './api.js';
 import { token } from './auth.js';
-import { definirConfig } from '/shared/config.js';
+import { definirConfig, moduloLigado } from '/shared/config.js';
 import { definirApelidosEntidade } from '/shared/regras.js';
 import { toast } from './util.js';
 
@@ -404,7 +404,8 @@ export async function acaoErvas(acao, dados = {}) {
 // Alunos e curimba também pedem (shared/permissoes.js PERMISSOES_GRUPO), só com a aba visível para todos.
 export const veGuiasCompras = () => pode('guias:gerenciar') || (pode('guias:pedir') && !!estado.me?.guiasPublicada);
 // Quem comprou um PDF vê a aba Compras (com os PDFs comprados, para baixar), mesmo sem as compras de guias.
-export const veGuias = () => veGuiasCompras() || !!estado.me?.ebook?.comprou;
+export const veGuias = () => veGuiasCompras() || (moduloLigado('guias') && !!estado.me?.ebook?.comprou);
+export const veVideos = () => moduloLigado('videos') && (pode('videos:ver') || !!estado.me?.videosPublicada);
 // conferir: o "Já paguei, atualizar" (o servidor ignora; o modo demonstração simula ali o aviso de pagamento do ASAAS).
 // Eventos (convites) marcados "Mostrar na aba Geral": a mesma ?lista=convites, buscada em silêncio. Sem a aba (ou com a
 // sub-aba oculta), fica { eventos: [] } e o bloco não aparece. estado.cvGeral = null pede de novo (depois de mudar o interruptor).
@@ -509,7 +510,7 @@ export async function acaoAmaci(op, dados = {}) {
 // Aba Pessoas (e o bloco Pessoas do Perfil, que segue a mesma regra): quem vê a corrente ou os alunos, fora das visões
 // Alunos. O que dá para editar lá dentro continua pelas permissões de cada ação (e o servidor confere).
 export const vePessoas = () => (pode('pessoas:ver') || pode('alunos:ver')) && visaoAtiva() !== 'alunos';
-export const veDiario = () => !estado.me?.aguardando && estado.me?.grupo !== 'curimba'
+export const veDiario = () => moduloLigado('diario') && !estado.me?.aguardando && estado.me?.grupo !== 'curimba'
   && (pode('usuarios:gerenciar') || !!estado.me?.diarioPublicada);
 export async function carregarDiario() {
   try { estado.diario = await api('GET', '/pessoas?lista=diario'); } catch (e) { estado.diario = { erro: e.message }; }
@@ -550,7 +551,7 @@ export async function salvarDiaDiario(data, dados) {
 // No "Ver como", o servidor manda as fotos sem as curtidas da pessoa.
 export const veGaleria = () => {
   const me = estado.me;
-  if (!me || me.aguardando || me.grupoOferenda || ehConsulente()) return false;
+  if (!me || !moduloLigado('galeria') || me.aguardando || me.grupoOferenda || ehConsulente()) return false;
   // Root nas visões CPJ, Alunos e Curimba: vê como esse público vê (o servidor responde pelo próprio root).
   if (me.papel === 'root') return true;
   return pode('usuarios:gerenciar') || me.grupo === 'alunos' || !!me.pessoaId;
@@ -602,7 +603,7 @@ export async function publicarGratidao(publicada) {
     return true;
   } catch (e) { toast(e.message); avisar(); return false; }
 }
-export const veTransparencia = () => !estado.me?.grupo && (pode('transparencia:ver') || pode('transparencia:editar') || !!estado.me?.transparenciaPublicada);
+export const veTransparencia = () => moduloLigado('transparencia') && !estado.me?.grupo && (pode('transparencia:ver') || pode('transparencia:editar') || !!estado.me?.transparenciaPublicada);
 export async function carregarTransparencia(mes = '', atualizar = false) {
   const q = new URLSearchParams({ lista: 'transparencia', ...(mes ? { mes } : {}), ...(atualizar ? { atualizar: '1' } : {}) });
   try { estado.transparencia = await api('GET', '/giras?' + q); } catch (e) { estado.transparencia = { erro: e.message, mes }; }
@@ -700,7 +701,7 @@ export async function acaoAsaas(op, dados = {}) {
 
 // ---------- aba Oráculo (agenda de consultas com o Oráculo de Maria Mulambo) ----------
 // Quem tem o Oráculo no perfil (Ver ou Editar) sempre vê; os outros, quando está Visível para todos. Fora da curimba.
-export const veOraculo = () => estado.me?.grupo !== 'curimba'
+export const veOraculo = () => moduloLigado('oraculo') && estado.me?.grupo !== 'curimba'
   && (pode('oraculo:ver') || pode('oraculo:gerenciar') || !!estado.me?.oraculoPublicado);
 // Sub-aba Admin do Oráculo: quem tem o Oráculo no perfil (Ver ou Editar; o root sempre).
 export const veOraculoAdmin = () => estado.me?.grupo !== 'curimba' && (pode('oraculo:ver') || pode('oraculo:gerenciar'));

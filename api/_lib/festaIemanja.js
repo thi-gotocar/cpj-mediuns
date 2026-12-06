@@ -43,8 +43,8 @@ export const FESTA = 'iemanja2026';
 const PADRAO = {
   ativo: true, de: '2026-10-15', ate: '2026-12-15',
   nomes: { integral: 'FESTA DE IEMANJÁ 2026 - Integral', parcial: 'FESTA DE IEMANJÁ 2026 - Pagamento Parcial' },
-  // Botão "Pagar a festa" da sub-aba Iemanjá: o link de pagamento do ASAAS (o Integral) e o valor mostrado no botão.
-  pagarLink: 'https://www.asaas.com/000/c/1xxqqjrca0525h40', pagarValor: 120,
+  // Botão "Pagar a festa" da sub-aba Iemanjá: o link de pagamento do ASAAS (o Integral) e o valor mostrado no botão (vazio = sem botão).
+  pagarLink: '', pagarValor: null,
 };
 const TIPOS = ['integral', 'parcial'];
 // Sinal: qualquer cobrança paga pelo link OFERENDA MATA 08/11 (conta A; sem olhar valor nem data; estornada não conta). Quem pagou tem o

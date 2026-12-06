@@ -28,7 +28,7 @@
 import { rota, corpo, validarId, validarData, HttpError, respostaDeErro } from '../_lib/http.js';
 import { exigir, exigirComLeitura } from '../_lib/sessao.js';
 import { db } from '../_lib/db.js';
-import { pode } from '../../shared/permissoes.js';
+import { pode, rotaDesligada } from '../../shared/permissoes.js';
 import { chavePessoa } from '../../shared/ervas.js';
 import { PAGAMENTO_KEYS, ENTREGA_KEYS, grupoOferendaValido, abasOcultas, temAbaPublica, limparDetalhes, detalhesOk, DETALHES_LINHAS, unidadeValida, quantidadeValida, aceitaFracao } from '../../shared/oferendas.js';
 import { respostaIemanja, acaoIemanja } from '../_lib/iemanja.js';
@@ -111,7 +111,10 @@ const PARTES_GERAL = { convites: respostaConvites, guias: respostaGuias, galeria
 async function respostaGeral(req) {
   const partes = new Set(String(req.query.partes || '').split(','));
   const [eu, ...leitura] = await exigirComLeitura(req, null, () => (partes.has('oferendas') ? leiturasOferendas(false) : []));
-  const parte = (nome, fazer) => (partes.has(nome) ? Promise.resolve().then(fazer).catch((e) => {
+  const parte = (nome, fazer) => (partes.has(nome) ? Promise.resolve().then(() => {
+    if (rotaDesligada(nome, eu.desligados)) throw new HttpError(403, 'Esta parte do app está desligada.');
+    return fazer();
+  }).catch((e) => {
     const r = respostaDeErro(e);
     if (r.status >= 500) console.error('[oferendas/geral]', nome, e);
     return r;

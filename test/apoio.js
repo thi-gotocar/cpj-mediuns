@@ -38,11 +38,18 @@ export function prepararBanco() {
   const arq = path.join(dir, 'esquema.sql');
   // Aplica duas vezes para garantir que a migração é idempotente.
   const sql = 'begin;\n' + MIGRACOES.join(';\n') + ';\ncommit;\n';
-  // Banco novo: algumas funções SQL usam outras criadas mais adiante na lista (em produção elas já existem);
-  // sem conferir o corpo na criação, como o pg_dump faz. O erro de verdade aparece quando o teste chama a função.
-  writeFileSync(arq, 'set check_function_bodies = off;\n' + sql + sql);
+  // Banco novo: sem conferir o corpo das funções na criação (como api/_lib/db.js). A segunda vez, conferindo, é a
+  // atualização de um banco que já existe.
+  writeFileSync(arq, 'set check_function_bodies = off;\n' + sql + 'set check_function_bodies = on;\n' + sql);
   execFileSync('chmod', ['-R', 'a+rX', dir]);
   rodarPsql(['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-d', BANCO, '-f', arq], { stdio: 'pipe' });
+}
+
+// Banco novo nasce sem turmas e com os módulos desligados; a maioria dos testes usa uma casa já montada.
+export function montarCasa() {
+  psql(`update sistema set valor = '[]' where chave = 'modulos_desligados';
+    insert into turmas_alunos (nome) values ('Turma 09'), ('Turma 10'), ('Turma 11');
+    select iemanja_evento_novo('{"data": "2026-12-12"}'::jsonb);`);
 }
 
 export function sql(q) {

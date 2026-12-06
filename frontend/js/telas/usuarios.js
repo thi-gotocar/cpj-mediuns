@@ -2,7 +2,7 @@
 // Cadastrar gira antiga e Cadastrar escala e as Regras da casa. Os eventos da casa saíram daqui: o root cadastra no ＋ Evento
 // do card 📅 Eventos da aba Geral.
 
-import { SEM_CADASTRO, ABAS, ABAS_CONSULENTE, ABAS_ALUNO, PERFIS_SISTEMA, PIN_NOVO, PIN_NOVO_MSG, normalizarAbas } from '/shared/permissoes.js';
+import { SEM_CADASTRO, ABAS, MODULOS, ABAS_CONSULENTE, ABAS_ALUNO, PERFIS_SISTEMA, PIN_NOVO, PIN_NOVO_MSG, normalizarAbas } from '/shared/permissoes.js';
 import { estado, pessoasOrd, carregarAlunos, carregarUsuarios, carregarVisitas, carregarPerfil, criarUsuario, atualizarUsuario, excluirUsuario, atualizarPessoa, acaoUsuarios, salvarApelidosEntidade, salvarConfigCasa, salvarCasa, salvarRegrasCasa, salvarDiaGira, carregarWhatsapp, acaoWhatsapp, avisar } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
 import { ICONE_WHATS } from './giraComum.js';
@@ -13,7 +13,7 @@ import { abrirImagem, base64 } from '../foto.js';
 import { renderAjustesPerfil, formSenha } from './perfil.js';
 import { corpoBackup, cliquesBackup } from './historico.js';
 import { LINHA_LABEL, LINHAS_ESCOLHA } from '/shared/regras.js';
-import { CAMPOS_CONFIG, CAMPOS_CASA, LIMITES_RAIO, config, logoCasa, validarCasa, diaDaGira, DIAS_SEMANA, SEGUNDO_CAMBONE, LIMITES_REGRAS } from '/shared/config.js';
+import { CAMPOS_CONFIG, CAMPOS_CASA, LIMITES_RAIO, config, logoCasa, validarCasa, moduloLigado, diaDaGira, DIAS_SEMANA, SEGUNDO_CAMBONE, LIMITES_REGRAS } from '/shared/config.js';
 
 const secao = (titulo) => `<h3 class="root-secao">${titulo}</h3>`;
 const paraBusca = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('pt-BR');
@@ -85,7 +85,7 @@ export function render() {
   if (estado.usuarios === null) { carregarUsuarios(); return `<div class="loading">Carregando usuários…</div>`; }
   if (abertosRoot.has('ajperfil') && estado.perfil === null) { estado.perfil = undefined; carregarPerfil(); }
   let h = `<section class="panel">${cardAcessos()}${cardVisitas()}
-    ${secao('Configurações da casa')}${cardCasa()}${cardConfig()}${cardRegras()}${cardEntidades()}
+    ${secao('Configurações da casa')}${cardCasa()}${cardModulos()}${cardConfig()}${cardRegras()}${cardEntidades()}
     ${secao('Pessoas e histórico')}${cardAjustesPerfil()}${cardBackup()}
     ${secao('Integrações')}${cardWhatsapp()}</section>`;
   return h;
@@ -368,6 +368,22 @@ export async function salvarIdentidade(form) {
   const { erro } = validarCasa(dados);
   if (erro) { toast(erro); return; }
   if (await salvarCasa({ acao: 'casa', casa: dados })) toast('Identidade da casa salva.');
+}
+
+// Módulos que a casa usa. Desligar só esconde: os dados continuam guardados.
+function cardModulos() {
+  return `<div class="card adm root">${cabRoot('modulos', '🧩 Módulos', `${MODULOS.filter(([k]) => moduloLigado(k)).length} de ${MODULOS.length} ligados`)}${!abertosRoot.has('modulos') ? '' : `
+    <p class="muted" style="margin:0;font-size:.85rem">Desligado, some para todos, inclusive para o root. Nada é apagado: ao religar, volta como estava.</p>
+    <form id="f-modulos" class="cfg-form" autocomplete="off">
+      ${MODULOS.map(([k, nome, dica]) => `<label class="of-sw"><input type="checkbox" role="switch" name="${k}" ${moduloLigado(k) ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><span><b>${nome}</b><br><small class="muted">${dica}</small></span></label>`).join('')}
+      <div class="row" style="justify-content:flex-end"><button class="btn primary" type="submit">Salvar</button></div>
+    </form>`}</div>`;
+}
+
+export async function salvarModulos(form) {
+  const desligados = MODULOS.map(([k]) => k).filter((k) => !form.elements[k].checked);
+  // Recarrega: as permissões de quem está logado mudam junto.
+  if (await salvarCasa({ acao: 'modulos', desligados })) location.reload();
 }
 
 // Quadrada, 512 px, com fundo branco (o ícone do iPhone não aceita transparência); PNG pesado demais sai com menos cores.

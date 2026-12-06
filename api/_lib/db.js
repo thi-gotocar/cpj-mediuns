@@ -58,6 +58,7 @@ const JA_MIGRADO = 'SM001'; // SQLSTATE nosso: outro acesso terminou a migraçã
 
 async function garantirEsquema() {
   esquemaPronto ||= (async () => {
+    let novo = false;
     try {
       const r = await enviar({ query: "select chave, valor from sistema where chave in ('versao_esquema', 'segredo_sessao')", params: [] });
       const v = Object.fromEntries(r?.rows || []);
@@ -65,6 +66,7 @@ async function garantirEsquema() {
       if (Number(v.versao_esquema) >= VERSAO) return;
     } catch (e) {
       if (e.code !== '42P01') throw e; // 42P01 = tabela ainda não existe
+      novo = true;
     }
     // As migrações só são carregadas aqui (banco atrás): o resto das vezes a função nem lê o arquivo.
     const { MIGRACOES } = await import('../../db/esquema.js');
@@ -75,6 +77,8 @@ async function garantirEsquema() {
       await enviar({
         queries: [
           { query: 'select pg_advisory_xact_lock(7230416)', params: [] },
+          // Banco novo: há funções SQL que usam outras criadas mais adiante na lista. Só nele, sem conferir o corpo na criação.
+          ...(novo ? [{ query: "select set_config('check_function_bodies', 'off', true)", params: [] }] : []),
           {
             query: `do $$ begin
               if to_regclass('sistema') is not null then

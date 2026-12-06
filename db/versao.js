@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 225;  // v225: textos fixos da CPJ viram configuração
+export const VERSAO = 226;  // v226: módulos por casa e banco novo limpo

@@ -1,10 +1,10 @@
 // Identifica quem está chamando e confere a permissão.
 // As permissões saem das abas do perfil (tabela perfis), que o admin root edita.
 
-import { HttpError, validarId } from './http.js';
+import { HttpError, validarId, corpo } from './http.js';
 import { db } from './db.js';
 import { lerToken } from './senhas.js';
-import { permissoesDe, permissoesConsulente, permissoesAluno, PERMISSOES_OFERENDA } from '../../shared/permissoes.js';
+import { permissoesDe, permissoesConsulente, permissoesAluno, semDesligados, rotaDesligada, PERMISSOES_OFERENDA } from '../../shared/permissoes.js';
 
 // Aluno no grupo escondido Consulentes (perfil Consulentes, escolhido pelo root) ou Oferenda (Geral e Oferendas, sem doar).
 const papelAluno = (aluno) => (aluno.consulente ? ['Consulente', permissoesConsulente(aluno.abasConsulente)]
@@ -23,15 +23,15 @@ async function lerSessao(req) {
   return sessao;
 }
 
-// A consulta do banco que confere a sessão (aluno, corrente ou usuário).
+// A consulta do banco que confere a sessão (aluno, corrente ou usuário) e traz os módulos desligados da casa.
 function chamadaDaSessao(sessao) {
-  if (sessao.grupo) return { funcao: 'aluno_acesso', p: { id: sessao.registroId } };
+  if (sessao.grupo) return { funcao: 'sessao_ler', p: { tipo: 'aluno', id: sessao.registroId } };
   if (sessao.corrente) {
     // Sessões antigas (antes de ligar o acesso à pessoa cadastrada) precisam entrar de novo.
     if (!sessao.pessoaId) throw new HttpError(401, 'Sessão expirada. Entre de novo.');
-    return { funcao: 'corrente_sessao', p: { pessoaId: sessao.pessoaId } };
+    return { funcao: 'sessao_ler', p: { tipo: 'corrente', pessoaId: sessao.pessoaId } };
   }
-  return { funcao: 'usuario_obter', p: { id: sessao.id } };
+  return { funcao: 'sessao_ler', p: { tipo: 'usuario', id: sessao.id } };
 }
 
 export async function exigir(req, permissao) {
@@ -58,7 +58,10 @@ export async function exigirComLeitura(req, permissao, montar, opcoes) {
   return [await montarQuem(req, sessao, resultado, permissao), ...dados];
 }
 
-async function montarQuem(req, sessao, registro, permissao) {
+const DESLIGADO = 'Esta parte do app está desligada.';
+async function montarQuem(req, sessao, { registro, desligados }, permissao) {
+  const rota = req.query?.lista || (req.method !== 'GET' && req.body ? corpo(req).acao : '');
+  if (rotaDesligada(rota, desligados)) throw new HttpError(403, DESLIGADO);
   if (sessao.grupo) {
     const aluno = registro;
     if (!aluno) throw new HttpError(401, 'Cadastro não encontrado. Entre de novo.');
@@ -66,9 +69,10 @@ async function montarQuem(req, sessao, registro, permissao) {
     if (aluno.pinVersao !== sessao.versao) throw new HttpError(401, 'Sessão expirada. Entre de novo.');
     // Acesso bloqueado na aba Pessoas: a sessão aberta cai.
     if (aluno.bloqueado) throw new HttpError(401, 'Seu acesso ao app está bloqueado. Fale com a administração.');
-    const [papelNome, permissoes] = papelAluno(aluno);
+    const [papelNome, todas] = papelAluno(aluno);
+    const permissoes = semDesligados(todas, desligados);
     const quem = {
-      id: null, nome: aluno.nome, email: '', papel: sessao.grupo, papelNome,
+      desligados, id: null, nome: aluno.nome, email: '', papel: sessao.grupo, papelNome,
       consulente: !!aluno.consulente, grupoOferenda: !!aluno.grupoOferenda,
       grupo: sessao.grupo, alunoId: aluno.id, turmaId: aluno.turmaId || null,
       pessoaId: null,
@@ -84,8 +88,8 @@ async function montarQuem(req, sessao, registro, permissao) {
     // Pessoa excluída, ou a senha foi criada/trocada depois desta sessão.
     // Ganhou um perfil depois de entrar: entra de novo para abrir a sessão do perfil.
     if (!s || s.pinVersao !== sessao.versao || s.usuarioId) throw new HttpError(401, 'Sessão expirada. Entre de novo.');
-    const quem = { id: null, nome: s.nome, email: '', papel: 'corrente', papelNome: s.papelNome, pessoaId: sessao.pessoaId,
-      temSenha: s.temSenha, permissoes: permissoesDe('corrente', s.abas) };
+    const quem = { desligados, id: null, nome: s.nome, email: '', papel: 'corrente', papelNome: s.papelNome, pessoaId: sessao.pessoaId,
+      temSenha: s.temSenha, permissoes: semDesligados(permissoesDe('corrente', s.abas), desligados) };
     if (permissao && !quem.permissoes.includes(permissao)) throw new HttpError(403, 'Este acesso não tem permissão para isso.');
     return quem;
   }
@@ -93,17 +97,18 @@ async function montarQuem(req, sessao, registro, permissao) {
   const usuario = registro;
   // Trocar a senha ou o perfil muda a versão e encerra as sessões antigas.
   if (!usuario || usuario.sessaoVersao !== sessao.versao) throw new HttpError(401, 'Sessão expirada. Entre de novo.');
-  usuario.permissoes = permissoesDe(usuario.papel, usuario.abas);
+  usuario.permissoes = semDesligados(permissoesDe(usuario.papel, usuario.abas), desligados);
+  usuario.desligados = desligados;
   // Root vendo o app como outra pessoa (cabeçalho X-Ver-Como: p:<pessoa> ou a:<aluno>).
   const alvo = String(req.headers['x-ver-como'] || '').trim();
-  if (alvo && usuario.permissoes.includes('usuarios:gerenciar')) return verComo(req, alvo, permissao);
+  if (alvo && usuario.permissoes.includes('usuarios:gerenciar')) return verComo(req, alvo, permissao, desligados);
   if (permissao && !usuario.permissoes.includes(permissao)) throw new HttpError(403, 'Seu perfil não tem permissão para isso.');
   return usuario;
 }
 
 // Root vê o app como uma pessoa da corrente (CPJ ou curimba) ou um aluno, com os dados reais dela, só para olhar:
 // qualquer gravação é recusada. As permissões são as da pessoa.
-async function verComo(req, alvo, permissao) {
+async function verComo(req, alvo, permissao, desligados) {
   if (req.method !== 'GET') throw new HttpError(403, 'Vendo como outra pessoa: só para olhar. Volte para a visão Root para alterar.');
   const [tipo, id] = [alvo.slice(0, 2), alvo.slice(2)];
   let quem;
@@ -123,6 +128,8 @@ async function verComo(req, alvo, permissao) {
     throw new HttpError(400, 'Visão inválida.');
   }
   quem.verComo = true;
+  quem.desligados = desligados;
+  quem.permissoes = semDesligados(quem.permissoes, desligados);
   if (permissao && !quem.permissoes.includes(permissao)) throw new HttpError(403, 'Este acesso não tem permissão para isso.');
   return quem;
 }

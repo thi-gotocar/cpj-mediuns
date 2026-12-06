@@ -12,13 +12,14 @@
 //                      { acao: 'config', config }              Configurações da casa (shared/config.js) → config completa
 //                      { acao: 'whatsapp', op: 'salvar' | 'teste' | 'reenviar', ... }  WhatsApp (Meta) → como o GET
 //                      { acao: 'casa', casa } · { acao: 'casaLogo', logo: base64 PNG }  Identidade da casa → config completa
+//                      { acao: 'modulos', desligados: [chave] }  Módulos que a casa não usa (shared/permissoes.js MODULOS) → config completa
 //                      { acao: 'regras', regras }              Regras da casa (shared/config.js REGRAS_PADRAO) → config completa
 import { rota, corpo, validarId, HttpError } from '../_lib/http.js';
 import { exigir } from '../_lib/sessao.js';
 import { db } from '../_lib/db.js';
 import { gerarHash, SENHA_MINIMA } from '../_lib/senhas.js';
 import { papelValido } from '../_lib/perfis.js';
-import { PERFIS_SISTEMA, PIN_NOVO, PIN_NOVO_MSG, normalizarAbas } from '../../shared/permissoes.js';
+import { MODULO_KEYS, PERFIS_SISTEMA, PIN_NOVO, PIN_NOVO_MSG, normalizarAbas } from '../../shared/permissoes.js';
 import { salvarCasa, salvarLogo } from '../_lib/casa.js';
 import { respostaWhatsapp, acaoWhatsapp, casaDe } from '../_lib/whatsapp.js';
 import { CAMPOS_CONFIG, configCasa, LIMITES_REGRAS, SEGUNDO_CAMBONE } from '../../shared/config.js';
@@ -105,6 +106,10 @@ export default rota({
     if (b.acao === 'config') return configCasa(await db.rpc('config_casa_salvar', { config: validarConfig(b.config) }));
     if (b.acao === 'casa') return salvarCasa(b);
     if (b.acao === 'casaLogo') return salvarLogo(b);
+    if (b.acao === 'modulos') {
+      if (!Array.isArray(b.desligados) || b.desligados.some((k) => !MODULO_KEYS.includes(k))) throw new HttpError(400, 'Módulo inválido.');
+      return configCasa(await db.rpc('modulos_salvar', { desligados: [...new Set(b.desligados)] }));
+    }
     if (b.acao === 'regras') return configCasa(await db.rpc('regras_casa_salvar', { regras: await validarRegras(b.regras) }));
     // limpar: apaga a senha (as sessões abertas caem); a pessoa cria outra ao entrar (e-mail, celular ou CPF,
     // confirmando o celular ou o e-mail do cadastro).

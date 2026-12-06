@@ -4,7 +4,7 @@
 import { LINHA_KEYS } from '../shared/regras.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { prepararBanco, usarBancoLocal, sql } from './apoio.js';
+import { prepararBanco, montarCasa, usarBancoLocal, sql } from './apoio.js';
 import { criarServidor } from '../scripts/servidor.js';
 import { emitirTokenCorrente, emitirTokenGrupo } from '../api/_lib/senhas.js';
 import { normalizarNome } from '../shared/ervas.js';
@@ -13,6 +13,7 @@ import { MIGRACOES } from '../db/esquema.js';
 
 let srv, base;
 let ADMIN, USER;  // tokens de sessão
+let CASA_NOVA;    // o banco recém-criado, antes de montarCasa
 process.env.CODIGO_INSTALACAO = 'codigo-de-teste';
 
 // Responsável padrão das oferendas nos testes (a primeira pessoa da corrente).
@@ -61,6 +62,11 @@ async function entrarComSenha(nome, pin = '24682468') {
 
 before(async () => {
   prepararBanco();
+  // Casa nova: nada da CPJ no banco.
+  CASA_NOVA = { turmas: sql("select count(*) from turmas_alunos where nome like 'Turma %'"), iemanja: sql('select count(*) from iemanja_eventos'),
+    desligados: JSON.parse(sql("select valor from sistema where chave = 'modulos_desligados'")), casa: sql("select valor::jsonb ->> 'oraculo' from sistema where chave = 'casa'"),
+    cpj: sql("select count(*) from sistema where valor ~* 'cpj|pai joão|mulambo|aurora'") };
+  montarCasa();
   usarBancoLocal();
   // O perfil Usuário saiu na v187; os testes antigos usam um perfil igual a ele para o USER (só nos testes).
   const { normalizarAbas } = await import('../shared/permissoes.js');
@@ -91,6 +97,28 @@ test('instalação: código obrigatório e só uma vez', async () => {
   assert.equal((await api('GET', '/api/auth/estado')).json.instalado, true);
   // senha guardada com hash, nunca em texto
   assert.match(sql("select senha_hash from usuarios"), /^scrypt\$/);
+});
+
+test('v226: banco novo nasce sem dados da CPJ e com os módulos desligados', async () => {
+  const { MODULO_KEYS } = await import('../shared/permissoes.js');
+  assert.deepEqual({ ...CASA_NOVA, desligados: [...CASA_NOVA.desligados].sort() }, { turmas: '0', iemanja: '0', desligados: [...MODULO_KEYS].sort(), casa: '', cpj: '0' });
+});
+
+test('v226: módulo desligado some das permissões e as rotas recusam, até para o root', async () => {
+  const salvar = (desligados, token = ADMIN) => api('POST', '/api/usuarios', token, { acao: 'modulos', desligados });
+  assert.equal((await salvar(['oraculo'], null)).status, 401);
+  assert.equal((await salvar(['nada'])).status, 400);
+  try {
+    const r = await salvar(['oraculo', 'ervas', 'diario']);
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.deepEqual(r.json.desligados, ['ervas', 'diario', 'oraculo']);
+    const { permissoes } = (await api('GET', '/api/auth/me', ADMIN)).json;
+    assert.ok(permissoes.includes('usuarios:gerenciar') && permissoes.includes('guias:gerenciar'));
+    assert.ok(!permissoes.some((p) => /^(oraculo|ervas):/.test(p)));
+    for (const rota of ['/api/oferendas?lista=oraculo', '/api/pessoas?lista=diario', '/api/ervas']) assert.equal((await api('GET', rota, ADMIN)).status, 403, rota);
+    assert.equal((await api('POST', '/api/oferendas', ADMIN, { acao: 'oraculo', op: 'publicar', publicado: true })).status, 403);
+  } finally { await salvar([]); }
+  assert.equal((await api('GET', '/api/oferendas?lista=oraculo', ADMIN)).status, 200);
 });
 
 test('v224: identidade da casa — só o root grava; nome e logo são públicos', async () => {

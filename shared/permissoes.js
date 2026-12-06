@@ -52,6 +52,31 @@ const BASE = ['pessoas:ler'];
 const TODAS = [...new Set([...BASE, ...Object.values(MAPA).flatMap((m) => [...m.ver, ...m.editar])])];
 export const PERMISSOES_ROOT = [...TODAS, 'usuarios:gerenciar'];
 
+// Módulos que a casa pode desligar (Admin root → Módulos; sistema.modulos_desligados). [chave, nome, o que é]
+// A chave é o começo das permissões do módulo ('ervas:escolher' é de 'ervas'); desligado, ninguém as tem, nem o root.
+export const MODULOS = [
+  ['ervas', 'Ervas', 'Lista de ervas e compra em grupo.'],
+  ['oferendas', 'Eventos', 'Oferendas, convidados e Iemanjá.'],
+  ['guias', 'Compras', 'Itens e PDFs à venda, doações e pedidos.'],
+  ['asaas', 'ASAAS e Financeiro', 'Links de pagamento e pagamentos em atraso.'],
+  ['transparencia', 'Transparência', 'Painel com as contas da casa.'],
+  ['amaci', 'Amaci', 'Estudo dos orixás, com a apostila que veio com o app.'],
+  ['curimba', 'Curimba', 'Aulas e presença.'],
+  ['videos', 'Vídeos', 'Vídeos das giras.'],
+  ['diario', 'Diário', 'Diário pessoal e Gratidão 21 dias.'],
+  ['oraculo', 'Oráculo', 'Agenda de consultas pagas.'],
+  ['galeria', 'Galeria de fotos', 'Bloco da aba Geral.'],
+];
+export const MODULO_KEYS = MODULOS.map(([k]) => k);
+export const semDesligados = (permissoes, desligados) => permissoes.filter((p) => !desligados.includes(p.split(':')[0]));
+// Rotas de módulo que não dependem só da permissão (?lista= ou acao do corpo, e as partes da Geral) → o módulo.
+const MODULO_DA_ROTA = {
+  iemanja: 'oferendas', convites: 'oferendas', festa: 'oferendas', festaIemanja: 'oferendas', festaGeral: 'oferendas', festaDinheiro: 'oferendas',
+  guias: 'guias', doacoes: 'guias', ebook: 'guias', ebookAdmin: 'guias', pedidos: 'guias', asaas: 'asaas', asaasbusca: 'asaas', asaaspessoas: 'asaas', atrasos: 'asaas',
+  transparencia: 'transparencia', minhaCurimba: 'curimba', videos: 'videos', diario: 'diario', oraculo: 'oraculo', galeria: 'galeria',
+};
+export const rotaDesligada = (rota, desligados) => Object.hasOwn(MODULO_DA_ROTA, rota ?? '') && desligados.includes(MODULO_DA_ROTA[rota]);
+
 // Deixa só abas conhecidas; Editar já inclui Ver.
 export function normalizarAbas(abas) {
   const o = abas && typeof abas === 'object' ? abas : {};

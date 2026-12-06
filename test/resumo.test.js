@@ -212,7 +212,7 @@ test('configurações da casa: padrão, campo vazio e textos da prévia', async 
   const { CONFIG_PADRAO, REGRAS_PADRAO, CASA_PADRAO, lerLocal, configCasa, definirConfig } = await import('../shared/config.js');
   const { textoLimpeza } = await import('../shared/resumoGira.js');
   const { ehDirigente } = await import('../shared/regras.js');
-  assert.deepEqual(configCasa(null), { ...CONFIG_PADRAO, regras: REGRAS_PADRAO, casa: CASA_PADRAO });
+  assert.deepEqual(configCasa(null), { ...CONFIG_PADRAO, regras: REGRAS_PADRAO, casa: CASA_PADRAO, desligados: [] });
   assert.deepEqual(lerLocal('-23.65749, -46.66805'), { lat: -23.65749, lon: -46.66805 });
   assert.deepEqual(lerLocal(' '), { lat: null, lon: null });
   assert.equal(lerLocal('95, 10'), null, 'latitude fora do limite');

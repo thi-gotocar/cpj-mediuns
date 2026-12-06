@@ -10,6 +10,7 @@ import { api } from '../api.js';
 import { token, emDemo } from '../auth.js';
 import { esc, toast } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
+import { moduloLigado } from '/shared/config.js';
 import { rotuloSenha, tipoFila, VALORES_DOACAO } from '/shared/fila.js';
 
 const VALIDADE_MS = 30000;   // a Geral redesenha muito: consulta a fila no máximo a cada 30 s
@@ -122,7 +123,7 @@ function corpoDoacao(i) {
       <button type="button" class="btn small" data-act="filadoaroutro" data-id="${esc(i.id)}">Outro valor</button></span>`;
 }
 export function cardDoacaoVitrine() {
-  if (!token() || emDemo()) return '';
+  if (!moduloLigado('guias') || !token() || emDemo()) return '';
   const L = doacoes();
   if (!L.length) return '';
   return `<ul class="vt-lista vt-doa" aria-label="Doações">${L.map((i) => {
