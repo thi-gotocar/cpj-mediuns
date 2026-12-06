@@ -185,6 +185,7 @@ function render() {
   if (VE.perfil && antes.nextElementSibling !== btPerfil) antes.after(btPerfil);
   const abaTopo = grupoDa(prefs.tab)?.topo || prefs.tab;
   tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === abaTopo)));
+  sombraAbas();
   renderConta();
   registrarVisita(prefs.tab);
 
@@ -285,6 +286,10 @@ quandoSessaoExpirar(() => {
 });
 
 // ---------- eventos ----------
+// Degradê na borda direita enquanto ainda há abas escondidas para a direita (some ao chegar no fim).
+function sombraAbas() { tabs.classList.toggle('mais', tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 4); }
+tabs.addEventListener('scroll', sombraAbas, { passive: true });
+addEventListener('resize', sombraAbas);
 tabs.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-tab]');
   if (!b) return;

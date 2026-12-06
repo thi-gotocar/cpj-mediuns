@@ -22,7 +22,7 @@ export function cardGaleria() {
   const subir = podeSubir && !g.foto ? `<label class="btn small di-gal-subir">📷 Subir foto<input type="file" accept="image/*" data-act="galfoto" hidden></label>` : '';
   // Vazia: só o título e o Subir foto, numa linha.
   if (!L.length && !g.foto) return `<div class="card di-gal di-gal-vazia"><div class="grp-h"><h2>📸 Galeria da semana</h2>${subir}</div></div>`;
-  let h = `<div class="card di-gal"><div class="grp-h"><h2>📸 Galeria da semana${L.length ? ` <span class="count">${L.length}</span>` : ''}</h2>${subir}</div>
+  let h = `<div class="card di-gal"><div class="grp-h"><h2>📸 Galeria da semana${L.length ? ` <span class="count"><span class="evs-qtd">${L.length}</span></span>` : ''}</h2>${subir}</div>
     <p class="muted di-gal-sub">Até ${GALERIA_POR_PESSOA} fotos por pessoa. Cada foto fica 6 dias desde o envio.</p>`;
   h += L.length ? `<div class="di-gal-l" role="list">${L.map((f) => {
     const apagar = f.minha || G.root;
@@ -31,7 +31,7 @@ export function cardGaleria() {
       <figcaption><b>${esc(f.nome)}</b>${f.descricao ? `<span>${esc(f.descricao)}</span>` : ''}</figcaption>
       <div class="di-gal-a"><button type="button" class="di-cur" data-act="galcurtir" data-id="${f.id}" aria-pressed="${f.curti}" aria-label="${f.curti ? 'Descurtir' : 'Curtir'}">${f.curti ? '❤️' : '🤍'} ${f.curtidas}</button>
         ${apagar ? (conf ? `<button type="button" class="btn small danger" data-act="galexcluir" data-id="${f.id}">Excluir?</button>`
-          : `<button type="button" class="btn small link" data-act="askdel" data-k="gal:${f.id}">Excluir</button>`) : ''}</div></figure>`;
+          : `<button type="button" class="btn small" data-act="askdel" data-k="gal:${f.id}">Excluir</button>`) : ''}</div></figure>`;
   }).join('')}</div>` : '<p class="muted" style="margin:0">Nenhuma foto nesta semana ainda.</p>';
   if (podeSubir && g.foto) {
     h += `<div class="di-gal-novo"><img class="di-gal-prev" src="data:image/jpeg;base64,${g.foto}" alt="Foto escolhida">
