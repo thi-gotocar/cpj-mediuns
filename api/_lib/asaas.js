@@ -25,6 +25,7 @@ import { chavePessoa, normalizarNome } from '../../shared/ervas.js';
 import { candidatos } from './iemanja.js';
 import { cpfValido, cpfMascarado } from '../../shared/perfil.js';
 import { hashCpf, decifrar } from './cpf.js';
+import { config, definirConfig, siglaOu } from '../../shared/config.js';
 
 const SANDBOX = 'https://api-sandbox.asaas.com/v3';
 // prefixo = 'ASAAS' (conta A, Compras) ou 'ASAAS2' (conta B, pagamentos em atraso: api/_lib/atrasos.js).
@@ -225,13 +226,15 @@ async function gerarNaConta(eu, chave, pedido, conta, b) {
     cliente = (await chamarAsaas(pref, 'POST', '/customers', { name: eu.nome, cpfCnpj: cpf, externalReference: chave, notificationDisabled: true })).id;
     await db.rpc('asaas_cliente_salvar', { chave, conta, clienteId: cliente });
   }
+  // A descrição começa com a sigla da casa; asaas_buscar (db/esquema.js) remonta o mesmo texto.
+  definirConfig(await db.rpc('config_casa'));
   // Reserva as linhas não pagas da pessoa neste pedido e nesta conta (o valor sai do banco, nunca do navegador).
   const c = await db.rpc('asaas_cobranca_reservar', { chave, nome: eu.nome, pedido, conta });
   let pg;
   try {
     pg = await chamarAsaas(pref, 'POST', '/payments', {
       customer: cliente, billingType: forma, value: Number(c.valor), dueDate: amanhaBR(),
-      description: `CPJ · ${conta === 'B' ? 'Doação' : 'Compras'} · pedido nº ${pedido}`, externalReference: c.id,
+      description: `${siglaOu(config().casa.nome)} · ${conta === 'B' ? 'Doação' : 'Compras'} · pedido nº ${pedido}`, externalReference: c.id,
     });
   } catch (e) {
     // Sem resposta (ou erro 5xx): o ASAAS pode ter criado a cobrança mesmo assim. Apagar a reserva deixaria a pessoa

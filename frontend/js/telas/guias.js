@@ -6,6 +6,7 @@ import { estado, pode, visaoAtiva, carregarGuias, acaoGuias, avisar, veGuiasComp
 import { cardCompras as cardPdfs, cardAdmin as cardPdfsAdmin } from './ebook.js';
 import { esc, toast } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
+import { siglaOu } from '/shared/config.js';
 import { VALORES_DOACAO } from '/shared/fila.js';
 import { abrirImagem, reduzirJpeg, base64 } from '../foto.js';
 
@@ -52,7 +53,7 @@ const rot = (op, normal, carregando) => (ui.ocupado === op ? girando(carregando)
 // O que a corrente vê (o admin recebe tudo, inclusive o oculto): só grupos e itens visíveis.
 const gruposVisiveis = (G) => G.grupos.filter((g) => g.visivel).map((g) => ({ ...g, itens: g.itens.filter((i) => i.visivel) })).filter((g) => g.itens.length);
 // Item exclusivo da corrente: o servidor só manda para quem está cadastrado nela (e para quem administra).
-const seloCpj = (i) => (i.cpj ? ' <span class="badge rep" title="Só para a corrente">Exclusivo CPJ</span>' : '');
+const seloCpj = (i) => (i.cpj ? ` <span class="badge rep" title="Só para a corrente">Exclusivo ${esc(siglaOu('da corrente'))}</span>` : '');
 const acharItem = (id) => estado.guias.grupos.flatMap((g) => g.itens).find((i) => i.id === id);
 
 // Linhas de um pedido juntas por pessoa, em ordem alfabética.
@@ -281,7 +282,7 @@ function formItem(I) {
     </div>
     ${I.doacao ? '<p class="muted" style="margin:0;font-size:.85rem">Doação: quem pede digita o valor; o sugerido aparece no campo. Sem quantidade nem estoque.</p>' : ''}
     <label class="of-sw"><input type="checkbox" role="switch" data-act="guiaitemvisform" ${I.visivel ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Visível</b></label>
-    <label class="of-sw"><input type="checkbox" role="switch" data-act="guiaitemcpjform" ${I.cpj ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>CPJ</b> <span class="muted">— produto e preço só para a corrente</span></label>
+    <label class="of-sw"><input type="checkbox" role="switch" data-act="guiaitemcpjform" ${I.cpj ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>${esc(siglaOu('Só corrente'))}</b> <span class="muted">— produto e preço só para a corrente</span></label>
     <label class="of-sw"><input type="checkbox" role="switch" data-act="guiaitemdoacaoform" ${I.doacao ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Doação</b> <span class="muted">— o Pix vai para a conta B do ASAAS</span></label>
     <label class="of-sw"><input type="checkbox" role="switch" data-act="guiaitemgeralform" ${I.geral ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Na aba Geral</b> <span class="muted">— também aparece em destaque na aba Geral</span></label>
     <div class="row" style="justify-content:flex-end;gap:8px"><button type="button" class="btn" data-act="guiaitemcancel">Cancelar</button><button class="btn primary" type="submit">${rot('item', 'Salvar item', 'Salvando…')}</button></div>

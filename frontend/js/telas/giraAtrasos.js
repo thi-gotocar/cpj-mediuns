@@ -12,6 +12,7 @@
 import { estado, pode, carregarAtrasos, avisar } from '../estado.js';
 import { esc, dShort, hoje, pd } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
+import { siglaOu } from '/shared/config.js';
 import { ICONE_WHATS } from './giraComum.js';
 
 const R = (v) => reais(centavos(v));
@@ -121,10 +122,11 @@ export function cardAtrasos({ financeiro = false } = {}) {
   const root = A.root;
   const lista = A.atrasos || [];
   if (!root && (!A.configurado || A.semSenha || !lista.length)) return '';
+  const tit = siglaOu('') ? `${siglaOu('')} - Pgto atrasado` : 'Pgto atrasado';
   const titulo = root
-    ? `<button class="grp-h dobra" data-act="atdobrar" aria-expanded="${!minimizado}" aria-label="${minimizado ? 'Expandir' : 'Minimizar'}"><h2 class="at-tit"><span aria-hidden="true">💳</span> CPJ - Pgto atrasado</h2>
+    ? `<button class="grp-h dobra" data-act="atdobrar" aria-expanded="${!minimizado}" aria-label="${minimizado ? 'Expandir' : 'Minimizar'}"><h2 class="at-tit"><span aria-hidden="true">💳</span> ${esc(tit)}</h2>
         <span class="count">${lista.length} <span class="seta" aria-hidden="true">${minimizado ? '▸' : '▾'}</span></span></button>`
-    : `<div class="grp-h"><h2 class="at-tit"><span aria-hidden="true">💳</span> CPJ - Pgto atrasado</h2><span class="count">${lista.length}</span></div>`;
+    : `<div class="grp-h"><h2 class="at-tit"><span aria-hidden="true">💳</span> ${esc(tit)}</h2><span class="count">${lista.length}</span></div>`;
   if (root && minimizado) return `<div class="card adm adm-financeiro">${titulo}</div>`;
   if (!A.configurado) {
     return `<div class="card adm adm-financeiro">${titulo}<p class="muted" style="margin:0">Nenhuma conta do ASAAS está conectada (variáveis <code>ASAAS_API_KEY</code> e <code>ASAAS2_API_KEY</code> na Vercel).</p></div>`;

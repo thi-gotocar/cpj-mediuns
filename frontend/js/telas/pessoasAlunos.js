@@ -4,6 +4,7 @@
 import { estado, pode, carregarAlunos, acaoAlunos, avisar } from '../estado.js';
 import { esc, toast, dDM } from '../util.js';
 import { ICONE_WHATS } from './giraComum.js';
+import { rotuloCorrente, siglaOu } from '/shared/config.js';
 import { cabDobra, dBR } from './pessoas.js';
 
 // ---------- dados do aluno: nome completo, CPF, celular e e-mail (quem edita Alunos) ----------
@@ -65,7 +66,7 @@ function acoesTurma(g, editar, podePromover) {
   const real = g.id !== 'sem';   // "Sem turma" não se edita nem recebe alunos novos
   if (promovendo(g)) {
     const { ids, enviando } = estado.alunosPromover;
-    return `<div class="al-promover-bar"><p class="nota">Marque quem vai para a <b>Corrente CPJ</b> como Cambone. A senha, o CPF e os dados do cadastro continuam os mesmos.</p>
+    return `<div class="al-promover-bar"><p class="nota">Marque quem vai para a <b>${esc(rotuloCorrente())}</b> como Cambone. A senha, o CPF e os dados do cadastro continuam os mesmos.</p>
       <div class="pp-bts"><button class="btn small pp-bt" type="button" data-act="cancelarPromover"${enviando ? ' disabled' : ''}>Cancelar</button><button class="btn small primary pp-bt" type="button" data-act="confirmarPromover"${ids.length && !enviando ? '' : ' disabled'}>${enviando ? 'Promovendo…' : `Confirmar${ids.length ? ` (${ids.length})` : ''}`}</button></div></div>`;
   }
   if (real && estado.editTurma === g.id) {
@@ -76,7 +77,7 @@ function acoesTurma(g, editar, podePromover) {
   const up = podePromover && g.lista.length;
   const wa = g.lista.length ? `<a class="btn small pp-ico wa-bt al-wa" href="https://wa.me/?text=${encodeURIComponent(textoTurma(g))}" target="_blank" rel="noopener" aria-label="Compartilhar a lista de ${esc(g.nome)} no WhatsApp" title="Compartilhar no WhatsApp"><span class="wa-ico" aria-hidden="true">${ICONE_WHATS}</span></a>` : '';
   if (!real && !up && !wa) return '';
-  return `<div class="al-acoes">${real && !add ? `<button class="btn small" type="button" data-act="abrirAddAlunosTurma" data-id="${g.id}">＋ Adicionar alunos</button>` : ''}${up ? `<button class="btn small al-promover" type="button" data-act="abrirPromover" data-id="${esc(g.id)}" aria-label="Promover alunos de ${esc(g.nome)} para a Corrente CPJ">↑ UP CPJ</button>` : ''}<span class="pp-bts">${wa}${real ? `<button class="btn small pp-ico" data-act="editturma" data-id="${g.id}" aria-label="Editar ${esc(g.nome)}" title="Editar turma"><span aria-hidden="true">✎</span></button><button class="btn small pp-ico pp-del" data-act="excluirask" data-tipo="turma" data-id="${g.id}" aria-label="Remover ${esc(g.nome)}" title="Remover turma"><span aria-hidden="true">🗑️</span></button>` : ''}</span></div>
+  return `<div class="al-acoes">${real && !add ? `<button class="btn small" type="button" data-act="abrirAddAlunosTurma" data-id="${g.id}">＋ Adicionar alunos</button>` : ''}${up ? `<button class="btn small al-promover" type="button" data-act="abrirPromover" data-id="${esc(g.id)}" aria-label="Promover alunos de ${esc(g.nome)} para a ${esc(rotuloCorrente())}">↑ UP ${esc(siglaOu('Corrente'))}</button>` : ''}<span class="pp-bts">${wa}${real ? `<button class="btn small pp-ico" data-act="editturma" data-id="${g.id}" aria-label="Editar ${esc(g.nome)}" title="Editar turma"><span aria-hidden="true">✎</span></button><button class="btn small pp-ico pp-del" data-act="excluirask" data-tipo="turma" data-id="${g.id}" aria-label="Remover ${esc(g.nome)}" title="Remover turma"><span aria-hidden="true">🗑️</span></button>` : ''}</span></div>
     ${add ? `<form id="f-alunos-turma" data-rascunho class="al-add-form" data-id="${g.id}" autocomplete="off">
       <label class="field">Nome do aluno (ou vários separados por vírgula)<input type="text" id="alunos-turma-nomes" maxlength="4000" required autocomplete="off"></label>
       <p class="nota al-nota">Dados abaixo: opcionais e só quando é um aluno de cada vez.</p>

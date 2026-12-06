@@ -49,12 +49,13 @@ export function regrasCasa(r) {
 
 // Identidade da casa (Admin root → Identidade da casa): sistema.casa, chega em config().casa. O padrão é neutro: serve para
 // a casa que ainda não preencheu. Sem lat/lon, ninguém confirma presença nem pega senha pelo celular.
-export const CASA_PADRAO = { nome: 'Nosso terreiro', sigla: '', endereco: '', lat: null, lon: null, raio: 200, logo: '' };
+export const CASA_PADRAO = { nome: 'Nosso terreiro', sigla: '', endereco: '', lat: null, lon: null, raio: 200, logo: '', oraculo: '' };
 // [chave, rótulo, tamanho máximo, dica]
 export const CAMPOS_CASA = [
   ['nome', 'Nome da casa', 60, ''],
-  ['sigla', 'Sigla ou nome curto', 12, 'Aparece embaixo do ícone do app no celular.'],
+  ['sigla', 'Sigla ou nome curto', 12, 'Aparece embaixo do ícone do app no celular e nos textos do app, como “Corrente …”.'],
   ['endereco', 'Endereço', 120, 'Aparece nas consultas presenciais do Oráculo.'],
+  ['oraculo', 'Oráculo: nome da entidade', 60, 'Aparece como “Oráculo de …”. Em branco, só “Oráculo”.'],
 ];
 export const LIMITES_RAIO = [50, 1000];
 const LOGO_NEUTRA = '/img/casa.svg';
@@ -112,6 +113,14 @@ let atual = configCasa({});
 export const definirConfig = (c) => { atual = configCasa({ ...c, casa: c?.casa ?? atual.casa }); };
 export const config = () => atual;
 export const logoCasa = () => atual.casa.logo || LOGO_NEUTRA;
+// Nos textos: a sigla (sem ela, o outro texto), "Corrente CPJ" e "da Casa do Pai João" / "do Templo X" / "de Ilê Y".
+export const siglaOu = (outro) => atual.casa.sigla || outro;
+export const rotuloCorrente = () => ['Corrente', atual.casa.sigla].filter(Boolean).join(' ');
+export const daCasa = () => {
+  const { nome } = atual.casa;
+  const fim = nome.split(/\s+/)[0].slice(-1).toLowerCase();
+  return `${fim === 'a' ? 'da' : fim === 'o' ? 'do' : 'de'} ${nome}`;
+};
 export const temLocal = () => atual.casa.lat !== null;
 // O recado que vale para uma gira: o da casa (o mesmo em todos os dias) enquanto ela está aberta; a encerrada guarda o
 // recado que tinha (giras.recado), para o resumo e as imagens de antes não mudarem.

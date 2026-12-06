@@ -9,6 +9,7 @@
 import { estado, carregarTransparencia, acaoTransparencia, avisar } from '../estado.js';
 import { esc, toast } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
+import { config } from '/shared/config.js';
 
 const R = (v) => reais(centavos(v));
 const nomeMes = (m) => { const [a, mm] = m.split('-').map(Number); const t = new Date(Date.UTC(a, mm - 1, 15)).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' }); return t.charAt(0).toUpperCase() + t.slice(1); };
@@ -30,6 +31,9 @@ export function limpar() { Object.assign(ui, { ed: null, busca: null, confirmar:
 const estrutura = (T) => !!(ui.ed && T.root);
 
 // ---------- ADMIN ROOT: o que o app busca no ASAAS ----------
+// O aporte leva o nome da dirigente (Admin root → Nomes e textos).
+const rotuloAporte = () => `Aporte ${config().dirigente || 'da direção'}`;
+
 function cardBusca(T) {
   const A = T.asaas;
   const ab = !!ui.busca;
@@ -43,7 +47,7 @@ function cardBusca(T) {
       <small class="muted">Mensalidade = cobrança da conta B com esse valor e vencimento no mês.</small>
       <label class="field">Descrição das doações<input type="text" id="tr-desc" maxlength="150" value="${esc(B.desc)}" required></label>
       <small class="muted">Doação = cobrança cuja descrição contém esse texto, paga no mês.</small>
-      <div class="tr-lins"><b>Pagadores que entram como Aporte Mãe Vê</b>
+      <div class="tr-lins"><b>Pagadores que entram como ${esc(rotuloAporte())}</b>
         ${B.pagadores.map((n, i) => `<div class="tr-lin-p"><input type="text" id="tr-pg-${i}" class="tr-pg" data-i="${i}" value="${esc(n)}" maxlength="60" placeholder="Nome do cliente no ASAAS" aria-label="Pagador ${i + 1}" required>
           <button type="button" class="btn small pp-ico pp-del" data-act="trpgtirar" data-i="${i}" aria-label="Tirar ${esc(n || 'pagador')}">✕</button></div>`).join('')}
         <button type="button" class="btn small" data-act="trpg">＋ Adicionar pagador</button>
@@ -87,7 +91,7 @@ function cardTotal(T) {
     <ul class="tr-lista">
       <li><span>Saldo anterior</span><b class="${sinal(T.saldoAnterior)}">${R(T.saldoAnterior)}</b></li>
       <li><span>📈 Créditos</span><b class="tr-pos">+ ${R(T.creditos)}</b></li>
-      <li><span>🤲 Aporte Mãe Vê</span><b class="${aporte ? 'tr-pos' : ''}">+ ${R(aporte)}</b></li>
+      <li><span>🤲 ${esc(rotuloAporte())}</span><b class="${aporte ? 'tr-pos' : ''}">+ ${R(aporte)}</b></li>
       <li><span>📉 Débitos</span><b class="tr-neg">− ${R(T.totalDebitos)}</b></li>
     </ul>
     <div class="tr-tot"><span>Resultado do mês</span><b class="${sinal(T.resultado)}">${mais(T.resultado)}</b></div>
@@ -181,7 +185,7 @@ function cardCreditos(T) {
     <div class="tr-tot tr-tot-g"><span>Total de créditos</span><b class="tr-pos">${R(T.creditos)}</b></div>${lido}</div>`;
 }
 
-// Aporte Mãe Vê: um bloco próprio, com o que veio do ASAAS (doações dos pagadores do aporte) e o lançado à mão.
+// Aporte: um bloco próprio, com o que veio do ASAAS (doações dos pagadores do aporte) e o lançado à mão.
 function cardAporte(T) {
   const P = T.aporteAsaas;
   const quem = T.root && T.config?.pagadoresAporte?.length ? 'Pix de ' + esc(T.config.pagadoresAporte.join(', ')) : 'Pix recebidos de quem paga o aporte';
@@ -190,11 +194,11 @@ function cardAporte(T) {
       ? linhaPagamentos(T, 'aporte', `${P.quantidade} pagamento${P.quantidade === 1 ? '' : 's'}`, P)
       : totalItem(P ? 'Nenhum pagamento no mês' : 'Ainda sem leitura do ASAAS', 0, ''));
   const mao = grupo('Lançado à mão', 'Valor que quem administra informa no mês', ui.ed
-    ? `<ul class="tr-lista"><li><span>Valor do mês</span><input type="text" id="tr-aporte" class="tr-v" inputmode="decimal" value="${esc(ui.ed.aporte)}" aria-label="Aporte Mãe Vê lançado à mão"></li></ul>`
+    ? `<ul class="tr-lista"><li><span>Valor do mês</span><input type="text" id="tr-aporte" class="tr-v" inputmode="decimal" value="${esc(ui.ed.aporte)}" aria-label="${esc(rotuloAporte())} lançado à mão"></li></ul>`
     : totalItem('Valor do mês', T.aporte, T.aporte ? 'tr-pos' : ''));
   const total = T.aporte + aporteDoAsaas(T);
-  return `<div class="card tr-bloco tr-apo"><div class="tr-h"><h3>🤲 Aporte Mãe Vê</h3></div>
-    <p class="muted" style="margin:0;font-size:.85rem">Contribuição da Mãe Vê no mês. Entra no saldo junto com os créditos.</p>
+  return `<div class="card tr-bloco tr-apo"><div class="tr-h"><h3>🤲 ${esc(rotuloAporte())}</h3></div>
+    <p class="muted" style="margin:0;font-size:.85rem">Contribuição ${config().dirigente ? `de ${esc(config().dirigente)}` : 'da direção'} no mês. Entra no saldo junto com os créditos.</p>
     ${pelo}${mao}
     <div class="tr-tot tr-tot-g"><span>Total do aporte</span><b class="${total ? 'tr-pos' : ''}">${R(total)}</b></div></div>`;
 }

@@ -5,6 +5,7 @@
 import { estado, pode, carregarEbook, acaoEbook, baixarEbook, carregarEbookAdmin, acaoEbookAdmin, avisar } from '../estado.js';
 import { esc, toast, baixar, conferirPagamentoAos } from '../util.js';
 import { emDemo } from '../auth.js';
+import { config, logoCasa, LOGO_DO_APP } from '/shared/config.js';
 import { abrirImagem, reduzirJpeg, base64 } from '../foto.js';
 import { EBOOK_PARTE, EBOOK_MAX, PDF_TITULO_MAX, PDF_DESCRICAO_MAX, emailValidoEbook, arquivoPdf } from '/shared/ebook.js';
 
@@ -123,7 +124,7 @@ function anuncio(p) {
   const preco = t === 'pdf' ? `<p class="eb-preco"><b>${moeda(p.valor)}</b>${p.paginas ? ` · PDF de ${p.paginas} página${p.paginas === 1 ? '' : 's'}` : ''}</p>`
     : t === 'link' && p.valor ? `<p class="eb-preco"><b>${moeda(p.valor)}</b></p>` : '';
   return `<div class="eb-anuncio">
-    ${p.capa ? `<img class="eb-pop-foto" src="${capaUrl(p.capa)}" alt="">` : '<img class="eb-logo" src="/icon-192.png" alt="Casa do Pai João" width="72" height="72">'}
+    ${p.capa ? `<img class="eb-pop-foto" src="${capaUrl(p.capa)}" alt="">` : `<img class="eb-logo" src="${config().casa.logo === LOGO_DO_APP ? '/icon-192.png' : logoCasa()}" alt="${esc(config().casa.nome)}" width="72" height="72">`}
     ${t === 'pdf' ? '<p class="eb-pre">E-book · Guia de estudos</p>' : ''}
     <h2 class="eb-tit" id="eb-tit">${tituloPopup(p.titulo)}</h2>
     ${texto ? `<p class="eb-sub">${esc(texto)}</p>` : ''}
@@ -315,7 +316,7 @@ export const cliques = {
       const blob = await baixarEbook(id);
       // Guarda o arquivo enquanto o app estiver aberto: se o aparelho não salvou, dá para salvar de novo sem gastar outro download.
       ui.ultimo[id] = blob;
-      baixar(blob, arquivoPdf(produto(id)?.titulo));
+      baixar(blob, arquivoPdf(produto(id)?.titulo, config().casa.nome));
       toast('PDF baixado. Guarde o arquivo no aparelho.');
     } catch (e) { toast(e.message); } finally {
       ui.baixando = false;
@@ -323,7 +324,7 @@ export const cliques = {
       await carregarEbook();
     }
   },
-  ebdenovo: (el) => { const b = ui.ultimo[el.dataset.id]; if (b) baixar(b, arquivoPdf(produto(el.dataset.id)?.titulo)); },
+  ebdenovo: (el) => { const b = ui.ultimo[el.dataset.id]; if (b) baixar(b, arquivoPdf(produto(el.dataset.id)?.titulo, config().casa.nome)); },
   // root
   ebadm: () => { ui.admAberto = !ui.admAberto; avisar(); },
   ebnovo: () => { ui.edit = { id: null, tipo: 'pdf', visivel: false, popup: false }; ui.capa = undefined; ui.excluir = null; avisar(); },

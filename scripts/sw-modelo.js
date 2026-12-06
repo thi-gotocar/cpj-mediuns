@@ -117,10 +117,19 @@ self.addEventListener('fetch', (e) => {
 });
 
 // Notificação de pagamento (Oráculo ou amaci extra): o aviso vem sem conteúdo (api/_lib/push.js), o texto é um só.
+// O nome e a logo da casa vêm do servidor; sem rede, o aviso sai neutro.
+async function casaDoAviso() {
+  try {
+    const r = await fetch('/api/auth/casa', { signal: AbortSignal.timeout(4000) });
+    const { nome, logo } = await r.json();
+    if (r.ok && nome) return { nome, icone: logo === '/img/terreiro.png' ? '/icon-192.png' : logo || '/img/casa.svg' };
+  } catch { /* sem rede */ }
+  return { nome: 'Sort Médiuns', icone: '/img/casa.svg' };
+}
 self.addEventListener('push', (e) => {
-  e.waitUntil(self.registration.showNotification('Casa do Pai João', {
-    body: 'Chegou um pagamento. Toque para abrir o app.', icon: '/icon-192.png', badge: '/favicon.png', tag: 'pagamento', renotify: true,
-  }));
+  e.waitUntil(casaDoAviso().then(({ nome, icone }) => self.registration.showNotification(nome, {
+    body: 'Chegou um pagamento. Toque para abrir o app.', icon: icone, badge: '/favicon.png', tag: 'pagamento', renotify: true,
+  })));
 });
 // Tocar na notificação: traz o app aberto para a frente; senão, abre o app.
 self.addEventListener('notificationclick', (e) => {

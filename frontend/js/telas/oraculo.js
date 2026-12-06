@@ -1,4 +1,4 @@
-// Aba Oráculo: agendar uma consulta com o Oráculo de Maria Mulambo (regras em shared/oraculo.js).
+// Aba Oráculo: agendar uma consulta com o Oráculo (regras em shared/oraculo.js).
 // Quem está logado escolhe o dia e o horário (só de hoje em diante), confirma os dados e gera o link de pagamento; a
 // tela fica perguntando se o pagamento caiu enquanto espera. Com a consulta marcada: reagendar, pedir presencial e o
 // caminho para cancelar (WhatsApp da casa). O que é de quem administra fica na sub-aba Admin (oraculoAdmin.js).
@@ -8,7 +8,7 @@ import { esc, toast, conferirPagamentoAos } from '../util.js';
 import { telefoneBR } from '/shared/perfil.js';
 import {
   configOraculo, horariosDoDia, diaTemVaga, proximasVagas, linkGoogleAgenda, icsConsulta, agoraBR, somarDias, diaDaSemana, SEMANA_CURTA, MESES, STATUS, moeda, dataLonga,
-  linkWhats, mensagemPedirCancelamento, enderecoCasa, DURACAO_MIN,
+  linkWhats, mensagemPedirCancelamento, enderecoCasa, nomeOraculo, DURACAO_MIN,
 } from '/shared/oraculo.js';
 import { config } from '/shared/config.js';
 
@@ -43,9 +43,9 @@ const ROSA = `<svg class="oc-rosa" viewBox="0 0 120 24" aria-hidden="true"><path
   <circle cx="60" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M60 5c-3 3-3 11 0 14M60 5c3 3 3 11 0 14M53 12h14" fill="none" stroke="currentColor" stroke-width="1"/>
   <circle cx="49" cy="12" r="1.6" fill="currentColor"/><circle cx="71" cy="12" r="1.6" fill="currentColor"/></svg>`;
 const topo = () => `<header class="oc-topo">
-  <p class="oc-pre">Oráculo de</p><h1 class="oc-tit">Maria Mulambo</h1>${ROSA}<p class="oc-sub">Agende sua consulta</p></header>`;
+  ${config().casa.oraculo ? `<p class="oc-pre">Oráculo de</p><h1 class="oc-tit">${esc(config().casa.oraculo)}</h1>` : '<h1 class="oc-tit">Oráculo</h1>'}${ROSA}<p class="oc-sub">Agende sua consulta</p></header>`;
 const rodape = (O) => `<footer class="oc-rodape"><b>${esc(config().casa.nome)}</b><span>${esc(enderecoCasa())}</span>
-  <a class="oc-whats" href="${linkWhats(O.config.contato, 'Olá! Tenho uma dúvida sobre o Oráculo de Maria Mulambo.')}" target="_blank" rel="noopener">Falar com a casa no WhatsApp</a></footer>`;
+  ${O.config.contato ? `<a class="oc-whats" href="${linkWhats(O.config.contato, `Olá! Tenho uma dúvida sobre o ${nomeOraculo()}.`)}" target="_blank" rel="noopener">Falar com a casa no WhatsApp</a>` : ''}</footer>`;
 
 // ---------- calendário e horários ----------
 function calendario(O, ignorar, prox) {
@@ -94,7 +94,7 @@ function emBreve(O, reagendando) {
     <h2 class="oc-h2">Em breve, novos horários</h2>
     <p class="oc-embreve-txt">A agenda do Oráculo está sendo preparada e, no momento, todos os horários estão tomados.
       Volte em alguns dias ou fale com a casa para ser avisado(a) assim que abrir.</p>
-    <a class="oc-sec" href="${linkWhats(O.config.contato, 'Olá! Quero ser avisado(a) quando abrirem novos horários para o Oráculo de Maria Mulambo.')}" target="_blank" rel="noopener">Quero ser avisado(a) pelo WhatsApp</a>
+    ${O.config.contato ? `<a class="oc-sec" href="${linkWhats(O.config.contato, `Olá! Quero ser avisado(a) quando abrirem novos horários para o ${nomeOraculo()}.`)}" target="_blank" rel="noopener">Quero ser avisado(a) pelo WhatsApp</a>` : ''}
     ${reagendando ? '<button class="oc-link" data-act="ocvoltar">Manter o horário atual</button>' : ''}
   </div>`;
 }
@@ -174,7 +174,7 @@ function marcada(O, c) {
   else if (c.presencial === 'aceito') pres = `<div class="oc-aviso"><p>A casa aceitou o atendimento presencial. Taxa a mais: <b>${moeda(c.presencialValor)}</b>.</p>
       ${O.cliente ? '' : '<label class="oc-campo">CPF (pedido pelo pagamento)<input id="oc-cpf-pres" inputmode="numeric" maxlength="14"></label>'}
       <button class="oc-cta" data-act="ocpagarpres" data-id="${c.id}" ${ui.enviando ? 'disabled' : ''}>Pagar a taxa do presencial</button></div>`;
-  const cancelar = linkWhats(O.config.contato, mensagemPedirCancelamento(c, c.nome));
+  const cancelar = O.config.contato && linkWhats(O.config.contato, mensagemPedirCancelamento(c, c.nome));
   return `<div class="oc-bloco oc-marcada oc-altar">
     ${c.status === 'conflito' ? '<p class="oc-aviso forte">Seu pagamento caiu depois que a reserva venceu e o horário foi tomado. Escolha um novo horário, sem pagar de novo.</p>' : ''}
     <p class="oc-selo-st">${STATUS[c.status]}</p>
@@ -187,7 +187,7 @@ function marcada(O, c) {
       <button class="oc-link" data-act="ocics" data-id="${c.id}">Salvar no calendário do celular (iPhone, Outlook)</button></div>` : ''}
     <button class="${c.status === 'conflito' ? 'oc-cta' : 'oc-sec'}" data-act="ocreagendar" data-id="${c.id}">Reagendar</button>
     ${c.status === 'confirmada' && !c.presencial ? `<button class="oc-sec" data-act="ocpedirpres" data-id="${c.id}">Pedir atendimento presencial</button>` : ''}
-    <p class="oc-dica">Precisa cancelar? <a href="${cancelar}" target="_blank" rel="noopener">Fale com a casa pelo WhatsApp</a> e a gente resolve com você.</p>
+    <p class="oc-dica">Precisa cancelar? ${cancelar ? `<a href="${cancelar}" target="_blank" rel="noopener">Fale com a casa pelo WhatsApp</a>` : 'Fale com a casa'} e a gente resolve com você.</p>
   </div>`;
 }
 

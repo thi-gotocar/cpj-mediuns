@@ -162,7 +162,7 @@ function cabecalho(A, sel) {
       <span class="am-passo-n">${i + 1}</span><span class="am-passo-t">${esc(o.curto)}</span></button>`;
   }).join('');
   return `<div class="am-topo">
-    <span class="am-trono">${info ? esc(info.trono) : 'Casa do Pai João'}</span>
+    <span class="am-trono">${info ? esc(info.trono) : esc(config().casa.nome)}</span>
     <h1 class="am-titulo">${info ? esc(info.nome) : 'Amaci'}</h1>
     <div class="am-trilha"><div class="am-trilha-h"><span>${titulo}</span>${aluno ? `<b>${libs.size} de ${ORIXAS.length}</b>` : ''}</div>
       <div class="am-passos">${passos}</div></div></div>`;

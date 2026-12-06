@@ -1,10 +1,10 @@
-// Oráculo de Maria Mulambo: agenda de consultas pagas (aba Oráculo).
+// Oráculo: agenda de consultas pagas (aba Oráculo).
 // O mesmo cálculo de horários roda no navegador (o que mostrar) e no servidor (o que aceitar). O banco ainda trava o
 // horário e o limite do dia na hora de reservar (oraculo_reservar), para dois celulares não pegarem o mesmo.
 //
 // Cada consulta dura 1 hora. O padrão é remoto; o cliente pode pedir presencial, e a admin cobra uma taxa a mais.
 
-import { config } from './config.js';
+import { config, daCasa, siglaOu } from './config.js';
 import { calendarioIcs, escIcs, stampIcs } from './ics.js';
 
 export const DURACAO_MIN = 60;
@@ -13,7 +13,9 @@ export const SEGURA_MIN = 15;
 export const SEGURA_PAGAMENTO_MIN = 30;
 // Endereço da casa (Admin root → Identidade da casa). No servidor, quem chama põe a config antes (definirConfig).
 export const enderecoCasa = () => config().casa.endereco;
-export const DESCRICAO_COBRANCA = 'Oráculo - Maria Mulambo';
+// O nome da entidade também vem de lá: "Oráculo de Maria Mulambo"; em branco, só "Oráculo".
+export const nomeOraculo = () => (config().casa.oraculo ? `Oráculo de ${config().casa.oraculo}` : 'Oráculo');
+export const descricaoCobranca = () => ['Oráculo', config().casa.oraculo].filter(Boolean).join(' - ');
 
 export const CONFIG_PADRAO = {
   valor: 290,
@@ -21,7 +23,7 @@ export const CONFIG_PADRAO = {
   dias: [1, 2, 3, 4, 5, 6],   // dias da semana com consulta (0 = domingo)
   limiteDia: 4,
   diasFuturos: 30,            // até quantos dias à frente dá para agendar
-  contato: '11985546979',     // WhatsApp para quem quer cancelar
+  contato: '',                // WhatsApp para quem quer cancelar
 };
 export const SEMANA_CURTA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 export const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -168,15 +170,15 @@ export function linkWhats(numero, texto) {
 export function mensagemCancelamento(c, motivo = '') {
   const primeiro = String(c.nome || '').trim().split(/\s+/)[0] || '';
   return [
-    `Olá${primeiro ? ', ' + primeiro : ''}! Aqui é da Casa do Pai João.`,
+    `Olá${primeiro ? ', ' + primeiro : ''}! Aqui é ${daCasa()}.`,
     '',
-    `Precisamos cancelar a sua consulta com o Oráculo de Maria Mulambo marcada para ${dataLonga(c.data)}, às ${c.hora}.`,
+    `Precisamos cancelar a sua consulta com o ${nomeOraculo()} marcada para ${dataLonga(c.data)}, às ${c.hora}.`,
     ...(motivo ? ['', `Motivo: ${motivo}`] : []),
     '',
     c.pago ? 'Você não perde o que pagou: responda esta mensagem e combinamos um novo horário ou a devolução do valor.'
       : 'Se quiser, responda esta mensagem e combinamos um novo horário.',
     '',
-    'Pedimos desculpas pelo transtorno. Um abraço da Casa do Pai João. 🌹',
+    `Pedimos desculpas pelo transtorno. Um abraço ${daCasa()}. 🌹`,
   ].join('\n');
 }
 // Lembrete que quem administra manda ao cliente pelo WhatsApp (consulta) ou a quem tem compromisso na agenda.
@@ -185,9 +187,9 @@ export function mensagemLembrete(c) {
   const hora = c.hora || c.inicio;
   const onde = c.presencial === 'pago' ? `Atendimento presencial${enderecoCasa() ? ': ' + enderecoCasa() : ''}.` : c.hora ? 'O atendimento é a distância.' : '';
   return [
-    `Olá${primeiro ? ', ' + primeiro : ''}! Aqui é da Casa do Pai João.`,
+    `Olá${primeiro ? ', ' + primeiro : ''}! Aqui é ${daCasa()}.`,
     '',
-    `Passando para lembrar ${c.hora ? 'da sua consulta com o Oráculo de Maria Mulambo, marcada' : 'do seu horário, marcado'} para ${dataLonga(c.data)}, às ${hora}.${onde ? ' ' + onde : ''}`,
+    `Passando para lembrar ${c.hora ? `da sua consulta com o ${nomeOraculo()}, marcada` : 'do seu horário, marcado'} para ${dataLonga(c.data)}, às ${hora}.${onde ? ' ' + onde : ''}`,
     '',
     'Qualquer imprevisto, é só responder esta mensagem. Um abraço! 🌹',
   ].join('\n');
@@ -197,8 +199,8 @@ const utc = (data, hora) => new Date(`${data}T${hora}:00-03:00`).toISOString().r
 function eventoAgenda(c) {
   const fim = maisHora(c.hora) === '24:00' ? '23:59' : maisHora(c.hora);
   const presencial = c.presencial === 'pago';
-  return { ini: utc(c.data, c.hora), fim: utc(c.data, fim), titulo: 'Oráculo de Maria Mulambo',
-    detalhes: `Consulta com o Oráculo de Maria Mulambo (Casa do Pai João). ${presencial ? 'Atendimento presencial.' : 'Atendimento a distância.'}`,
+  return { ini: utc(c.data, c.hora), fim: utc(c.data, fim), titulo: nomeOraculo(),
+    detalhes: `Consulta com o ${nomeOraculo()} (${config().casa.nome}). ${presencial ? 'Atendimento presencial.' : 'Atendimento a distância.'}`,
     local: presencial ? enderecoCasa() : '' };
 }
 export function linkGoogleAgenda(c) {
@@ -228,9 +230,9 @@ export function icsAgenda(a, agora = new Date()) {
       presencial ? 'Consulta presencial.' : 'Consulta a distância.', presencial ? enderecoCasa() : '');
   });
   for (const e of a.eventos || []) eventos.push(ev(`oraculo-ev-${e.id}`, utc(e.data, e.inicio), utcFim(e.data, e.fim), e.nome, e.nota, ''));
-  return calendarioIcs('Oráculo · CPJ', eventos);
+  return calendarioIcs(`Oráculo · ${siglaOu(config().casa.nome)}`, eventos);
 }
 // Mensagem do cliente que quer cancelar (abre o WhatsApp da casa).
 export function mensagemPedirCancelamento(c, nome) {
-  return `Olá! Sou ${nome || 'cliente'} e tenho consulta com o Oráculo de Maria Mulambo em ${dataLonga(c.data)}, às ${c.hora}. Preciso cancelar. Podem me ajudar?`;
+  return `Olá! Sou ${nome || 'cliente'} e tenho consulta com o ${nomeOraculo()} em ${dataLonga(c.data)}, às ${c.hora}. Preciso cancelar. Podem me ajudar?`;
 }

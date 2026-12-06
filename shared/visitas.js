@@ -2,6 +2,8 @@
 // uma linha por pessoa, aba e dia (com quantas vezes e a última hora) e apaga o que tem mais de VISITAS_DIAS dias.
 // O root não entra na lista, nem o "Ver como".
 
+import { rotuloCorrente } from './config.js';
+
 export const VISITAS_DIAS = 7;
 // Opção da lista que junta todas as abas.
 export const TODAS_ABAS = 'todas';
@@ -16,8 +18,8 @@ export const ABAS_VISITA = [
 export const rotuloAba = (k) => (k === TODAS_ABAS ? 'Todas' : ABAS_VISITA.find(([x]) => x === k)?.[1] || k);
 export const abaValida = (k) => ABAS_VISITA.some(([x]) => x === k);
 
-// Ordem dos grupos do cadastro na lista: Corrente CPJ, Curimba, as turmas de alunos (por nome), os sem turma e os outros.
-const ORDEM_FIXA = ['Corrente CPJ', 'Curimba'];
+// Ordem dos grupos do cadastro na lista: Corrente, Curimba, as turmas de alunos (por nome), os sem turma e os outros.
+const ORDEM_FIXA = ['Corrente', 'Curimba'];
 const FIM = ['Alunos sem turma', 'Outros'];
 export function ordemGrupo(a, b) {
   const pos = (g) => (ORDEM_FIXA.includes(g) ? ORDEM_FIXA.indexOf(g) : FIM.includes(g) ? 100 + FIM.indexOf(g) : 10);
@@ -49,7 +51,7 @@ export function agruparVisitas(linhas, aba) {
     grupos.get(p.grupo).push(p);
   }
   return [...grupos.entries()].sort(([a], [b]) => ordemGrupo(a, b))
-    .map(([grupo, pessoas]) => ({ grupo, pessoas: pessoas.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')) }));
+    .map(([grupo, pessoas]) => ({ grupo: grupo === 'Corrente' ? rotuloCorrente() : grupo, pessoas: pessoas.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')) }));
 }
 
 // Texto para o WhatsApp: título, e por grupo os nomes com os dias de uso e a última entrada.
