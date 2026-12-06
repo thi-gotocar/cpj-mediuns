@@ -169,3 +169,99 @@ test('carta do dia: só ids do baralho ficam gravados', () => {
   assert.equal(cartaDe('cigano:999'), null);
   assert.equal(cartaDe('cigano:2').linha, 'cigano');
 });
+
+// ---------- diabetes ----------
+import { analiseGlicemia, configDiabetesEm, momentoPelaHora, sugerirMomento, classificarGlicemia, FAIXA_PADRAO, FAIXA_JEJUM } from '../shared/diario.js';
+
+test('diabetes: limpeza do dia (faixas plausíveis, momento pela hora, hipo só com medição abaixo de 70)', () => {
+  assert.deepEqual(normalizarDia({
+    glicemia: [{ h: '12:40', v: '185', m: 'depoisAlmoco' }, { h: '07:10', v: 62 }, { h: '07:10', v: 62 }, { h: '25:00', v: 100 }, { h: '08:00', v: 700 }, { h: '09:30', v: 110.4, m: 'xx' }],
+    remedio: true, insulina: [{ tipo: 'basal', u: '10,5', h: '22:00' }, { tipo: 'rapida', u: 0 }, { tipo: 'mista', u: 4 }],
+    hipo: { sintomas: ['tremor', 'x', 'tremor'], fiz: ['suco'], obs: ' tomei suco ' }, peso: '82,46', hba1c: { v: '7,2', data: '2026-11-20' },
+    diabetes: { tipo: 'tipo2', insulina: true, alvo: { min: 200, max: 100 }, jejum: { min: 80, max: 140 }, altura: '170' },
+  }), {
+    glicemia: [{ h: '07:10', v: 62, m: 'jejum' }, { h: '09:30', v: 110, m: 'depoisCafe' }, { h: '12:40', v: 185, m: 'depoisAlmoco' }],
+    remedio: true, insulina: [{ tipo: 'basal', u: 10.5, h: '22:00' }], hipo: { sintomas: ['tremor'], fiz: ['suco'], obs: 'tomei suco' },
+    peso: 82.5, hba1c: { v: 7.2, data: '2026-11-20' }, diabetes: { tipo: 'tipo2', insulina: true, jejum: { min: 80, max: 140 }, altura: 170 },
+  });
+  assert.deepEqual(normalizarDia({ glicemia: [{ h: '08:00', v: 100 }], hipo: { sintomas: ['tremor'] } }), { glicemia: [{ h: '08:00', v: 100, m: 'jejum' }] });
+  assert.deepEqual(normalizarDia({ remedio: 'sim', peso: 5, hba1c: { v: 40 }, insulina: [{ tipo: 'basal', u: 0.5 }] }), { insulina: [{ tipo: 'basal', u: 0.5 }] });
+  // Fronteiras: 20 e 600 valem; 19 e 601 não. Hipo (abaixo de 70): 69 abre, 70 não.
+  assert.deepEqual(normalizarDia({ glicemia: [{ h: '01:00', v: 19 }, { h: '02:00', v: 20 }, { h: '03:00', v: 600 }, { h: '04:00', v: 601 }] }).glicemia.map((g) => g.v), [20, 600]);
+  assert.deepEqual(normalizarDia({ glicemia: [{ h: '08:00', v: 69 }], hipo: { sintomas: ['suor'] } }).hipo, { sintomas: ['suor'] });
+  assert.equal(normalizarDia({ glicemia: [{ h: '08:00', v: 70 }], hipo: { sintomas: ['suor'] } }).hipo, undefined);
+  assert.deepEqual(normalizarDia({ hba1c: { v: 6.8, data: '2026-02-30' }, diabetes: { ativo: false } }), { hba1c: { v: 6.8 }, diabetes: { ativo: false } });
+});
+
+test('diabetes: momento pela hora e sugestão do depois quando o antes já foi medido', () => {
+  assert.deepEqual(['03:00', '06:30', '10:00', '12:00', '13:00', '18:00', '20:00', '23:00'].map(momentoPelaHora),
+    ['madrugada', 'jejum', 'depoisCafe', 'antesAlmoco', 'depoisAlmoco', 'antesJantar', 'depoisJantar', 'deitar']);
+  assert.equal(sugerirMomento('07:30', [{ m: 'jejum' }]), 'depoisCafe');
+  assert.equal(sugerirMomento('11:30', []), 'antesAlmoco');
+  assert.equal(sugerirMomento('20:00', [{ m: 'depoisJantar' }]), 'depoisJantar');
+});
+
+test('diabetes: configuração vale dali em diante, campo a campo; faixa de jejum antes das refeições', () => {
+  const dias = [{ data: '2026-10-01', dados: { diabetes: { tipo: 'tipo2', altura: 165 } } },
+    { data: '2026-11-10', dados: { diabetes: { insulina: true, alvo: { min: 70, max: 160 } } } },
+    { data: '2026-12-01', dados: { diabetes: { ativo: false } } }];
+  assert.equal(configDiabetesEm(dias, '2026-09-30'), null);
+  assert.deepEqual(configDiabetesEm(dias, '2026-10-15'),
+    { ativo: true, tipo: 'tipo2', insulina: false, alvo: FAIXA_PADRAO, jejum: FAIXA_JEJUM, altura: 165, desde: '2026-10-01' });
+  assert.deepEqual(configDiabetesEm(dias, '2026-11-20').alvo, { min: 70, max: 160 });
+  assert.equal(configDiabetesEm(dias, '2026-11-20').insulina, true);
+  assert.equal(configDiabetesEm(dias, '2026-12-02').ativo, false);
+  assert.deepEqual([classificarGlicemia(65, 'depoisAlmoco'), classificarGlicemia(75, 'jejum'), classificarGlicemia(140, 'antesJantar'), classificarGlicemia(140, 'depoisAlmoco')],
+    ['hipo', 'baixa', 'alta', 'alvo']);
+});
+
+const diaMaisG = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+// 20 dias (17/11 a 06/12) com jejum 120 e depois do almoço 160.
+const base = (n = 20) => Array.from({ length: n }, (_, i) => ({ data: diaMaisG('2026-12-06', i - n + 1),
+  dados: { glicemia: [{ h: '07:00', v: 120, m: 'jejum' }, { h: '13:30', v: 160, m: 'depoisAlmoco' }] } }));
+
+test('diabetes: médias de 7/14/30 dias, % na faixa, por momento e HbA1c estimada (só com 14 dias)', () => {
+  const A = analiseGlicemia(base(), '2026-12-06');
+  assert.deepEqual(A.periodos.map((p) => [p.dias, p.n, p.diasCom, p.media, p.noAlvo, p.abaixo, p.acima]),
+    [[7, 14, 7, 140, 100, 0, 0], [14, 28, 14, 140, 100, 0, 0], [30, 40, 20, 140, 100, 0, 0]]);
+  assert.deepEqual(A.porMomento, [{ m: 'jejum', nome: 'Jejum', n: 20, media: 120, noAlvo: 100 }, { m: 'depoisAlmoco', nome: 'Depois do almoço', n: 20, media: 160, noAlvo: 100 }]);
+  assert.deepEqual(A.hba1cEstimada, { v: 6.5, media: 140, dias: 20, estimativa: true });   // (140 + 46,7) / 28,7
+  assert.deepEqual([A.config, A.avisos, A.hipos], [null, [], { semana: 0, mes: 0 }]);
+  assert.equal(analiseGlicemia(base(13), '2026-12-06').hba1cEstimada, null, 'com 13 dias ainda não estima');
+  // A faixa de cada medição é a que valia no dia: com o alvo até 150 a partir de 01/12, os 160 desses dias ficam acima.
+  const B = analiseGlicemia(base().map((x) => (x.data === '2026-12-01' ? { ...x, dados: { ...x.dados, diabetes: { alvo: { min: 70, max: 150 } } } } : x)), '2026-12-06');
+  assert.deepEqual(B.periodos.map((p) => [p.dias, p.noAlvo, p.acima]), [[7, 57, 43], [14, 79, 21], [30, 85, 15]]);
+});
+
+test('diabetes: avisos de padrão (jejum alto seguido, hipos na semana, abaixo de 54, muito alta)', () => {
+  const dias = base().map((x) => {
+    const g = x.dados.glicemia.map((m) => (m.m === 'jejum' && x.data >= '2026-12-04' ? { ...m, v: 150 } : m));
+    if (x.data === '2026-12-03') g.push({ h: '15:00', v: 60, m: 'depoisAlmoco' }, { h: '15:20', v: 65, m: 'depoisAlmoco' });   // um episódio só
+    if (x.data === '2026-12-05') g.unshift({ h: '03:00', v: 50, m: 'madrugada' });
+    if (x.data === '2026-12-02' || x.data === '2026-12-06') g.push({ h: '21:00', v: 280, m: 'depoisJantar' });
+    return { data: x.data, dados: { glicemia: g } };
+  });
+  const A = analiseGlicemia(dias, '2026-12-06');
+  assert.deepEqual(A.hipos, { semana: 2, mes: 2 });
+  assert.deepEqual(A.avisos.map((a) => a.k), ['jejum', 'hipos', 'hipoGrave', 'alta']);
+  assert.match(A.avisos[0].texto, /em 3 dias seguidos/);
+  assert.ok(A.avisos.every((a) => a.texto.endsWith('Vale conversar com seu médico.')));
+  // Um jejum normal no meio quebra a sequência.
+  const quebra = dias.map((x) => (x.data === '2026-12-05' ? { ...x, dados: { glicemia: x.dados.glicemia.map((m) => (m.m === 'jejum' ? { ...m, v: 100 } : m)) } } : x));
+  assert.equal(analiseGlicemia(quebra, '2026-12-06').avisos.some((a) => a.k === 'jejum'), false);
+});
+
+test('diabetes: exames de HbA1c, remédio na semana e peso (tendência e IMC com a altura)', () => {
+  const dias = [
+    { data: '2026-08-10', dados: { hba1c: { v: 7.8, data: '2026-08-05' } } }, { data: '2026-11-20', dados: { hba1c: { v: 7.1 } } },
+    { data: '2026-10-01', dados: { diabetes: { altura: 170 } } },
+    { data: '2026-10-20', dados: { peso: 85 } }, { data: '2026-11-10', dados: { peso: 84 } }, { data: '2026-11-25', dados: { peso: 83.6 } },
+    { data: '2026-12-06', dados: { peso: 82.9, remedio: true } }, { data: '2026-12-01', dados: { remedio: true } }, { data: '2026-11-28', dados: { remedio: true } },
+  ];
+  const A = analiseGlicemia(dias, '2026-12-06');
+  assert.deepEqual(A.exames, [{ data: '2026-11-20', v: 7.1 }, { data: '2026-08-05', v: 7.8 }]);
+  assert.equal(A.remedioSemana, 2);
+  assert.deepEqual([A.peso.atual, A.peso.ref, A.peso.variacao, A.peso.tendencia, A.peso.imc], [82.9, { data: '2026-10-20', v: 85 }, -2.1, 'descendo', 28.7]);
+  const pouco = analiseGlicemia([{ data: '2026-12-03', dados: { peso: 80 } }, { data: '2026-12-06', dados: { peso: 80.2 } }], '2026-12-06').peso;
+  assert.deepEqual([pouco.ref, pouco.tendencia, pouco.imc], [null, null, null], 'sem 7 dias de registro, sem tendência; sem altura, sem IMC');
+});

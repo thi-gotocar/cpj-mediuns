@@ -158,6 +158,214 @@ export function analiseCiclo(dias, hoje) {
   }
   return { ciclos: [...ciclos].reverse(), media, mediaMenstruacao, variacao, fator, previsoes, atraso, avisos };
 }
+
+// ---------- diabetes (opcional: só para quem liga o acompanhamento no Diário) ----------
+// O app só registra o que a pessoa mediu e tomou: nunca calcula nem sugere dose. Os avisos não são diagnóstico.
+export const MOMENTOS_GLICEMIA = [
+  ['jejum', 'Jejum'], ['antesCafe', 'Antes do café'], ['depoisCafe', 'Depois do café'],
+  ['antesAlmoco', 'Antes do almoço'], ['depoisAlmoco', 'Depois do almoço'],
+  ['antesJantar', 'Antes do jantar'], ['depoisJantar', 'Depois do jantar'],
+  ['deitar', 'Ao deitar'], ['madrugada', 'Madrugada'],
+];
+// Em jejum e antes das refeições vale a faixa de jejum; nos outros momentos, a faixa geral.
+const PRE_REFEICAO = ['jejum', 'antesCafe', 'antesAlmoco', 'antesJantar'];
+const DEPOIS_DE = { jejum: 'depoisCafe', antesCafe: 'depoisCafe', antesAlmoco: 'depoisAlmoco', antesJantar: 'depoisJantar' };
+export const GLICEMIA_MIN = 20;
+export const GLICEMIA_MAX = 600;
+export const MAX_GLICEMIAS = 12;   // por dia
+export const LIMITE_HIPO = 70;     // abaixo disso é hipoglicemia (ADA, nível 1)
+export const HIPO_GRAVE = 54;      // ADA, nível 2
+export const ALTA_GRAVE = 250;
+export const INSULINAS = [['basal', 'Basal (lenta)'], ['rapida', 'Rápida']];
+export const MAX_INSULINAS = 8;
+export const MAX_UNIDADES = 100;
+export const SINTOMAS_HIPO = [['tremor', 'Tremor'], ['suor', 'Suor'], ['tontura', 'Tontura'], ['confusao', 'Confusão'], ['fome', 'Fome'],
+  ['palpitacao', 'Palpitação'], ['fraqueza', 'Fraqueza'], ['visao', 'Visão embaçada']];
+export const FIZ_HIPO = [['acucar', 'Açúcar ou bala'], ['suco', 'Suco ou refrigerante comum'], ['glicose', 'Gel ou tablete de glicose'],
+  ['comi', 'Comi algo'], ['medi', 'Medi de novo'], ['ajuda', 'Pedi ajuda']];
+export const MAX_OBS_HIPO = 200;
+export const TIPOS_DIABETES = [['tipo1', 'Tipo 1'], ['tipo2', 'Tipo 2'], ['gestacional', 'Gestacional'], ['pre', 'Pré-diabetes']];
+export const FAIXA_PADRAO = { min: 70, max: 180 };
+export const FAIXA_JEJUM = { min: 80, max: 130 };
+export const DIAS_ESTIMATIVA = 14;   // HbA1c estimada só com pelo menos 14 dias com medição
+
+const hora = (v) => (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : undefined);
+const dataValida = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v ? v : undefined);
+// Número com vírgula aceita, entre min e max, com `casas` decimais.
+function decimal(v, min, max, casas) {
+  const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(',', '.').trim() || NaN);
+  const f = 10 ** casas;
+  return Number.isFinite(n) && n >= min && n <= max ? Math.round(n * f) / f : undefined;
+}
+
+// Momento sugerido pela hora ('HH:MM').
+export function momentoPelaHora(h) {
+  const [hh, mm] = String(h || '').split(':').map(Number);
+  const t = hh * 60 + mm;
+  if (!Number.isFinite(t)) return 'jejum';
+  if (t < 5 * 60) return 'madrugada';
+  if (t < 9 * 60) return 'jejum';
+  if (t < 11 * 60) return 'depoisCafe';
+  if (t < 12 * 60 + 30) return 'antesAlmoco';
+  if (t < 17 * 60) return 'depoisAlmoco';
+  if (t < 19 * 60 + 30) return 'antesJantar';
+  if (t < 22 * 60) return 'depoisJantar';
+  return 'deitar';
+}
+// Sugestão para uma nova medição: a da hora; se esse momento (antes de uma refeição) já foi medido no dia, o depois dela.
+export function sugerirMomento(h, glicemiasDoDia) {
+  const m = momentoPelaHora(h);
+  return (glicemiasDoDia || []).some((g) => g.m === m) && DEPOIS_DE[m] ? DEPOIS_DE[m] : m;
+}
+
+function faixa(f, base) {
+  const min = decimal(f?.min, 40, 200, 0), max = decimal(f?.max, 80, 400, 0);
+  return min !== undefined && max !== undefined && min < max ? { min, max } : base;
+}
+// A faixa de um momento com a configuração (sem configuração, as faixas padrão).
+export function faixaGlicemia(m, config) {
+  return PRE_REFEICAO.includes(m) ? (config?.jejum || FAIXA_JEJUM) : (config?.alvo || FAIXA_PADRAO);
+}
+// 'hipo' (abaixo de 70) | 'baixa' (abaixo da faixa) | 'alvo' | 'alta' (acima da faixa).
+export function classificarGlicemia(v, m, config) {
+  const f = faixaGlicemia(m, config);
+  return v < LIMITE_HIPO ? 'hipo' : v < f.min ? 'baixa' : v > f.max ? 'alta' : 'alvo';
+}
+
+// Medições do dia: hora, valor e momento (sem momento válido, o da hora). Sem repetir, até MAX_GLICEMIAS, pela hora.
+function glicemias(v) {
+  if (!Array.isArray(v)) return undefined;
+  const vistos = new Set();
+  const L = v.slice(0, MAX_GLICEMIAS).map((g) => {
+    const h = hora(g?.h);
+    const n = decimal(g?.v, GLICEMIA_MIN, GLICEMIA_MAX, 0);
+    return h && n !== undefined ? { h, v: n, m: umDe(g.m, MOMENTOS_GLICEMIA) || momentoPelaHora(h) } : null;
+  }).filter((g) => g && !vistos.has(`${g.h}|${g.v}|${g.m}`) && vistos.add(`${g.h}|${g.v}|${g.m}`));
+  return L.length ? L.sort((a, b) => a.h.localeCompare(b.h)) : undefined;
+}
+function insulinas(v) {
+  if (!Array.isArray(v)) return undefined;
+  const L = v.slice(0, MAX_INSULINAS).map((x) => {
+    const tipo = umDe(x?.tipo, INSULINAS), u = decimal(x?.u, 0.5, MAX_UNIDADES, 1);
+    return tipo && u !== undefined ? limpo({ tipo, u, h: hora(x.h) }) : null;
+  }).filter(Boolean);
+  return L.length ? L : undefined;
+}
+// Hipoglicemia: só num dia com medição abaixo de 70.
+function hipo(v, glic) {
+  if (!v || typeof v !== 'object' || !(glic || []).some((g) => g.v < LIMITE_HIPO)) return undefined;
+  const lista = (x, L) => { const r = Array.isArray(x) ? [...new Set(x.filter((s) => umDe(s, L)))] : []; return r.length ? r : undefined; };
+  return limpo({ sintomas: lista(v.sintomas, SINTOMAS_HIPO), fiz: lista(v.fiz, FIZ_HIPO), obs: texto(v.obs, MAX_OBS_HIPO) });
+}
+function hba1c(v) {
+  const n = decimal(v?.v, 3, 20, 1);
+  return n === undefined ? undefined : limpo({ v: n, data: dataValida(v.data) });
+}
+// Configuração gravada no dia em que muda; vale dali em diante (como a situação do ciclo). Só os campos enviados:
+// os outros continuam os de antes (configDiabetesEm junta tudo).
+function configDiabetes(c) {
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return undefined;
+  return limpo({
+    ativo: typeof c.ativo === 'boolean' ? c.ativo : undefined,
+    tipo: umDe(c.tipo, TIPOS_DIABETES),
+    insulina: typeof c.insulina === 'boolean' ? c.insulina : undefined,
+    alvo: faixa(c.alvo), jejum: faixa(c.jejum),
+    altura: decimal(c.altura, 100, 230, 0),
+  });
+}
+
+// Configuração que vale numa data: os campos de cada dia com configuração até ela, do mais antigo ao mais novo.
+// null se a pessoa nunca configurou. → { ativo, tipo, insulina, alvo, jejum, altura, desde }
+export function configDiabetesEm(dias, data) {
+  const L = (dias || []).filter((x) => x.dados?.diabetes && x.data <= data).sort((a, b) => a.data.localeCompare(b.data));
+  if (!L.length) return null;
+  const c = Object.assign({}, ...L.map((x) => x.dados.diabetes));
+  return { ativo: c.ativo !== false, tipo: c.tipo || null, insulina: c.insulina === true, alvo: c.alvo || FAIXA_PADRAO,
+    jejum: c.jejum || FAIXA_JEJUM, altura: c.altura || null, desde: L[0].data };
+}
+
+// Episódios de hipoglicemia: medições abaixo de 70 no mesmo dia e a até 2 h da anterior contam como um só.
+function episodiosHipo(med) {
+  let n = 0, ant = null;
+  const min = (h) => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
+  for (const g of med.filter((x) => x.v < LIMITE_HIPO)) {
+    if (!ant || ant.data !== g.data || min(g.h) - min(ant.h) > 120) n++;
+    ant = g;
+  }
+  return n;
+}
+
+// dias: [{ data, dados }], calculado no aparelho. Devolve:
+//   config: a de hoje (configDiabetesEm) · periodos: [{ dias: 7|14|30, n, diasCom, media, noAlvo, abaixo, acima (%) }]
+//   porMomento: [{ m, nome, n, media, noAlvo }] nos últimos 30 dias · hipos: { semana, mes } (episódios)
+//   hba1cEstimada: { v, media, dias, estimativa: true } (fórmula da ADA, 90 dias, com DIAS_ESTIMATIVA dias ou mais) | null
+//   exames: [{ data, v }] HbA1c de exame, do mais recente · remedioSemana: dias com remédio nos últimos 7
+//   peso: { atual, data, ref: { v, data } | null, variacao, tendencia: 'subindo'|'descendo'|'estavel'|null, imc, historico } | null
+//   avisos: [{ k, texto }] (não é diagnóstico)
+// A faixa de cada medição é a da configuração que valia no dia dela.
+export function analiseGlicemia(dias, hoje) {
+  const L = (dias || []).filter((x) => x.data <= hoje).sort((a, b) => a.data.localeCompare(b.data));
+  const config = configDiabetesEm(L, hoje);
+  const cfgDe = new Map();
+  const cfgEm = (d) => { if (!cfgDe.has(d)) cfgDe.set(d, configDiabetesEm(L, d)); return cfgDe.get(d); };
+  const med = L.flatMap((x) => (x.dados?.glicemia || []).map((g) => ({ data: x.data, ...g })))
+    .sort((a, b) => a.data.localeCompare(b.data) || a.h.localeCompare(b.h));
+  const desde = (n) => somar(hoje, -(n - 1));
+  const pct = (k, n) => (n ? Math.round((100 * k) / n) : null);
+  const resumo = (M) => {
+    const cl = M.map((g) => classificarGlicemia(g.v, g.m, cfgEm(g.data)));
+    const media = M.length ? Math.round(M.reduce((s, g) => s + g.v, 0) / M.length) : null;
+    return { n: M.length, media, noAlvo: pct(cl.filter((c) => c === 'alvo').length, M.length),
+      abaixo: pct(cl.filter((c) => c === 'hipo' || c === 'baixa').length, M.length), acima: pct(cl.filter((c) => c === 'alta').length, M.length) };
+  };
+  const periodos = [7, 14, 30].map((n) => {
+    const M = med.filter((g) => g.data >= desde(n));
+    return { dias: n, diasCom: new Set(M.map((g) => g.data)).size, ...resumo(M) };
+  });
+  const mes = med.filter((g) => g.data >= desde(30));
+  const porMomento = MOMENTOS_GLICEMIA.map(([m, nome]) => ({ m, nome, ...resumo(mes.filter((g) => g.m === m)) }))
+    .filter((x) => x.n).map(({ m, nome, n, media, noAlvo }) => ({ m, nome, n, media, noAlvo }));
+  const semana = med.filter((g) => g.data >= desde(7));
+  const hipos = { semana: episodiosHipo(semana), mes: episodiosHipo(mes) };
+
+  const tri = med.filter((g) => g.data >= desde(90));
+  const diasTri = new Set(tri.map((g) => g.data)).size;
+  const mediaTri = tri.length ? tri.reduce((s, g) => s + g.v, 0) / tri.length : null;
+  const hba1cEstimada = diasTri >= DIAS_ESTIMATIVA
+    ? { v: Math.round(((mediaTri + 46.7) / 28.7) * 10) / 10, media: Math.round(mediaTri), dias: diasTri, estimativa: true } : null;
+
+  const exames = [...new Map(L.filter((x) => x.dados?.hba1c).map((x) => [x.dados.hba1c.data || x.data, x.dados.hba1c.v])).entries()]
+    .map(([data, v]) => ({ data, v })).sort((a, b) => b.data.localeCompare(a.data));
+  const remedioSemana = L.filter((x) => x.data >= desde(7) && x.dados?.remedio).length;
+
+  // Peso: o último registrado e a tendência contra o de 4 semanas antes (ou o mais antigo, se tiver 7 dias ou mais).
+  const pesos = L.filter((x) => x.dados?.peso).map((x) => ({ data: x.data, v: x.dados.peso }));
+  let peso = null;
+  if (pesos.length) {
+    const ult = pesos.at(-1);
+    const ref = pesos.filter((p) => p.data <= somar(ult.data, -28)).at(-1) || (diasEntre(pesos[0].data, ult.data) >= 7 ? pesos[0] : null);
+    const variacao = ref ? Math.round((ult.v - ref.v) * 10) / 10 : null;
+    const imc = config?.altura ? Math.round((ult.v / (config.altura / 100) ** 2) * 10) / 10 : null;
+    peso = { atual: ult.v, data: ult.data, ref, variacao, tendencia: variacao === null ? null : Math.abs(variacao) < 0.5 ? 'estavel' : variacao > 0 ? 'subindo' : 'descendo',
+      imc, historico: pesos };
+  }
+
+  // Avisos de padrão (o texto termina sempre com a mesma recomendação).
+  const avisos = [];
+  const fim = ' Vale conversar com seu médico.';
+  // Jejum acima da faixa em dias seguidos, nos últimos 14 dias (a primeira medição de jejum de cada dia).
+  const jejuns = new Map();
+  med.filter((g) => g.m === 'jejum' && g.data >= desde(14)).forEach((g) => { if (!jejuns.has(g.data)) jejuns.set(g.data, g.v > faixaGlicemia('jejum', cfgEm(g.data)).max); });
+  let run = 0, maior = 0;
+  for (let d = desde(14); d <= hoje; d = somar(d, 1)) { run = jejuns.get(d) ? run + 1 : 0; maior = Math.max(maior, run); }
+  if (maior >= 3) avisos.push({ k: 'jejum', texto: `Sua glicemia de jejum ficou acima da faixa em ${maior} dias seguidos.${fim}` });
+  if (hipos.semana >= 2) avisos.push({ k: 'hipos', texto: `Você teve ${hipos.semana} hipoglicemias (abaixo de ${LIMITE_HIPO}) nos últimos 7 dias.${fim}` });
+  if (semana.some((g) => g.v < HIPO_GRAVE)) avisos.push({ k: 'hipoGrave', texto: `Você teve medição abaixo de ${HIPO_GRAVE} mg/dL nos últimos 7 dias.${fim}` });
+  const altas = semana.filter((g) => g.v > ALTA_GRAVE).length;
+  if (altas >= 2) avisos.push({ k: 'alta', texto: `Você teve ${altas} medições acima de ${ALTA_GRAVE} mg/dL nos últimos 7 dias.${fim}` });
+
+  return { config, periodos, porMomento, hipos, hba1cEstimada, exames, remedioSemana, peso, avisos };
+}
 export const SONO = [['bem', 'Dormi bem'], ['pouco', 'Dormi pouco'], ['agitado', 'Sono agitado'], ['sonhos', 'Sonhos marcantes']];
 // Linhas que dá para escolher no conselho do guia (sem o Encontro das Linhas, que não é um guia).
 export const LINHAS_DIARIO = LINHAS.flatMap((g) => g.itens).filter(([k]) => k !== 'mista');
@@ -332,11 +540,22 @@ export function jornadaGratidao(dias, hoje) {
 //   cicloFator: a situação do ciclo a partir deste dia (FATORES_CICLO)
 //   gratidao: [até 3 textos, na posição de cada campo] · gratidaoInicio: true (dia 1 de uma jornada da Gratidão 21 dias)
 //   carta: id da Carta do dia tirada ('linha:n', shared/cartas.js)
+//   diabetes (só quem liga): glicemia: [{ h: 'HH:MM', v: mg/dL, m: momento }] · remedio: true · insulina: [{ tipo, u, h }]
+//     hipo: { sintomas, fiz, obs } (só com medição abaixo de 70) · peso (kg) · hba1c: { v (%), data do exame }
+//     diabetes: a configuração a partir deste dia (só os campos que mudaram; configDiabetesEm junta)
 export function normalizarDia(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return {};
   const ervas = Array.isArray(d.banho?.ervas)
     ? [...new Set(d.banho.ervas.map((e) => texto(e, 60)).filter(Boolean))].slice(0, MAX_ERVAS) : [];
+  const glic = glicemias(d.glicemia);
   return limpo({
+    glicemia: glic,
+    remedio: sim(d.remedio),
+    insulina: insulinas(d.insulina),
+    hipo: hipo(d.hipo, glic),
+    peso: decimal(d.peso, 20, 350, 1),
+    hba1c: hba1c(d.hba1c),
+    diabetes: configDiabetes(d.diabetes),
     gira: typeof d.gira === 'boolean' ? d.gira : undefined,
     habitos: habitos(d.habitos),
     ciclo: ciclo(d.ciclo),

@@ -2693,8 +2693,57 @@ div.pf-of-total{cursor:default}
 .di-cuids.cinco{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
 .di-cuids.cinco .di-cuid-t{font-size:.66rem}
 .di-cuid-ciclo{--c:var(--di-rosa)}
+.di-cuids.seis{grid-template-columns:repeat(3,minmax(0,1fr))}
+.di-cuid-glic{--c:var(--di-azul)}
+/* Glicemia (só para quem liga): bloco nos cuidados do dia e o card Sua glicemia */
+.di-gl-link{justify-self:start;color:var(--muted);font-weight:600}
+.di-gl{display:grid;gap:10px;min-width:0}
+.di-gl-form{display:grid;gap:10px;min-width:0}
+.di-gl-form .di-priv{font-size:.82rem}
+.di-gl-nova{display:grid;grid-template-columns:minmax(0,1fr) 7.2em auto;gap:6px;align-items:end;min-width:0}
+.di-gl-nova input,.di-gl-nova select{min-width:0;max-width:100%!important}
+.di-gl-nova input[type=time],.di-gl-form input[type=time]{font:inherit;font-size:1rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 6px;width:100%;box-sizing:border-box}
+.di-gl-nova.exame{grid-template-columns:6.5em minmax(0,1fr) auto}
+.di-gl-faixa{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:0;padding:0;margin:0;min-width:0}
+.di-gl-faixa legend{padding:0;margin-bottom:4px;font-size:.88rem;font-weight:700}
+.di-gl-bts{display:flex;flex-wrap:wrap;gap:8px}
+.di-gl-parar{justify-self:start;color:var(--muted)}
+.di-gl-l{margin:0;padding:0;list-style:none;display:grid;gap:4px}
+.di-gl-l li{display:flex;align-items:center;gap:8px;padding:4px 4px 4px 10px;border-radius:10px;background:var(--bg);font-size:.88rem}
+.di-gl-m{flex:1;min-width:0;line-height:1.2}
+.di-gl-v{font-size:1.05rem;font-variant-numeric:tabular-nums}
+.di-gl-s{font-size:.75rem;font-weight:700;min-width:4.6em}
+.di-gl .alvo,.di-gl-leg .alvo{color:var(--ok)}
+.di-gl .alta,.di-gl-leg .alta{color:var(--warn)}
+.di-gl .baixa,.di-gl .hipo,.di-gl-leg .baixa{color:var(--off)}
+.di-gl-x{border:0;background:none;color:var(--muted);font-size:1.2rem;min-width:32px;min-height:32px;cursor:pointer}
+.di-gl-hipo{display:grid;gap:8px;padding:10px;border-radius:14px;border:1px solid color-mix(in srgb,var(--off) 45%,transparent);min-width:0}
+.di-gl-card h3 small{font-weight:400;font-size:.8rem}
+.di-gl-qs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.di-gl-qs.dois{grid-template-columns:repeat(2,minmax(0,1fr))}
+.di-gl-q{display:grid;gap:2px;align-content:start;justify-items:center;text-align:center;padding:8px 4px;border-radius:12px;border:1px solid var(--line);background:var(--bg);min-width:0}
+.di-gl-q small{font-size:.7rem;font-weight:700;text-transform:uppercase;color:var(--muted)}
+.di-gl-q b{font:700 1.5rem var(--f-display)}
+.di-gl-q span{font-size:.75rem;color:var(--muted);line-height:1.2}
+.di-gl-res{margin:0;font-size:.9rem}
+.di-gl-graf{display:block;width:100%;height:auto}
+.di-gl-graf text{fill:var(--muted);font:10px var(--f-body)}
+.di-gl-grade{stroke:var(--line);stroke-width:1}
+.di-gl-banda{fill:var(--ok);opacity:.14}
+.di-gl-p{stroke:var(--surface);stroke-width:1}
+.di-gl-p.alvo{fill:var(--ok)}.di-gl-p.alta{fill:var(--warn)}.di-gl-p.baixa,.di-gl-p.hipo{fill:var(--off)}
+.di-gl-leg{margin:0;display:flex;flex-wrap:wrap;gap:2px 12px;font-size:.78rem}
+.di-gl-leg i{font-style:normal}
+.di-gl-leg .banda{display:inline-block;width:12px;height:9px;border-radius:2px;background:color-mix(in srgb,var(--ok) 35%,transparent)}
+.di-gl-tab{display:grid;gap:2px;font-size:.88rem}
+.di-gl-tab>div{display:grid;grid-template-columns:minmax(0,1fr) 3.5em 4.5em;gap:8px;padding:5px 8px;border-radius:8px;background:var(--bg);text-align:right}
+.di-gl-tab>div>span:first-child{text-align:left}
+.di-gl-tab>.cab{background:none;color:var(--muted);font-size:.76rem;padding-block:0}
+.di-gl-rel{display:block;width:100%;border-radius:12px;border:1px solid var(--line)}
 .di-p-ciclo{background:var(--di-rosa)}
 .di-p-escape{background:transparent;box-shadow:inset 0 0 0 2px var(--di-rosa);opacity:.85}
+.di-p-glic{background:var(--di-azul)}
+.di-p-hipo{background:var(--off);box-shadow:0 0 0 2px color-mix(in srgb,var(--off) 35%,transparent)}
 .di-p-prev{background:color-mix(in srgb,var(--di-rosa) 35%,transparent);outline:1px dashed var(--di-rosa);outline-offset:1px}
 /* Seção Ciclo do acompanhamento: situação, avisos, previsões e histórico */
 .di-cic-fator{margin:0 0 8px}

@@ -711,6 +711,8 @@ main.addEventListener('submit', async (e) => {
     await (await telaDe('amaci')).enviarEdicao(e.target);
   } else if (id === 'f-di-erva') {
     await (await telaDe('diario')).addErva(e.target);
+  } else if (id.startsWith('f-di-glic')) {
+    await (await telaDe('diario')).enviar(e.target);
   } else if (id === 'f-tr-val' || id === 'f-tr-busca') {
     await (await telaDe('transparencia')).enviar(e.target);
   } else if (e.target.dataset.form === 'festacfg') {

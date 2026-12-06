@@ -3261,6 +3261,29 @@ test('diário: cuidados do dia', async () => {
   await pub(false);
 });
 
+test('diário: diabetes (glicemia, remédio, insulina, hipo, peso, HbA1c e configuração) só pelo normalizarDia', async () => {
+  const pub = (publicada) => api('POST', '/api/pessoas', ADMIN, { acao: 'diario', op: 'publicar', publicada });
+  const op = (tok, b) => api('POST', '/api/pessoas', tok, { acao: 'diario', ...b });
+  const ana = await tokenCorrente('Ana');
+  await pub(true);
+  const r = await op(ana, { op: 'salvar', data: '2024-03-06', dados: {
+    glicemia: [{ h: '12:40', v: '185', m: 'depoisAlmoco' }, { h: '07:10', v: 62 }, { h: '08:00', v: 900 }],
+    remedio: true, insulina: [{ tipo: 'basal', u: '10,5' }, { tipo: 'rapida', u: 500 }],
+    hipo: { sintomas: ['tremor', 'inventado'], fiz: ['suco'] }, peso: '82,46', hba1c: { v: '7,2', data: '2024-02-20' },
+    diabetes: { tipo: 'tipo2', insulina: true, alvo: { min: 70, max: 160 }, altura: 170, dose: 12 },
+  } });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual(r.json.dados, {
+    glicemia: [{ h: '07:10', v: 62, m: 'jejum' }, { h: '12:40', v: 185, m: 'depoisAlmoco' }],
+    remedio: true, insulina: [{ tipo: 'basal', u: 10.5 }], hipo: { sintomas: ['tremor'], fiz: ['suco'] }, peso: 82.5,
+    hba1c: { v: 7.2, data: '2024-02-20' }, diabetes: { tipo: 'tipo2', insulina: true, alvo: { min: 70, max: 160 }, altura: 170 },
+  });
+  const sem = await op(ana, { op: 'salvar', data: '2024-03-06', dados: { glicemia: [{ h: '08:00', v: 110 }], hipo: { sintomas: ['tremor'] } } });
+  assert.deepEqual(sem.json.dados, { glicemia: [{ h: '08:00', v: 110, m: 'jejum' }] }, 'sem medição abaixo de 70, a hipo cai fora');
+  await op(ana, { op: 'salvar', data: '2024-03-06', dados: {} });
+  await pub(false);
+});
+
 test('Galeria de fotos da aba Geral (até 2 por pessoa, curtidas, exclusão), sem depender do Diário', async () => {
   const ler = (tok) => api('GET', '/api/pessoas?lista=galeria', tok);
   const op = (tok, b) => api('POST', '/api/pessoas', tok, { acao: 'galeria', ...b });
