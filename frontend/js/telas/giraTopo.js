@@ -3,6 +3,7 @@
 import { estado, pode, visaoAtiva, carregarOferendas, acaoOracoes, avisar, veGuiasCompras, carregarVitrine, carregarCvGeral } from '../estado.js';
 import { esc, dDM, dLong, toast, hoje, pd } from '../util.js';
 import { eventosDoTopo, proximosEventos, orixasDoDia, dataCurta, rotuloTipo, aniversariantesDoDia } from '/shared/eventos.js';
+import { moduloLigado } from '/shared/config.js';
 import { corDaFaixa } from './curimba.js';
 import { textoEntrega, dataBR, ROTULO_MEDIUM, compromissosDe, qtdTxt } from '/shared/oferendas.js';
 import { abertos, cabDobra, ICONE_WHATS } from './giraComum.js';
@@ -134,6 +135,7 @@ function aniversariosPerto(hj) {
 // Mesmo padrão de "Seus compromissos" (faixa à esquerda, aqui na cor da % de presença); fica logo acima de "Sua presença".
 // A % conta só as aulas marcadas, como na aba Curimba.
 export function cardAulaCurimba() {
+  if (!moduloLigado('curimba')) return '';
   if (!estado.minhaCurimba) {
     if (estado.me?.papel === 'root' && estado.visaoRoot === 'curimba') {
       return '<div class="card comp-of cur-gira"><h2>🥁 Aula de curimba</h2><p class="muted" style="margin:0;font-size:.92rem">A presença individual aparece ao entrar com o acesso de um aluno.</p></div>';

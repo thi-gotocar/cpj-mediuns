@@ -2,11 +2,11 @@
 
 import { estadoDoApp, logado, entrar, cadastrar, criarSenhaContato, verificarCpf, entrarCpf, criarSenhaCpf, instalar, sair, trocarSenha, criarSenhaCorrente } from './auth.js';
 import { quandoSessaoExpirar, definirVerComo } from './api.js';
-import { estado, prefs, salvarPrefs, pode, visaoAtiva, aoMudar, avisar, carregarTudo, atualizarDoServidor, atualizarOferendasAoAbrir, atualizarAoAbrir, atualizarUsuariosAoAbrir, registrarVisita, salvarPerfilAgora, mudarVisaoRoot, verComoPessoa, ehRootReal, veErvas, veOferendas, veGuias, veGuiasCompras, veAmaci, veTransparencia, vePedidos, veDiario, veGaleria, veOraculo, veOraculoAdmin, vePessoas, temPendencia, ehConsulente } from './estado.js';
+import { estado, prefs, salvarPrefs, pode, visaoAtiva, aoMudar, avisar, carregarTudo, atualizarDoServidor, atualizarOferendasAoAbrir, atualizarAoAbrir, atualizarUsuariosAoAbrir, registrarVisita, salvarPerfilAgora, mudarVisaoRoot, verComoPessoa, ehRootReal, veErvas, veOferendas, veGuias, veVideos, veGuiasCompras, veAmaci, veTransparencia, vePedidos, veDiario, veGaleria, veOraculo, veOraculoAdmin, vePessoas, temPendencia, ehConsulente } from './estado.js';
 import { esc, toast, hoje, mascaraTel, guardarRascunhos, devolverRascunhos, guardarTela, devolverTela } from './util.js';
 import { PIN_NOVO, PIN_NOVO_MSG } from '/shared/permissoes.js';
 import { cpfValido } from '/shared/perfil.js';
-import { definirConfig, siglaOu } from '/shared/config.js';
+import { definirConfig, moduloLigado, siglaOu } from '/shared/config.js';
 import { lembrarCasa, aplicarCasa } from './casa.js';
 import { FOTOS_ATIVA } from '/shared/fotos.js';
 import * as gira from './telas/gira.js';
@@ -154,10 +154,10 @@ function render() {
   const visao = visaoAtiva();
   // Abas que o perfil pode ver.
   let VE = { usuarios: pode('usuarios:gerenciar'), asaas: pode('asaas:ver'), financeiro: pode('asaas:ver'), pedidos: vePedidos(), transparencia: veTransparencia(), ervas: veErvas(), oferendas: veOferendas(), guias: veGuias(), amaci: veAmaci(),
-    hist: pode('historico:ver'), perfil: pode('perfil:ver') || vePessoas(), curimba: pode('curimba:ver'), videos: pode('videos:ver') || !!estado.me.videosPublicada, fotos: FOTOS_ATIVA && pode('fotos:ver'), diario: veDiario(), fila: fila.veFila(), oraculo: veOraculo(), oraculoAdm: veOraculoAdmin(), gira: true, agenda: true };
-  if (visao === 'alunos') VE = { usuarios: false, asaas: false, financeiro: false, pedidos: false, transparencia: false, ervas: false, oferendas: veOferendas(), guias: veGuias(), amaci: veAmaci(), hist: false, perfil: true, curimba: false, videos: pode('videos:ver') || !!estado.me.videosPublicada, fotos: false, diario: veDiario(), oraculo: veOraculo(), gira: true, agenda: false };
+    hist: pode('historico:ver'), perfil: pode('perfil:ver') || vePessoas(), curimba: pode('curimba:ver'), videos: veVideos(), fotos: FOTOS_ATIVA && pode('fotos:ver'), diario: veDiario(), fila: fila.veFila(), oraculo: veOraculo(), oraculoAdm: veOraculoAdmin(), gira: true, agenda: true };
+  if (visao === 'alunos') VE = { usuarios: false, asaas: false, financeiro: false, pedidos: false, transparencia: false, ervas: false, oferendas: veOferendas(), guias: veGuias(), amaci: veAmaci(), hist: false, perfil: true, curimba: false, videos: veVideos(), fotos: false, diario: veDiario(), oraculo: veOraculo(), gira: true, agenda: false };
   // Consulente: a Geral e as abas que o root marcou no perfil Consulentes (Perfil, Compras, Amaci, Vídeos).
-  if (visao === 'alunos' && ehConsulente()) Object.assign(VE, { oferendas: false, perfil: pode('perfil:ver'), guias: veGuias(), amaci: veAmaci(), videos: pode('videos:ver') || !!estado.me.videosPublicada });
+  if (visao === 'alunos' && ehConsulente()) Object.assign(VE, { oferendas: false, perfil: pode('perfil:ver'), guias: veGuias(), amaci: veAmaci(), videos: veVideos() });
   // Grupo Oferenda: só a Geral e a aba Oferendas.
   if (visao === 'alunos' && estado.me.grupoOferenda) VE = { usuarios: false, asaas: false, financeiro: false, pedidos: false, transparencia: false, ervas: false, oferendas: veOferendas(), guias: false, amaci: false, hist: false, perfil: false, curimba: false, videos: false, fotos: false, diario: false, oraculo: veOraculo(), gira: true, agenda: false };
   // Aluno sem turma (cadastro novo pelo login): só a Geral, até a administração colocá-lo numa turma.
@@ -228,7 +228,7 @@ aoMudar(render);
 // Popup de destaque de um PDF (ligado no cadastro de PDFs da aba Compras): por cima de qualquer aba, para todos; o
 // módulo só é baixado quando há destaque.
 function popupEbook() {
-  if (!estado.me?.ebook?.destaque) return '';
+  if (!estado.me?.ebook?.destaque || !moduloLigado('guias')) return '';
   if (!TELAS.ebook) { telaDe('ebook').then(render).catch(() => {}); return ''; }
   return TELAS.ebook.renderPopup();
 }
@@ -703,6 +703,8 @@ main.addEventListener('submit', async (e) => {
     await (await telaDe('usuarios')).enviarFormulario();
   } else if (id === 'f-config') {
     await (await telaDe('usuarios')).salvarConfig(e.target);
+  } else if (id === 'f-modulos') {
+    await (await telaDe('usuarios')).salvarModulos(e.target);
   } else if (id === 'f-casa') {
     await (await telaDe('usuarios')).salvarIdentidade(e.target);
   } else if (id === 'f-whatsapp') {

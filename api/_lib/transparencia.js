@@ -33,19 +33,13 @@ const MAX_MESES_POR_PEDIDO = 3;   // meses lidos num pedido só (o limite de tem
 // leitura antiga é refeita na próxima abertura, sem esperar o dia.
 const FORMATO = 3;
 const MAX_CAMPOS = 30;
-const DEBITOS_PADRAO = [
-  { nome: 'Aluguel', valor: 7131.59 },
-  { nome: 'Contador', valor: 350 },
-  { nome: 'Luz', valor: 45 },
-  { nome: 'Água', valor: 180 },
-  { nome: 'Velas (mês)', valor: 480 },
-];
+// Casa nova: os campos comuns, sem valor. Os da CPJ estão na config dela (v226), com debitosPadrao (os valores de antes do 1º mês lançado).
 const PADRAO = {
-  publicada: false, inicio: '', saldoInicial: 0, valorMensalidade: 110,
+  publicada: false, inicio: '', saldoInicial: 0, valorMensalidade: 0,
   descricaoDoacao: 'Cobrança gerada automaticamente a partir de Pix recebido.',
-  // Doações destes pagadores (nome do cliente no ASAAS) entram como Aporte Mãe Vê, não como doação.
-  pagadoresAporte: ['Aurora Artigos Religiosos E Treinamentos Ltda'],
-  campos: { debitos: DEBITOS_PADRAO.map((d) => d.nome), creditos: [] },
+  // Doações destes pagadores (nome do cliente no ASAAS) entram como aporte, não como doação.
+  pagadoresAporte: [],
+  campos: { debitos: ['Aluguel', 'Luz', 'Água', 'Velas'], creditos: [] }, debitosPadrao: [],
 };
 
 const ligada = () => !!process.env[CONTA + '_API_KEY'];
@@ -146,7 +140,7 @@ function valoresDoMes(meses, mes, cfg) {
     return x ? Number(x.valor) || 0 : base ? 0 : padrao;
   };
   return {
-    debitos: cfg.campos.debitos.map((nome) => ({ nome, valor: valor(base?.debitos, nome, DEBITOS_PADRAO.find((d) => d.nome === nome)?.valor || 0) })),
+    debitos: cfg.campos.debitos.map((nome) => ({ nome, valor: valor(base?.debitos, nome, cfg.debitosPadrao.find((d) => d.nome === nome)?.valor || 0) })),
     creditos: cfg.campos.creditos.map((nome) => ({ nome, valor: valor(base?.creditos, nome, 0) })),
     aporte: base ? Number(base.aporte) || 0 : 0,
     herdado: proprio ? null : base?.mes || null,

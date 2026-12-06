@@ -5,7 +5,7 @@ import { api, definirVerComo, ErroApi } from './api.js';
 import { token, emDemo } from './auth.js';
 import { giraVazia, ordenarPessoas, pessoasDe, expandirRetrato, definirApelidosEntidade } from '/shared/regras.js';
 import { permissoesDe, permissoesAluno, permissoesConsulente, PERFIS_PADRAO, PERMISSOES_GRUPO } from '/shared/permissoes.js';
-import { definirConfig } from '/shared/config.js';
+import { definirConfig, moduloLigado } from '/shared/config.js';
 import { abaValida } from '/shared/visitas.js';
 import { hoje, toast } from './util.js';
 // As chamadas das abas (usuários … ASAAS) ficam em estadoAbas.js; as telas continuam importando tudo daqui.
@@ -107,9 +107,9 @@ export const visaoAtiva = () => estado.me?.papel === 'root' ? VISAO_COMO[estado.
 // Consulente logado, ou o root na visão Consulentes.
 export const ehConsulente = () => !!estado.me?.consulente || (estado.me?.papel === 'root' && estado.visaoRoot === 'consulentes');
 // Sub-aba Iemanjá: na visão CPJ/Alunos/Curimba do root, vale o que a corrente vê.
-export const veIemanja = () => !!(estado.me?.papel === 'root' && estado.visaoRoot !== 'root' ? estado.me.iemanjaPublica : estado.me?.iemanjaAba);
+export const veIemanja = () => moduloLigado('oferendas') && !!(estado.me?.papel === 'root' && estado.visaoRoot !== 'root' ? estado.me.iemanjaPublica : estado.me?.iemanjaAba);
 export const pode = (perm) => {
-  if (!estado.me) return false;
+  if (!estado.me || !moduloLigado(perm.split(':')[0])) return false;
   if (estado.me.papel === 'root') {
     if (visaoAtiva() === 'cpj') return (estado.permCorrente || []).includes(perm);
     if (estado.visaoRoot === 'consulentes') return (estado.permConsulente || []).includes(perm);

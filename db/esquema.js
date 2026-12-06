@@ -624,7 +624,10 @@ export const MIGRACOES = [
      criado_em  timestamptz not null default now()
    )`,
   `create unique index if not exists turmas_alunos_nome_unico on turmas_alunos (lower(btrim(nome)))`,
-  `insert into turmas_alunos (nome) values ('Turma 09'), ('Turma 10'), ('Turma 11') on conflict do nothing`,
+  // As turmas da CPJ: só em banco de antes da v224 com gente (casa nova começa sem turma).
+  `insert into turmas_alunos (nome) select n from unnest(array['Turma 09', 'Turma 10', 'Turma 11']) n
+    where exists (select 1 from usuarios) and not exists (select 1 from sistema where chave = 'casa')
+   on conflict do nothing`,
   `create table if not exists alunos (
      id         uuid primary key default gen_random_uuid(),
      nome       text not null check (length(btrim(nome)) between 1 and 80),
@@ -1881,7 +1884,7 @@ export const MIGRACOES = [
   `do $$
    begin
      if not exists (select 1 from sistema where chave = 'v88_iemanja') then
-       perform iemanja_evento_novo('{"data": "2026-12-12"}'::jsonb);
+       if exists (select 1 from usuarios) then perform iemanja_evento_novo('{"data": "2026-12-12"}'::jsonb); end if;   -- casa nova: nenhum
        insert into sistema (chave, valor) values ('v88_iemanja', 'ok');
      end if;
    end;
@@ -1934,7 +1937,7 @@ export const MIGRACOES = [
      if not exists (select 1 from sistema where chave = 'v89_abas') then
        insert into oferenda_abas (nome, ordem) values ('Gerais', 1) returning id into v_gerais;
        insert into oferenda_abas (nome, ordem, iemanja) values ('Iemanjá', 2, true);
-       insert into oferenda_abas (nome, ordem) values ('Caboclos', 3) returning id into v_caboclos;
+       if exists (select 1 from usuarios) then insert into oferenda_abas (nome, ordem) values ('Caboclos', 3) returning id into v_caboclos; end if;
        update oferendas set aba_id = case when status = 'encerrado' then v_caboclos else v_gerais end where aba_id is null;
        insert into sistema (chave, valor) values ('v89_abas', 'ok');
      end if;
@@ -8105,4 +8108,52 @@ export const MIGRACOES = [
        end if;
      end if;
    end $$`,
+
+  // ================================================== v226: módulos que cada casa usa e casa nova sem dados da CPJ
+  // sistema.modulos_desligados: lista das chaves de MODULOS (shared/permissoes.js). Roda uma vez (a própria chave é a marca).
+  // O banco que já tem usuários é o da CPJ: tudo ligado, e recebe o que era padrão no código (campos da Transparência e o
+  // botão de pagar a festa). Banco novo: tudo desligado, o root liga o que a casa usa.
+  `do $$ begin
+     if not exists (select 1 from sistema where chave = 'modulos_desligados') then
+       if exists (select 1 from usuarios) then
+         insert into sistema (chave, valor) values ('modulos_desligados', '[]');
+         update sistema set valor = ('{"valorMensalidade": 110, "pagadoresAporte": ["Aurora Artigos Religiosos E Treinamentos Ltda"],
+           "campos": {"debitos": ["Aluguel", "Contador", "Luz", "Água", "Velas (mês)"], "creditos": []},
+           "debitosPadrao": [{"nome": "Aluguel", "valor": 7131.59}, {"nome": "Contador", "valor": 350}, {"nome": "Luz", "valor": 45},
+             {"nome": "Água", "valor": 180}, {"nome": "Velas (mês)", "valor": 480}]}'::jsonb || valor::jsonb)::text where chave = 'transparencia';
+         insert into festa_leitura as f (festa, pagar_link, pagar_valor) values ('iemanja2026', 'https://www.asaas.com/000/c/1xxqqjrca0525h40', 120)
+         on conflict (festa) do update set pagar_link = coalesce(f.pagar_link, excluded.pagar_link), pagar_valor = coalesce(f.pagar_valor, excluded.pagar_valor);
+       else
+         insert into sistema (chave, valor) values ('modulos_desligados',
+           '["ervas", "oferendas", "guias", "asaas", "transparencia", "amaci", "curimba", "videos", "diario", "oraculo", "galeria"]');
+       end if;
+     end if;
+   end $$`,
+  `create or replace function modulos_desligados()
+   returns jsonb language sql stable as $$
+     select coalesce((select valor::jsonb from sistema where chave = 'modulos_desligados'), '[]'::jsonb)
+   $$`,
+  `create or replace function config_casa(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce((select valor::jsonb from sistema where chave = 'config_casa'), '{}'::jsonb)
+         || jsonb_build_object('diaGira', coalesce((select valor from sistema where chave = 'dia_gira'), '3'),
+                               'recado', coalesce((select valor from sistema where chave = 'recado_corrente'), ''),
+                               'regras', coalesce((select valor::jsonb from sistema where chave = 'regras_casa'), '{}'::jsonb),
+                               'casa', coalesce((select valor::jsonb from sistema where chave = 'casa'), '{}'::jsonb),
+                               'desligados', modulos_desligados());
+   $$`,
+  // p = { desligados: [chave] } (já validada no servidor) → a config da casa.
+  `create or replace function modulos_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     update sistema set valor = (p -> 'desligados')::text where chave = 'modulos_desligados';
+     return config_casa();
+   end;
+   $$`,
+  // A sessão (api/_lib/sessao.js) e os módulos desligados numa ida só. p = { tipo: 'aluno' | 'corrente' | 'usuario', id | pessoaId }
+  `create or replace function sessao_ler(p jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object('registro', case p ->> 'tipo' when 'aluno' then aluno_acesso(p) when 'corrente' then corrente_sessao(p) else usuario_obter(p) end,
+                               'desligados', modulos_desligados())
+   $$`,
 ];

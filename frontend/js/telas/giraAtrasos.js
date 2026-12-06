@@ -12,7 +12,7 @@
 import { estado, pode, carregarAtrasos, avisar } from '../estado.js';
 import { esc, dShort, hoje, pd } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
-import { siglaOu } from '/shared/config.js';
+import { moduloLigado, siglaOu } from '/shared/config.js';
 import { ICONE_WHATS } from './giraComum.js';
 
 const R = (v) => reais(centavos(v));
@@ -114,7 +114,7 @@ function quadrosGrupos(lista) {
 
 // financeiro: na aba Financeiro, só a lista de todos (ADMIN FINANCEIRO); na Geral, só a da própria pessoa.
 export function cardAtrasos({ financeiro = false } = {}) {
-  if (financeiro !== ehRoot()) return '';
+  if (financeiro !== ehRoot() || !moduloLigado('asaas')) return '';
   if (estado.atrasos === null) { carregarAtrasos(); return ''; }
   const A = estado.atrasos;
   // Root na visão CPJ/Alunos sem "Ver como": a lista é a de todos, mas a visão simula uma pessoa sem ninguém escolhido.

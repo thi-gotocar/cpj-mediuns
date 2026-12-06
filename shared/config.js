@@ -1,3 +1,5 @@
+import { MODULO_KEYS } from './permissoes.js';
+
 // Configurações da casa que o admin root ajusta (aba Admin root; tabela sistema, chave config_casa).
 // Campo vazio usa o padrão.
 
@@ -106,12 +108,15 @@ export const configCasa = (c) => ({
     .map(([k, padrao]) => [k, typeof c?.[k] === 'string' && c[k].trim() ? c[k].trim() : padrao])),
   regras: regrasCasa(c?.regras),
   casa: dadosCasa(c?.casa),
+  // Módulos que a casa não usa (shared/permissoes.js MODULOS).
+  desligados: MODULO_KEYS.filter((k) => Array.isArray(c?.desligados) && c.desligados.includes(k)),
 });
 
 let atual = configCasa({});
 // Config sem a casa (a demonstração, por exemplo): fica a que já estava.
 export const definirConfig = (c) => { atual = configCasa({ ...c, casa: c?.casa ?? atual.casa }); };
 export const config = () => atual;
+export const moduloLigado = (k) => !atual.desligados.includes(k);
 export const logoCasa = () => atual.casa.logo || LOGO_NEUTRA;
 // Nos textos: a sigla (sem ela, o outro texto), "Corrente CPJ" e "da Casa do Pai João" / "do Templo X" / "de Ilê Y".
 export const siglaOu = (outro) => atual.casa.sigla || outro;
