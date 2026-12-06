@@ -3,16 +3,17 @@
 // do card 📅 Eventos da aba Geral.
 
 import { SEM_CADASTRO, ABAS, ABAS_CONSULENTE, ABAS_ALUNO, PERFIS_SISTEMA, PIN_NOVO, PIN_NOVO_MSG, normalizarAbas } from '/shared/permissoes.js';
-import { estado, pessoasOrd, carregarAlunos, carregarUsuarios, carregarVisitas, carregarPerfil, criarUsuario, atualizarUsuario, excluirUsuario, atualizarPessoa, acaoUsuarios, salvarApelidosEntidade, salvarConfigCasa, salvarRegrasCasa, salvarDiaGira, carregarWhatsapp, acaoWhatsapp, avisar } from '../estado.js';
+import { estado, pessoasOrd, carregarAlunos, carregarUsuarios, carregarVisitas, carregarPerfil, criarUsuario, atualizarUsuario, excluirUsuario, atualizarPessoa, acaoUsuarios, salvarApelidosEntidade, salvarConfigCasa, salvarCasa, salvarRegrasCasa, salvarDiaGira, carregarWhatsapp, acaoWhatsapp, avisar } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
 import { ICONE_WHATS } from './giraComum.js';
 import { ABAS_VISITA, TODAS_ABAS, VISITAS_DIAS, agruparVisitas, diasVisitas, rotuloAba, textoVisitas } from '/shared/visitas.js';
 import { emDemo } from '../auth.js';
 import { api } from '../api.js';
+import { abrirImagem, base64 } from '../foto.js';
 import { renderAjustesPerfil, formSenha } from './perfil.js';
 import { corpoBackup, cliquesBackup } from './historico.js';
 import { LINHA_LABEL, LINHAS_ESCOLHA } from '/shared/regras.js';
-import { CAMPOS_CONFIG, config, diaDaGira, DIAS_SEMANA, SEGUNDO_CAMBONE, LIMITES_REGRAS } from '/shared/config.js';
+import { CAMPOS_CONFIG, CAMPOS_CASA, LIMITES_RAIO, config, logoCasa, validarCasa, diaDaGira, DIAS_SEMANA, SEGUNDO_CAMBONE, LIMITES_REGRAS } from '/shared/config.js';
 
 const secao = (titulo) => `<h3 class="root-secao">${titulo}</h3>`;
 const paraBusca = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('pt-BR');
@@ -84,7 +85,7 @@ export function render() {
   if (estado.usuarios === null) { carregarUsuarios(); return `<div class="loading">Carregando usuários…</div>`; }
   if (abertosRoot.has('ajperfil') && estado.perfil === null) { estado.perfil = undefined; carregarPerfil(); }
   let h = `<section class="panel">${cardAcessos()}${cardVisitas()}
-    ${secao('Configurações da casa')}${cardConfig()}${cardRegras()}${cardEntidades()}
+    ${secao('Configurações da casa')}${cardCasa()}${cardConfig()}${cardRegras()}${cardEntidades()}
     ${secao('Pessoas e histórico')}${cardAjustesPerfil()}${cardBackup()}
     ${secao('Integrações')}${cardWhatsapp()}</section>`;
   return h;
@@ -345,6 +346,54 @@ function cardAcessos() {
   return h + `<div class="pf-grupos">${grupos.map(([f, us]) => grupoPerfil(f, us, !!termo)).join('')}</div></div>`;
 }
 
+// Identidade da casa: o que muda de um terreiro para outro (shared/config.js CASA_PADRAO). A logo grava ao escolher.
+function cardCasa() {
+  const c = config().casa;
+  return `<div class="card adm root">${cabRoot('casa', '🕊️ Identidade da casa')}${!abertosRoot.has('casa') ? '' : `
+    <div class="casa-logo"><img src="${logoCasa()}" alt="Logo da casa"><div>
+      <label class="btn small">📷 Trocar logo<input type="file" accept="image/*" data-act="casalogo" hidden></label>
+      <p class="muted" style="margin:6px 0 0;font-size:.85rem">De preferência quadrada. Vira também o ícone de quem instalar o app.</p></div></div>
+    <form id="f-casa" class="cfg-form" autocomplete="off">
+      ${CAMPOS_CASA.map(([k, rotulo, max, dica]) => `<label class="field">${rotulo}<input type="text" name="${k}" maxlength="${max}" value="${esc(c[k])}" ${k === 'nome' ? 'required' : ''}>${dica ? `<small class="muted">${dica}</small>` : ''}</label>`).join('')}
+      <label class="field">Localização (latitude, longitude)<input type="text" name="local" id="casa-local" maxlength="60" value="${c.lat == null ? '' : `${c.lat}, ${c.lon}`}" placeholder="-23.55052, -46.63331">
+        <small class="muted">Confere se a pessoa está no terreiro para pegar a senha da fila e confirmar o amaci. Copie do Google Maps ou, estando na casa, use o botão.</small></label>
+      <button class="btn small" type="button" data-act="casalocal">📍 Usar a localização deste aparelho</button>
+      <label class="field">Distância aceita, em metros<input type="number" name="raio" min="${LIMITES_RAIO[0]}" max="${LIMITES_RAIO[1]}" required value="${c.raio}"></label>
+      <div class="row" style="justify-content:flex-end"><button class="btn primary" type="submit">Salvar</button></div>
+    </form>`}</div>`;
+}
+
+export async function salvarIdentidade(form) {
+  const dados = Object.fromEntries([...CAMPOS_CASA.map(([k]) => k), 'local', 'raio'].map((k) => [k, form.elements[k].value]));
+  const { erro } = validarCasa(dados);
+  if (erro) { toast(erro); return; }
+  if (await salvarCasa({ acao: 'casa', casa: dados })) toast('Identidade da casa salva.');
+}
+
+// Quadrada, 512 px, com fundo branco (o ícone do iPhone não aceita transparência); PNG pesado demais sai com menos cores.
+async function enviarLogo(arquivo) {
+  try {
+    const img = await abrirImagem(arquivo);
+    const c = document.createElement('canvas');
+    c.width = c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, 512, 512);
+    const k = Math.min(512 / img.width, 512 / img.height);
+    ctx.drawImage(img, (512 - img.width * k) / 2, (512 - img.height * k) / 2, img.width * k, img.height * k);
+    const png = () => new Promise((ok) => c.toBlob(ok, 'image/png'));
+    let blob = await png();
+    for (const passo of [16, 32, 64]) {
+      if (blob.size <= 600 * 1024) break;
+      const d = ctx.getImageData(0, 0, 512, 512);
+      for (let i = 0; i < d.data.length; i++) if (i % 4 !== 3) d.data[i] = Math.round(d.data[i] / passo) * passo;
+      ctx.putImageData(d, 0, 0);
+      blob = await png();
+    }
+    if (await salvarCasa({ acao: 'casaLogo', logo: await base64(blob) })) toast('Logo trocada.');
+  } catch { toast('Não consegui abrir essa imagem.'); }
+}
+
 // Nomes e textos da casa que antes ficavam fixos no app (shared/config.js).
 function cardConfig() {
   const c = config();
@@ -507,6 +556,16 @@ export const cliques = {
     avisar();
     document.getElementById('sn-in')?.focus();
   },
+  casalocal() {
+    if (!navigator.geolocation) { toast('Este aparelho não informa a localização.'); return; }
+    toast('Pegando a localização…');
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      const campo = document.getElementById('casa-local');
+      if (!campo) return;
+      campo.value = `${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}`;
+      toast(`Localização preenchida (precisão ±${Math.round(coords.accuracy)} m). Toque em Salvar.`);
+    }, () => toast('Não deu para pegar a localização. Confira a permissão.'), { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  },
   snfechar() { estado.senhaEdit = null; avisar(); },
   // Limpar a senha da corrente: a pessoa cria outra ao entrar (e-mail, celular ou CPF, confirmando o celular ou o e-mail do cadastro).
   async snlimpar(el) {
@@ -582,6 +641,7 @@ export async function renomear(form) {
 }
 
 export const mudancas = {
+  casalogo(t) { const f = t.files?.[0]; t.value = ''; if (f) enviarLogo(f); },
   visaba(t) { abaVisitas = t.value; avisar(); },
   async waativo(t) {
     const ligar = t.checked;

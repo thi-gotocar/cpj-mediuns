@@ -6,6 +6,8 @@ import { estado, prefs, salvarPrefs, pode, visaoAtiva, aoMudar, avisar, carregar
 import { esc, toast, hoje, mascaraTel, guardarRascunhos, devolverRascunhos, guardarTela, devolverTela } from './util.js';
 import { PIN_NOVO, PIN_NOVO_MSG } from '/shared/permissoes.js';
 import { cpfValido } from '/shared/perfil.js';
+import { definirConfig } from '/shared/config.js';
+import { lembrarCasa, aplicarCasa } from './casa.js';
 import { FOTOS_ATIVA } from '/shared/fotos.js';
 import * as gira from './telas/gira.js';
 import * as fila from './telas/giraFila.js';
@@ -129,6 +131,7 @@ function renderConta() {
 }
 
 function render() {
+  if (estado.pronto) aplicarCasa();
   // Fora do app (login, instalação) não mostra o título no topo.
   document.body.classList.toggle('deslogado', !logado());
   if (!logado() || !estado.pronto) {
@@ -235,10 +238,13 @@ const SO_OLHAR = new Set(['vitrinecomprar', 'cvgresp', 'galcurtir', 'galenviar',
 const avisoSoOlhar = () => toast('Vendo como outra pessoa: só para olhar.');
 
 // ---------- início ----------
+lembrarCasa();
 async function iniciar() {
   if (!logado()) {
     try {
-      instalado = (await estadoDoApp()).instalado;
+      const r = await estadoDoApp();
+      instalado = r.instalado;
+      if (r.casa) { definirConfig({ casa: r.casa }); aplicarCasa(); }
     } catch (e) {
       main.innerHTML = `<div class="card"><h2>App não configurado</h2><p class="erro">${esc(e.message)}</p><p class="muted">Veja a seção “Como colocar no ar” do README.</p><button class="btn" data-conta="recarregar">Tentar de novo</button></div>`;
       return;
@@ -697,6 +703,8 @@ main.addEventListener('submit', async (e) => {
     await (await telaDe('usuarios')).enviarFormulario();
   } else if (id === 'f-config') {
     await (await telaDe('usuarios')).salvarConfig(e.target);
+  } else if (id === 'f-casa') {
+    await (await telaDe('usuarios')).salvarIdentidade(e.target);
   } else if (id === 'f-whatsapp') {
     await (await telaDe('usuarios')).salvarWhatsapp(e.target);
   } else if (id === 'f-regras') {

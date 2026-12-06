@@ -6,7 +6,8 @@
 import { validarId, HttpError, hojeBR } from './http.js';
 import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
-import { ORIXA_KEYS, ordenarOrixas, limparOrientacao, ORIENTACAO_LINHAS, ORIENTACAO_LETRAS, noTerreiro, pctAmaci } from '../../shared/amaci.js';
+import { ORIXA_KEYS, ordenarOrixas, limparOrientacao, ORIENTACAO_LINHAS, ORIENTACAO_LETRAS, noTerreiro, MSG_SEM_LOCAL, pctAmaci } from '../../shared/amaci.js';
+import { config, definirConfig, temLocal } from '../../shared/config.js';
 import { AMACI } from './amaciDados.js';
 
 const ehAdmin = (eu) => pode(eu, 'amaci:editar');
@@ -84,7 +85,11 @@ export async function presencaAluno(eu, b) {
   const hoje = hojeBR();
   if (ev.data > hoje) throw new HttpError(409, 'A presença só pode ser confirmada no dia do amaci.');
   if (ev.data < hoje && !ev.retroativo) throw new HttpError(409, 'Este amaci já passou: a presença é marcada pela administração.');
-  if (ev.data === hoje && !noTerreiro(Number(b.lat), Number(b.lon), Number(b.prec))) throw new HttpError(403, 'Você precisa estar no Terreiro Pai João para confirmar a presença.');
+  if (ev.data === hoje) {
+    definirConfig(await db.rpc('config_casa'));
+    if (!temLocal()) throw new HttpError(409, MSG_SEM_LOCAL);
+    if (!noTerreiro(Number(b.lat), Number(b.lon), Number(b.prec))) throw new HttpError(403, `Você precisa estar no terreiro (${config().casa.nome}) para confirmar a presença.`);
+  }
   await db.rpc('amaci_presenca_marcar', { eventoId, alunoId: eu.alunoId, status: 'p', por: 'aluno' });
   return presencaAmaci(eu);   // só a presença: o resto da aba não mudou
 }

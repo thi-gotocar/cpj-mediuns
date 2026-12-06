@@ -1,11 +1,13 @@
 // Telas de entrada: login e instalação (primeiro acesso).
 
 import { esc } from '../util.js';
+import { config, logoCasa, LOGO_DO_APP } from '/shared/config.js';
 
-const LOGO = `<div class="logo-terreiro"><img src="/img/terreiro.png" width="200" height="200" alt="Casa do Pai João · Terreiro de Umbanda"></div>`;
+// A logo que veio com o app é preta e transparente (o CSS inverte); a enviada pela casa aparece como é.
+const logo = () => `<div class="logo-terreiro${config().casa.logo === LOGO_DO_APP ? '' : ' propria'}"><img src="${logoCasa()}" width="200" height="200" alt="${esc(config().casa.nome)}"></div>`;
 
 export function render(erro, email = '') {
-  return `${LOGO}<div class="card login">
+  return `${logo()}<div class="card login">
     <h2>Entrar</h2>
     ${erro ? `<div class="erro" role="alert">${esc(erro)}</div>` : ''}
     <form id="f-login">
@@ -55,7 +57,7 @@ document.addEventListener('visibilitychange', () => {
 // Quem entrou com e-mail ou celular e ainda não tem senha: confirma com o outro contato do cadastro e cria a senha.
 export function renderCriarSenha(erro, contato, confirmar) {
   const cel = confirmar === 'celular';
-  return `${LOGO}<div class="card login">
+  return `${logo()}<div class="card login">
     <h2>Crie a sua senha</h2>
     <p class="muted" style="margin:0;font-size:.92rem">Você ainda não tem senha. Para confirmar que é você, digite o seu <b>${cel ? 'celular' : 'e-mail'}</b> como está no cadastro.</p>
     ${erro ? `<div class="erro" role="alert">${esc(erro)}</div>` : ''}
@@ -74,7 +76,7 @@ export function renderCriarSenha(erro, contato, confirmar) {
 
 // Sem envio de e-mail ou SMS por enquanto: quem esqueceu pede para a administração.
 export function renderEsqueci() {
-  return `${LOGO}<div class="card login">
+  return `${logo()}<div class="card login">
     <h2>Esqueci a senha</h2>
     <p class="muted" style="margin:0;font-size:.92rem">Por enquanto, a senha é redefinida pela administração da casa. Fale com ela pelo WhatsApp; depois é só entrar e criar a senha nova.</p>
     <button class="btn link" data-conta="voltarlogin">Voltar</button>
@@ -141,14 +143,14 @@ export function renderCadastro(erro, cpfInfo = null) {
     </form>
     ${trocar}`;
   }
-  return `${LOGO}<div class="card login">
+  return `${logo()}<div class="card login">
     <h2>Criar cadastro</h2>
     ${corpo}
   </div>`;
 }
 
 export function renderInstalacao(erro) {
-  return `${LOGO}<div class="card login">
+  return `${logo()}<div class="card login">
     <h2>Instalar o app</h2>
     <p class="muted" style="margin:0;font-size:.92rem">Primeiro acesso: crie o usuário admin da corrente. O código de instalação é o valor de <b>CODIGO_INSTALACAO</b> cadastrado na Vercel.</p>
     ${erro ? `<div class="erro" role="alert">${esc(erro)}</div>` : ''}

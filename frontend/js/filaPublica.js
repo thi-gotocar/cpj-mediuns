@@ -13,6 +13,8 @@
 
 import { TIPOS_FILA, tipoFila, rotuloSenha } from '/shared/fila.js';
 import { qrSvg } from '/shared/qr.js';
+import { config, definirConfig, logoCasa } from '/shared/config.js';
+import { lembrarCasa, aplicarCasa } from './casa.js';
 
 const el = document.getElementById('fp-conteudo');
 const params = new URLSearchParams(location.search);
@@ -242,7 +244,7 @@ function desenharTv() {
   const espera = fila?.existe && !fila.encerrada ? `<p class="tv-espera">Aguardando ${TIPOS_FILA.map((t) => `<span class="fila-c ${t.k}"><b>${fila.aguardando?.[t.k] || 0}</b> ${t.nome.toLowerCase()}</span>`).join('')}</p>` : '';
   const som = somLiberado() ? '' : '<button type="button" class="fp-bt tv-som" data-act="som">🔔 Toque aqui para ligar o som das chamadas</button>';
   el.innerHTML = `<div class="tv">
-    <header class="tv-topo"><img src="/img/terreiro.png" width="64" height="64" alt=""><div><span class="fp-casa">Casa do Pai João</span><h1>Fila de senhas</h1></div><span class="tv-hora">${relogio()}</span></header>
+    <header class="tv-topo"><img src="${logoCasa()}" width="64" height="64" alt=""><div><span class="fp-casa">${esc(config().casa.nome)}</span><h1>Fila de senhas</h1></div><span class="tv-hora">${relogio()}</span></header>
     <section class="tv-centro">${centro}${espera}</section>
     ${fila?.existe && !fila.encerrada ? blocoQr() : ''}
     ${som}</div>`;
@@ -252,8 +254,8 @@ function desenharTv() {
 // ---------- cartaz para imprimir ----------
 function desenharCartaz() {
   el.innerHTML = `<div class="cartaz">
-    <img src="/img/terreiro.png" width="96" height="96" alt="">
-    <span class="cartaz-casa">Casa do Pai João</span>
+    <img src="${logoCasa()}" width="96" height="96" alt="">
+    <span class="cartaz-casa">${esc(config().casa.nome)}</span>
     <h1>Pegue a sua senha pelo celular</h1>
     <div class="cartaz-qr">${qrSvg(ENDERECO, { titulo: 'QR para pegar a senha' })}</div>
     <p>Aponte a câmera do celular para o código e escolha a sua senha: preferencial, atendimento ou passe.</p>
@@ -283,7 +285,7 @@ function desenhar() {
   if (ativo?.closest?.('#fp-form') && /^(INPUT|TEXTAREA)$/.test(ativo.tagName) && !enviando && fila && !fila.minha) return;
   el.innerHTML = html;
   const m = fila?.minha;
-  document.title = m?.status === 'chamada' ? `Chamada! ${rotuloSenha(m.tipo, m.numero)}` : m ? `Senha ${rotuloSenha(m.tipo, m.numero)} | Fila de senhas` : 'Fila de senhas | Casa do Pai João';
+  document.title = m?.status === 'chamada' ? `Chamada! ${rotuloSenha(m.tipo, m.numero)}` : m ? `Senha ${rotuloSenha(m.tipo, m.numero)} | Fila de senhas` : `Fila de senhas | ${config().casa.nome}`;
   if (m?.status === 'chamada') avisarChamada(m);
   manterTelaLigada(m?.status === 'aguardando');
 }
@@ -384,5 +386,12 @@ el.addEventListener('click', async (e) => {
 
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') atualizar(); else clearTimeout(timer); });
 
+lembrarCasa();
 if (MODO === 'cartaz') desenharCartaz();
 else atualizar();
+fetch('/api/auth/casa').then((r) => (r.ok ? r.json() : null)).then((casa) => {
+  if (!casa) return;
+  definirConfig({ casa });
+  aplicarCasa();
+  if (MODO === 'cartaz') desenharCartaz(); else desenhar();
+}).catch(() => { /* sem rede: fica a casa guardada no aparelho */ });

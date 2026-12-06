@@ -9,7 +9,8 @@ import { db } from './db.js';
 import { exigir, exigirComLeitura, autorDe } from './sessao.js';
 import { limitarPorIp } from './senhas.js';
 import { pode } from '../../shared/permissoes.js';
-import { noTerreiro } from '../../shared/amaci.js';
+import { noTerreiro, MSG_SEM_LOCAL } from '../../shared/amaci.js';
+import { definirConfig, temLocal } from '../../shared/config.js';
 import { TIPO_KEYS, FILAS_CHAMADA, STATUS_MARCAR, LIMITE_MAX, CHAMAR_MAX } from '../../shared/fila.js';
 
 export const ACOES_FILA_PUBLICAS = ['filaEntrar', 'filaDesistir'];
@@ -90,6 +91,8 @@ export async function acaoFilaPublica(req, data, b) {
   const outra = b.outra === true;
   if (outra && !autor?.startsWith('p:')) throw new HttpError(403, 'Só quem é da corrente pega senha para outra pessoa.');
   if (outra && telefone.length < 10) throw new HttpError(400, 'Informe o telefone da pessoa, com DDD.');
+  definirConfig(await db.rpc('config_casa'));
+  if (!temLocal()) throw new HttpError(409, MSG_SEM_LOCAL);
   if (!noTerreiro(Number(b.lat), Number(b.lon), Number(b.prec))) throw new HttpError(403, 'Você precisa estar no terreiro para pegar a senha. Se não der, peça no balcão.');
   // Todos no Wi-Fi da casa saem pelo mesmo IP: o limite é largo, só para segurar robô.
   await limitarPorIp(req, 'fila', 150, 60, 'Muitas senhas pedidas desta rede. Peça a sua no balcão.');

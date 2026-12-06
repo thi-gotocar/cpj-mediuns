@@ -19,6 +19,7 @@ import { pode } from '../../shared/permissoes.js';
 import { chavePessoa } from '../../shared/ervas.js';
 import { randomBytes } from 'node:crypto';
 import { configOraculo, validarConfig, validarEvento, horariosDoDia, agoraBR, nascimentoValido, telefoneValido, mensagemCancelamento, icsAgenda, DESCRICAO_COBRANCA } from '../../shared/oraculo.js';
+import { definirConfig } from '../../shared/config.js';
 import { configurado as asaasConfigurado, cobrarAvulso, conferirPagamento, cancelarNoAsaas, conferirReservas } from './asaas.js';
 import { enviarPush, enviarUm, pushConfigurado, chavePublicaPush, endpointValido } from './push.js';
 
@@ -53,6 +54,7 @@ export async function agendaIcs(req, res) {
   const chave = String(req.query.chave ?? '');
   const a = /^[A-Za-z0-9_-]{32}$/.test(chave) ? await db.rpc('oraculo_agenda_ics', { chave }) : null;
   if (!a) throw new HttpError(404, 'Agenda não encontrada.');
+  definirConfig(await db.rpc('config_casa'));
   const txt = icsAgenda(a);
   res.statusCode = 200;
   res.setHeader('Content-Type', 'text/calendar; charset=utf-8');

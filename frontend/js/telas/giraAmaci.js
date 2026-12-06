@@ -7,7 +7,8 @@ import { esc, hoje, pd, toast } from '../util.js';
 import { api } from '../api.js';
 import { emDemo } from '../auth.js';
 import { ehAmaci, dataCurta } from '/shared/eventos.js';
-import { TERREIRO, noTerreiro, distanciaM } from '/shared/amaci.js';
+import { config, temLocal } from '/shared/config.js';
+import { terreiro, MSG_SEM_LOCAL, noTerreiro, distanciaM } from '/shared/amaci.js';
 
 const MAX = 3;
 const lendo = new Set();
@@ -120,11 +121,12 @@ export const cliquesAmaci = {
     avisar();
     try {
       let lat, lon, prec;
-      if (emDemo()) ({ lat, lon } = TERREIRO);
+      if (emDemo()) ({ lat, lon } = terreiro());
       else {
         ({ latitude: lat, longitude: lon, accuracy: prec } = (await localizacao()).coords);
+        if (!temLocal()) { toast(MSG_SEM_LOCAL); return; }
         if (!noTerreiro(lat, lon, prec)) {
-          toast(`Você precisa estar no Terreiro Pai João para confirmar a presença (o celular indicou ${Math.round(distanciaM(TERREIRO, { lat, lon }))} m do terreiro, precisão ±${Math.round(prec || 0)} m). Se estiver lá, ligue o GPS e tente de novo.`);
+          toast(`Você precisa estar no terreiro (${config().casa.nome}) para confirmar a presença (o celular indicou ${Math.round(distanciaM(terreiro(), { lat, lon }))} m do terreiro, precisão ±${Math.round(prec || 0)} m). Se estiver lá, ligue o GPS e tente de novo.`);
           return;
         }
       }

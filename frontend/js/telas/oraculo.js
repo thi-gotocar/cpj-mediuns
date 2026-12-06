@@ -8,8 +8,9 @@ import { esc, toast, conferirPagamentoAos } from '../util.js';
 import { telefoneBR } from '/shared/perfil.js';
 import {
   configOraculo, horariosDoDia, diaTemVaga, proximasVagas, linkGoogleAgenda, icsConsulta, agoraBR, somarDias, diaDaSemana, SEMANA_CURTA, MESES, STATUS, moeda, dataLonga,
-  linkWhats, mensagemPedirCancelamento, ENDERECO, DURACAO_MIN,
+  linkWhats, mensagemPedirCancelamento, enderecoCasa, DURACAO_MIN,
 } from '/shared/oraculo.js';
+import { config } from '/shared/config.js';
 
 // O visual da aba fica num CSS próprio, baixado só quando ela abre (o estilo.css vai para todo mundo na abertura).
 if (!document.querySelector('link[data-oraculo]')) {
@@ -43,7 +44,7 @@ const ROSA = `<svg class="oc-rosa" viewBox="0 0 120 24" aria-hidden="true"><path
   <circle cx="49" cy="12" r="1.6" fill="currentColor"/><circle cx="71" cy="12" r="1.6" fill="currentColor"/></svg>`;
 const topo = () => `<header class="oc-topo">
   <p class="oc-pre">Oráculo de</p><h1 class="oc-tit">Maria Mulambo</h1>${ROSA}<p class="oc-sub">Agende sua consulta</p></header>`;
-const rodape = (O) => `<footer class="oc-rodape"><b>Casa do Pai João</b><span>${esc(ENDERECO)}</span>
+const rodape = (O) => `<footer class="oc-rodape"><b>${esc(config().casa.nome)}</b><span>${esc(enderecoCasa())}</span>
   <a class="oc-whats" href="${linkWhats(O.config.contato, 'Olá! Tenho uma dúvida sobre o Oráculo de Maria Mulambo.')}" target="_blank" rel="noopener">Falar com a casa no WhatsApp</a></footer>`;
 
 // ---------- calendário e horários ----------
@@ -178,7 +179,7 @@ function marcada(O, c) {
     ${c.status === 'conflito' ? '<p class="oc-aviso forte">Seu pagamento caiu depois que a reserva venceu e o horário foi tomado. Escolha um novo horário, sem pagar de novo.</p>' : ''}
     <p class="oc-selo-st">${STATUS[c.status]}</p>
     <p class="oc-quando">${esc(dataLonga(c.data))}<b>${c.hora}</b></p>
-    <p class="oc-modo ${presencial ? 'pres' : ''}">${presencial ? `Atendimento presencial · ${esc(ENDERECO)}` : 'Atendimento a distância'}</p>
+    <p class="oc-modo ${presencial ? 'pres' : ''}">${presencial ? `Atendimento presencial${enderecoCasa() ? ' · ' + esc(enderecoCasa()) : ''}` : 'Atendimento a distância'}</p>
     ${ui.editar === c.id ? formEditar(c) : `<dl class="oc-dados"><dt>Nome</dt><dd>${esc(c.nome)}</dd><dt>Nascimento</dt><dd>${esc(c.nascimento)}</dd><dt>Mãe</dt><dd>${esc(c.mae)}</dd><dt>WhatsApp</dt><dd>${esc(telefoneBR(c.whatsapp) || c.whatsapp)}</dd></dl>
     <button class="oc-link" data-act="oceditar" data-id="${c.id}">Editar meus dados</button>`}
     ${pres}

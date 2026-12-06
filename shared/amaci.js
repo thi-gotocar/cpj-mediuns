@@ -1,6 +1,8 @@
 // Aba Amaci: os 14 orixás na ordem da Apostila Orixás da CPJ (é a ordem em que as turmas aprendem).
 // O conteúdo de cada orixá fica só no servidor (api/_lib/amaciDados.js): a pessoa recebe só os orixás liberados para ela.
 
+import { config, temLocal } from './config.js';
+
 export const ORIXAS = [
   { k: 'oxala', nome: 'Pai Oxalá', curto: 'Oxalá', trono: 'Trono da Fé' },
   { k: 'loguna', nome: 'Mãe Logunã', curto: 'Logunã', trono: 'Trono da Fé' },
@@ -47,10 +49,12 @@ export function limparOrientacao(v) {
   return s;
 }
 
-// Presença no amaci: o aluno confirma no dia, dentro do Terreiro Pai João (Rua Osmar Fregona, 137 - Jardim Prudência, São Paulo).
+// Presença no amaci: o aluno confirma no dia, dentro do terreiro (localização e raio: Admin root → Identidade da casa).
+// No servidor, quem chama põe a config antes (definirConfig).
 // O raio cobre a imprecisão do GPS do celular dentro do terreiro.
-export const TERREIRO = { lat: -23.657490334040926, lon: -46.66805779097073 };
-export const RAIO_TERREIRO_M = 200;
+export const terreiro = () => ({ lat: config().casa.lat, lon: config().casa.lon });
+export const raioTerreiro = () => config().casa.raio;
+export const MSG_SEM_LOCAL = 'A localização do terreiro ainda não foi cadastrada. Fale com a administração.';
 // Distância em metros entre dois pontos (fórmula de haversine).
 export function distanciaM(a, b) {
   const rad = (g) => (g * Math.PI) / 180;
@@ -62,9 +66,9 @@ export function distanciaM(a, b) {
 // fora do raio mesmo com a pessoa lá dentro. Por isso a precisão informada (±m) entra na conta, até PRECISAO_MAX_M.
 export const PRECISAO_MAX_M = 300;
 export const noTerreiro = (lat, lon, prec = 0) => {
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+  if (!temLocal() || !Number.isFinite(lat) || !Number.isFinite(lon)) return false;
   const p = Number.isFinite(prec) && prec > 0 ? Math.min(prec, PRECISAO_MAX_M) : 0;
-  return distanciaM(TERREIRO, { lat, lon }) - p <= RAIO_TERREIRO_M;
+  return distanciaM(terreiro(), { lat, lon }) - p <= raioTerreiro();
 };
 // Percentual de presença: presentes ÷ amacis já realizados (até hoje). Sem amaci realizado, null.
 export function pctAmaci(amacis, hoje) {
