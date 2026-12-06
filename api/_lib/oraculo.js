@@ -1,4 +1,4 @@
-// Aba Oráculo: agenda das consultas com o Oráculo de Maria Mulambo (regras em shared/oraculo.js).
+// Aba Oráculo: agenda das consultas do Oráculo (regras em shared/oraculo.js).
 //   GET  /api/oferendas?lista=oraculo[&conferir=1]   a tela; conferir=1 pergunta ao ASAAS se o link pendente já foi pago
 //   POST /api/oferendas { acao: 'oraculo', op, ... }
 //     todos:  reservar { data, hora, consultaId? (reagendar a paga) } · pagar { id, nome, nascimento, mae, whatsapp, presencial, cpf? }
@@ -18,7 +18,7 @@ import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
 import { chavePessoa } from '../../shared/ervas.js';
 import { randomBytes } from 'node:crypto';
-import { configOraculo, validarConfig, validarEvento, horariosDoDia, agoraBR, nascimentoValido, telefoneValido, mensagemCancelamento, icsAgenda, DESCRICAO_COBRANCA } from '../../shared/oraculo.js';
+import { configOraculo, validarConfig, validarEvento, horariosDoDia, agoraBR, nascimentoValido, telefoneValido, mensagemCancelamento, icsAgenda, descricaoCobranca } from '../../shared/oraculo.js';
 import { definirConfig } from '../../shared/config.js';
 import { configurado as asaasConfigurado, cobrarAvulso, conferirPagamento, cancelarNoAsaas, conferirReservas } from './asaas.js';
 import { enviarPush, enviarUm, pushConfigurado, chavePublicaPush, endpointValido } from './push.js';
@@ -109,15 +109,17 @@ async function pagar(eu, b) {
   const chave = chavePessoa(eu);
   const id = validarId(b.id, 'Consulta');
   await db.rpc('oraculo_dados', { id, chave, ...dados(b), presencial: b.presencial === true });
-  await cobrar(eu, chave, id, 'consulta', DESCRICAO_COBRANCA, b);
+  await cobrar(eu, chave, id, 'consulta', '', b);
   return tela(eu);
 }
 
-async function cobrar(eu, chave, id, tipo, descricao, b) {
+async function cobrar(eu, chave, id, tipo, complemento, b) {
   if (!asaasConfigurado()) throw new HttpError(503, 'O pagamento ainda não está configurado. Fale com a casa.');
   await conferirReservas(chave, true);
   const r = await db.rpc('oraculo_cobranca_reservar', { id, chave, nome: eu.nome, tipo });
-  if (!r.existe) await cobrarAvulso(eu, chave, r, descricao, b);
+  if (r.existe) return;
+  definirConfig(await db.rpc('config_casa'));
+  await cobrarAvulso(eu, chave, r, descricaoCobranca() + complemento, b);
 }
 
 export async function acaoOraculo(eu, b) {
@@ -130,7 +132,7 @@ export async function acaoOraculo(eu, b) {
       await db.rpc('oraculo_dados_editar', { id: validarId(b.id, 'Consulta'), chave, ...dados(b) });
       return tela(eu);
     case 'pagarPresencial':
-      await cobrar(eu, chave, validarId(b.id, 'Consulta'), 'presencial', DESCRICAO_COBRANCA + ' · atendimento presencial', b);
+      await cobrar(eu, chave, validarId(b.id, 'Consulta'), 'presencial', ' · atendimento presencial', b);
       return tela(eu);
     case 'desistir': {
       const r = await db.rpc('oraculo_cancelar', { id: validarId(b.id, 'Consulta'), chave, motivo: 'Desistiu antes de pagar' });
@@ -190,6 +192,7 @@ export async function acaoOraculo(eu, b) {
       const r = await db.rpc('oraculo_cancelar', { id: validarId(b.id, 'Consulta'), motivo });
       for (const p of r.pendentes) await cancelarNoAsaas(p);
       const c = r.consulta;
+      definirConfig(await db.rpc('config_casa'));
       return tela(eu, { cancelada: { id: c.id, whatsapp: c.whatsapp, mensagem: mensagemCancelamento({ ...c, pago: !!c.pagoEm }, motivo) } });
     }
     case 'evento': {

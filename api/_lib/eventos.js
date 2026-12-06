@@ -9,6 +9,7 @@ import { db } from './db.js';
 import { HttpError } from './http.js';
 import { rotuloTipo } from '../../shared/eventos.js';
 import { calendarioIcs, escIcs, stampIcs } from '../../shared/ics.js';
+import { dadosCasa } from '../../shared/config.js';
 
 const listar = (pub) => (pub === 'c' ? db.rpc('eventos_listar') : db.rpc('eventos_listar', { aluno: true, turmaId: pub.slice(1) }));
 
@@ -39,8 +40,9 @@ export async function eventosIcs(req, res) {
   const eventos = (await listar(p)).filter((e) => e.data >= desde).map((e) => [`UID:evento-${e.id}@cpj`, `DTSTAMP:${stamp}`,
     `DTSTART;VALUE=DATE:${dia(e.data)}`, `DTEND;VALUE=DATE:${dia(seguinte(e.data))}`, `SUMMARY:${escIcs(e.nome)}`, `CATEGORIES:${escIcs(rotuloTipo(e))}`,
     'TRANSP:TRANSPARENT']);
+  const casa = dadosCasa((await db.rpc('config_casa')).casa);
   res.statusCode = 200;
   res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
-  res.setHeader('Content-Disposition', 'inline; filename="eventos-cpj.ics"');
-  res.end(calendarioIcs('Eventos · Casa do Pai João', eventos));
+  res.setHeader('Content-Disposition', 'inline; filename="eventos.ics"');
+  res.end(calendarioIcs(`Eventos · ${casa.nome}`, eventos));
 }

@@ -7,7 +7,7 @@ import { textoWhats } from '../exportar.js';
 import { calendarioMes, mesMais } from '../calendario.js';
 import { painelResumo, cliquesResumo } from '../compartilharResumo.js';
 import { dadosResumo, textoLimpeza } from '/shared/resumoGira.js';
-import { config, diaDaGira } from '/shared/config.js';
+import { config, daCasa, diaDaGira } from '/shared/config.js';
 import { aniversariantesDoDia, rotuloTipo } from '/shared/eventos.js';
 import { htmlStatus, abertos, cabDobra, caixaPendente, ICONE_WHATS } from './giraComum.js';
 import { blocoEu } from './giraEu.js';
@@ -294,7 +294,7 @@ export function render() {
 function cardAguardando() {
   const nome = String(estado.me?.nome || '').split(/\s+/)[0];
   return `<div class="card aguardando"><div class="aguardando-h"><span aria-hidden="true">🌿</span><h2>Que bom ter você aqui${nome ? `, ${esc(nome)}` : ''}!</h2></div>
-    <p>Seu cadastro foi recebido com carinho. Agora é só aguardar: a administração da Casa do Pai João vai liberar o seu acesso em breve.</p>
+    <p>Seu cadastro foi recebido com carinho. Agora é só aguardar: a administração ${esc(daCasa())} vai liberar o seu acesso em breve.</p>
     <p class="muted">Enquanto isso, você já pode ver os próximos eventos e pedir uma oração. Axé! 🙏</p></div>`;
 }
 

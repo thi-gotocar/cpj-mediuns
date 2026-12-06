@@ -8,6 +8,7 @@
 //   }
 
 import { ORIXAS, LINHAS, CURIMBA } from './regras.js';
+import { config } from './config.js';
 
 export const POSICOES_ORIXA = [['frente', 'Orixá de frente'], ['ancestral', 'Orixá ancestral'], ['adjunto', 'Orixá adjunto']];
 export const POSICOES_GUIA = [['chefe', 'Guia chefe'], ['frente', 'Guia de frente']];
@@ -211,7 +212,7 @@ export function textoAnamnese(perguntas, pessoas, respostas, hoje) {
   const [y, m, d] = String(hoje).split('-');
   const com = pessoas.filter((p) => Object.keys(respostas[p.id] || {}).length);
   const ok = pessoas.filter((p) => anamnesePreenchida(perguntas, respostas[p.id])).length;
-  const L = ['ANAMNESE · Casa do Pai João', `Gerado em ${d}/${m}/${y}`, `Preenchidas: ${ok} de ${pessoas.length}`, ''];
+  const L = [`ANAMNESE · ${config().casa.nome}`, `Gerado em ${d}/${m}/${y}`, `Preenchidas: ${ok} de ${pessoas.length}`, ''];
   com.forEach((p) => {
     L.push(`== ${p.nome} ==`);
     perguntas.forEach((q, i) => L.push(`${i + 1}. ${q.texto}`, `   ${valorAnamnese(q, (respostas[p.id] || {})[q.id]) || '—'}`));

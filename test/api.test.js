@@ -94,13 +94,13 @@ test('instalação: código obrigatório e só uma vez', async () => {
 });
 
 test('v224: identidade da casa — só o root grava; nome e logo são públicos', async () => {
-  const casa = { nome: 'Casa de Teste', sigla: 'CT', endereco: 'Rua A, 1', local: `${TERREIRO.lat}, ${TERREIRO.lon}`, raio: 200 };
+  const casa = { nome: 'Casa de Teste', sigla: 'CT', oraculo: 'Maria Teste', endereco: 'Rua A, 1', local: `${TERREIRO.lat}, ${TERREIRO.lon}`, raio: 200 };
   assert.equal((await api('POST', '/api/usuarios', null, { acao: 'casa', casa })).status, 401);
   assert.equal((await api('POST', '/api/usuarios', ADMIN, { acao: 'casa', casa: { ...casa, local: 'abc' } })).status, 400);
   assert.equal((await api('POST', '/api/usuarios', ADMIN, { acao: 'casa', casa: { ...casa, nome: ' ' } })).status, 400);
   const r = await api('POST', '/api/usuarios', ADMIN, { acao: 'casa', casa });
   assert.equal(r.status, 200, JSON.stringify(r.json));
-  assert.deepEqual(r.json.casa, { nome: 'Casa de Teste', sigla: 'CT', endereco: 'Rua A, 1', ...TERREIRO, raio: 200, logo: '' });
+  assert.deepEqual(r.json.casa, { nome: 'Casa de Teste', sigla: 'CT', endereco: 'Rua A, 1', ...TERREIRO, raio: 200, logo: '', oraculo: 'Maria Teste' });
   assert.deepEqual((await api('GET', '/api/auth/casa')).json, { nome: 'Casa de Teste', sigla: 'CT', logo: '' });
   // Logo: só PNG; gravar os dados de novo não a apaga.
   assert.equal((await api('POST', '/api/usuarios', ADMIN, { acao: 'casaLogo', logo: 'x'.repeat(400) })).status, 400);
@@ -3925,7 +3925,7 @@ test('v181: Oráculo — agenda, reserva travada, pagamento conferido no ASAAS, 
     assert.match((await or(USER, { op: 'pagar', id: c.id, nome: 'Cliente Teste', nascimento: '31/02/90', mae: 'Mãe Teste', whatsapp: '11999990000' })).json.erro, /nascimento/);
     r = await or(USER, { op: 'pagar', id: c.id, nome: 'Cliente Teste', nascimento: '05/03/88', mae: 'Maria Teste', whatsapp: '(11) 99999-0000', cpf: '529.982.247-25', presencial: false, valor: 1 });
     assert.equal(r.status, 200, JSON.stringify(r.json));
-    assert.deepEqual([falso.value, falso.descricao], [290, 'Oráculo - Maria Mulambo']);
+    assert.deepEqual([falso.value, falso.descricao], [290, 'Oráculo - Maria Teste']);
     c = r.json.minhas[0];
     assert.deepEqual([c.nascimento, c.whatsapp, c.cobrancas[0].status, c.cobrancas[0].pixPayload], ['05/03/1988', '11999990000', 'pendente', '00020126ORACULO']);
     assert.equal(sql(`select count(*) from asaas_cobrancas where oraculo_id = '${c.id}'`), '1');
@@ -4362,7 +4362,7 @@ test('PDFs (v195): root cadastra o PDF e envia o arquivo; compra pelo ASAAS e do
     let d = await baixar(ADMIN, pid);
     assert.equal(d.status, 200);
     assert.equal(d.headers.get('content-type'), 'application/pdf');
-    assert.match(d.headers.get('content-disposition'), /Guia de Teste - Casa do Pai Joao\.pdf/);
+    assert.match(d.headers.get('content-disposition'), /Guia de Teste - Casa de Teste\.pdf/);
     assert.match(Buffer.from(await d.arrayBuffer()).toString('latin1'), /\(Root Teste \xb7 root@exemplo\.com\) Tj/);
     assert.equal((await baixar(ADMIN, pid)).status, 409, 'segundo download recusado');
     assert.equal((await eb(ADMIN, { op: 'pagar', produtoId: pid, nome: 'Root Teste', email: 'root@exemplo.com' })).status, 400, 'já comprou');

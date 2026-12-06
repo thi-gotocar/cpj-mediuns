@@ -7252,6 +7252,7 @@ export const MIGRACOES = [
        select array(select jsonb_array_elements_text(coalesce(p -> 'contas', '["A","B"]'::jsonb))) as contas,
               '%' || nullif(btrim(p ->> 'nome'), '') || '%' as t,
               '%' || nullif(btrim(p ->> 'descricao'), '') || '%' as d,
+              coalesce((select coalesce(nullif(valor::jsonb ->> 'sigla', ''), nullif(valor::jsonb ->> 'nome', '')) from sistema where chave = 'casa'), 'Nosso terreiro') as casa,
               nullif(p ->> 'valor', '')::numeric as valor,
               nullif(btrim(p ->> 'link'), '') as link,
               nullif(p ->> 'chave', '') as ch
@@ -7274,7 +7275,7 @@ export const MIGRACOES = [
            select jsonb_build_object('id', c.asaas_id, 'conta', c.conta, 'nome', coalesce(pe.nome, al.nome, c.nome),
                     'telefone', coalesce(nullif(pe.perfil -> 'info' ->> 'celular', ''), nullif(al.perfil -> 'info' ->> 'celular', ''), ''),
                     'status', c.status, 'valor', c.valor::float8, 'vencimento', c.vencimento, 'link', coalesce(c.link, ''),
-                    'descricao', 'CPJ · ' || case when c.conta = 'B' then 'Doação' else 'Compras' end || ' · pedido nº ' || c.pedido
+                    'descricao', par.casa || ' · ' || case when c.conta = 'B' then 'Doação' else 'Compras' end || ' · pedido nº ' || c.pedido
                       || coalesce(' · ' || coalesce((select string_agg(l.quantidade || 'x ' || l.descricao, ', ' order by l.criado_em) from guias_linhas l where l.cobranca_id = c.id),
                                                     (select string_agg(v, ', ') from jsonb_array_elements_text(coalesce(c.itens_cancelados, '[]'::jsonb)) v)), '')) as j
              from asaas_cobrancas c cross join par
@@ -7285,7 +7286,7 @@ export const MIGRACOES = [
                 or (par.link is not null and c.link = par.link)
                 or (par.ch is not null and c.chave = par.ch)
                 or (par.t is not null and (c.nome ilike par.t or c.chave in (select g.chave from gente g)))
-                or (par.d is not null and (('CPJ · ' || case when c.conta = 'B' then 'Doação' else 'Compras' end || ' · pedido nº ' || c.pedido) ilike par.d
+                or (par.d is not null and ((par.casa || ' · ' || case when c.conta = 'B' then 'Doação' else 'Compras' end || ' · pedido nº ' || c.pedido) ilike par.d
                       or c.id in (select l.cobranca_id from guias_linhas l where l.descricao ilike par.d)
                       or exists (select 1 from jsonb_array_elements_text(coalesce(c.itens_cancelados, '[]'::jsonb)) v where v ilike par.d))))
             order by c.criado_em desc limit 30) x), '[]'::jsonb),
@@ -7770,7 +7771,7 @@ export const MIGRACOES = [
      select coalesce(jsonb_agg(jsonb_build_object(
          'chave', v.chave, 'aba', v.aba, 'dia', v.dia, 'vezes', v.vezes, 'ultima', v.ultima,
          'nome', coalesce(pe.nome, al.nome, nullif(v.nome, ''), 'Sem nome'),
-         'grupo', case when pe.id is not null then case when pe.funcao = 'curimba' then 'Curimba' else 'Corrente CPJ' end
+         'grupo', case when pe.id is not null then case when pe.funcao = 'curimba' then 'Curimba' else 'Corrente' end
                        when al.id is not null then coalesce(t.nome, 'Alunos sem turma')
                        else 'Outros' end
        ) order by v.ultima desc), '[]'::jsonb)
@@ -8090,4 +8091,18 @@ export const MIGRACOES = [
    returns jsonb language sql stable as $$
      select to_jsonb(imagem) from casa_logos where id = (p ->> 'id')::uuid
    $$`,
+
+  // ================================================== v225: textos fixos da CPJ viram configuração
+  // Nome da entidade do Oráculo (sistema.casa.oraculo) e o WhatsApp dele, que eram fixos no código. Roda uma vez (a chave
+  // 'oraculo' é a marca): o banco que já tem usuários é o da CPJ; banco novo começa em branco.
+  `do $$ begin
+     if exists (select 1 from sistema where chave = 'casa' and not (valor::jsonb ? 'oraculo')) then
+       if exists (select 1 from usuarios) then
+         update sistema set valor = (valor::jsonb || '{"oraculo": "Maria Mulambo"}'::jsonb)::text where chave = 'casa';
+         update sistema set valor = ('{"contato": "11985546979"}'::jsonb || valor::jsonb)::text where chave = 'oraculo_config';
+       else
+         update sistema set valor = (valor::jsonb || '{"oraculo": ""}'::jsonb)::text where chave = 'casa';
+       end if;
+     end if;
+   end $$`,
 ];

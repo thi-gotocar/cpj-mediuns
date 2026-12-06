@@ -6,7 +6,7 @@ import { estado, prefs, salvarPrefs, pode, visaoAtiva, aoMudar, avisar, carregar
 import { esc, toast, hoje, mascaraTel, guardarRascunhos, devolverRascunhos, guardarTela, devolverTela } from './util.js';
 import { PIN_NOVO, PIN_NOVO_MSG } from '/shared/permissoes.js';
 import { cpfValido } from '/shared/perfil.js';
-import { definirConfig } from '/shared/config.js';
+import { definirConfig, siglaOu } from '/shared/config.js';
 import { lembrarCasa, aplicarCasa } from './casa.js';
 import { FOTOS_ATIVA } from '/shared/fotos.js';
 import * as gira from './telas/gira.js';
@@ -120,7 +120,7 @@ function renderConta() {
     <span class="conta-bts"><button class="btn small" data-conta="sair">Sair</button>
     ${root ? `<label class="visao-root"><span>Visão</span><select data-conta="visao-root" aria-label="Escolher visualização">
       <option value="root" ${estado.visaoRoot === 'root' ? 'selected' : ''}>Root</option>
-      <option value="cpj" ${estado.visaoRoot === 'cpj' ? 'selected' : ''}>CPJ</option>
+      <option value="cpj" ${estado.visaoRoot === 'cpj' ? 'selected' : ''}>${esc(siglaOu('Corrente'))}</option>
       <option value="alunos" ${estado.visaoRoot === 'alunos' ? 'selected' : ''}>Alunos</option>
       <option value="consulentes" ${estado.visaoRoot === 'consulentes' ? 'selected' : ''}>Consulentes</option>
       <option value="curimba" ${estado.visaoRoot === 'curimba' ? 'selected' : ''}>Curimba</option>

@@ -11,8 +11,9 @@ export const PDF_CAPA_MAX = 200000;        // base64 da capa (o celular reduz an
 
 export const emailValidoEbook = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(s || '').trim());
 
-// Nome do arquivo baixado: o título, sem caracteres que o sistema de arquivos recusa.
-export const arquivoPdf = (titulo) => `${String(titulo || 'PDF').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w .,()-]+/g, '').trim().slice(0, 100) || 'PDF'} - Casa do Pai Joao.pdf`;
+// Nome do arquivo baixado: o título e o nome da casa, sem caracteres que o sistema de arquivos recusa.
+const limpo = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w .,()-]+/g, '').trim().slice(0, 100);
+export const arquivoPdf = (titulo, casa) => [limpo(titulo) || 'PDF', limpo(casa)].filter(Boolean).join(' - ') + '.pdf';
 
 // Texto da marca d'água: nome e e-mail na diagonal; no rodapé, também o número da compra e a data.
 export function textosMarca({ nome, email, id, data }) {

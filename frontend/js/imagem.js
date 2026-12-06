@@ -5,7 +5,7 @@
 // (com quem ajuda) e quem não vem (ausências e faltas). Quem faz aniversário no dia da gira leva 🥳 ao lado do nome.
 // Quem faltou e ainda aparece na escala (antes do Remanejar faltas, ou com a Trava ligada) vem em vermelho e riscado.
 
-import { recadoDaGira } from '/shared/config.js';
+import { config, recadoDaGira } from '/shared/config.js';
 import { paresPorMedium, escalaDaGira, guiaNaGira, pessoasDe, temRetrato } from '/shared/regras.js';
 import { gruposExtras, cabecalhoGira, foraDaGira, idsAniversariantes, escalaRemanejada } from './exportar.js';
 import { quebrar, retangulo, carregarLogo, gerarPng } from './canvas.js';
@@ -284,7 +284,7 @@ function desenhar(ctx, cadastro, g, desenhar, giras = [], logo = null) {
     ctx.textAlign = 'center';
     fonte('italic 700', 20, FD); ctx.fillStyle = C.navy; ctx.fillText('Boa gira a todos!', W / 2, y);
     if (logo) ctx.drawImage(logo, (W - LOGO_RODAPE) / 2, yLogo, LOGO_RODAPE, LOGO_RODAPE);
-    fonte(500, 13); ctx.fillStyle = C.muted; ctx.fillText('Casa do Pai João', W / 2, yNome);
+    fonte(500, 13); ctx.fillStyle = C.muted; ctx.fillText(config().casa.nome, W / 2, yNome, W - 2 * P);
     ctx.textAlign = 'left';
   }
   return yNome + 16 + P - 6;

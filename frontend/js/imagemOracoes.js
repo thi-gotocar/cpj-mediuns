@@ -1,6 +1,7 @@
 // Imagem PNG dos pedidos de oração (aba Gira, bloco Orações) para mandar no grupo do WhatsApp:
 // fundo suave (lilás para o creme), o logo da casa, cada pedido num cartão com uma vela acesa e uma frase de fé no fim.
 import { quebrar, retangulo, carregarLogo, gerarPng } from './canvas.js';
+import { config } from '/shared/config.js';
 
 const C = {
   topo: '#efe7fb', fim: '#fdf6ec', roxo: '#5b3a9a', roxoSuave: '#8a6fc4', ink: '#2b2438', muted: '#7a6f8c',
@@ -55,7 +56,7 @@ function desenhar(ctx, oracoes, hoje, logo, pintar) {
   if (pintar) {
     ctx.fillStyle = C.roxoSuave;
     try { ctx.letterSpacing = '3px'; } catch { /* */ }
-    ctx.fillText('CASA DO PAI JOÃO', W / 2, y);
+    ctx.fillText(config().casa.nome.toLocaleUpperCase('pt-BR'), W / 2, y, W - 2 * P);
     try { ctx.letterSpacing = '0px'; } catch { /* */ }
   }
   y += 22;

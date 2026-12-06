@@ -10,6 +10,7 @@ import { esc, toast, baixar, hoje } from '../util.js';
 import { gerarImagemLista, compartilharImagem } from '../imagemLista.js';
 import { ICONE_WHATS } from './giraComum.js';
 import { centavos, reais } from '/shared/ervas.js';
+import { config } from '/shared/config.js';
 
 const R = (v) => reais(centavos(v));
 const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -163,7 +164,7 @@ async function carregarPessoas() {
 function dadosImagemBusca(B) {
   const L = B.resultado.resultados;
   return {
-    rotulo: 'Casa do Pai João · ASAAS',
+    rotulo: `${config().casa.nome} · ASAAS`,
     titulo: rotuloBusca(B.feita),
     subtitulo: `${L.length} ${L.length === 1 ? 'cobrança' : 'cobranças'} · ${CONTAS_TXT[B.feita.conta]} · gerada em ${new Date().toLocaleDateString('pt-BR')}`,
     linhas: porNome(B) ? L.map((r) => {

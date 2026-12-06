@@ -1,7 +1,7 @@
 // Tela "Pessoas": cadastro da corrente e dos alunos da CPJ (por turma).
 
 import { FUNCOES, LINHAS_CADASTRO, LINHA_LABEL, LINHA_KEYS, turmasLimpeza, CURIMBA, ehCurimba } from '/shared/regras.js';
-import { config } from '/shared/config.js';
+import { config, rotuloCorrente } from '/shared/config.js';
 import { estado, prefs, salvarPrefs, pode, pessoasOrd, adicionarPessoas, atualizarPessoa, excluirPessoa, salvarLicenca, editarLicenca, removerLicenca, carregarAlunos, acaoAlunos, revelarCpfAluno, acaoUsuarios, avisar } from '../estado.js';
 import { esc, toast, hoje, dDM } from '../util.js';
 import { PIN_NOVO, PIN_NOVO_MSG } from '/shared/permissoes.js';
@@ -315,7 +315,7 @@ function renderPessoas(embutida = false) {
       : `<div class="pp"><div class="pp-l1"><span class="nm">${esc(p.nome)}</span>${p.limpeza ? `<span class="badge pp-limp">🧹 Turma ${p.limpeza}</span>` : ''}</div></div>`);
   const correnteListaAberta = pessoasPorFuncao[funcaoCorrenteAberta]?.length ? funcaoCorrenteAberta : null;
   // Ordem: Corrente (funções, Turmas da limpeza, Oferendas pendentes, licenças e, no fim, o Adicionar), Alunos.
-  h += `<div class="card pp-card fn-corrente corrente-card"><div class="grp-h"><h2><span class="estrela-ouro" aria-hidden="true">★</span> Corrente CPJ</h2><span class="count">${ps.length} pessoa${ps.length === 1 ? '' : 's'}</span></div>
+  h += `<div class="card pp-card fn-corrente corrente-card"><div class="grp-h"><h2><span class="estrela-ouro" aria-hidden="true">★</span> ${esc(rotuloCorrente())}</h2><span class="count">${ps.length} pessoa${ps.length === 1 ? '' : 's'}</span></div>
     <div class="pf-of-totais seis">${QUADROS_CORRENTE.map((f) => {
       const abertas = pessoasPorFuncao[f.k];
       const aberta = funcaoCorrenteAberta === f.k;

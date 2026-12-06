@@ -343,7 +343,7 @@ export async function acaoTransparencia(eu, b, query) {
       mes,
       debitos: linhasOk(b.debitos, cfg.campos.debitos, 'Débitos'),
       creditos: linhasOk(b.creditos ?? [], cfg.campos.creditos, 'Créditos'),
-      aporte: valorOk(b.aporte, 'Aporte Mãe Vê'),
+      aporte: valorOk(b.aporte, 'Aporte'),
       por: eu.nome || '',
     });
   } else {

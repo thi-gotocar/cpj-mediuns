@@ -13,6 +13,7 @@ import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
 import { chavePessoa } from '../../shared/ervas.js';
 import { EBOOK_PARTE, EBOOK_MAX, PDF_TITULO_MAX, PDF_DESCRICAO_MAX, PDF_VALOR_MAX, PDF_CAPA_MAX, emailValidoEbook, textosMarca, arquivoPdf } from '../../shared/ebook.js';
+import { dadosCasa } from '../../shared/config.js';
 import { configurado as asaasConfigurado, cobrarAvulso, conferirPagamento, cancelarNoAsaas, conferirReservas, chamarAsaas } from './asaas.js';
 import { semSenha } from './guias.js';
 import { marcarPdf, paginasPdf, ErroPdf } from './ebookPdf.js';
@@ -85,11 +86,12 @@ async function baixar(eu, b, res) {
   const c = await db.rpc('ebook_download', { chave, produtoId });
   const t = textosMarca({ nome: c.nome, email: c.email, id: c.id, data: dataBR(c.pagoEm) });
   const pdf = marcarPdf(await pdfOriginal(c.pdf), { ...t, info: { Title: c.titulo, Subject: t.rodape, Keywords: `compra ${c.id}` } });
+  const casa = dadosCasa((await db.rpc('config_casa')).casa);
   await db.rpc('ebook_download', { chave, produtoId, consumir: true });
   res.statusCode = 200;
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Length', String(pdf.length));
-  res.setHeader('Content-Disposition', `attachment; filename="${arquivoPdf(c.titulo)}"`);
+  res.setHeader('Content-Disposition', `attachment; filename="${arquivoPdf(c.titulo, casa.nome)}"`);
   res.end(pdf);
 }
 
