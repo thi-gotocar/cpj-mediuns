@@ -3,7 +3,7 @@
 // do card 📅 Eventos da aba Geral.
 
 import { SEM_CADASTRO, ABAS, ABAS_CONSULENTE, ABAS_ALUNO, PERFIS_SISTEMA, PIN_NOVO, PIN_NOVO_MSG, normalizarAbas } from '/shared/permissoes.js';
-import { estado, pessoasOrd, carregarAlunos, carregarUsuarios, carregarVisitas, carregarPerfil, criarUsuario, atualizarUsuario, excluirUsuario, atualizarPessoa, acaoUsuarios, salvarApelidosEntidade, salvarConfigCasa, salvarRegrasCasa, avisar } from '../estado.js';
+import { estado, pessoasOrd, carregarAlunos, carregarUsuarios, carregarVisitas, carregarPerfil, criarUsuario, atualizarUsuario, excluirUsuario, atualizarPessoa, acaoUsuarios, salvarApelidosEntidade, salvarConfigCasa, salvarRegrasCasa, carregarWhatsapp, acaoWhatsapp, avisar } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
 import { ICONE_WHATS } from './giraComum.js';
 import { ABAS_VISITA, TODAS_ABAS, VISITAS_DIAS, agruparVisitas, diasVisitas, rotuloAba, textoVisitas } from '/shared/visitas.js';
@@ -85,8 +85,105 @@ export function render() {
   if (abertosRoot.has('ajperfil') && estado.perfil === null) { estado.perfil = undefined; carregarPerfil(); }
   let h = `<section class="panel">${cardAcessos()}${cardVisitas()}
     ${secao('Configurações da casa')}${cardConfig()}${cardRegras()}${cardEntidades()}
-    ${secao('Pessoas e histórico')}${cardAjustesPerfil()}${cardBackup()}</section>`;
+    ${secao('Pessoas e histórico')}${cardAjustesPerfil()}${cardBackup()}
+    ${secao('Integrações')}${cardWhatsapp()}</section>`;
   return h;
+}
+
+// ---------- WhatsApp (API oficial da Meta) ----------
+// Configuração da casa (o token e o App Secret ficam cifrados no servidor e nunca voltam), os avisos de cobrança do
+// ASAAS (um modelo aprovado na Meta por aviso), o webhook da Meta, um envio de teste e as últimas mensagens.
+const EVENTOS_WA = [['criada', 'Cobrança criada'], ['lembrete', 'Lembrete antes de vencer'], ['vencida', 'Venceu (atraso)'], ['paga', 'Pagamento confirmado']];
+const STATUS_WA = { pendente: 'Na fila', enviada: 'Enviada', entregue: 'Entregue', lida: 'Lida', falhou: 'Falhou', ignorada: 'Não enviada' };
+const ORIGEM_WA = { criada: 'Cobrança criada', lembrete: 'Lembrete', vencida: 'Venceu', paga: 'Pago', teste: 'Teste' };
+let carregandoWa = false;
+const opcoesNum = (min, max, atual) => Array.from({ length: max - min + 1 }, (_, i) => min + i).map((n) => `<option value="${n}" ${n === atual ? 'selected' : ''}>${n}</option>`).join('');
+function quandoWa(iso) {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+}
+function cardWhatsapp() {
+  const ab = abertosRoot.has('whatsapp');
+  const w = estado.whatsapp;
+  let h = `<div class="card adm root">${cabRoot('whatsapp', '<span aria-hidden="true">📲</span> WhatsApp (Meta)', w?.config ? (w.config.ativo ? 'ligado' : 'desligado') : '', ab)}`;
+  if (!ab) return h + '</div>';
+  if (!w) {
+    if (!carregandoWa) { carregandoWa = true; carregarWhatsapp().finally(() => { carregandoWa = false; }); }
+    return h + '<div class="loading">Carregando…</div></div>';
+  }
+  if (!w.config) return h + `<p class="muted" style="margin:0">${esc(w.erro || 'Não foi possível carregar.')}</p></div>`;
+  const c = w.config;
+  const avisos = [
+    !w.segredosOk && 'Falta a variável <b>SEGREDOS_CHAVE</b> (32 letras ou mais) na Vercel: sem ela o token não é guardado.',
+    w.erroSegredos && esc(w.erroSegredos),
+  ].filter(Boolean);
+  const urlMeta = `${location.origin}/api/oferendas?webhook=meta&casa=${encodeURIComponent(w.casa)}`;
+  const conta = (k, rotulo, e, k2) => `<label class="check small"><input type="checkbox" name="ev-${k}-${k2}" ${e.contas.includes(k2) ? 'checked' : ''}> ${rotulo}${w.asaas?.[k2] ? '' : ' (não ligada)'}</label>`;
+  const pronto = c.phoneNumberId && c.versao && w.temToken;
+  h += `<label class="of-sw"><input type="checkbox" role="switch" data-act="waativo" ${c.ativo ? 'checked' : ''} ${!pronto && !c.ativo ? 'disabled' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>WhatsApp habilitado</b></label>
+    <p class="muted" style="margin:0;font-size:.85rem">${c.ativo ? 'Ligado: os avisos marcados abaixo saem na hora.'
+      : `Desligado: nenhum aviso sai e o app não faz nenhum pedido à Meta por causa disso.${pronto ? '' : ' Para habilitar, salve antes o Phone number ID, a versão da API e o token.'}`}</p>
+    ${avisos.map((a) => `<p class="aviso" style="margin:0">${a}</p>`).join('')}
+    <form id="f-whatsapp" class="cfg-form" autocomplete="off" data-rascunho data-id="whatsapp">
+      <label class="field">Phone number ID<input type="text" id="wa-phone" name="phoneNumberId" inputmode="numeric" maxlength="30" value="${esc(c.phoneNumberId)}">
+        <small class="muted">No painel da Meta: WhatsApp → Configuração da API.</small></label>
+      <label class="field">WhatsApp Business Account ID<input type="text" id="wa-waba" name="wabaId" inputmode="numeric" maxlength="30" value="${esc(c.wabaId)}">
+        <small class="muted">Opcional, só para conferência.</small></label>
+      <label class="field">Versão da API<input type="text" id="wa-versao" name="versao" maxlength="8" placeholder="v22.0" value="${esc(c.versao)}">
+        <small class="muted">A que o painel da Meta mostra nos exemplos de chamada.</small></label>
+      <label class="field">Token de acesso<input type="password" name="token" autocomplete="new-password" placeholder="${w.temToken ? `guardado, termina em ${esc(w.tokenFim)}` : 'token permanente do usuário do sistema'}">
+        <small class="muted">${w.temToken ? 'Em branco mantém o guardado.' : 'Business Manager → Usuários do sistema → Gerar token (permissões whatsapp_business_messaging e whatsapp_business_management).'}</small></label>
+      <label class="field">App Secret<input type="password" name="appSecret" autocomplete="new-password" placeholder="${w.temAppSecret ? 'guardado' : 'Configurações do app → Básico'}">
+        <small class="muted">Confere a assinatura do webhook da Meta.${w.temAppSecret ? ' Em branco mantém o guardado.' : ''}</small></label>
+      <p class="muted" style="margin:0;font-size:.85rem">Avisos de cobrança do ASAAS. Cada aviso é um <b>modelo aprovado</b> na Meta (categoria Utilidade); sem nome de modelo, ele não sai. Variáveis, nesta ordem: {{1}} primeiro nome, {{2}} valor, {{3}} vencimento, {{4}} descrição, {{5}} link de pagamento.</p>
+      ${EVENTOS_WA.map(([k, rotulo]) => {
+        const e = c.eventos[k];
+        return `<fieldset class="wa-ev"><legend>${rotulo}</legend>
+          <div class="wa-ev-l"><label class="field grow">Modelo<input type="text" id="wa-${k}-modelo" name="ev-${k}-modelo" maxlength="100" placeholder="nome_do_modelo" value="${esc(e.modelo)}"></label>
+            <label class="field">Idioma<input type="text" id="wa-${k}-idioma" name="ev-${k}-idioma" maxlength="6" size="6" value="${esc(e.idioma)}"></label>
+            <label class="field">Variáveis<select name="ev-${k}-variaveis">${opcoesNum(0, 5, e.variaveis)}</select></label></div>
+          <div class="wa-ev-l">${conta(k, 'Conta A (Compras, Oráculo, PDFs)', e, 'A')}${conta(k, 'Conta B (mensalidades)', e, 'B')}</div>
+          ${k === 'lembrete' ? `<label class="field">Quantos dias antes do vencimento<select name="lembreteDias">${opcoesNum(1, 10, c.lembreteDias)}</select>
+            <small class="muted">Precisa do agendamento diário da Vercel, que ainda não está ligado: por enquanto o lembrete não sai.</small></label>` : ''}
+        </fieldset>`;
+      }).join('')}
+      <div class="row" style="justify-content:flex-end"><button class="btn primary" type="submit">Salvar</button></div>
+    </form>
+    <h4 class="wa-tit">Webhook da Meta</h4>
+    <p class="muted" style="margin:0;font-size:.85rem">No painel da Meta (WhatsApp → Configuração): URL de retorno e token de verificação; assine o campo <b>messages</b>. Assim chegam a entrega e a leitura, e quem responder <b>SAIR</b> para de receber.</p>
+    <div class="wa-copia"><code>${esc(urlMeta)}</code><button class="btn small" data-act="wacopiar" data-v="${esc(urlMeta)}">Copiar</button></div>
+    ${c.verifyToken ? `<div class="wa-copia"><code>${esc(c.verifyToken)}</code><button class="btn small" data-act="wacopiar" data-v="${esc(c.verifyToken)}">Copiar</button></div>`
+      : '<p class="muted" style="margin:0;font-size:.85rem">O token de verificação aparece depois de salvar.</p>'}
+    <p class="muted" style="margin:0;font-size:.85rem">No ASAAS, ligue no webhook de cada conta os eventos de cobrança criada, vencida, recebida e confirmada.</p>
+    <h4 class="wa-tit">Teste</h4>
+    <div class="row"><input id="wa-tel" type="tel" inputmode="tel" placeholder="Celular com DDD" class="grow" aria-label="Celular para o teste"><button class="btn" data-act="wateste">Enviar teste</button></div>
+    <small class="muted">Manda o modelo hello_world, que vem pronto em toda conta da Meta. Funciona mesmo com o WhatsApp desligado.</small>
+    ${painelWhatsapp(w.painel)}`;
+  return h + '</div>';
+}
+function painelWhatsapp(p) {
+  if (!p) return '';
+  const cont = Object.entries(p.contagem || {}).map(([s, n]) => `${STATUS_WA[s] || s}: ${n}`).join(' · ');
+  let h = `<h4 class="wa-tit">Últimas mensagens</h4>
+    <p class="muted" style="margin:0;font-size:.85rem">30 dias — ${cont || 'nenhuma'}${p.bloqueados ? ` · ${p.bloqueados} pediram para sair` : ''}</p>
+    <div class="row">${(p.contagem?.falhou ? '<button class="btn small" data-act="wareenviar">Tentar de novo as que falharam</button>' : '')}<button class="btn small" data-act="waatualizar" aria-label="Atualizar a lista">↻</button></div>`;
+  if (!p.ultimas?.length) return h;
+  return h + `<div class="wa-lista">${p.ultimas.map((n) => `<div class="wa-msg${n.status === 'falhou' ? ' erro' : ''}">
+      <span><b>${esc(n.nome || n.telefone || '—')}</b> <span class="muted">· ${esc(ORIGEM_WA[n.evento] || n.evento)} · ${quandoWa(n.criadoEm)}</span></span>
+      <span class="wa-st">${STATUS_WA[n.status] || esc(n.status)}${n.erro ? ` <span class="muted">— ${esc(n.erro)}</span>` : ''}</span></div>`).join('')}</div>`;
+}
+
+export async function salvarWhatsapp(form) {
+  const el = form.elements;
+  const eventos = Object.fromEntries(EVENTOS_WA.map(([k]) => [k, {
+    modelo: el[`ev-${k}-modelo`].value.trim(), idioma: el[`ev-${k}-idioma`].value.trim(),
+    variaveis: Number(el[`ev-${k}-variaveis`].value), contas: ['A', 'B'].filter((x) => el[`ev-${k}-${x}`].checked),
+  }]));
+  const config = {
+    phoneNumberId: el.phoneNumberId.value, wabaId: el.wabaId.value, versao: el.versao.value.trim(),
+    lembreteDias: Number(el.lembreteDias.value), eventos,
+  };
+  if (await acaoWhatsapp('salvar', { config, token: el.token.value, appSecret: el.appSecret.value })) toast('WhatsApp salvo.');
 }
 
 // ---------- quem entrou nas abas ----------
@@ -366,6 +463,21 @@ export const cliques = {
   },
   cancelauren() { estado.renomearUsuario = null; avisar(); },
   visatualizar() { estado.visitas = null; avisar(); },
+  wacopiar(el) {
+    const fb = () => toast('Não consegui copiar. Selecione e copie.');
+    try { navigator.clipboard.writeText(el.dataset.v).then(() => toast('Copiado.'), fb); } catch { fb(); }
+  },
+  async wateste() {
+    const tel = document.getElementById('wa-tel')?.value || '';
+    if (tel.replace(/\D/g, '').length < 10) { toast('Digite o celular com DDD.'); return; }
+    const r = await acaoWhatsapp('teste', { telefone: tel });
+    if (r?.teste) toast(r.teste.ok ? 'Mensagem de teste enviada.' : 'A Meta recusou: ' + (r.teste.erro || 'sem detalhe'));
+  },
+  async wareenviar() {
+    const r = await acaoWhatsapp('reenviar');
+    if (r) toast(r.reenviadas ? `${r.reenviadas} reenviada(s).` : 'Nenhuma saiu desta vez. Veja o erro de cada uma.');
+  },
+  waatualizar() { estado.whatsapp = undefined; avisar(); },
   dobrarroot(el) { if (emDemo() && el.dataset.k !== 'visitas') { toast('Modo demonstração: os blocos do Admin root não abrem.'); return; } const k = el.dataset.k; if (abertosRoot.has(k)) abertosRoot.delete(k); else abertosRoot.add(k); avisar(); },
   editaralias(el) {
     const index = Number(el.dataset.index);
@@ -465,6 +577,11 @@ export async function renomear(form) {
 
 export const mudancas = {
   visaba(t) { abaVisitas = t.value; avisar(); },
+  async waativo(t) {
+    const ligar = t.checked;
+    if (await acaoWhatsapp('ativar', { ativo: ligar })) toast(ligar ? 'WhatsApp habilitado.' : 'WhatsApp desligado.');
+    else t.checked = !ligar;
+  },
   // Editar inclui ver; tirar o ver tira o editar.
   pfaba(t) {
     const f = (estado.perfisCfg || []).find((x) => x.chave === t.dataset.chave);

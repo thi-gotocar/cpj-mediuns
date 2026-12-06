@@ -7780,4 +7780,193 @@ export const MIGRACOES = [
      left join turmas_alunos t on t.id = al.turma_id
      where v.dia >= (now() at time zone 'America/Sao_Paulo')::date - 6
    $$`,
+
+  // ================================================== v222: notificações pelo WhatsApp (API da Meta), por casa
+  // Tudo leva a casa ('cpj' por enquanto): quando outra casa entrar, cada uma tem a sua configuração e a sua fila.
+  // integracoes: a configuração de cada serviço externo (config, sem segredo) e os segredos cifrados pelo servidor
+  // (SEGREDOS_CHAVE, api/_lib/segredos.js): o banco sozinho não abre o token da Meta.
+  `create table if not exists integracoes (
+     casa          text not null default 'cpj',
+     tipo          text not null,
+     config        jsonb not null default '{}'::jsonb,
+     segredos      text not null default '',
+     atualizado_em timestamptz not null default now(),
+     primary key (casa, tipo)
+   )`,
+  // Fila (e histórico) das mensagens. ref é a chave do aviso (ex.: 'asaas:B:pay_x:vencida'): o mesmo aviso não sai duas
+  // vezes, mesmo com o ASAAS reenviando o evento.
+  `create table if not exists notificacoes (
+     id            uuid primary key default gen_random_uuid(),
+     casa          text not null default 'cpj',
+     canal         text not null default 'whatsapp',
+     ref           text not null,
+     origem        text not null,
+     evento        text not null,
+     chave         text,
+     nome          text not null default '',
+     telefone      text not null default '',
+     modelo        text not null,
+     idioma        text not null,
+     params        jsonb not null default '[]'::jsonb,
+     status        text not null default 'pendente' check (status in ('pendente', 'enviada', 'entregue', 'lida', 'falhou', 'ignorada')),
+     tentativas    int not null default 0,
+     erro          text,
+     wamid         text,
+     criado_em     timestamptz not null default now(),
+     atualizado_em timestamptz not null default now(),
+     unique (casa, ref)
+   )`,
+  `create index if not exists notificacoes_wamid on notificacoes (wamid) where wamid is not null`,
+  `create index if not exists notificacoes_falhas on notificacoes (casa, criado_em) where status = 'falhou'`,
+  `create index if not exists notificacoes_recentes on notificacoes (casa, criado_em desc)`,
+  // Quem respondeu SAIR (ou o root tirou): não recebe mais nada daquela casa.
+  `create table if not exists notificacoes_bloqueio (
+     casa     text not null default 'cpj',
+     telefone text not null,
+     motivo   text not null default '',
+     em       timestamptz not null default now(),
+     primary key (casa, telefone)
+   )`,
+  `create or replace function integracao_ler(p jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object('config', i.config, 'segredos', i.segredos, 'atualizadoEm', i.atualizado_em)
+       from integracoes i where i.casa = p ->> 'casa' and i.tipo = p ->> 'tipo'
+   $$`,
+  // segredos ausente: mantém os guardados.
+  `create or replace function integracao_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     insert into integracoes (casa, tipo, config, segredos)
+     values (p ->> 'casa', p ->> 'tipo', coalesce(p -> 'config', '{}'::jsonb), coalesce(p ->> 'segredos', ''))
+     on conflict (casa, tipo) do update set config = excluded.config,
+       segredos = case when p ? 'segredos' then excluded.segredos else integracoes.segredos end, atualizado_em = now();
+     return integracao_ler(p);
+   end;
+   $$`,
+  // Põe o aviso na fila numa ida só: acha a pessoa (chave 'p:'/'a:' dada, a referência do cliente no ASAAS ou o hash do
+  // CPF), escolhe o celular (o do cadastro; sem ele, o telefoneReserva) e confere o bloqueio.
+  // Repetido (mesma casa e ref): { repetido: true }. Sem celular ou bloqueado: grava como 'ignorada', com o motivo.
+  `create or replace function notificacao_criar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v_casa text := coalesce(p ->> 'casa', 'cpj');
+     v_ref text := nullif(p ->> 'referencia', '');
+     v_hash text := nullif(p ->> 'cpfHash', '');
+     v_chave text := nullif(p ->> 'chave', '');
+     v_nome text := coalesce(p ->> 'nome', '');
+     v_cel text := '';
+     v_tel text;
+     v_status text := 'pendente';
+     v_erro text;
+     v_id uuid;
+     v_achou boolean := false;
+     v_params jsonb;
+   begin
+     if v_chave is null and v_ref ~ '^[pa]:[0-9a-f-]{36}$' then v_chave := v_ref; end if;
+     if v_chave is null and v_hash is not null then
+       select 'p:' || pc.pessoa_id::text into v_chave from pessoas_cpf pc join pessoas pe on pe.id = pc.pessoa_id
+        where pc.hash = v_hash and pe.saida is null limit 1;
+       if v_chave is null then
+         select 'a:' || ac.aluno_id::text into v_chave from alunos_cpf ac join alunos al on al.id = ac.aluno_id
+          where ac.hash = v_hash and al.saida is null limit 1;
+       end if;
+     end if;
+     if v_chave like 'p:%' then
+       select pe.nome, coalesce(pe.perfil -> 'info' ->> 'celular', '') into v_nome, v_cel from pessoas pe
+        where pe.id::text = substr(v_chave, 3) and pe.saida is null;
+       v_achou := found;
+     elsif v_chave like 'a:%' then
+       select al.nome, coalesce(al.perfil -> 'info' ->> 'celular', '') into v_nome, v_cel from alunos al
+        where al.id::text = substr(v_chave, 3) and al.saida is null;
+       v_achou := found;
+     end if;
+     if not v_achou then v_chave := null; v_nome := coalesce(p ->> 'nome', ''); v_cel := ''; end if;
+     v_tel := regexp_replace(coalesce(nullif(regexp_replace(coalesce(v_cel, ''), '[^0-9]', '', 'g'), ''), coalesce(p ->> 'telefoneReserva', '')), '[^0-9]', '', 'g');
+     if length(v_tel) in (10, 11) then v_tel := '55' || v_tel; end if;
+     if v_tel !~ '^[1-9][0-9]{9,14}$' then
+       v_status := 'ignorada'; v_erro := 'sem celular';
+     elsif exists (select 1 from notificacoes_bloqueio b where b.casa = v_casa and b.telefone = v_tel) then
+       v_status := 'ignorada'; v_erro := 'pediu para não receber';
+     end if;
+     -- O parâmetro '{{nome}}' vira o primeiro nome de quem recebe (do cadastro, senão o do cliente no ASAAS).
+     select coalesce(jsonb_agg(case when e = '"{{nome}}"'::jsonb
+                                    then to_jsonb(coalesce(nullif(split_part(btrim(coalesce(v_nome, '')), ' ', 1), ''), 'tudo bem'))
+                                    else e end order by o), '[]'::jsonb)
+       into v_params from jsonb_array_elements(coalesce(p -> 'params', '[]'::jsonb)) with ordinality t(e, o);
+     insert into notificacoes (casa, ref, origem, evento, chave, nome, telefone, modelo, idioma, params, status, erro)
+     values (v_casa, p ->> 'ref', p ->> 'origem', p ->> 'evento', v_chave, coalesce(v_nome, ''), coalesce(v_tel, ''),
+             p ->> 'modelo', p ->> 'idioma', v_params, v_status, v_erro)
+     on conflict (casa, ref) do nothing
+     returning id into v_id;
+     if v_id is null then return jsonb_build_object('repetido', true); end if;
+     delete from notificacoes where casa = v_casa and criado_em < now() - interval '180 days';
+     return jsonb_build_object('id', v_id, 'status', v_status, 'erro', v_erro, 'telefone', v_tel, 'nome', coalesce(v_nome, ''), 'params', v_params);
+   end;
+   $$`,
+  // Webhook do ASAAS: processa o evento e, na mesma ida ao banco, diz se o WhatsApp da casa está ligado. Desligado,
+  // o aviso não custa nenhum pedido a mais.
+  `create or replace function asaas_evento_webhook(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     return asaas_evento_processar(p) || jsonb_build_object('whatsapp', coalesce((select (i.config ->> 'ativo')::boolean
+       from integracoes i where i.casa = coalesce(p ->> 'casa', 'cpj') and i.tipo = 'whatsapp'), false));
+   end;
+   $$`,
+  // Resultado do envio à Meta: { id, ok, wamid?, erro? }.
+  `create or replace function notificacao_resultado(p jsonb)
+   returns jsonb language sql as $$
+     update notificacoes set status = case when (p ->> 'ok')::boolean then 'enviada' else 'falhou' end,
+       wamid = coalesce(p ->> 'wamid', wamid), erro = case when (p ->> 'ok')::boolean then null else left(p ->> 'erro', 300) end,
+       tentativas = tentativas + 1, atualizado_em = now()
+      where id = (p ->> 'id')::uuid;
+     select '{}'::jsonb
+   $$`,
+  // Situação que a Meta avisa pelo webhook: { itens: [{ wamid, status: sent|delivered|read|failed, erro? }] }.
+  // Não volta atrás (um 'sent' atrasado não apaga o 'lida').
+  `create or replace function notificacao_status(p jsonb)
+   returns jsonb language sql as $$
+     with x as (
+       select i ->> 'wamid' as wamid, i ->> 'erro' as erro,
+              case i ->> 'status' when 'sent' then 'enviada' when 'delivered' then 'entregue' when 'read' then 'lida' when 'failed' then 'falhou' end as status
+         from jsonb_array_elements(coalesce(p -> 'itens', '[]'::jsonb)) i
+     )
+     update notificacoes n set status = x.status, erro = case when x.status = 'falhou' then left(x.erro, 300) else n.erro end, atualizado_em = now()
+       from x
+      where n.wamid = x.wamid and x.status is not null
+        and case when x.status = 'falhou' then n.status in ('pendente', 'enviada')
+                 else array_position(array['pendente', 'enviada', 'entregue', 'lida'], x.status)
+                      > coalesce(array_position(array['pendente', 'enviada', 'entregue', 'lida'], n.status), 0) end;
+     select '{}'::jsonb
+   $$`,
+  `create or replace function notificacao_bloquear(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if coalesce((p ->> 'remover')::boolean, false) then
+       delete from notificacoes_bloqueio where casa = p ->> 'casa' and telefone = p ->> 'telefone';
+     else
+       insert into notificacoes_bloqueio (casa, telefone, motivo) values (p ->> 'casa', p ->> 'telefone', coalesce(p ->> 'motivo', ''))
+       on conflict (casa, telefone) do nothing;
+     end if;
+     return '{}'::jsonb;
+   end;
+   $$`,
+  // Falhas para tentar de novo: até 3 tentativas, só das últimas 48 h (aviso velho não serve mais).
+  `create or replace function notificacoes_reenviar(p jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'telefone', n.telefone, 'modelo', n.modelo, 'idioma', n.idioma, 'params', n.params)), '[]'::jsonb)
+       from (select * from notificacoes where casa = p ->> 'casa' and status = 'falhou' and tentativas < 3
+               and telefone <> '' and criado_em > now() - interval '48 hours' order by criado_em limit coalesce((p ->> 'limite')::int, 30)) n
+   $$`,
+  // Bloco do Admin root: as últimas 50 e quantas de cada situação nos últimos 30 dias.
+  `create or replace function notificacoes_painel(p jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'ultimas', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'evento', n.evento, 'origem', n.origem, 'nome', n.nome,
+                    'telefone', n.telefone, 'modelo', n.modelo, 'status', n.status, 'erro', n.erro, 'tentativas', n.tentativas,
+                    'criadoEm', n.criado_em, 'atualizadoEm', n.atualizado_em) order by n.criado_em desc)
+                  from (select * from notificacoes where casa = p ->> 'casa' order by criado_em desc limit 50) n), '[]'::jsonb),
+       'contagem', coalesce((select jsonb_object_agg(s.status, s.n) from (select status, count(*) as n from notificacoes
+                    where casa = p ->> 'casa' and criado_em > now() - interval '30 days' group by status) s), '{}'::jsonb),
+       'bloqueados', (select count(*) from notificacoes_bloqueio where casa = p ->> 'casa'))
+   $$`,
 ];

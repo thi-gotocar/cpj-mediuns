@@ -21,6 +21,8 @@
 // Oráculo (veja api/_lib/oraculo.js): GET ?lista=oraculo e POST { acao: 'oraculo', op, ... }; qualquer pessoa logada.
 //          GET ?lista=oraculo-ics&chave=… — a agenda para o calendário do celular, sem sessão (a chave do link é a senha).
 // ASAAS (veja api/_lib/asaas.js): webhook sem sessão, com token, em POST ?webhook=asaas; aba ASAAS (root e quem tem a aba no perfil) em GET ?lista=asaas e POST { acao: 'asaas', op, ... }.
+// WhatsApp (veja api/_lib/whatsapp.js e avisosCobranca.js): os webhooks do ASAAS também mandam os avisos de cobrança;
+//          GET/POST ?webhook=meta[&casa=] (sem sessão: verify token e assinatura da Meta); GET ?cron=lembretes (cron diário, CRON_SECRET).
 // Quem não administra as oferendas vê as publicadas (e doa nelas) e as bloqueadas (sem os itens).
 // O grupo Oferenda (oferendas:ver) vê o mesmo, mas não doa: o admin é quem atribui.
 //                doarPor { itemId, pessoaId | chave, quantidade }  — doação de outra pessoa (0 = exclui)
@@ -40,6 +42,8 @@ import { respostaEbook, respostaEbookAdmin, acaoEbook } from '../_lib/ebook.js';
 import { galeria } from '../_lib/galeria.js';
 import { consultaThi } from '../_lib/thi.js';
 import { avisarAmaciPago } from '../_lib/amaciExtra.js';
+import { webhookMeta } from '../_lib/whatsapp.js';
+import { avisoDoWebhook, cronLembretes } from '../_lib/avisosCobranca.js';
 
 const STATUS = ['rascunho', 'aguardando', 'publicado', 'encerrado'];
 // abas: as sub-abas, quando já vieram junto (a leitura da aba busca as duas em paralelo).
@@ -116,6 +120,8 @@ async function respostaGeral(req) {
 
 export default rota({
   GET: async (req, res) => {
+    if (req.query.webhook === 'meta') return webhookMeta(req, res);
+    if (req.query.cron === 'lembretes') return cronLembretes(req);
     if (req.query.lista === 'iemanja') return respostaIemanja(await exigir(req));
     if (req.query.lista === 'guias') return respostaGuias(await exigir(req));
     // Doação pelo bloco da fila na Geral: qualquer pessoa logada (sem senha e sem a aba Compras).
@@ -142,8 +148,19 @@ export default rota({
   },
   POST: async (req, res) => {
     // Conta A: a cobrança do Oráculo ou do amaci extra paga avisa quem administra (notificação no aparelho).
-    if (req.query.webhook === 'asaas') { const r = await webhookAsaas(req); await avisarPagos(); await avisarAmaciPago(); return r; }
-    if (req.query.webhook === 'asaas2') return webhookAsaas(req, 'B');   // conta B: Pix dos itens de doação
+    // O aviso pelo WhatsApp só é chamado com ele ligado (a resposta do banco já diz): desligado, nenhum pedido a mais.
+    if (req.query.webhook === 'asaas') {
+      const r = await webhookAsaas(req);
+      await avisarPagos(); await avisarAmaciPago();
+      if (r.whatsapp) await avisoDoWebhook(req, 'A');
+      return { ok: true };
+    }
+    if (req.query.webhook === 'asaas2') {   // conta B: mensalidades e Pix dos itens de doação
+      const r = await webhookAsaas(req, 'B');
+      if (r.whatsapp) await avisoDoWebhook(req, 'B');
+      return { ok: true };
+    }
+    if (req.query.webhook === 'meta') return webhookMeta(req, res);
     const b = corpo(req);
     if (b.acao === 'iemanja') return acaoIemanja(await exigir(req), b);
     if (b.acao === 'guias') return acaoGuias(await exigir(req), b);

@@ -352,8 +352,9 @@ export async function webhookAsaas(req, conta = 'A') {
     const real = await chamarAsaas(pref, 'GET', `/payments/${encodeURIComponent(paymentId)}`, null, 5000);
     p.conferido = { status: real.status, valor: Number(real.value) };
   }
-  await db.rpc('asaas_evento_processar', p);
-  return { ok: true };
+  // whatsapp: se a casa manda avisos pelo WhatsApp (vem na mesma ida ao banco; só a rota usa, não vai para o ASAAS).
+  const r = await db.rpc('asaas_evento_webhook', { ...p, casa: typeof req.query?.casa === 'string' ? req.query.casa : 'cpj' });
+  return { ok: true, whatsapp: r?.whatsapp === true };
 }
 
 // ---------- aba ASAAS (root e quem tem a aba no perfil, como o Admin financeiro) ----------

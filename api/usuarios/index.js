@@ -2,6 +2,7 @@
 // GET  /api/usuarios?lista=perfis   perfis e o que cada um vê/edita por aba
 // GET  /api/usuarios?lista=senhas   pessoas da corrente e se têm senha (PIN)
 // GET  /api/usuarios?lista=tudo     { usuarios, perfis, senhas } numa chamada só (abertura da aba Admin root)
+// GET  /api/usuarios?lista=whatsapp configuração e últimas mensagens do WhatsApp (Meta) da casa (api/_lib/whatsapp.js)
 // GET  /api/usuarios?lista=visitas  quem entrou em cada aba nos últimos 7 dias: [{ chave, aba, dia, nome, grupo, vezes, ultima }]
 // POST /api/usuarios   { papel, pessoaId }  põe uma pessoa da corrente num perfil (ela entra pelo login da corrente)
 //                      { acao: 'perfil', chave?, nome, abas }  cria ou edita um perfil → perfis
@@ -9,6 +10,7 @@
 //                      { acao: 'pin', pessoaId, senha | limpar: true }  troca ou limpa a senha (PIN) de uma pessoa → senhas
 //                      { acao: 'pinAluno', alunoId, senha }    troca a senha de um aluno
 //                      { acao: 'config', config }              Configurações da casa (shared/config.js) → config completa
+//                      { acao: 'whatsapp', op: 'salvar' | 'teste' | 'reenviar', ... }  WhatsApp (Meta) → como o GET
 //                      { acao: 'regras', regras }              Regras da casa (shared/config.js REGRAS_PADRAO) → config completa
 import { rota, corpo, validarId, HttpError } from '../_lib/http.js';
 import { exigir } from '../_lib/sessao.js';
@@ -16,6 +18,7 @@ import { db } from '../_lib/db.js';
 import { gerarHash, SENHA_MINIMA } from '../_lib/senhas.js';
 import { papelValido } from '../_lib/perfis.js';
 import { PERFIS_SISTEMA, PIN_NOVO, PIN_NOVO_MSG, normalizarAbas } from '../../shared/permissoes.js';
+import { respostaWhatsapp, acaoWhatsapp, casaDe } from '../_lib/whatsapp.js';
 import { CAMPOS_CONFIG, configCasa, LIMITES_REGRAS, SEGUNDO_CAMBONE } from '../../shared/config.js';
 
 // Senha que o root define (6 a 8 números) ou '' para limpar.
@@ -81,7 +84,8 @@ async function acaoPerfil(b) {
 
 export default rota({
   GET: async (req) => {
-    await exigir(req, 'usuarios:gerenciar');
+    const eu = await exigir(req, 'usuarios:gerenciar');
+    if (req.query.lista === 'whatsapp') return respostaWhatsapp(casaDe(eu));
     if (req.query.lista === 'tudo') {
       const [usuarios, perfis, senhas] = await Promise.all([db.rpc('usuarios_listar'), db.rpc('perfis_config'), db.rpc('senhas_listar')]);
       return { usuarios: semVersao(usuarios), perfis, senhas };
@@ -92,8 +96,9 @@ export default rota({
     return semVersao(await db.rpc('usuarios_listar'));
   },
   POST: async (req) => {
-    await exigir(req, 'usuarios:gerenciar');
+    const eu = await exigir(req, 'usuarios:gerenciar');
     const b = corpo(req);
+    if (b.acao === 'whatsapp') return acaoWhatsapp(casaDe(eu), b);
     if (b.acao === 'perfil' || b.acao === 'excluirPerfil') return acaoPerfil(b);
     if (b.acao === 'config') return configCasa(await db.rpc('config_casa_salvar', { config: validarConfig(b.config) }));
     if (b.acao === 'regras') return configCasa(await db.rpc('regras_casa_salvar', { regras: await validarRegras(b.regras) }));

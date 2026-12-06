@@ -798,3 +798,19 @@ export async function acaoEbookAdmin(op, dados = {}) {
     return r;
   } catch (e) { toast(e.message); return null; } finally { avisar(); }
 }
+
+// ---------- WhatsApp (Meta), bloco do Admin root ----------
+// estado.whatsapp: { casa, config, temToken, tokenFim, temAppSecret, segredosOk, cronOk, asaas, painel } (undefined = não carregou).
+export async function carregarWhatsapp() {
+  try { estado.whatsapp = await api('GET', '/usuarios?lista=whatsapp'); } catch (e) { toast(e.message); estado.whatsapp ||= { erro: e.message }; }
+  avisar();
+}
+// op 'salvar' | 'teste' | 'reenviar'. A resposta é o bloco inteiro (com { teste } ou { reenviadas }). Erro: null.
+export async function acaoWhatsapp(op, dados = {}) {
+  try {
+    const r = await api('POST', '/usuarios', { acao: 'whatsapp', op, ...dados });
+    estado.whatsapp = r;
+    avisar();
+    return r;
+  } catch (e) { toast(e.message); avisar(); return null; }
+}
