@@ -420,7 +420,7 @@ Estado atual das regras da casa e do app. Código: `shared/regras.js` (e demais 
 
 ### Festa de Iemanjá: visão do admin root
 
-- Na sub-aba Iemanjá, para o root o bloco da festa já começa aberto, com o bloco **Admin root** no topo.
+- Na sub-aba Iemanjá, para o root o bloco da festa também começa minimizado; aberto, tem o bloco **Admin root** no topo.
 - Quadrados **Pagamento parcial**, **Pagamento total** e **Pagamento Mata**: quantas cobranças **pagas** há em cada link (inclusive de quem está fora do cadastro); tocar abre a lista.
 - Quadrados de pessoas: **Mata: já pagou tudo**, **Devem parcial** (pagou a Mata e não pagou o resto), **Devem total** (não pagou nada; pago em dinheiro não deve) e **Mata: estornados**; cada lista separada pelos grupos do cadastro, com as cobranças e **Enviar esta lista**. Devem só entra quem está no cadastro. Eles substituem, para o root, os quadrados "Oferenda: …".
 - Avisa quem **pagou mais de uma vez no mesmo link** (o link do ASAAS não bloqueia; estorno é feito no ASAAS) e quem foi **ligado só pelo nome** (também marcado na lista de pagos); só pessoas do cadastro.

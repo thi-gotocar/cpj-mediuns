@@ -13,10 +13,10 @@ const R = (v) => reais(centavos(v));
 const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 
-// aberto: bloco aberto em cada lugar (minimizado, na sub-aba Iemanjá, só com o status da pessoa e o botão de pagar; para o
-// root, na sub-aba, começa aberto: null = não tocou); festaSel: grupo → quadradinho aberto; festaCfg: Período e descrições aberto
+// aberto: bloco aberto em cada lugar (começa minimizado; na sub-aba Iemanjá, só com o status da pessoa e o botão de pagar);
+// festaSel: grupo → quadradinho aberto; festaCfg: Período e descrições aberto
 // festaSinal: lista aberta do quadrado da Oferenda Mata ('pagos', 'estornados' ou null); festaDin: Pagos em dinheiro aberto
-const ui = { aberto: { financeiro: false, iemanja: null }, festaSel: {}, festaCfg: false, festaSinal: null, festaDin: false, rootSel: null, porGrupo: false };   // rootSel e porGrupo: visão do root na sub-aba Iemanjá
+const ui = { aberto: { financeiro: false, iemanja: false }, festaSel: {}, festaCfg: false, festaSinal: null, festaDin: false, rootSel: null, porGrupo: false };   // rootSel e porGrupo: visão do root na sub-aba Iemanjá
 // fluxo: Mapa do fluxo (só o root): aberto, dados do servidor, etapa aberta e se está carregando.
 const fluxo = { aberto: false, dados: null, sel: null, carregando: false, erro: '' };
 export function limpar() { ui.aberto.financeiro = false; ui.festaSel = {}; ui.festaCfg = false; ui.festaSinal = null; ui.festaDin = false; ui.rootSel = null; ui.porGrupo = false; fluxo.aberto = false; fluxo.dados = null; fluxo.sel = null; fluxo.erro = ''; }
@@ -247,8 +247,6 @@ function rootFesta(F, { todas, listas, textoSinal, rotGrupo, porNome, consultado
     ${aviso ? '' : nota(consultado)}</div>`;
 }
 
-const abertoEm = (onde, F) => ui.aberto[onde] ?? (onde === 'iemanja' && !!F?.root);
-
 // onde: 'financeiro' (bloco ADMIN FINANCEIRO, com o interruptor e o Período e descrições) ou 'iemanja' (sub-aba Iemanjá das
 // Oferendas, para todos). Quem não é admin recebe do servidor só nome, grupo, turma e situação.
 export function cardFesta(onde) {
@@ -265,7 +263,7 @@ export function cardFesta(onde) {
   if (F.erro) return `<div class="${card}"><div class="grp-h">${titulo}</div><p class="erro">${esc(F.erro)}</p><button class="btn" data-act="festaatualizar">Tentar de novo</button></div>`;
   // Desligada: quem não é admin vê só o botão de pagar (se houver); o admin vê o aviso (e, no Financeiro, o interruptor).
   if (F.desligado && !F.admin) return fin || !pagarFesta(F) ? '' : `<div class="${card}"><div class="grp-h">${titulo}</div>${pagarFesta(F)}</div>`;
-  const aberto = abertoEm(onde, F);
+  const aberto = ui.aberto[onde];
   const root = !fin && !!F.root;
   const dobra = (resumo) => `<button class="grp-h dobra" data-act="festadobrar" data-onde="${onde}" aria-expanded="${aberto}">${titulo}
     <span class="count">${resumo} <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>`;
@@ -362,7 +360,7 @@ export function cardFestaGeral() {
 }
 
 export const cliques = {
-  festadobrar(el) { const o = el.dataset.onde; ui.aberto[o] = !abertoEm(o, estado.festa); avisar(); },
+  festadobrar(el) { const o = el.dataset.onde; ui.aberto[o] = !ui.aberto[o]; avisar(); },
   festaporgrupo() { ui.porGrupo = !ui.porGrupo; avisar(); },
   festaquadro(el) { const g = el.dataset.g; ui.festaSel[g] = ui.festaSel[g] === el.dataset.k ? null : el.dataset.k; avisar(); },
   // O admin lê o ASAAS na hora; os outros recebem a leitura guardada (vale 10 min).
