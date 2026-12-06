@@ -69,8 +69,8 @@ async function buscarNoAsaas(k, porHash) {
 }
 
 // soCache: a abertura do app (/auth/inicio) não espera o ASAAS; com a leitura vencida, devolve null e o app busca
-// pela rota própria, que lê o ASAAS.
-export async function atrasos(eu, atualizar, { soCache = false } = {}) {
+// pela rota própria, que lê o ASAAS. lido: o atrasos_ler que já veio no lote da abertura (uma ida a menos ao banco).
+export async function atrasos(eu, atualizar, { soCache = false, lido = null } = {}) {
   if (eu.grupo && eu.grupo !== 'alunos') throw new HttpError(403, 'Este acesso não tem pagamentos.');
   // Visão de todos (ADMIN FINANCEIRO): quem vê a aba ASAAS (root e Admin financeiro).
   const root = pode(eu, 'asaas:ver');
@@ -80,7 +80,7 @@ export async function atrasos(eu, atualizar, { soCache = false } = {}) {
   // No "Ver como" quem olha é o root: mostra o que a pessoa veria depois de criar a senha.
   const semSenha = !root && (eu.papel === 'corrente' || eu.grupo === 'alunos') && !eu.temSenha;
   if (semSenha && !eu.verComo) return { configurado: true, contas, root, semSenha: true, atrasos: [] };
-  let s = await db.rpc('atrasos_ler');
+  let s = lido || await db.rpc('atrasos_ler');
   let erro;
   const idade = s.atualizadoEm ? Date.now() - Date.parse(s.atualizadoEm) : Infinity;
   const forcar = !!atualizar && (root || idade > INTERVALO_PESSOA_MS);

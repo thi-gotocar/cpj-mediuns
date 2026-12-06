@@ -3673,6 +3673,9 @@ test('v168: a fila na aba Geral tem o interruptor Visível para todos, só do ro
   assert.deepEqual((await api('GET', '/api/giras?lista=filaGeral', ADMIN)).json, { ativa: false });
   assert.equal((await publico()).blocoGeral, false);
   assert.equal((await api('GET', '/api/giras?lista=filaGeral', USER)).status, 403);
+  // Também no lote dos blocos da Geral (parte fila), com a mesma recusa para quem não é root.
+  assert.deepEqual((await api('GET', '/api/oferendas?lista=geral&partes=fila', ADMIN)).json.fila, { ativa: false });
+  assert.equal((await api('GET', '/api/oferendas?lista=geral&partes=fila', USER)).json.fila.status, 403);
   assert.equal((await api('POST', '/api/giras', USER, { acao: 'filaGeral', ativa: true })).status, 403);
   assert.equal((await api('POST', '/api/giras', ADMIN, { acao: 'filaGeral', ativa: 'sim' })).status, 400);
   assert.deepEqual((await api('POST', '/api/giras', ADMIN, { acao: 'filaGeral', ativa: true })).json, { ativa: true });
@@ -3701,6 +3704,10 @@ test('v169: Vou ao amaci — só a corrente marca, até o dia; todos da corrente
   assert.deepEqual(visto.pessoas.map((p) => p.nome), ['Vai Ao Amaci']);
   assert.equal(visto.eu, false);
   assert.equal((await ler(ADMIN)).json.podeMarcar, false, 'o root vê a lista');
+  // O lote dos blocos da Geral (parte amaci:<id>) responde igual à rota própria, um evento ou vários num pedido só.
+  const lote = (await api('GET', '/api/oferendas?lista=geral&partes=' + encodeURIComponent('amaci:' + ev.id) + ',fila', OLHA)).json;
+  assert.deepEqual(lote['amaci:' + ev.id], visto);
+  assert.equal(lote.fila.status, 403, 'uma parte recusada não derruba a outra');
   assert.equal(sql(`select count(*) from amaci_presencas where evento_id = '${ev.id}'`), '0', 'não é presença de aluno');
   const nao = (await marcar(VAI, false)).json;
   assert.deepEqual(nao.pessoas, []);

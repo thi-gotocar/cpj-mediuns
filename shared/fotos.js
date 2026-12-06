@@ -4,6 +4,10 @@
 // (ver .env.example) e troque para true.
 export const FOTOS_ATIVA = false;
 
+// Galeria da semana (aba Geral): quantas fotos cada pessoa pode ter ao mesmo tempo (o banco confere de novo:
+// diario_foto_salvar). Fica aqui, e não no shared/diario.js, para a abertura não baixar o Diário inteiro por causa dela.
+export const GALERIA_POR_PESSOA = 2;
+
 export const FOTO_LADO = 1600;        // maior lado da foto, em pixels
 export const MINI_LADO = 400;         // maior lado da miniatura da grade
 export const FOTO_QUALIDADE = 0.82;   // JPEG

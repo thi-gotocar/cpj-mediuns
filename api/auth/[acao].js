@@ -204,10 +204,12 @@ async function listasDoGrupo(eu) {
 
 // Blocos da aba Geral (relatos e atrasos) que vinham em pedidos à parte logo depois da abertura: vão juntos nela.
 // undefined = não veio (sem acesso, falhou ou a leitura do ASAAS venceu) e o app busca pela rota própria.
-function blocosGeral(u) {
+// lidos: conduta_ativa, condutas_listar e atrasos_ler já vieram no lote da sessão (antes eram até 3 idas ao banco em fila).
+function blocosGeral(u, lidos = {}) {
   return Promise.all([
-    u.grupo ? undefined : opcional(condutas(u)),
-    u.grupo && u.grupo !== 'alunos' ? undefined : opcional(atrasos(u, false, { soCache: true })).then((a) => a ?? undefined),
+    u.grupo ? undefined : opcional(condutas(u, lidos.condutas ?? undefined, lidos.condutaAtiva ?? undefined)),
+    u.grupo && u.grupo !== 'alunos' ? undefined
+      : opcional(atrasos(u, false, { soCache: true, lido: lidos.atrasos || null })).then((a) => a ?? undefined),
   ]);
 }
 
@@ -251,12 +253,18 @@ const acoes = {
     // Corrente e usuários: a sessão, as listas (inicio_dados) e, na abertura, "a Transparência / o Diário estão
     // visíveis?" (e o Oráculo) vão numa ida só ao banco. Ao voltar ao app, ?versao= é a que ele já tem: sem mudança, só { versao, semMudanca }.
     // Aluno: a sessão e a versão dos dados dele (aluno_versao) nessa ida; as listas vêm depois (listasDoGrupo), só se mudou.
-    const [u, d, transparencia, diarioPub, oraculoPub, ebook] = await exigirComLeitura(req, null, ({ pessoaId, usuarioId, alunoId }) => (alunoId ? [{ funcao: 'aluno_versao' }] : [
-      { funcao: 'inicio_dados', p: { versao: atualizar ? String(req.query.versao || '') : '', me: !atualizar, parcial: !!req.query.parcial,
-        pessoaId: pessoaId || '', usuarioId: usuarioId || '' } },
-      ...(atualizar ? [] : [{ funcao: 'transparencia_publicada' }, { funcao: 'diario_publicada' }, { funcao: 'oraculo_publicado' },
-        { funcao: 'ebook_me', p: { chave: pessoaId ? 'p:' + pessoaId : 'u:' + usuarioId } }]),
-    ]), { soLeitura: false });
+    // Na abertura, os blocos da Geral (relatos da Conduta e a leitura guardada dos atrasos) também vão nessa ida.
+    const [u, d, ...mais] = await exigirComLeitura(req, null, ({ pessoaId, usuarioId, alunoId }) => (alunoId
+      ? [{ funcao: 'aluno_versao' }, ...(atualizar ? [] : [{ funcao: 'atrasos_ler' }])]
+      : [
+        { funcao: 'inicio_dados', p: { versao: atualizar ? String(req.query.versao || '') : '', me: !atualizar, parcial: !!req.query.parcial,
+          pessoaId: pessoaId || '', usuarioId: usuarioId || '' } },
+        ...(atualizar ? [] : [{ funcao: 'transparencia_publicada' }, { funcao: 'diario_publicada' }, { funcao: 'oraculo_publicado' },
+          { funcao: 'ebook_me', p: { chave: pessoaId ? 'p:' + pessoaId : 'u:' + usuarioId } },
+          { funcao: 'conduta_ativa' }, { funcao: 'condutas_listar' }, { funcao: 'atrasos_ler' }]),
+      ]), { soLeitura: false });
+    const [transparencia, diarioPub, oraculoPub, ebook, condutaAtiva, condutasLidas, atrasosLidos] = u.grupo ? [] : mais;
+    const lidos = u.grupo ? { atrasos: mais[0] } : { condutaAtiva, condutas: condutasLidas, atrasos: atrasosLidos };
     // ?visitas=gira,ervas: abas abertas desde o último pedido, que pegam carona aqui em vez de um pedido só para isso
     // (cada pedido avulso acordava o banco). Falha não atrapalha a abertura; vai junto com o resto.
     const visitas = registrarVisitas(u, req.query.visitas);
@@ -268,7 +276,7 @@ const acoes = {
         if (versao && String(req.query.versao || '') === versao) { await visitas; return { versao, semMudanca: true }; }
         return { versao, ...(await Promise.all([listasDoGrupo(u), visitas]))[0] };
       }
-      const [listas, me, [, atrasosAluno]] = await Promise.all([listasDoGrupo(u), dadosDoMe(u), blocosGeral(u), visitas]);
+      const [listas, me, [, atrasosAluno]] = await Promise.all([listasDoGrupo(u), dadosDoMe(u), blocosGeral(u, lidos), visitas]);
       return { me, versao, ...listas, atrasos: atrasosAluno };
     }
     const { listas, extras } = await listasIniciais(u, d);
@@ -276,7 +284,7 @@ const acoes = {
       await visitas;
       return listas;
     }
-    const [[conduta, atrasosEu]] = await Promise.all([blocosGeral(u), visitas]);
+    const [[conduta, atrasosEu]] = await Promise.all([blocosGeral(u, lidos), visitas]);
     return { me: await dadosDoMe(u, extras && { ...extras, transparenciaPublicada: !!transparencia, diarioPublicada: !!diarioPub, oraculoPublicado: !!oraculoPub, ebook }), ...listas,
       conduta, atrasos: atrasosEu };
   },

@@ -40,6 +40,7 @@ import { respostaOraculo, acaoOraculo, avisarPagos, agendaIcs } from '../_lib/or
 import { respostaConvites, acaoConvites } from '../_lib/convites.js';
 import { respostaEbook, respostaEbookAdmin, acaoEbook } from '../_lib/ebook.js';
 import { galeria } from '../_lib/galeria.js';
+import { amaciVou } from '../_lib/amaciVou.js';
 import { consultaThi } from '../_lib/thi.js';
 import { avisarAmaciPago } from '../_lib/amaciExtra.js';
 import { webhookMeta } from '../_lib/whatsapp.js';
@@ -102,7 +103,13 @@ async function respostaOferendas(eu, oferendas, abas, total, anteriores) {
 // Blocos da aba Geral (Seus compromissos, eventos e vitrine das Compras), que eram três pedidos logo depois da abertura:
 // vão num só, com uma conferência da sessão. ?partes=oferendas,convites,guias diz quais o app quer; cada parte responde
 // como a rota própria, e a que falha (sem permissão, sub-aba oculta) volta { erro } sem derrubar as outras.
-const PARTES_GERAL = { convites: respostaConvites, guias: respostaGuias, galeria, festa: (eu) => festaIemanja(eu, { geral: '1' }) };
+// fila: o interruptor do bloco da fila (só o root; antes GET /api/giras?lista=filaGeral). amaci:<id>: o "Vou ao amaci"
+// de cada evento na tela (antes um GET /api/giras?lista=amaciVou por evento).
+async function filaGeral(eu) {
+  if (!pode(eu, 'usuarios:gerenciar')) throw new HttpError(403, 'Seu perfil não tem permissão para isso.');
+  return { ativa: await db.rpc('fila_bloco_geral') };
+}
+const PARTES_GERAL = { convites: respostaConvites, guias: respostaGuias, galeria, festa: (eu) => festaIemanja(eu, { geral: '1' }), fila: filaGeral };
 async function respostaGeral(req) {
   const partes = new Set(String(req.query.partes || '').split(','));
   const [eu, ...leitura] = await exigirComLeitura(req, null, () => (partes.has('oferendas') ? leiturasOferendas(false) : []));
@@ -111,11 +118,14 @@ async function respostaGeral(req) {
     if (r.status >= 500) console.error('[oferendas/geral]', nome, e);
     return r;
   }) : undefined);
+  const amacis = [...partes].filter((n) => /^amaci:[\w-]+$/.test(n)).slice(0, 5);
   const [oferendas, ...outras] = await Promise.all([
     parte('oferendas', () => respostaOferendas(eu, ...leitura, false)),
     ...Object.entries(PARTES_GERAL).map(([nome, fn]) => parte(nome, () => fn(eu))),
+    ...amacis.map((nome) => parte(nome, () => amaciVou(eu, nome.slice(6)))),
   ]);
-  return { oferendas, ...Object.fromEntries(Object.keys(PARTES_GERAL).map((nome, i) => [nome, outras[i]])) };
+  const nomes = [...Object.keys(PARTES_GERAL), ...amacis];
+  return { oferendas, ...Object.fromEntries(nomes.map((nome, i) => [nome, outras[i]])) };
 }
 
 export default rota({

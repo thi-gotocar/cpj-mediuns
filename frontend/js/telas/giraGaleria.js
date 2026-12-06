@@ -3,7 +3,7 @@
 // qualquer uma. Fica entre Eventos e Orações, só para a corrente, os alunos e o root (veGaleria).
 import { estado, avisar, veGaleria, carregarGaleria, acaoGaleria } from '../estado.js';
 import { esc, toast } from '../util.js';
-import { GALERIA_POR_PESSOA } from '/shared/diario.js';
+import { GALERIA_POR_PESSOA } from '/shared/fotos.js';
 import { abrirImagem, reduzirJpeg, base64 } from '../foto.js';
 
 // novo: foto escolhida (base64), descrição e envio; zoom: foto aberta em tela cheia.

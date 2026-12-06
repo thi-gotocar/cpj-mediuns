@@ -18,7 +18,7 @@ import { blocoAusPrevia, avisoEntidade, contagemPresentes } from './giraInformac
 import { duplasAbertas, botaoDobrar, acoesSorteio, tituloSorteio, confirmaSorteio, confirmaRemenajo, titDobra } from './giraEscala.js';
 import { cardConduta, cliquesConduta, mudancasConduta } from './giraConduta.js';
 import { cardFilaGeral, cardFilaCorrente, cardDoacaoVitrine, cliquesFilaGeral } from './giraFilaGeral.js';
-import { cardFestaGeral } from './festaIemanja.js';
+import { cardFestaGeral } from './festaGeral.js';
 import { cardAtrasos, cliquesAtrasos } from './giraAtrasos.js';
 import { cardGaleria, cliquesGaleria, mudancasGaleria } from './giraGaleria.js';
 export { digitarGaleria } from './giraGaleria.js';

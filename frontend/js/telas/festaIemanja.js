@@ -342,23 +342,6 @@ export function cardFesta(onde) {
 // Sub-aba Iemanjá, quem edita o ASAAS: o bloco aparece também na aba Geral (só para quem deve, com o botão de pagar).
 const swGeral = (F) => (F.podeEditar ? `<label class="of-sw"><input type="checkbox" role="switch" data-act="festageral" ${F.geral ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Mostrar na aba Geral</b> <span class="muted">— só para quem deve, com o botão de pagar</span></label>` : '');
 
-// Aba Geral (com o interruptor ligado): uma linha no jeito das doações, só para quem está no cadastro e ainda deve
-// (não gerou, gerou e não pagou, ou falta a diferença do sinal), com o botão que abre a fatura ou o link de pagar.
-const GERAL_SIT = { sem: 'Você ainda não pagou', pendente: 'Cobrança gerada, falta pagar', diferenca: 'Falta pagar a diferença' };
-export function cardFestaGeral() {
-  if (estado.me?.consulente || estado.me?.grupoOferenda) return '';
-  const F = estado.festa;
-  if (F === null) { estado.festa = undefined; carregarFesta(false, true); return ''; }
-  const M = F?.minha;
-  if (!F || F.erro || F.desligado || !F.geral || !M || !GERAL_SIT[M.situacao]) return '';
-  const fatura = (M.faturas || [])[0];
-  const alvo = fatura ? { link: fatura.link, valor: fatura.valor } : M.situacao === 'diferenca' ? M.desconto : F.pagar;
-  if (!alvo?.link) return '';
-  return `<ul class="vt-lista vt-doa" aria-label="Festa de Iemanjá"><li><div class="vt-l"><span class="vt-foto vt-sem"><span aria-hidden="true">🌊</span></span>
-      <span class="vt-txt"><small class="vt-grupo">${GERAL_SIT[M.situacao]}</small><span class="vt-nome">Festa de Iemanjá${alvo.valor ? ' · ' + R(alvo.valor) : ''}</span></span>
-      <a class="btn primary small vt-bt" href="${esc(alvo.link)}" target="_blank" rel="noopener" style="text-decoration:none">Pagar</a></div></li></ul>`;
-}
-
 export const cliques = {
   festadobrar(el) { const o = el.dataset.onde; ui.aberto[o] = !ui.aberto[o]; avisar(); },
   festaporgrupo() { ui.porGrupo = !ui.porGrupo; avisar(); },

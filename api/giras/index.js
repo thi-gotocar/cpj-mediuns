@@ -49,6 +49,7 @@ import { eventosDe, linkEventos, eventosIcs } from '../_lib/eventos.js';
 import { ACOES_FOTOS, exigirFotosAtiva, fotosEstado, acaoFoto } from '../_lib/fotos.js';
 import { importar } from '../_lib/importar.js';
 import { tarefas, acaoTarefas } from '../_lib/tarefas.js';
+import { amaciVou, respostasAmaci } from '../_lib/amaciVou.js';
 import { pode } from '../../shared/permissoes.js';
 import { OPCOES_GIRA, LINHA_LABEL, LINHAS_ESCOLHA, linhaDaEntidade, giraEspecial, compactarRetratos } from '../../shared/regras.js';
 
@@ -77,12 +78,6 @@ function validarApelidos(lista) {
 }
 
 // Vou ao amaci: quem vai, quem não vai e a resposta de quem pediu (null = ainda não respondeu).
-function respostasAmaci(lista, pessoaId) {
-  const so = (vou) => lista.filter((x) => x.vou === vou).map(({ pessoaId: id, nome }) => ({ pessoaId: id, nome }));
-  const minha = pessoaId ? lista.find((x) => x.pessoaId === pessoaId) : null;
-  return { pessoas: so(true), nao: so(false), eu: !!minha?.vou, resposta: minha ? (minha.vou ? 'vou' : 'nao') : null, podeMarcar: !!pessoaId };
-}
-
 export default rota({
   GET: async (req, res) => {
     if (req.query.lista === 'entidades') {
@@ -113,10 +108,7 @@ export default rota({
       return condutas(eu);
     }
     // Amaci: quem da corrente vai (aviso, não é a presença dos alunos). Todos da corrente veem a lista.
-    if (req.query.lista === 'amaciVou') {
-      const eu = await exigir(req, 'giras:ler');
-      return respostasAmaci(await db.rpc('amaci_vou_listar', { eventoId: validarId(req.query.evento, 'Amaci') }), eu.pessoaId);
-    }
+    if (req.query.lista === 'amaciVou') return amaciVou(await exigir(req, 'giras:ler'), req.query.evento);
     if (req.query.lista === 'tarefas') {
       await exigir(req, 'giras:ler');
       return tarefas(req.query);

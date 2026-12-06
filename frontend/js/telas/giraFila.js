@@ -3,7 +3,7 @@
 // Abre e fecha a entrada pelo QR, ajusta o limite do atendimento, chama de 10 em 10 por tipo (Preferencial, Atendimento,
 // Passe), emite senha no balcão e marca cada senha (Chamar, OK, Chamar de novo, Ausente). Atualiza sozinho de tempos em tempos (outros celulares no painel).
 
-import { estado, pode, prefs, carregarFila, acaoFila, avisar } from '../estado.js';
+import { estado, pode, prefs, carregarFila, acaoFila, avisar, pedirNaGeral } from '../estado.js';
 import { esc, hoje, toast } from '../util.js';
 import { api } from '../api.js';
 import { TIPOS_FILA, rotuloSenha, CHAMAR_LOTE } from '/shared/fila.js';
@@ -191,7 +191,7 @@ function cardBlocoGeral() {
   if (!pode('usuarios:gerenciar')) return '';
   if (estado.filaBlocoGeral === undefined && !lendoBlocoGeral) {
     lendoBlocoGeral = true;
-    api('GET', '/giras?lista=filaGeral').then((r) => { estado.filaBlocoGeral = !!r.ativa; }, (e) => { toast(e.message); })
+    pedirNaGeral('fila').then((r) => { estado.filaBlocoGeral = !!r.ativa; }, (e) => { toast(e.message); })
       .finally(() => { lendoBlocoGeral = false; avisar(); });
   }
   const on = !!estado.filaBlocoGeral;

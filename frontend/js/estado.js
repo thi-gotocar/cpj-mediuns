@@ -712,19 +712,21 @@ export function carregarOferendas({ naGeral = false } = {}) {
 // ---------- blocos da aba Geral ----------
 // Seus compromissos, os eventos, a vitrine das Compras, a Galeria e a Festa de Iemanjá pedem os dados no mesmo desenho: o que for pedido nele vai num
 // GET /oferendas?lista=geral só (uma função e uma conferência da sessão, em vez de três). Cada parte cumpre ou falha
-// como a rota própria; sozinha (ou no modo demonstração), vai pela rota própria.
-const ROTAS_GERAL = { oferendas: '/oferendas', convites: '/oferendas?lista=convites', guias: '/oferendas?lista=guias', galeria: '/pessoas?lista=galeria', festa: '/oferendas?lista=festaIemanja&geral=1' };
+// como a rota própria; sozinha (ou no modo demonstração), vai pela rota própria. Também entram o interruptor da fila
+// (fila, só o root) e o "Vou ao amaci" de cada evento (amaci:<id>), que eram pedidos à parte na abertura.
+const ROTAS_GERAL = { oferendas: '/oferendas', convites: '/oferendas?lista=convites', guias: '/oferendas?lista=guias', galeria: '/pessoas?lista=galeria', festa: '/oferendas?lista=festaIemanja&geral=1', fila: '/giras?lista=filaGeral' };
+const rotaGeral = (parte) => (parte.startsWith('amaci:') ? `/giras?lista=amaciVou&evento=${encodeURIComponent(parte.slice(6))}` : ROTAS_GERAL[parte]);
 let geralJuntos = null;
 export function pedirNaGeral(parte) {
-  if (emDemo()) return api('GET', ROTAS_GERAL[parte]);
+  if (emDemo()) return api('GET', rotaGeral(parte));
   if (!geralJuntos) {
     const lote = geralJuntos = {};
     queueMicrotask(async () => {
       geralJuntos = null;
       const nomes = Object.keys(lote);
-      if (nomes.length === 1) { api('GET', ROTAS_GERAL[nomes[0]]).then(lote[nomes[0]].ok, lote[nomes[0]].falha); return; }
+      if (nomes.length === 1) { api('GET', rotaGeral(nomes[0])).then(lote[nomes[0]].ok, lote[nomes[0]].falha); return; }
       try {
-        const r = await api('GET', '/oferendas?lista=geral&partes=' + nomes.join(','));
+        const r = await api('GET', '/oferendas?lista=geral&partes=' + nomes.map(encodeURIComponent).join(','));
         for (const n of nomes) {
           const v = r[n];
           if (v && !v.erro) lote[n].ok(v);

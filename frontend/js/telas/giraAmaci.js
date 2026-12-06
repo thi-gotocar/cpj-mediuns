@@ -2,7 +2,7 @@
 // Corrente: ✓ (vou) / ✕ (não vou) até o dia e os totais, que abrem a lista de quem vai (começa fechada). Lido do
 // servidor quando aparece. Alunos: os amacis da turma, com a presença por localização no dia (a mesma da aba Amaci).
 
-import { estado, avisar, visaoAtiva } from '../estado.js';
+import { estado, avisar, visaoAtiva, pedirNaGeral } from '../estado.js';
 import { esc, hoje, pd, toast } from '../util.js';
 import { api } from '../api.js';
 import { emDemo } from '../auth.js';
@@ -15,7 +15,7 @@ const guardar = (id, r) => { estado.amaciVou = { ...(estado.amaciVou || {}), [id
 function ler(id) {
   if (lendo.has(id)) return;
   lendo.add(id);
-  api('GET', `/giras?lista=amaciVou&evento=${id}`)
+  pedirNaGeral('amaci:' + id)
     .then((r) => guardar(id, r), () => guardar(id, { pessoas: [], nao: [], resposta: null, podeMarcar: false, erro: true }))
     .finally(() => { lendo.delete(id); avisar(); });
 }

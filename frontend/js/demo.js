@@ -9,7 +9,8 @@ import { TIPOS_EVENTO } from '/shared/eventos.js';
 import { calcularPedidos } from '/shared/ervas.js';
 import { normalizarPerfil, contagemPerfis, pessoasPorOrixaCabeca } from '/shared/perfil.js';
 import { pctItens } from '/shared/iemanja.js';
-import { normalizarDia, GALERIA_POR_PESSOA } from '/shared/diario.js';
+import { normalizarDia } from '/shared/diario.js';
+import { GALERIA_POR_PESSOA } from '/shared/fotos.js';
 
 import { DEMO_EMAIL, AVISO_DEMO } from './auth.js';
 import { criarCompras } from './demoCompras.js';
