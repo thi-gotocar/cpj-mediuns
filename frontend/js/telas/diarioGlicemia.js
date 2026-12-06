@@ -165,6 +165,7 @@ export function telaGlicemia(ui) {
       ${painelHipo(d)}
       <div class="di-chips"><button type="button" class="di-chip" data-act="diglicrem" aria-pressed="${!!d.remedio}">💊 Tomei os remédios</button></div>
       ${config()?.insulina || d.insulina ? painelInsulina(d) : ''}
+      <button type="button" class="btn link small di-gl-parar" data-act="diglicparar">Parar de acompanhar (os registros ficam)</button>
     </div>`;
   }
 
@@ -371,10 +372,17 @@ export function telaGlicemia(ui) {
     diglic() {
       if (!ativo()) gl.form = ui.cuid === 'glic' && gl.form === 'ativar' ? null : 'ativar';
       ui.cuid = ui.cuid === 'glic' ? null : 'glic';
-      avisar();
-      if (ui.cuid) document.getElementById('di-glV')?.focus({ preventScroll: true });   // ainda no toque: o teclado abre
+      avisar();   // sem foco no campo: o teclado só abre quando a pessoa toca nele
     },
-    diglicform(el) { gl.form = el.dataset.v || null; avisar(); },
+    diglicform(el) {
+      // Cancelar a ativação fecha o bloco e esquece o que foi escolhido.
+      if (!el.dataset.v && gl.form === 'ativar') {
+        ui.cuid = null;
+        tirarRasc(ui.dia, 'glTipo', 'glIns', 'glAlvoMin', 'glAlvoMax', 'glJejumMin', 'glJejumMax', 'glAltura');
+      }
+      gl.form = el.dataset.v || null;
+      avisar();
+    },
     diglicparar() {
       gl.form = null;
       ui.cuid = null;
