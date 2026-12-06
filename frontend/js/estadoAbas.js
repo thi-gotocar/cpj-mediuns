@@ -36,7 +36,7 @@ export async function salvarRecadoCorrente(recado) {
   } catch (e) { toast(e.message); return false; }
 }
 
-// Bloco Admin da aba Gira: o dia da semana das giras; a resposta é a config da casa inteira.
+// Regras da casa (Admin root): o dia da semana das giras; a resposta é a config da casa inteira.
 export async function salvarDiaGira(dia) {
   try {
     definirConfig(await api('POST', '/giras', { acao: 'diaGira', dia }));

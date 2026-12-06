@@ -8,8 +8,8 @@ export const CONFIG_PADRAO = {
   saudacao: '*Bom dia corrente* ✨',
   saudacao2: '_Boa semana para nós_',
   encerramento: 'Contamos com vocês. Axé! 🙏',
-  // Dia da semana das giras (0 = domingo … 6 = sábado). Não é campo das Configurações da casa: o admin da Gira marca no
-  // bloco Admin do fim da aba Gira, e o servidor guarda à parte (sistema.dia_gira).
+  // Dia da semana das giras (0 = domingo … 6 = sábado). Não é campo das Configurações da casa: o root marca nas
+  // Regras da casa (Admin root), e o servidor guarda à parte (sistema.dia_gira).
   diaGira: '3',
   // Recado para a corrente: um só, no topo da aba Gira em todos os dias (quem edita a Gira escreve; sistema.recado_corrente).
   recado: '',

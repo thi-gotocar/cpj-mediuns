@@ -270,7 +270,7 @@ export function montarNova(ctx) {
   const faixa = faixaSemana(g, ctx.marcas, ctx.calendario);
   if (semGira) {
     return `<section class="panel gn">${blocoRecado()}${faixa}<div class="gn-cab"><span class="gn-data">${esc(maiuscula(dLong(g.data)))}</span>${extrasDoDia(g.data, null)}</div>
-      <button class="btn primary btn-grande" data-act="criargira">＋ Adicionar evento</button>${ctx.ausPrevia || ''}${ctx.ano || ''}${ctx.adminGira || ''}</section>`;
+      <button class="btn primary btn-grande" data-act="criargira">＋ Adicionar evento</button>${ctx.ausPrevia || ''}${ctx.ano || ''}</section>`;
   }
   const { existe, editar, encerrada } = ctx;
   let corpo = '';
@@ -278,9 +278,8 @@ export function montarNova(ctx) {
   else if (encerrada) corpo = ctx.encerradaQuadro + daCorrente(ctx);
   else corpo = (editar ? conducao(ctx) : '') + daCorrente(ctx);
   // O bloco do ano (Atendimentos, sua presença, orixá de cabeça) vai no fim: os mesmos dados da Gira antiga.
-  // Por último, o bloco Admin (dia da semana das giras), só para quem edita a Gira.
   // O recado para a corrente é o primeiro bloco da aba.
-  return `<section class="panel gn">${blocoRecado()}${faixa}${cabecalho(ctx)}${corpo}${ctx.ano || ''}${ctx.adminGira || ''}</section>`;
+  return `<section class="panel gn">${blocoRecado()}${faixa}${cabecalho(ctx)}${corpo}${ctx.ano || ''}</section>`;
 }
 
 export const cliquesNova = {

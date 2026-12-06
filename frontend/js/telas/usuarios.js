@@ -3,7 +3,7 @@
 // do card 📅 Eventos da aba Geral.
 
 import { SEM_CADASTRO, ABAS, ABAS_CONSULENTE, ABAS_ALUNO, PERFIS_SISTEMA, PIN_NOVO, PIN_NOVO_MSG, normalizarAbas } from '/shared/permissoes.js';
-import { estado, pessoasOrd, carregarAlunos, carregarUsuarios, carregarVisitas, carregarPerfil, criarUsuario, atualizarUsuario, excluirUsuario, atualizarPessoa, acaoUsuarios, salvarApelidosEntidade, salvarConfigCasa, salvarRegrasCasa, carregarWhatsapp, acaoWhatsapp, avisar } from '../estado.js';
+import { estado, pessoasOrd, carregarAlunos, carregarUsuarios, carregarVisitas, carregarPerfil, criarUsuario, atualizarUsuario, excluirUsuario, atualizarPessoa, acaoUsuarios, salvarApelidosEntidade, salvarConfigCasa, salvarRegrasCasa, salvarDiaGira, carregarWhatsapp, acaoWhatsapp, avisar } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
 import { ICONE_WHATS } from './giraComum.js';
 import { ABAS_VISITA, TODAS_ABAS, VISITAS_DIAS, agruparVisitas, diasVisitas, rotuloAba, textoVisitas } from '/shared/visitas.js';
@@ -12,7 +12,7 @@ import { api } from '../api.js';
 import { renderAjustesPerfil, formSenha } from './perfil.js';
 import { corpoBackup, cliquesBackup } from './historico.js';
 import { LINHA_LABEL, LINHAS_ESCOLHA } from '/shared/regras.js';
-import { CAMPOS_CONFIG, config, SEGUNDO_CAMBONE, LIMITES_REGRAS } from '/shared/config.js';
+import { CAMPOS_CONFIG, config, diaDaGira, DIAS_SEMANA, SEGUNDO_CAMBONE, LIMITES_REGRAS } from '/shared/config.js';
 
 const secao = (titulo) => `<h3 class="root-secao">${titulo}</h3>`;
 const paraBusca = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('pt-BR');
@@ -369,8 +369,10 @@ function cardRegras() {
   const numeros = (min, max, atual) => Array.from({ length: max - min + 1 }, (_, i) => min + i)
     .map((n) => `<option value="${n}" ${n === atual ? 'selected' : ''}>${n}</option>`).join('');
   return `<div class="card adm root">${cabRoot('regras', '⚖️ Regras da casa')}${!abertosRoot.has('regras') ? '' : `
-    <p class="muted" style="margin:0;font-size:.85rem">Valem no próximo sorteio ou Remanejar faltas. A escala já sorteada não muda.</p>
+    <p class="muted" style="margin:0;font-size:.85rem">As da escala valem no próximo sorteio ou Remanejar faltas. A escala já sorteada não muda.</p>
     <form id="f-regras" class="cfg-form" autocomplete="off">
+      <label class="field">Dia da semana das giras<select name="diaGira">${DIAS_SEMANA.map((t, i) => `<option value="${i}" ${i === diaDaGira() ? 'selected' : ''}>${t}</option>`).join('')}</select>
+        <small class="muted">Nesse dia, a aba Gira tem a Ausência antecipada, com ou sem evento na agenda.</small></label>
       <label class="field">Mínimo de pessoas no Suporte<select name="suporteMinimo">${numeros(sMin, sMax, r.suporteMinimo)}</select>
         <small class="muted">Faltando gente no Suporte, cambones que sobram vão para lá antes do 2º cambone. Com 0, ninguém vai obrigado.</small></label>
       <label class="field">Máximo de pessoas no Suporte<select name="suporteMaximo"><option value="0" ${!r.suporteMaximo ? 'selected' : ''}>Sem limite</option>${numeros(1, LIMITES_REGRAS.suporteMaximo[1], r.suporteMaximo)}</select>
@@ -393,7 +395,11 @@ export async function salvarRegras(form) {
   if (regras.suporteMaximo && regras.suporteMaximo < regras.suporteMinimo) { toast('O máximo no Suporte não pode ser menor que o mínimo.'); return; }
   const maior = Math.max(0, ...estado.pessoas.map((p) => Number(p.limpeza) || 0));
   if (regras.turmasLimpeza < maior) { toast(`Há gente na turma ${maior} da limpeza. Mude a turma dessas pessoas antes de diminuir.`); return; }
-  if (await salvarRegrasCasa(regras)) toast('Regras salvas.');
+  // O dia das giras é gravado à parte (sistema.dia_gira), só quando muda. Lido antes: salvar as regras redesenha o formulário.
+  const dia = Number(form.elements.diaGira.value);
+  if (!(await salvarRegrasCasa(regras))) return;
+  if (dia !== diaDaGira() && !(await salvarDiaGira(dia))) return;
+  toast('Regras salvas.');
 }
 
 function cardBackup() {

@@ -3728,7 +3728,7 @@ test('v169: Vou ao amaci — só a corrente marca, até o dia; todos da corrente
   }
 });
 
-test('v173: dia da semana das giras — quem edita a Gira marca; vem na config e o Salvar do root não apaga', async () => {
+test('v173: dia da semana das giras — só o root marca; vem na config e o Salvar do root não apaga', async () => {
   const inicio = async (tok) => (await api('GET', '/api/auth/inicio', tok)).json.config;
   assert.equal((await inicio(ADMIN)).diaGira, '3', 'começa na quarta');
   assert.equal((await api('POST', '/api/giras', USER, { acao: 'diaGira', dia: 6 })).status, 403);

@@ -3074,10 +3074,6 @@ button.am-vou-tg{text-decoration:underline dotted;text-underline-offset:3px}
 .er-pago-n{min-width:0;overflow-wrap:anywhere}
 .er-pago.ok{background:var(--ok-soft);border-color:transparent}
 .er-pago.ok .er-pago-n{color:var(--ok)}
-.gn-admin{display:grid;gap:8px}
-.gn-admin select{min-height:40px}
-.gn-admin h3{margin:0}
-.gn-admin-nota{margin:0;font-size:.85rem}
 
 /* Aba Geral (layout): o bloco da gira é o destaque; os outros ficam quietos. Sem faixa colorida decorativa (a cor
    fica só onde quer dizer algo: pendência em amarelo, admin em dourado, a gira em azul) e as listas dentro dos blocos

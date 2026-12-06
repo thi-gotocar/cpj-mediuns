@@ -33,7 +33,7 @@
 //                  { acao: 'fotoEnviar', albumId, foto, miniatura (JPEG em base64), largura, altura }  → { ok }
 //                  { acao: 'fotoExcluir', id } (a própria foto, ou qualquer uma para admin) · { acao: 'fotoExcluirAlbum', id } (admin)  → fotos
 // POST /api/giras  { acao: 'recadoCorrente', recado }  recado para a corrente, o mesmo em todos os dias (quem edita a Gira) → config da casa
-// POST /api/giras  { acao: 'diaGira', dia: 0 a 6 }  dia da semana das giras (quem edita a Gira) → config da casa
+// POST /api/giras  { acao: 'diaGira', dia: 0 a 6 }  dia da semana das giras (só o root) → config da casa
 // POST /api/giras  { acao: 'importar', pessoas, giras }  restaurar backup (dados:importar; api/_lib/importar.js) → { pessoasCriadas, pessoasNoArquivo, giras }
 //                  (o app anterior chama POST /api/importar: o vercel.json reescreve para ?acao=importar)
 import { rota, corpo, validarData, validarId, HttpError, hojeBR } from '../_lib/http.js';
@@ -156,9 +156,9 @@ export default rota({
       if (recado.length > 300) throw new HttpError(400, 'O recado pode ter até 300 letras.');
       return db.rpc('recado_corrente_salvar', { recado });
     }
-    // Bloco Admin da aba Gira: o dia da semana das giras (0 a 6) → a config da casa (shared/config.js diaGira).
+    // Regras da casa (Admin root): o dia da semana das giras (0 a 6) → a config da casa (shared/config.js diaGira).
     if (b.acao === 'diaGira') {
-      await exigir(req, 'giras:editar');
+      await exigir(req, 'usuarios:gerenciar');
       const dia = Number(b.dia);
       if (!Number.isInteger(dia) || dia < 0 || dia > 6) throw new HttpError(400, 'Dia da semana inválido.');
       return db.rpc('dia_gira_salvar', { dia: String(dia) });
