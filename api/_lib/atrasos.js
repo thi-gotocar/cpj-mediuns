@@ -55,8 +55,9 @@ async function buscarNoAsaas(k, porHash, ate) {
   const hoje = hojeBR();
   const [vencidas, pendentes] = await Promise.all([
     listar(CONTAS[k], 'status=OVERDUE'),
+    // Desde ontem: as que vencem hoje não vinham pedindo a partir de hoje. Quem corta pela data é atrasos(), na saída.
     // O aviso é extra: se a leitura das pendentes falhar, as vencidas continuam atualizadas.
-    listar(CONTAS[k], `status=PENDING&${encodeURIComponent('dueDate[ge]')}=${hoje}&${encodeURIComponent('dueDate[le]')}=${somarDias(hoje, DIAS_A_VENCER)}`)
+    listar(CONTAS[k], `status=PENDING&${encodeURIComponent('dueDate[ge]')}=${somarDias(hoje, -1)}&${encodeURIComponent('dueDate[le]')}=${somarDias(hoje, DIAS_A_VENCER)}`)
       .catch((e) => { console.error('[atrasos] pendentes da conta', k, e.message); return []; }),
   ]);
   const clientes = await clientesAsaas(k, vencidas.map((c) => c.customer));

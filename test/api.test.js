@@ -2954,11 +2954,13 @@ test('pagamentos em atraso (conta B do ASAAS): cada um os seus pelo CPF, o root 
     assert.equal(ana.configurado, true);
     assert.deepEqual(ana.atrasos, [{ id: 'pay_ana', conta: 'B', valor: 120, vencimento: '2026-10-10', descricao: 'Mensalidade outubro', link: 'https://www.asaas.com/i/pay_ana' }],
       'a pessoa vê só a sua, sem nome nem telefone');
-    // A vencer: só a própria, fora da lista de atrasos; a consulta ao ASAAS vai de hoje a 5 dias.
+    // A vencer: só a própria, fora da lista de atrasos; a consulta ao ASAAS vai de ontem a 5 dias.
     assert.deepEqual(ana.aVencer, [{ id: 'pay_vai', conta: 'B', valor: 120, vencimento: em5, descricao: 'Mensalidade nova', link: 'https://www.asaas.com/i/pay_vai' }]);
-    assert.ok(falso.pedidos.some(([, c]) => decodeURIComponent(c).includes(`status=PENDING&dueDate[ge]=${hojeBR()}&dueDate[le]=${em5}`)));
+    assert.ok(falso.pedidos.some(([, c]) => decodeURIComponent(c).includes(`status=PENDING&dueDate[ge]=${somarDias(hojeBR(), -1)}&dueDate[le]=${em5}`)));
     assert.deepEqual((await ler(tBia)).json.aVencer, [], 'quem não tem cobrança não vê a dos outros');
     assert.deepEqual((await ler(ADMIN)).json.aVencer.map((a) => [a.id, a.nome, a.ligado]), [['pay_vai', 'Atraso Ana', true], ['pay_vai_ext', 'Fulano Externo', false]], 'o root vê todas, com as sem ligação');
+    sql(`update asaas2_atrasos set vencimento = '${hojeBR()}' where id = 'pay_vai'`);
+    assert.deepEqual((await ler(tAna)).json.aVencer.map((a) => a.id), ['pay_vai'], 'a que vence hoje aparece');
     sql("update asaas2_atrasos set vencimento = current_date - 3 where id = 'pay_vai'");
     assert.deepEqual((await ler(tAna)).json.aVencer, [], 'a leitura guardada que já passou do dia não aparece');
     assert.ok(falso.pedidos.every(([, , chave]) => chave === 'chave-b'), 'usa a chave da conta B');
