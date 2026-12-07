@@ -172,6 +172,11 @@ body.modo-cartaz{background:#fff;color:#111;color-scheme:light}
   @keyframes tv-l-nova{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--cor) 70%,transparent)}100%{box-shadow:0 0 0 24px transparent}}
   @keyframes tv-l-pisca{0%,45%{background:#d32f2f;box-shadow:0 0 0 6px #ff4d55}100%{background:color-mix(in srgb,#ff4d55 22%,var(--surface));box-shadow:0 0 0 0 transparent}}
 }
+/* Assinatura da plataforma: o resto da tela é da casa. */
+.feito-firmo{display:flex;align-items:center;gap:6px;width:max-content;margin:0 auto;padding:8px 12px 14px;font-size:.75rem;color:var(--muted);text-decoration:none}
+.feito-firmo b{color:var(--ink)}
+.feito-firmo svg{width:18px;height:18px;flex:none}
+.modo-tv .feito-firmo,.modo-cartaz .feito-firmo{display:none}
 /* Logado: Para mim / Para outra pessoa */
 .fp-para{border:0;margin:0;padding:0;display:grid;gap:8px;min-width:0}
 .fp-para legend{font:700 1.15rem var(--f-display);margin-bottom:8px;padding:0}

@@ -771,6 +771,10 @@ button.eu-avatar{cursor:zoom-in}
 .versao-app[hidden]{display:none}
 .atualizar-app{background:none;border:0;padding:6px 2px;color:var(--accent);font:inherit;font-size:.72rem;text-decoration:underline;cursor:pointer}
 .atualizar-app:disabled{color:var(--muted);text-decoration:none;cursor:default}
+/* Assinatura da plataforma: o resto da tela é da casa. */
+.feito-firmo{display:flex;align-items:center;gap:6px;width:max-content;margin:-18px auto 0;padding:8px 12px 14px;font-size:.75rem;color:var(--muted);text-decoration:none}
+.feito-firmo b{color:var(--ink)}
+.feito-firmo svg{width:18px;height:18px;flex:none}
 .vis-topo{display:flex;align-items:flex-end;gap:6px}
 .vis-topo .field{min-width:0}
 .vis-wa,.vis-atual{min-height:44px;flex:none}
