@@ -7,7 +7,7 @@
 import { estado, pode, carregarAsaas, acaoAsaas, avisar } from '../estado.js';
 import { esc, toast } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
-import { cardAtrasos, cliquesAtrasos } from './giraAtrasos.js';
+import { cardAtrasos, cardAVencer, cliquesAtrasos } from './giraAtrasos.js';
 import { cardBusca, cardCredito, cardEventos, cliques as cliquesAsaas, mudancas as mudancasAsaas, limpar as limparAsaas } from './asaas.js';
 
 const R = (v) => reais(centavos(v));
@@ -79,7 +79,7 @@ function cardLinks() {
 export function render() {
   const A = estado.asaas;
   const asaas = A && !A.erro ? cardBusca() + cardCredito(A) + cardEventos(A) : '';
-  return `<section class="panel">${cardAtrasos({ financeiro: true })}${cardLinks()}${asaas}</section>`;
+  return `<section class="panel">${cardAtrasos({ financeiro: true })}${cardAVencer({ financeiro: true })}${cardLinks()}${asaas}</section>`;
 }
 
 export const cliques = {

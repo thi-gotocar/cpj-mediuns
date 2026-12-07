@@ -17,7 +17,7 @@
 //   (a tela avisa que a pessoa ainda não vê o bloco).
 //   Root: todas, com nome e telefone para o lembrete.
 //   aVencer: as cobranças pendentes da própria pessoa que vencem de hoje até daqui a DIAS_A_VENCER dias (mesmos campos e a
-//   mesma regra da senha). Não são atraso: não entram em atrasos, e na visão de todos a lista vem vazia.
+//   mesma regra da senha). Não são atraso: não entram em atrasos. Root: todas, com nome, telefone e ligado.
 //
 // Variáveis (só no servidor): ASAAS2_API_KEY e ASAAS2_API_URL (conta B) · ASAAS_API_KEY e ASAAS_API_URL (conta A).
 // Sem a URL, usa o sandbox.
@@ -123,6 +123,6 @@ export async function atrasos(eu, atualizar, { soCache = false, lido = null } = 
     .map(({ id, conta, valor, vencimento, descricao, link }) => ({ id, conta, valor, vencimento, descricao, link }));
   const itens = root ? s.itens : minhas(s.itens);
   // A leitura guardada pode ser de ontem: a data confere de novo aqui.
-  const aVencer = root ? [] : minhas(s.aVencer || []).filter((i) => i.vencimento >= hojeBR());
+  const aVencer = (root ? s.aVencer || [] : minhas(s.aVencer || [])).filter((i) => i.vencimento >= hojeBR());
   return { configurado: true, contas, root, atualizadoEm: s.atualizadoEm, ...(erro ? { erro } : {}), ...(semSenha ? { verComoSemSenha: true } : {}), atrasos: itens, aVencer };
 }

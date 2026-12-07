@@ -31,7 +31,7 @@ function lembrete(a) {
   if (tel.length < 10) return '';
   const nome = String(a.nome || '').split(/\s+/)[0];
   const txt = `Olá${nome ? ', ' + nome : ''}! Passando para lembrar do pagamento em aberto: ${a.descricao || 'cobrança'} — ${R(a.valor)}`
-    + `${a.vencimento ? `, vencido em ${dShort(a.vencimento)}` : ''}.${a.link ? ` Para pagar: ${a.link}` : ''}`;
+    + `${a.vencimento ? `, ${a.vencimento < hoje() ? 'vencido em' : 'com vencimento em'} ${dShort(a.vencimento)}` : ''}.${a.link ? ` Para pagar: ${a.link}` : ''}`;
   return `<a class="btn small wa-bt" href="https://wa.me/55${tel}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener noreferrer" aria-label="Lembrete no WhatsApp para ${esc(a.nome)}"><span class="wa-ico" aria-hidden="true">${ICONE_WHATS}</span></a>`;
 }
 
@@ -112,6 +112,8 @@ function quadrosGrupos(lista) {
   return `<div class="pf-of-totais at-quads">${quads}</div>${lista2}`;
 }
 
+const lidoEm = (A) => (A.atualizadoEm ? 'lido em ' + new Date(A.atualizadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(', ', ' às ') : 'ainda não lido');
+
 // financeiro: na aba Financeiro, só a lista de todos (ADMIN FINANCEIRO); na Geral, só a da própria pessoa.
 export function cardAtrasos({ financeiro = false } = {}) {
   if (financeiro !== ehRoot() || !moduloLigado('asaas')) return '';
@@ -132,10 +134,9 @@ export function cardAtrasos({ financeiro = false } = {}) {
     return `<div class="card adm adm-financeiro">${titulo}<p class="muted" style="margin:0">Nenhuma conta do ASAAS está conectada (variáveis <code>ASAAS_API_KEY</code> e <code>ASAAS2_API_KEY</code> na Vercel).</p></div>`;
   }
   const total = lista.reduce((s, a) => s + Number(a.valor || 0), 0);
-  const quando = A.atualizadoEm ? new Date(A.atualizadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(', ', ' às ') : '';
   const corpo = root ? quadrosGrupos(lista) + blocoRoot(A, lista, 'pessoa', '👤', 'Por nome') + blocoRoot(A, lista, 'desc', '🧾', 'Por descrição')
     : `<div class="at-lista">${lista.map((a) => linha(a, root)).join('')}</div>`;
-  const rodape = root ? `<div class="at-rodape"><span class="muted">${lista.length ? `Total ${R(total)} · ` : ''}${quando ? `lido em ${quando}` : 'ainda não lido'}</span>
+  const rodape = root ? `<div class="at-rodape"><span class="muted">${lista.length ? `Total ${R(total)} · ` : ''}${lidoEm(A)}</span>
       <button class="btn small" data-act="atatualizar">↻ Atualizar</button></div>`
     : '<div class="at-rodape"><span></span><button class="btn small" data-act="atatualizar">↻ Atualizar</button></div>';
   return `<div class="card ${root ? 'adm adm-financeiro' : 'at-meu'}">${titulo}${A.erro ? `<p class="muted at-erro">${esc(A.erro)}</p>` : ''}
@@ -143,16 +144,29 @@ export function cardAtrasos({ financeiro = false } = {}) {
     ${root ? '' : '<p class="muted" style="margin:0;font-size:.85rem">Toque em Pagar para abrir o Pix ou o boleto. Já pagou? Toque em Atualizar.</p>'}${corpo}${rodape}</div>`;
 }
 
-// Cobranças da própria pessoa que ainda vão vencer (o servidor manda as dos próximos dias). Só na aba Geral; quem vê a
-// lista de todos (ADMIN FINANCEIRO) não vê, como no bloco do atraso.
+// Cobranças que ainda vão vencer (o servidor manda as dos próximos dias): na aba Geral, as da própria pessoa; na
+// Financeiro, as de todos (ADMIN FINANCEIRO), minimizada, com o selo de quem está sem ligação (não vê o aviso).
+let vencerMinimizado = true;
 const aVencerEm = (venc) => {
   const d = Math.round((pd(venc) - pd(hoje())) / 86400000);
   return `${d <= 0 ? 'Vence hoje' : d === 1 ? 'Vence amanhã' : `Vence em ${d} dias`} · ${dShort(venc)}`;
 };
-export function cardAVencer() {
+export function cardAVencer({ financeiro = false } = {}) {
   const A = estado.atrasos;
   const lista = A?.aVencer || [];
-  if (ehRoot() || !moduloLigado('asaas') || A?.root || !lista.length) return '';
+  if (financeiro !== ehRoot() || !moduloLigado('asaas') || !A || !!A.root !== financeiro) return '';
+  if (financeiro) {
+    if (!A.configurado) return '';
+    const titulo = `<button class="grp-h dobra" data-act="atvdobrar" aria-expanded="${!vencerMinimizado}" aria-label="Pgto a vencer: ${vencerMinimizado ? 'expandir' : 'minimizar'}"><h2 class="at-tit"><span aria-hidden="true">🗓️</span> Pgto a vencer</h2>
+        <span class="count">${lista.length} <span class="seta" aria-hidden="true">${vencerMinimizado ? '▸' : '▾'}</span></span></button>`;
+    if (vencerMinimizado) return `<div class="card adm adm-financeiro">${titulo}</div>`;
+    const total = lista.reduce((s, a) => s + Number(a.valor || 0), 0);
+    const corpo = lista.length ? `<div class="at-lista">${lista.map((a) => linha(a, true, true, true, aVencerEm)).join('')}</div>` : '<p class="muted" style="margin:0">Nenhuma cobrança vence nos próximos 5 dias.</p>';
+    return `<div class="card adm adm-financeiro at-vencer">${titulo}${A.erro ? `<p class="muted at-erro">${esc(A.erro)}</p>` : ''}
+      <p class="muted" style="margin:0;font-size:.85rem">Vencem de hoje a 5 dias. Quem está ligado pelo CPF vê o aviso na aba Geral; <b>sem ligação</b>, não.</p>${corpo}
+      <div class="at-rodape"><span class="muted">${lista.length ? `Total ${R(total)} · ` : ''}${lidoEm(A)}</span><button class="btn small" data-act="atatualizar">↻ Atualizar</button></div></div>`;
+  }
+  if (!lista.length) return '';
   return `<div class="card at-vencer"><div class="grp-h"><h2 class="at-tit"><span aria-hidden="true">🗓️</span> Pagamento a vencer</h2><span class="count">${lista.length}</span></div>
     ${A.verComoSemSenha ? '<p class="at-aviso">Esta pessoa ainda não criou a senha: ela não vê este bloco.</p>' : ''}
     <p class="muted" style="margin:0;font-size:.85rem">Toque em Pagar para abrir o Pix ou o boleto. Já pagou? Toque em Atualizar.</p>
@@ -163,6 +177,7 @@ export function cardAVencer() {
 export const cliquesAtrasos = {
   atgrupo(el) { grupoAberto = grupoAberto === el.dataset.g ? null : el.dataset.g; avisar(); },
   atatualizar() { carregarAtrasos({ atualizar: true }); },
+  atvdobrar() { vencerMinimizado = !vencerMinimizado; avisar(); },
   atdobrar() { minimizado = !minimizado; avisar(); },
   atbloco(el) { const k = el.dataset.k; if (blocosAbertos.has(k)) blocosAbertos.delete(k); else blocosAbertos.add(k); avisar(); },
   atpessoa(el) { const k = el.dataset.k; if (pessoasAbertas.has(k)) pessoasAbertas.delete(k); else pessoasAbertas.add(k); avisar(); },
