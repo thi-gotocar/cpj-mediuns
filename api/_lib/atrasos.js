@@ -16,7 +16,8 @@
 //   descricao, link), e só com a senha criada. No "Ver como" do root, a lista vem mesmo sem a senha, com verComoSemSenha
 //   (a tela avisa que a pessoa ainda não vê o bloco).
 //   Root: todas, com nome e telefone para o lembrete.
-//   aVencer: as cobranças pendentes da própria pessoa que vencem de hoje até daqui a DIAS_A_VENCER dias (mesmos campos e a
+//   aVencer: as cobranças pendentes da própria pessoa que vencem até daqui a DIAS_A_VENCER dias, mais as vencidas há até
+//   DIAS_TOLERANCIA dias que o ASAAS ainda dá como pendentes (fim de semana, feriado) (mesmos campos e a
 //   mesma regra da senha). Não são atraso: não entram em atrasos. Root: todas, com nome, telefone e ligado.
 //
 // Variáveis (só no servidor): ASAAS2_API_KEY e ASAAS2_API_URL (conta B) · ASAAS_API_KEY e ASAAS_API_URL (conta A).
@@ -34,6 +35,9 @@ const VALIDADE_MS = 10 * 60 * 1000;
 const INTERVALO_PESSOA_MS = 60 * 1000;
 const MAX_COBRANCAS = 1000;
 export const DIAS_A_VENCER = 5;
+// A que vence no fim de semana ou feriado continua PENDING no ASAAS até o próximo dia útil: ainda não é atraso, mas não
+// pode sumir dos dois blocos.
+const DIAS_TOLERANCIA = 5;
 const TEMPO_CLIENTES_MS = 8000;   // os clientes das pendentes não podem estourar os 15 s da função
 
 const ligada = (k) => !!process.env[CONTAS[k] + '_API_KEY'];
@@ -51,27 +55,14 @@ async function listar(CONTA, filtro) {
   return cobrancas;
 }
 
-// TEMPORÁRIO: as que vencem hoje não aparecem no A vencer. Só contagens (sem nome, valor nem id) no log da Vercel, e só no
-// Atualizar do root: o que o ASAAS tem hoje por situação, o que a leitura trouxe e o que saiu do banco, por dia.
-const contar = (lista, f) => JSON.stringify(lista.reduce((o, x) => { const c = f(x); o[c] = (o[c] || 0) + 1; return o; }, {}));
-async function diagnosticar(k) {
-  const hoje = hojeBR();
-  try {
-    const r = await chamarAsaas(CONTAS[k], 'GET', `/payments?${encodeURIComponent('dueDate[ge]')}=${hoje}&${encodeURIComponent('dueDate[le]')}=${hoje}&limit=100`, null, 4000);
-    console.log('[a-vencer] conta', k, 'ASAAS com vencimento', hoje, contar(r?.data || [], (c) => `${c.status}${c.deleted ? '+excluida' : ''}${c.externalReference ? '+ref' : ''}`));
-  } catch (e) { console.log('[a-vencer] conta', k, 'diagnóstico falhou', e.message); }
-}
-
-async function buscarNoAsaas(k, porHash, ate, diag) {
+async function buscarNoAsaas(k, porHash, ate) {
   const hoje = hojeBR();
   const [vencidas, pendentes] = await Promise.all([
     listar(CONTAS[k], 'status=OVERDUE'),
-    // Desde ontem: as que vencem hoje não vinham pedindo a partir de hoje. Quem corta pela data é atrasos(), na saída.
     // O aviso é extra: se a leitura das pendentes falhar, as vencidas continuam atualizadas.
-    listar(CONTAS[k], `status=PENDING&${encodeURIComponent('dueDate[ge]')}=${somarDias(hoje, -1)}&${encodeURIComponent('dueDate[le]')}=${somarDias(hoje, DIAS_A_VENCER)}`)
+    listar(CONTAS[k], `status=PENDING&${encodeURIComponent('dueDate[ge]')}=${somarDias(hoje, -DIAS_TOLERANCIA)}&${encodeURIComponent('dueDate[le]')}=${somarDias(hoje, DIAS_A_VENCER)}`)
       .catch((e) => { console.error('[atrasos] pendentes da conta', k, e.message); return []; }),
   ]);
-  if (diag) console.log('[a-vencer] conta', k, 'leitura', contar(pendentes, (c) => c.dueDate));
   const clientes = await clientesAsaas(k, vencidas.map((c) => c.customer));
   if (pendentes.length) (await clientesAsaas(k, pendentes.map((c) => c.customer), { ms: 4000, ate })).forEach((v, id) => clientes.set(id, v));
   return [...vencidas, ...pendentes].map((c) => {
@@ -122,7 +113,7 @@ export async function atrasos(eu, atualizar, { soCache = false, lido = null } = 
     const ate = Date.now() + TEMPO_CLIENTES_MS;
     for (const k of ['B', 'A'].filter((x) => contas[x])) {
       try {
-        await db.rpc('atrasos_salvar', { conta: k, itens: await buscarNoAsaas(k, porHash, ate, forcar && root) });
+        await db.rpc('atrasos_salvar', { conta: k, itens: await buscarNoAsaas(k, porHash, ate) });
       } catch (e) {
         console.error('[atrasos] leitura da conta', k, e.message);
         falhas.push({ k, e });
@@ -131,15 +122,11 @@ export async function atrasos(eu, atualizar, { soCache = false, lido = null } = 
     if (falhas.length && forcar && root && falhas.length === Object.values(contas).filter(Boolean).length) throw falhas[0].e;
     if (falhas.length) erro = `Não foi possível consultar ${falhas.length > 1 ? 'as contas' : `a conta ${falhas[0].k}`} do ASAAS agora; mostrando a última leitura.`;
     s = await db.rpc('atrasos_ler');
-    if (forcar && root) {
-      console.log('[a-vencer] banco', contar(s.aVencer || [], (i) => `${i.conta} ${i.vencimento}`));
-      if (Date.now() < ate) await Promise.all(Object.keys(contas).filter((k) => contas[k]).map(diagnosticar));
-    }
   }
   const minhas = (lista) => lista.filter((i) => (eu.pessoaId && i.pessoaId === eu.pessoaId) || (eu.alunoId && i.alunoId === eu.alunoId))
     .map(({ id, conta, valor, vencimento, descricao, link }) => ({ id, conta, valor, vencimento, descricao, link }));
   const itens = root ? s.itens : minhas(s.itens);
   // A leitura guardada pode ser de ontem: a data confere de novo aqui.
-  const aVencer = (root ? s.aVencer || [] : minhas(s.aVencer || [])).filter((i) => i.vencimento >= hojeBR());
+  const aVencer = (root ? s.aVencer || [] : minhas(s.aVencer || [])).filter((i) => i.vencimento >= somarDias(hojeBR(), -DIAS_TOLERANCIA));
   return { configurado: true, contas, root, atualizadoEm: s.atualizadoEm, ...(erro ? { erro } : {}), ...(semSenha ? { verComoSemSenha: true } : {}), atrasos: itens, aVencer };
 }

@@ -149,7 +149,9 @@ export function cardAtrasos({ financeiro = false } = {}) {
 let vencerMinimizado = true;
 const aVencerEm = (venc) => {
   const d = Math.round((pd(venc) - pd(hoje())) / 86400000);
-  return `${d <= 0 ? 'Vence hoje' : d === 1 ? 'Vence amanhã' : `Vence em ${d} dias`} · ${dShort(venc)}`;
+  // Venceu no fim de semana ou feriado e o ASAAS ainda dá como pendente.
+  if (d < 0) return `Venceu em ${dShort(venc)} · ainda dá para pagar`;
+  return `${d === 0 ? 'Vence hoje' : d === 1 ? 'Vence amanhã' : `Vence em ${d} dias`} · ${dShort(venc)}`;
 };
 export function cardAVencer({ financeiro = false } = {}) {
   const A = estado.atrasos;
@@ -161,9 +163,9 @@ export function cardAVencer({ financeiro = false } = {}) {
         <span class="count">${lista.length} <span class="seta" aria-hidden="true">${vencerMinimizado ? '▸' : '▾'}</span></span></button>`;
     if (vencerMinimizado) return `<div class="card adm adm-financeiro">${titulo}</div>`;
     const total = lista.reduce((s, a) => s + Number(a.valor || 0), 0);
-    const corpo = lista.length ? `<div class="at-lista">${lista.map((a) => linha(a, true, true, true, aVencerEm)).join('')}</div>` : '<p class="muted" style="margin:0">Nenhuma cobrança vence nos próximos 5 dias.</p>';
+    const corpo = lista.length ? `<div class="at-lista">${lista.map((a) => linha(a, true, true, true, aVencerEm)).join('')}</div>` : '<p class="muted" style="margin:0">Nenhuma cobrança a vencer nos próximos 5 dias.</p>';
     return `<div class="card adm adm-financeiro at-vencer">${titulo}${A.erro ? `<p class="muted at-erro">${esc(A.erro)}</p>` : ''}
-      <p class="muted" style="margin:0;font-size:.85rem">Vencem de hoje a 5 dias. Quem está ligado pelo CPF vê o aviso na aba Geral; <b>sem ligação</b>, não.</p>${corpo}
+      <p class="muted" style="margin:0;font-size:.85rem">Vencem em até 5 dias, mais as do fim de semana ou feriado que o ASAAS ainda dá como pendentes. Quem está ligado pelo CPF vê o aviso na aba Geral; <b>sem ligação</b>, não.</p>${corpo}
       <div class="at-rodape"><span class="muted">${lista.length ? `Total ${R(total)} · ` : ''}${lidoEm(A)}</span><button class="btn small" data-act="atatualizar">↻ Atualizar</button></div></div>`;
   }
   if (!lista.length) return '';
