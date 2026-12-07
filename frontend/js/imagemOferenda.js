@@ -88,7 +88,7 @@ function desenhar(ctx, of, pintar) {
       ctx.fillStyle = cor; ctx.beginPath(); ctx.arc(x + 6, y + 9, 6, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = C.muted; ctx.fillText(t, x + 18, y); x += 18 + ctx.measureText(t).width + 22;
     });
-    if (of.itens.every((i) => !i.entrega)) ctx.fillText('· entrega no dia do evento', x - 8, y);
+    if (!of.semEntrega && of.itens.every((i) => !i.entrega)) ctx.fillText('· entrega no dia do evento', x - 8, y);
   }
   y += 32;
   const LH = 40;
@@ -132,7 +132,7 @@ function desenhar(ctx, of, pintar) {
     const nome = cortar(ctx, i.nome, max - xt);
     ctx.fillText(nome, xt, meio - 11);
     xt += ctx.measureText(nome).width + 10;
-    const extra = [...(i.entrega ? [`entrega ${dataBR(i.entrega).slice(0, 5)}`] : []), ...(i.todos || i.doacoes.length ? [responsaveisItem(i, true)] : [])].join(' · ');
+    const extra = [...(i.entrega && !of.semEntrega ? [`entrega ${dataBR(i.entrega).slice(0, 5)}`] : []), ...(i.todos || i.doacoes.length ? [responsaveisItem(i, true)] : [])].join(' · ');
     fonte(400, 16); ctx.fillStyle = C.muted;
     if (extra && max - xt > 40) ctx.fillText(cortar(ctx, extra, max - xt), xt, meio - 9);
   }
@@ -283,7 +283,7 @@ function desenharResumo(ctx, r, pintar) {
     }
     let yy = y + 66 + pl.length * 20 + 10;
     yy += barra(yy, 'Pessoas que contribuíram', o.contribuiram, o.pessoas.length);
-    barra(yy, 'Itens entregues', o.entregues, o.itens);
+    barra(yy, 'Itens recebidos', o.entregues, o.itens);
     y += h + 12;
   });
   if (r.transportes.length) {

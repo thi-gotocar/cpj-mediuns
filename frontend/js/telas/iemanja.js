@@ -5,7 +5,7 @@ import { esc, toast, baixar, podeCompartilharImagem, compartilharImagem } from '
 import { ORIXAS } from '/shared/regras.js';
 import { NOMES_ENTIDADES, LISTA_CURIMBA, porListaIemanja, itensPendentes } from '/shared/iemanja.js';
 import { gerarImagemPessoas, gerarImagemOferenda, gerarImagemResumo } from '../imagemOferenda.js';
-import { dataBR, faixaPct, textoEntrega, qtdTxt, qtdAntes, situacao, arred, passoLevar, responsaveisItem } from '/shared/oferendas.js';
+import { dataBR, faixaPct, qtdTxt, qtdAntes, situacao, arred, passoLevar, responsaveisItem } from '/shared/oferendas.js';
 import { U, Dia, camposItem, listaItens, textoCompartilhar, blocoDetalhes, salvarDetalhes } from './oferendaComum.js';
 import { ICONE_WHATS } from './giraComum.js';
 import { cardFesta, enviar as enviarFesta, cliques as cliquesFesta, mudancas as mudancasFesta } from './festaIemanja.js';
@@ -30,7 +30,7 @@ const TODOS_GRUPO = 'Todos do grupo';
 const itensDe = (g) => g.itens.map((i) => (i.todos ? { ...i, todosRotulo: TODOS_GRUPO } : i));
 // A pessoa tem item no grupo: assumiu algum ou há item de todos.
 const temItemNo = (g, chave) => g.itens.some((i) => i.todos || i.doacoes.some((d) => d.chave === chave));
-const paraCompartilhar = (ev, g) => ({ id: g.id, titulo: `${ev.nome} · ${nomeGrupo(g)}`, data: ev.data, responsavel: g.responsavel, porMedium: false, itens: itensDe(g), categorias: categoriasDe(ev), detalhes: ev.detalhes || '' });
+const paraCompartilhar = (ev, g) => ({ id: g.id, titulo: `${ev.nome} · ${nomeGrupo(g)}`, data: ev.data, responsavel: g.responsavel, porMedium: false, itens: itensDe(g), categorias: categoriasDe(ev), detalhes: ev.detalhes || '', semEntrega: true });
 
 function opcoesNome(atual) {
   const op = (n) => `<option ${n === atual ? 'selected' : ''}>${esc(n)}</option>`;
@@ -110,9 +110,9 @@ function cardGrupo(ev, g, adm) {
   // Itens: começam minimizados; tocar no título abre e fecha.
   const ki = 'i:' + g.id;
   const itensAbertos = ui.abertos.has(ki);
-  const itens = `<div class="ofg-sec"><button class="iem-itens-bt" data-act="iemdobra" data-k="${ki}" aria-expanded="${itensAbertos}"><span><span aria-hidden="true">📦</span> Itens <span class="iem-itens-n">${g.itens.length}</span></span><span class="iem-itens-acao">${itensAbertos ? 'Fechar ▾' : 'Ver itens ▸'}</span></button>${!itensAbertos ? '' : g.itens.length ? listaItens(itensDe(g), { p: 'iem', eu: estado.iemanja.eu, admin: pode, ref: ev, podeDoar: !ev.encerradoEm && g.meu, opcoesDoador, categorias: categoriasDe(ev), chave: g.id, todosRotulo: TODOS_GRUPO, todosN: g.membros.length }) : '<p class="muted" style="margin:0">Nenhum item ainda.</p>'}</div>`;
+  const itens = `<div class="ofg-sec"><button class="iem-itens-bt" data-act="iemdobra" data-k="${ki}" aria-expanded="${itensAbertos}"><span><span aria-hidden="true">📦</span> Itens <span class="iem-itens-n">${g.itens.length}</span></span><span class="iem-itens-acao">${itensAbertos ? 'Fechar ▾' : 'Ver itens ▸'}</span></button>${!itensAbertos ? '' : g.itens.length ? listaItens(itensDe(g), { p: 'iem', eu: estado.iemanja.eu, admin: pode, ref: ev, semEntrega: true, podeDoar: !ev.encerradoEm && g.meu, opcoesDoador, categorias: categoriasDe(ev), chave: g.id, todosRotulo: TODOS_GRUPO, todosN: g.membros.length }) : '<p class="muted" style="margin:0">Nenhum item ainda.</p>'}</div>`;
   const novoItem = pode ? `<details class="of-novo"${U().novoItem === g.id ? ' open' : ''}><summary>+ Adicionar item</summary>
-      <form class="row" data-form="iemitem" data-of="${g.id}" autocomplete="off">${camposItem(ui.rascunho[g.id], categoriasDe(ev), TODOS_GRUPO)}<button class="btn primary" type="submit">Adicionar</button></form></details>` : '';
+      <form class="row" data-form="iemitem" data-of="${g.id}" autocomplete="off">${camposItem(ui.rascunho[g.id], categoriasDe(ev), TODOS_GRUPO, true)}<button class="btn primary" type="submit">Adicionar</button></form></details>` : '';
   // Os botões de WhatsApp (Lista de pessoas / Lista de itens) ficam em ⚙️ Configurações, escolhendo a oferenda.
   // Excluir grupo fica oculto por enquanto (a ação continua no servidor).
   return `<div class="card iem-grupo" id="iem-g-${g.id}">${cab}${edicao}${barra}${novoItem}${itens}${blocoPessoas(g, ev, adm)}</div>`;
@@ -221,7 +221,7 @@ export function compromisso() {
   return { data: ev.data, html: `<div class="of-meus-g"><span class="of-meus-data"><span class="eyebrow">${dataBR(ev.data)}</span><span class="ent">${esc(Dia(ev.data))}</span></span>
       <button class="btn link of-meus-tit" data-act="iemver" data-g="${g.id}">${esc(ev.nome)} ›</button>
       <div class="of-meus-med"><span><span class="muted">Grupo:</span> <b>${esc(nomeGrupo(g))}</b></span><span><span class="muted">Responsável:</span> <b>${g.responsavel ? esc(g.responsavel) : '—'}</b></span></div>
-      ${meus.length ? `<ul>${meus.map(({ i, q }) => `<li><b>${qtdAntes(q, i.unidade)}</b> ${esc(i.nome)} <span class="muted">· ${i.todos ? 'com todos do grupo · ' : ''}entrega ${textoEntrega(i)}</span></li>`).join('')}</ul>` : '<p class="muted" style="margin:0;font-size:.9rem">Nenhum item assumido. Abra o grupo e toque em + no item.</p>'}</div>` };
+      ${meus.length ? `<ul>${meus.map(({ i, q }) => `<li><b>${qtdAntes(q, i.unidade)}</b> ${esc(i.nome)}${i.todos ? ' <span class="muted">· com todos do grupo</span>' : ''}</li>`).join('')}</ul>` : '<p class="muted" style="margin:0;font-size:.9rem">Nenhum item assumido. Abra o grupo e toque em + no item.</p>'}</div>` };
 }
 
 const grupoDe = (id) => {
@@ -251,7 +251,7 @@ const dadosPessoas = (ev, g) => ({ titulo: `${ev.nome} · ${nomeGrupo(g)}`, data
   listas: porListaIemanja(g.membros).map(([lista, ms]) => [lista, ms.map(nomeImg)]) });
 
 // Imagem do bloco Pessoas do grupo, separada por resposta (Vai / Não vai / Não respondeu): o aviso de quem não vai com
-// item pendente, o pagamento da festa (como na tela: quem não vai só mostra se pagou) e os itens de cada pessoa (✓ = entregue).
+// item pendente, o pagamento da festa (como na tela: quem não vai só mostra se pagou) e os itens de cada pessoa (✓ = recebido).
 const RESPOSTAS_IMG = [['Vai', true], ['Não vai', false], ['Não respondeu', null]];
 const statusImg = (g, m) => {
   const s = sitFesta(m.chave);
@@ -572,7 +572,7 @@ function textoResumo(ev) {
     L.push(`*${o.nome}* · Resp.: ${o.responsavel || '—'}`);
     L.push(`Pessoas (${o.pessoas.length}): ${o.pessoas.slice(0, 8).join(', ') || '—'}${mais}`);
     L.push(`🙋 Contribuíram: ${o.contribuiram} de ${o.pessoas.length}  ${barraTxt(o.contribuiram, o.pessoas.length)}`);
-    L.push(`📦 Itens entregues: ${o.entregues} de ${o.itens}  ${barraTxt(o.entregues, o.itens)}`, '');
+    L.push(`📦 Itens recebidos: ${o.entregues} de ${o.itens}  ${barraTxt(o.entregues, o.itens)}`, '');
   });
   if (r.transportes.length) {
     L.push('🚗 *Transporte*');
@@ -604,7 +604,8 @@ function textosJanela(j) {
     const i = itemDe(j.i);
     if (!i) return null;
     const resp = esc(responsaveisItem(i.todos ? { ...i, todosRotulo: TODOS_GRUPO } : i, true));
-    return ['Confirmar entrega', `Confirma que <b>${esc(i.nome)}</b> foi entregue?${resp ? `<br><span class="muted">Responsáveis: ${resp}</span>` : ''}`, 'OK', 'primary', 'Cancelar'];
+    if (!j.v) return ['Desmarcar recebimento', `O item <b>${esc(i.nome)}</b> volta a ficar como não recebido?`, 'Desmarcar', 'danger', 'Cancelar'];
+    return ['Confirmar recebimento', `Confirma que <b>${esc(i.nome)}</b> foi recebido?${resp ? `<br><span class="muted">Responsáveis: ${resp}</span>` : ''}`, 'OK', 'primary', 'Cancelar'];
   }
   if (j.t === 'excluirTransporte' || j.t === 'trRetirar' || j.t === 'trVaga' || j.t === 'trSair') {
     const t = (eventoAberto()?.transportes || []).find((x) => x.id === j.tr);
@@ -640,7 +641,7 @@ function textosJanela(j) {
   }
   if (j.t === 'excluirGrupo') return ['Excluir esta oferenda?', `<b>${esc(nomeGrupo(g))}</b>: os itens, as doações e as pessoas desta oferenda saem do evento. Não dá para desfazer.`, 'Excluir oferenda', 'danger', 'Cancelar'];
   const r = ui.rascunho[j.g];
-  return ['Adicionar este item?', `${r.categoria ? `${esc(r.categoria)}: ` : ''}<b>${esc(qtdTxt(r.quantidade, r.unidade))}</b> · ${esc(r.nome)} no grupo <b>${esc(nomeGrupo(g))}</b>.<br><span class="muted">Entrega: ${textoEntrega(r)}</span>`, 'Adicionar', 'primary'];
+  return ['Adicionar este item?', `${r.categoria ? `${esc(r.categoria)}: ` : ''}<b>${esc(qtdTxt(r.quantidade, r.unidade))}</b> · ${esc(r.nome)} no grupo <b>${esc(nomeGrupo(g))}</b>.`, 'Adicionar', 'primary'];
 }
 function janela() {
   const t = ui.janela && textosJanela(ui.janela);
@@ -728,7 +729,7 @@ export const cliques = {
     } else if (t === 'novaOferenda') {
       if (await acaoIemanja('grupoNovo', { id: eventoAberto().id })) { sincronizarEdicao(); toast('Oferenda criada. Escolha o orixá ou a entidade em Editar.'); }
     } else if (t === 'entregue') {
-      if (await acaoIemanja('entregue', { itemId: i, entregue: true })) toast('Item marcado como entregue.');
+      if (await acaoIemanja('entregue', { itemId: i, entregue: v })) toast(v ? 'Item marcado como recebido.' : 'Recebimento desmarcado.');
     } else if (t === 'item') {
       // A lista de itens abre para mostrar o item novo.
       if (await acaoIemanja('item', { grupoId: g, ...ui.rascunho[g] })) { delete ui.rascunho[g]; ui.abertos.add('i:' + g); toast('Item adicionado.'); }
@@ -902,8 +903,7 @@ export const cliques = {
   // ✕ da pessoa do grupo: pergunta antes de tirar.
   iemretirar(el) { ui.janela = { t: 'retirar', g: el.dataset.g, c: el.dataset.c }; avisar(); },
   iemdelitem(el) { acaoIemanja('excluirItem', { itemId: el.dataset.id }); },
-  iemaskentregue(el) { ui.janela = { t: 'entregue', i: el.dataset.id }; avisar(); },
-  async iementregue(el) { if (await acaoIemanja('entregue', { itemId: el.dataset.id, entregue: el.dataset.v === '1' })) toast('Entrega desfeita.'); },
+  iemaskentregue(el) { ui.janela = { t: 'entregue', i: el.dataset.id, v: !itemDe(el.dataset.id)?.entregue }; avisar(); },
   iemofmais(el) { assumirMeu(el.dataset.id, +1); },
   iemofmenos(el) { assumirMeu(el.dataset.id, -1); },
   iempormais(el) { assumirDe(el, +1); },
@@ -919,8 +919,7 @@ function assumirMeu(itemId, delta) {
   if (delta > 0 && situacao(item).falta <= 0) return;
   acaoIemanja('assumir', { itemId, quantidade: q }).then((ok) => {
     if (!ok) return;
-    const ate = item.entrega ? ` até ${dataBR(item.entrega).slice(0, 5)}` : '';
-    toast(q > 0 ? `Você vai levar ${qtdTxt(q, item.unidade)}: ${item.nome}${ate}.` : `Você não vai mais levar ${item.nome}.`);
+    toast(q > 0 ? `Você vai levar ${qtdTxt(q, item.unidade)}: ${item.nome}.` : `Você não vai mais levar ${item.nome}.`);
   });
 }
 
@@ -950,10 +949,8 @@ export async function enviar(form) {
     if (await acaoIemanja('assumirPor', { itemId: form.dataset.item, chave: v('pessoa'), quantidade: v('qtd') })) toast('Doação registrada.');
     return;
   }
-  const entrega = v('modo') === 'data' ? v('entrega') : '';
-  if (v('modo') === 'data' && !entrega) { toast('Escolha a data da entrega.'); return; }
   if (!v('unidade')) { toast('Escolha a unidade.'); return; }
-  const dados = { categoria: v('categoria').trim(), nome: v('nome').trim(), quantidade: v('qtd'), unidade: v('unidade'), entrega,
+  const dados = { categoria: v('categoria').trim(), nome: v('nome').trim(), quantidade: v('qtd'), unidade: v('unidade'),
     ...(form.elements.todos ? { todos: form.elements.todos.checked } : {}) };
   if (form.dataset.form === 'iemitem') {
     ui.rascunho[form.dataset.of] = dados;

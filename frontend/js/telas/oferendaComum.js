@@ -11,7 +11,8 @@ export const Dia = (s) => { const t = dLong(s); return t.charAt(0).toUpperCase()
 // categorias: a lista do evento (só a Iemanjá passa). Vazia e o item sem categoria: o campo não aparece.
 // A categoria que o item já tinha continua na lista mesmo se saiu da do evento.
 // todos: o rótulo do responsável Todos ('Todos da lista' na oferenda por pessoa, 'Todos do grupo' na Iemanjá); vazio, sem ele.
-export function camposItem(i = {}, categorias = null, todos = '') {
+// semEntrega: sem os campos de entrega (Iemanjá).
+export function camposItem(i = {}, categorias = null, todos = '', semEntrega = false) {
   const porData = !!i.entrega;
   // Item novo começa em "unidades"; item antigo sem unidade pede para escolher.
   const unidade = i.id || i.nome ? (i.unidade || '') : (i.unidade || 'unidade');
@@ -22,10 +23,10 @@ export function camposItem(i = {}, categorias = null, todos = '') {
   return `${categoria}<label class="field grow">Item<input type="text" name="nome" maxlength="80" required value="${esc(i.nome || '')}" placeholder="Ex.: Rosas brancas"></label>
     <label class="field" style="flex:0 1 110px">Quantidade<input type="number" name="qtd" ${atribQtd(unidade)} max="10000" required value="${esc(i.quantidade || 1)}"></label>
     <label class="field" style="flex:1 1 140px">Unidade<select name="unidade">${unidade ? '' : '<option value="" selected>— escolha —</option>'}${UNIDADES.map(([u, pl]) => `<option value="${u}" ${u === unidade ? 'selected' : ''}>${pl}</option>`).join('')}</select></label>
-    <label class="field" style="flex:1 1 170px">Entrega<select name="modo" data-act="modoentrega"><option value="evento" ${porData ? '' : 'selected'}>No dia do evento</option><option value="data" ${porData ? 'selected' : ''}>Escolher data</option></select></label>
-    <label class="field" style="flex:1 1 150px" ${porData ? '' : 'hidden'}>Data da entrega<input type="date" name="entrega" value="${esc(i.entrega || '')}"></label>
+    ${semEntrega ? '' : `<label class="field" style="flex:1 1 170px">Entrega<select name="modo" data-act="modoentrega"><option value="evento" ${porData ? '' : 'selected'}>No dia do evento</option><option value="data" ${porData ? 'selected' : ''}>Escolher data</option></select></label>
+    <label class="field" style="flex:1 1 150px" ${porData ? '' : 'hidden'}>Data da entrega<input type="date" name="entrega" value="${esc(i.entrega || '')}"></label>`}
     ${todos ? `<label class="chip of-todos"><input type="checkbox" name="todos" ${i.todos ? 'checked' : ''}> Responsável: <b>${esc(todos)}</b> <span class="muted">(cada pessoa leva)</span></label>` : ''}
-    <p class="of-previa"><span class="muted">A corrente vai ver:</span> <b data-previa>${esc(previaItem({ ...i, quantidade: i.quantidade || 1, unidade }))}</b></p>`;
+    <p class="of-previa"><span class="muted">A corrente vai ver:</span> <b data-previa>${esc(previaItem({ ...i, quantidade: i.quantidade || 1, unidade, semEntrega }))}</b></p>`;
 }
 
 // Campo de quantidade: inteiro, ou com até 2 casas em kg e litro (1,5 kg).
@@ -43,7 +44,7 @@ export function atualizarPrevia(form) {
     q.step = fracao ? '0.01' : '1';
     q.inputMode = fracao ? 'decimal' : 'numeric';
   }
-  el.textContent = previaItem({ nome: v('nome'), quantidade: v('qtd'), unidade: v('unidade'), entrega: v('modo') === 'data' ? v('entrega') : '' });
+  el.textContent = previaItem({ nome: v('nome'), quantidade: v('qtd'), unidade: v('unidade'), entrega: v('modo') === 'data' ? v('entrega') : '', semEntrega: !form.elements.modo });
 }
 
 // Admin: cada doador com − / + e excluir; e cadastrar a doação de outra pessoa.
@@ -83,17 +84,18 @@ const CHECK_VAZIO = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden
 const CHECK_FEITO = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="6" fill="currentColor"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 // c: { p: prefixo das ações, eu, admin, ref: { data do evento }, podeDoar, opcoesDoador(jaDoaram),
-//      todosRotulo e todosN: o responsável Todos e quantas pessoas ele cobre (sem todosRotulo, não há Todos) }
+//      todosRotulo e todosN: o responsável Todos e quantas pessoas ele cobre (sem todosRotulo, não há Todos);
+//      semEntrega: item sem data de entrega (Iemanjá): o admin marca e desmarca o recebido quando quiser }
 function linhaItem(i, c) {
   const s = situacao(i);
   const minha = i.doacoes.find((d) => d.chave === c.eu?.chave)?.quantidade || 0;
   const max = minha + s.falta;
   if (c.admin && U().editarItem === i.id) {
-    return `<div class="of-item"><form class="row" data-form="${c.p}itemed" data-id="${i.id}" autocomplete="off">${camposItem(i, c.categorias, c.todosRotulo || '')}
+    return `<div class="of-item"><form class="row" data-form="${c.p}itemed" data-id="${i.id}" autocomplete="off">${camposItem(i, c.categorias, c.todosRotulo || '', c.semEntrega)}
       <button class="btn small primary" type="submit">Salvar</button><button class="btn small" type="button" data-act="cancelaritem">Cancelar</button></form></div>`;
   }
   const conf = estado.confirm === 'oi:' + i.id;
-  const libera = podeMarcarEntregue(i, c.ref, hoje());
+  const libera = c.semEntrega || podeMarcarEntregue(i, c.ref, hoje());
   // Cada item começa recolhido numa linha: a cor da situação, o item, quem ficou responsável e,
   // para o admin, a caixinha de entregue (liberada na data de entrega; pede confirmação numa janela).
   // Tocar na linha mostra o resto e tocar de novo recolhe.
@@ -102,17 +104,20 @@ function linhaItem(i, c) {
   const resp = temResp ? esc(responsaveisItem(i)) : 'Ninguém ainda';
   const qtdLinha = s.completo ? qtdTxt(i.quantidade, i.unidade) : `faltam ${fmtQtd(s.falta)} de ${qtdTxt(i.quantidade, i.unidade)}`;
   // Entrega: caixinha vazia (admin toca e confirma; liberada a partir da data de entrega) e marcada quando entregue.
-  const ok = i.entregue ? `<span class="of-check feito" role="img" aria-label="Entregue" title="Entregue">${CHECK_FEITO}</span>`
-    : c.admin ? `<button class="of-check" data-act="${c.p}askentregue" data-id="${i.id}" aria-label="Marcar ${esc(i.nome)} como entregue" ${libera ? 'title="Marcar como entregue"' : `disabled title="Libera em ${dataBR(dataEntrega(i, c.ref))}"`}>${CHECK_VAZIO}</button>` : '';
+  const feito = c.semEntrega ? 'recebido' : 'entregue';
+  const Feito = c.semEntrega ? 'Recebido' : 'Entregue';
+  const ok = i.entregue && c.admin && c.semEntrega ? `<button class="of-check feito" data-act="${c.p}askentregue" data-id="${i.id}" aria-label="Desmarcar ${esc(i.nome)} como recebido" title="Desmarcar recebido">${CHECK_FEITO}</button>`
+    : i.entregue ? `<span class="of-check feito" role="img" aria-label="${Feito}" title="${Feito}">${CHECK_FEITO}</span>`
+    : c.admin ? `<button class="of-check" data-act="${c.p}askentregue" data-id="${i.id}" aria-label="Marcar ${esc(i.nome)} como ${feito}" ${libera ? `title="Marcar como ${feito}"` : `disabled title="Libera em ${dataBR(dataEntrega(i, c.ref))}"`}>${CHECK_VAZIO}</button>` : '';
   const cab = `<div class="of-top of-item-l"><button class="of-item-cab" data-act="dobraritem" data-id="${i.id}" aria-expanded="${aberto}">
       <span class="dot ${corItem(i)}" title="${CORES_ITEM.find(([k]) => k === corItem(i))[2]}"></span>
       <span class="of-item-tx"><span class="of-nome">${esc(i.nome)}</span><span class="of-resp-i${temResp ? '' : ' muted'}">${qtdLinha} · ${resp}</span></span>
       <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></button>${ok}</div>`;
   if (!aberto) return `<div class="of-item recolhido${s.completo ? ' completo' : ''}">${cab}</div>`;
-  const entregaTxt = `Entrega: ${textoEntrega(i)}${i.entregue ? ' · <span class="badge new">✓ entregue</span>' : ''}`;
+  const entregaTxt = [...(c.semEntrega ? [] : [`Entrega: ${textoEntrega(i)}`]), ...(i.entregue ? [`<span class="badge new">✓ ${feito}</span>`] : []), ''].join(' · ');
   const doadores = i.todos ? `<div class="of-doadores">${esc(responsaveisItem(i))} (cada pessoa leva)</div>` : i.doacoes.length ? `<div class="of-doadores">${i.doacoes.map((d) => `<span class="${d.chave === c.eu?.chave ? 'eu' : ''}">${esc(d.nome)} (${qtdTxt(d.quantidade, i.unidade)})</span>`).join(', ')}</div>` : '<div class="muted of-sub">Ninguém se prontificou ainda.</div>';
   let h = `<div class="of-item${s.completo ? ' completo' : ''}">${cab}
-    <div class="muted of-sub">${entregaTxt} · <b>${fmtQtd(s.doado)} de ${qtdTxt(i.quantidade, i.unidade)}</b>${s.completo ? '' : ` · faltam <b>${fmtQtd(s.falta)}</b>`}</div>
+    <div class="muted of-sub">${entregaTxt}<b>${fmtQtd(s.doado)} de ${qtdTxt(i.quantidade, i.unidade)}</b>${s.completo ? '' : ` · faltam <b>${fmtQtd(s.falta)}</b>`}</div>
     ${c.admin ? doadoresAdmin(i, s, c) : doadores}`;
   if (!i.entregue && !i.todos && c.podeDoar && (max > 0 || minha > 0)) {
     const palavra = i.unidade ? qtdTxt(minha, i.unidade).replace(/^\S+ /, '') : '';
@@ -122,9 +127,9 @@ function linhaItem(i, c) {
       <button class="btn small ${minha ? '' : 'primary'}" data-act="${c.p}ofmais" data-id="${i.id}" ${minha >= max ? 'disabled' : ''} aria-label="Mais ${esc(i.nome)}">+</button>${palavra ? `<span class="muted">${palavra}</span>` : ''}</div>`;
   }
   if (c.admin) {
-    // A caixinha de entregue fica na linha do item; aqui só o desfazer.
+    // A caixinha de entregue fica na linha do item; aqui só o desfazer (na Iemanjá, é na própria caixinha).
     h += `<div class="row of-adm">
-      ${i.entregue ? `<button class="btn small" data-act="${c.p}entregue" data-id="${i.id}" data-v="0">Desfazer entregue</button>` : ''}
+      ${i.entregue && !c.semEntrega ? `<button class="btn small" data-act="${c.p}entregue" data-id="${i.id}" data-v="0">Desfazer entregue</button>` : ''}
       <button class="btn small" data-act="editaritem" data-id="${i.id}">Editar</button>
       ${conf ? `<button class="btn small danger" data-act="${c.p}delitem" data-id="${i.id}">Confirmar</button>` : `<button class="btn small" data-act="askdel" data-k="oi:${i.id}">Excluir</button>`}
       ${!libera && !i.entregue ? `<span class="muted" style="font-size:.82rem">A marcação de entregue libera em ${dataBR(dataEntrega(i, c.ref))}</span>` : ''}</div>`;

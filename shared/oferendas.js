@@ -181,12 +181,12 @@ export function qtdTxt(n, unidade) {
 // Antes do nome do item: "2 pacotes" ou, sem unidade, "2x".
 export const qtdAntes = (n, unidade) => (unidade ? qtdTxt(n, unidade) : `${fmtQtd(n)}x`);
 // Prévia do cadastro: o que a corrente vai ver.
-export function previaItem({ nome, quantidade, unidade, entrega }) {
+export function previaItem({ nome, quantidade, unidade, entrega, semEntrega }) {
   const q = Number(quantidade) > 0 ? qtdTxt(Number(quantidade), unidade) : '?';
-  return `${String(nome || '').trim() || '(nome do item)'} · ${q} · ${entrega ? `entregar até ${dataBR(entrega).slice(0, 5)}` : 'entrega no dia do evento'}`;
+  return `${String(nome || '').trim() || '(nome do item)'} · ${q}${semEntrega ? '' : ` · ${entrega ? `entregar até ${dataBR(entrega).slice(0, 5)}` : 'entrega no dia do evento'}`}`;
 }
 
-// Texto para o WhatsApp: itens, quantidade, responsáveis e data de entrega.
+// Texto para o WhatsApp: itens, quantidade, responsáveis e data de entrega (of.semEntrega, da Iemanjá: sem a data).
 // detalhes: o texto da sub-aba, logo abaixo do cabeçalho.
 export function textoOferenda(of, detalhes = '') {
   const L = [`*OFERENDA · ${of.titulo}*`, `${dataBR(of.data)} (${semana(of.data)})`, ...(of.responsavel ? [`Responsável: ${of.responsavel}`] : []), ''];
@@ -206,8 +206,8 @@ export function textoOferenda(of, detalhes = '') {
     if (cat) L.push(`*${cat.toUpperCase()}*`);
     itens.forEach((i) => {
       const s = situacao(i);
-      L.push(`${CORES_ITEM.find(([k]) => k === corItem(i))[1]} *${i.nome}* · ${i.todos ? qtdTxt(i.quantidade, i.unidade) : `${fmtQtd(s.doado)} de ${qtdTxt(i.quantidade, i.unidade)}`}${i.entregue ? ' · ✅ entregue' : ''}`);
-      L.push(`   Entrega: ${textoEntrega(i)}`);
+      L.push(`${CORES_ITEM.find(([k]) => k === corItem(i))[1]} *${i.nome}* · ${i.todos ? qtdTxt(i.quantidade, i.unidade) : `${fmtQtd(s.doado)} de ${qtdTxt(i.quantidade, i.unidade)}`}${i.entregue ? ` · ✅ ${of.semEntrega ? 'recebido' : 'entregue'}` : ''}`);
+      if (!of.semEntrega) L.push(`   Entrega: ${textoEntrega(i)}`);
       if (i.todos || i.doacoes.length) L.push(`   ${responsaveisItem(i, true)}`);
       if (!s.completo) L.push(`   Faltam ${qtdTxt(s.falta, i.unidade)}`);
       L.push('');

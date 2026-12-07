@@ -401,6 +401,7 @@ input[type=date]{min-width:0}
 button.of-check:not(:disabled):hover{color:var(--accent);background:var(--bg)}
 button.of-check:disabled{opacity:.4;cursor:not-allowed}
 .of-check.feito{color:var(--ok);cursor:default}
+button.of-check.feito,button.of-check.feito:not(:disabled):hover{color:var(--ok);cursor:pointer}
 .of-resp-i{font-size:.8rem;color:var(--ink);opacity:.85}
 .of-resp-i.muted{color:var(--muted);opacity:1}
 .of-item-cab .seta{flex:none;color:var(--accent);font-size:.95rem}

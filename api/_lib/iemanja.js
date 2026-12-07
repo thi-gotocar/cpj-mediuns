@@ -107,7 +107,7 @@ export async function acaoIemanja(eu, b) {
   // Quem é do grupo assume itens; o resto é do admin do evento.
   if (b.op === 'assumir') {
     if (!item) throw new HttpError(404, 'Item não encontrado.');
-    if (item.entregue) throw new HttpError(409, 'Este item já foi entregue.');
+    if (item.entregue) throw new HttpError(409, 'Este item já foi recebido.');
     const dono = ev.grupos.find((g) => g.itens.some((i) => i.id === item.id));
     const chave = chaveDe(eu);
     if (!dono.membros.some((m) => m.chave === chave)) throw new HttpError(403, 'Só quem é do grupo assume este item.');
@@ -214,7 +214,7 @@ export async function acaoIemanja(eu, b) {
       const unidade = String(b.unidade ?? '').trim();
       if (!unidadeValida(unidade)) throw new HttpError(400, 'Unidade inválida.');
       // todos (opcional): cada pessoa do grupo fica responsável pelo item.
-      return devolver(await db.rpc('iemanja_item_salvar', { id: item?.id ?? '', grupoId: grupo?.id ?? '', nome, categoria, quantidade: quantidade(b.quantidade, 1, unidade), unidade, entrega: b.entrega ? validarData(String(b.entrega)) : '',
+      return devolver(await db.rpc('iemanja_item_salvar', { id: item?.id ?? '', grupoId: grupo?.id ?? '', nome, categoria, quantidade: quantidade(b.quantidade, 1, unidade), unidade,
         ...(typeof b.todos === 'boolean' ? { todos: b.todos } : {}) }));
     }
     case 'entregue':
