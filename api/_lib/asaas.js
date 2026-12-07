@@ -12,6 +12,7 @@
 //   POST { acao: 'asaas', op: 'ativar', ativo } · { acao: 'asaas', op: 'cancelar', id }   (root)
 //        { acao: 'asaas', op: 'credito', chave: 'p:<pessoa>' | 'a:<aluno>', remover? }  — quem gera link com cartão de crédito e Pix
 //        { acao: 'asaas', op: 'contatos', desde? }  — Atualizar contatos: busca de novo no ASAAS os clientes guardados (ver contatosAsaas)
+//        { acao: 'asaas', op: 'grupo', valor, de, ate, descricao, link, mensagem } · { op: 'convite', conta, id, enviado } → { em }  — Convite para o grupo (só o root)
 // Quem está nessa lista gera, na conta A, a cobrança com a forma "cliente escolhe" (UNDEFINED): Pix ou cartão na fatura.
 //
 // Variáveis (só no servidor): ASAAS_API_KEY, ASAAS_WEBHOOK_TOKEN e ASAAS_API_URL (sem ela, usa o sandbox).
@@ -376,10 +377,12 @@ function mascarar(k) {
   if (cifrado) { try { cpf = cpfMascarado(decifrar(cifrado, k.chave.slice(2))); } catch { cpf = 'guardado'; } }
   return { ...resto, cpf };
 }
+const ehRoot = (eu) => pode(eu, 'usuarios:gerenciar');
 async function respostaRoot(eu) {
-  const e = await db.rpc('asaas_estado');
+  const [e, grupo] = await Promise.all([db.rpc('asaas_estado'), ehRoot(eu) ? db.rpc('asaas_grupo_ler') : undefined]);
   return {
     ...e,
+    grupo,
     credito: e.credito.map(mascarar),
     // A lista para escolher só vai para quem pode mexer nela.
     candidatos: pode(eu, 'asaas:editar') ? e.candidatos : [],
@@ -659,6 +662,20 @@ export async function respostaAsaas(eu) {
   return respostaRoot(eu);
 }
 
+// Convite para o grupo (Financeiro): o que o root salva para achar quem pagou e mandar o link.
+function dadosGrupo(b) {
+  const t = (k, max) => String(b[k] ?? '').trim().slice(0, max);
+  const g = { valor: t('valor', 20).replace(/^r\$\s*/i, ''), de: t('de', 10), ate: t('ate', 10), descricao: t('descricao', 100), link: t('link', 200), mensagem: t('mensagem', 1000) };
+  if (!(valorDaBusca(g.valor) > 0)) throw new HttpError(400, 'Valor inválido. Ex.: 97 ou 97,50.');
+  // Sem a data final, a busca acompanha o dia (todo dia pode ter gente nova).
+  if (!dataValida(g.de) || (g.ate && !dataValida(g.ate))) throw new HttpError(400, 'Data inválida.');
+  if (g.ate && g.de > g.ate) throw new HttpError(400, 'A data inicial é depois da final.');
+  if (g.ate && (Date.parse(g.ate) - Date.parse(g.de)) / 86400000 > MAX_DIAS_PERIODO) throw new HttpError(400, 'Período de no máximo 1 ano.');
+  if (!/^https:\/\/chat\.whatsapp\.com\/\S+$/.test(g.link)) throw new HttpError(400, 'Cole o link de convite do grupo (https://chat.whatsapp.com/…).');
+  if (!g.mensagem) throw new HttpError(400, 'Escreva a mensagem.');
+  return g;
+}
+
 export async function acaoAsaas(eu, b) {
   exigirEditar(eu);
   if (b.op === 'ativar') {
@@ -672,6 +689,13 @@ export async function acaoAsaas(eu, b) {
     await db.rpc('asaas_credito_salvar', b.remover === true ? { chave, remover: true } : { chave, por: eu.nome || '' });
   } else if (b.op === 'contatos') {
     return { ...(await respostaRoot(eu)), contatos: await contatosAsaas(b) };
+  } else if (b.op === 'grupo' || b.op === 'convite') {
+    if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root envia o convite do grupo.');
+    if (b.op === 'grupo') await db.rpc('asaas_grupo_salvar', dadosGrupo(b));
+    else {
+      if (!['A', 'B'].includes(b.conta) || !/^pay_\w{1,60}$/.test(String(b.id || '')) || typeof b.enviado !== 'boolean') throw new HttpError(400, 'Cobrança inválida.');
+      return db.rpc('asaas_convite_marcar', { conta: b.conta, cobranca: b.id, enviado: b.enviado });
+    }
   } else if (b.op === 'cancelar') {
     const id = validarId(b.id, 'Cobrança');
     const c = await db.rpc('asaas_cobranca', { id });

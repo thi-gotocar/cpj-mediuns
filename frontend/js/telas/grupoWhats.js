@@ -1,0 +1,145 @@
+// Financeiro → 👥 Convite para o grupo (só o admin root): quem pagou um valor (ex.: a turma de desenvolvimento) recebe o
+// link do grupo do WhatsApp. A busca é a mesma do Buscar por valor (buscarAsaas), só com as pagas, sem depender de cadastro
+// no app: o celular é o do cadastro ou o do cliente no ASAAS. Cada botão abre o WhatsApp deste aparelho com a mensagem
+// pronta (quem envia é o número que está nele) e marca a cobrança como enviada; o quadradinho marca ou desmarca à mão.
+// O valor, o período, o link, a mensagem e os enviados ficam no banco (estado.asaas.grupo): valem em qualquer aparelho.
+import { estado, ehRootReal, acaoAsaas, buscarAsaas, marcarConvite, avisar } from '../estado.js';
+import { esc, toast, hoje } from '../util.js';
+import { centavos, reais } from '/shared/ervas.js';
+import { ICONE_WHATS } from './giraComum.js';
+
+const R = (v) => reais(centavos(v));
+const MENSAGEM = 'Olá, {nome}! Recebemos o seu pagamento e a sua vaga na próxima turma de desenvolvimento está confirmada. Entre no grupo do WhatsApp por este link: {link}';
+const ui = { aberto: false, editar: false, faltam: true, enviados: false, buscando: false, resultado: null };
+export function limpar() { Object.assign(ui, { aberto: false, editar: false, faltam: true, enviados: false, resultado: null }); }
+
+const chaveDe = (r) => `${r.conta}:${r.id}`;
+const digitos = (t) => String(t || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const dBR = (d) => d.split('-').reverse().join('/');
+const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+function mensagem(G, r) {
+  const primeiro = String(r.nome || '').trim().split(/\s+/)[0];
+  const nome = r.nome === 'Sem nome no ASAAS' ? '' : primeiro.charAt(0).toLocaleUpperCase('pt-BR') + primeiro.slice(1).toLocaleLowerCase('pt-BR');
+  const base = G.mensagem.includes('{link}') ? G.mensagem : G.mensagem + ' {link}';
+  return (nome ? base : base.replace(/,?\s*\{nome\}/, '')).replaceAll('{nome}', () => nome).replaceAll('{link}', () => G.link);
+}
+
+// Só as pagas e, com a descrição preenchida, só as que a contêm.
+function pagas(G) {
+  const d = semAcento(G.descricao);
+  return (ui.resultado?.resultados || []).filter((r) => r.id && r.tom === 'pago' && (!d || semAcento(r.descricao).includes(d)));
+}
+
+const dia = (n) => new Date(Date.parse(hoje() + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+const campoMensagem = (G) => `<label class="field">Mensagem pronta<textarea id="gw-msg" class="gw-msg" name="mensagem" maxlength="1000" required>${esc(G.mensagem || MENSAGEM)}</textarea></label>
+    <p class="muted as-dica">{nome} vira o primeiro nome da pessoa e {link}, o link do grupo.</p>`;
+
+function formulario(G) {
+  return `<form class="as-busca" id="gw-form" data-rascunho data-form="grupowhats" autocomplete="off">
+    <label class="field">Valor pago<input type="text" name="valor" inputmode="decimal" maxlength="20" required value="${esc(G.valor || '')}" placeholder="Ex.: 97"></label>
+    <div class="as-datas"><label class="field">Vencimento de<input type="date" name="de" required value="${esc(G.de || dia(-60))}"></label>
+      <label class="field">Até (opcional)<input type="date" name="ate" value="${esc(G.ate || '')}"></label></div>
+    <label class="field">Descrição da cobrança contém (opcional)<input type="text" name="descricao" maxlength="100" value="${esc(G.descricao || '')}" placeholder="Ex.: desenvolvimento"></label>
+    <label class="field">Link do grupo<input type="text" name="link" inputmode="url" maxlength="200" required value="${esc(G.link || '')}" placeholder="https://chat.whatsapp.com/…"></label>
+    ${G.link ? '' : campoMensagem(G)}
+    <div class="cp-bts">${G.link ? '<button type="button" class="btn" data-act="gweditar">Cancelar</button>' : ''}<button class="btn primary" type="submit">Salvar e buscar</button></div>
+  </form>`;
+}
+
+function linha(G, r) {
+  const tel = digitos(r.telefone);
+  const { env } = r;
+  const ks = esc(r.chaves.join(' '));
+  const wa = tel.length >= 10 ? `<a class="btn small wa-bt" data-act="gwenviar" data-k="${ks}" href="https://wa.me/55${tel}?text=${encodeURIComponent(mensagem(G, r))}" target="_blank" rel="noopener noreferrer" aria-label="Enviar o link para ${esc(r.nome)}"><span class="wa-ico" aria-hidden="true">${ICONE_WHATS}</span> ${env ? 'Reenviar' : 'Enviar link'}</a>`
+    : '<span class="badge re">sem celular</span>';
+  return `<li class="gw-l${env ? ' enviado' : ''}">
+    <span class="as-l1"><b>${esc(r.nome)}</b><span class="muted">${R(r.valor)}</span></span>
+    <span class="as-l2 muted">${r.descricao ? esc(r.descricao) + ' · ' : ''}vencimento ${r.vencimento ? dBR(r.vencimento) : '—'} · conta ${esc(r.conta)}</span>
+    <span class="gw-acoes"><label class="gw-chk"><input type="checkbox" data-act="gwmarcar" data-k="${ks}" ${env ? 'checked' : ''}> ${env ? `Link enviado · ${quando(env)}` : 'Link enviado'}</label>${wa}</span></li>`;
+}
+
+// Uma linha por celular: quem pagou mais de uma cobrança recebe o link uma vez só.
+function pessoas(G) {
+  const mapa = new Map();
+  for (const r of pagas(G)) {
+    const tel = digitos(r.telefone);
+    const k = tel.length >= 10 ? tel : chaveDe(r);
+    if (!mapa.has(k)) mapa.set(k, { ...r, chaves: [] });
+    mapa.get(k).chaves.push(chaveDe(r));
+  }
+  return [...mapa.values()].map((p) => ({ ...p, env: p.chaves.map((k) => G.enviados[k]).filter(Boolean).sort().pop() }));
+}
+
+function grupo(G, k, titulo, L) {
+  const aberto = ui[k];
+  return `<div><button type="button" class="iem-pg-t dobra" data-act="gwgrupo" data-k="${k}" aria-expanded="${aberto}">${titulo} <span>· ${L.length}</span> <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></button>
+    ${!aberto ? '' : L.length ? `<ul class="as-lista">${L.map((p) => linha(G, p)).join('')}</ul>` : '<p class="muted as-dica">Ninguém.</p>'}</div>`;
+}
+
+export function cardGrupo() {
+  const G = estado.asaas?.grupo;
+  if (!G || !ehRootReal() || estado.verComo) return '';
+  const cab = `<button class="grp-h dobra" data-act="gwdobrar" aria-expanded="${ui.aberto}"><h2><span aria-hidden="true">👥</span> Convite para o grupo</h2>
+    <span class="count"><span class="seta" aria-hidden="true">${ui.aberto ? '▾' : '▸'}</span></span></button>`;
+  if (!ui.aberto) return `<div class="card adm adm-root">${cab}</div>`;
+  if (!G.link || ui.editar) return `<div class="card adm adm-root">${cab}${formulario(G)}</div>`;
+  const L = pessoas(G);
+  return `<div class="card adm adm-root">${cab}
+    <form class="as-busca" id="gw-form" data-rascunho data-form="grupowhats" autocomplete="off">${campoMensagem(G)}<button class="btn small" type="submit">Salvar mensagem</button></form>
+    <p class="muted as-dica">Quem pagou <b>R$ ${esc(G.valor)}</b>, com vencimento desde ${dBR(G.de)}${G.ate ? ` até ${dBR(G.ate)}` : ''}${G.descricao ? ` e “${esc(G.descricao)}” na descrição` : ''}. O envio sai do WhatsApp aberto neste aparelho.</p>
+    <div class="cp-bts"><button class="btn" data-act="gweditar">Editar</button><button class="btn primary" data-act="gwbuscar" ${ui.buscando ? 'disabled' : ''}>${ui.buscando ? 'Buscando…' : ui.resultado ? '↻ Atualizar' : '🔍 Buscar quem pagou'}</button></div>
+    ${ui.resultado ? `${ui.resultado.avisos.map((a) => `<p class="muted as-dica"><span aria-hidden="true">⚠️</span> ${esc(a)}</p>`).join('')}
+      ${grupo(G, 'faltam', 'Não enviados', L.filter((p) => !p.env))}${grupo(G, 'enviados', 'Enviados', L.filter((p) => p.env))}` : ''}</div>`;
+}
+
+async function buscar() {
+  const G = estado.asaas?.grupo;
+  if (!G?.link || ui.buscando) return;
+  ui.buscando = true;
+  // Sem data final, vai até 30 dias à frente: quem pagou antes do vencimento também entra.
+  avisar();
+  try { ui.resultado = await buscarAsaas({ tipo: 'valor', q: G.valor, conta: 'ambas', de: G.de, ate: G.ate || dia(30) }); } catch (e) { toast(e.message); }
+  ui.buscando = false;
+  avisar();
+}
+
+export async function enviar(form) {
+  // Dois formulários: a busca (Editar) e só a mensagem; o campo que não está nele fica como está salvo.
+  const G = estado.asaas?.grupo || {};
+  const v = (n) => (form.elements[n] ? form.elements[n].value.trim() : G[n] || '');
+  const dados = { valor: v('valor'), de: v('de'), ate: v('ate'), descricao: v('descricao'), link: v('link'), mensagem: v('mensagem') };
+  const soMensagem = !form.elements.valor;
+  const bt = form.querySelector('[type=submit]');
+  bt.disabled = true;
+  // Confere antes de chamar o servidor: o erro dele redesenha a tela e apaga o que foi digitado.
+  if (!/^https:\/\/chat\.whatsapp\.com\/\S+$/.test(dados.link)) { toast('Cole o link de convite do grupo (https://chat.whatsapp.com/…).'); bt.disabled = false; return; }
+  if (dados.ate && dados.de > dados.ate) { toast('A data inicial é depois da final.'); bt.disabled = false; return; }
+  if (!(await acaoAsaas('grupo', dados))) return;
+  if (soMensagem) { toast('Mensagem salva.'); return; }
+  ui.editar = false;
+  ui.resultado = null;
+  await buscar();
+}
+
+// Marcar grava uma cobrança da pessoa; desmarcar tira todas as marcadas dela.
+function marcar(ks, enviado) {
+  const todas = ks.split(' ');
+  if (enviado) { marcarConvite(todas[0], true); return; }
+  todas.filter((k) => estado.asaas?.grupo?.enviados[k]).forEach((k) => marcarConvite(k, false));
+}
+
+export const cliques = {
+  gwdobrar() { ui.aberto = !ui.aberto; avisar(); if (ui.aberto && !ui.resultado) buscar(); },
+  gweditar() { ui.editar = !ui.editar; avisar(); },
+  gwbuscar() { buscar(); },
+  gwgrupo(el) { ui[el.dataset.k] = !ui[el.dataset.k]; avisar(); },
+  // O link abre o WhatsApp; a marca é gravada por trás (redesenhar agora tiraria o link no meio do toque).
+  gwenviar(el, e) {
+    const msg = el.closest('.card').querySelector('.gw-msg');
+    if (msg && msg.value.trim() !== msg.defaultValue.trim()) { e.preventDefault(); toast('Salve a mensagem antes de enviar.'); return; }
+    marcar(el.dataset.k, true);
+  },
+};
+export const mudancas = { gwmarcar(t) { marcar(t.dataset.k, t.checked); } };

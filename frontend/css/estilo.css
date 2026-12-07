@@ -2031,6 +2031,14 @@ section.panel.gi-tela{gap:12px}
 .iem-pg-t.dobra .seta{margin-left:auto;color:var(--accent);letter-spacing:0}
 .card.adm.adm-oferendas::before{content:"ADMIN OFERENDAS"}
 .card.adm.adm-financeiro::before{content:"ADMIN FINANCEIRO"}
+.card.adm.adm-root::before{content:"ADMIN ROOT"}
+textarea.gw-msg{font:inherit;font-size:1rem;min-height:120px}
+.gw-teste{}
+.gw-l.enviado{border-color:var(--ok)}
+.gw-acoes{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-top:4px}
+.gw-acoes a{text-decoration:none}
+.gw-chk{display:flex;align-items:center;gap:8px;min-height:36px;font-size:.88rem}
+.gw-chk input{width:20px;height:20px;margin:0}
 /* Título do bloco de pagamentos atrasados: quebra a linha em vez de passar da borda no celular. */
 .grp-h h2.at-tit{flex:1 1 auto;min-width:0}
 .at-conta{display:grid;gap:8px}

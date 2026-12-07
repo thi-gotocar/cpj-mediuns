@@ -8270,4 +8270,38 @@ export const MIGRACOES = [
          left join alunos al on al.id = a.aluno_id and al.saida is null and pe.id is null
          left join turmas_alunos t on t.id = al.turma_id), '[]'::jsonb))
    $$`,
+  // ================================================== v231: Convite para o grupo (Financeiro, só o root)
+  // Cobranças (conta + id do ASAAS) cujo pagador já recebeu o link do grupo; a busca salva fica em sistema.grupo_whats.
+  `create table if not exists asaas_convites (
+     conta        text not null,
+     cobranca     text not null,
+     enviado_em   timestamptz not null default now(),
+     primary key (conta, cobranca)
+   )`,
+  `create or replace function asaas_grupo_ler(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce((select valor::jsonb from sistema where chave = 'grupo_whats'), '{}'::jsonb)
+         || jsonb_build_object('enviados', coalesce((select jsonb_object_agg(c.conta || ':' || c.cobranca,
+              to_char(c.enviado_em at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) from asaas_convites c), '{}'::jsonb))
+   $$`,
+  // p = { valor, de, ate, descricao, link, mensagem } (já validado no servidor)
+  `create or replace function asaas_grupo_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     insert into sistema (chave, valor) values ('grupo_whats', p::text)
+     on conflict (chave) do update set valor = excluded.valor;
+     return jsonb_build_object('ok', true);
+   end;
+   $$`,
+  // p = { conta, cobranca, enviado } → { em } (null = desmarcado)
+  `create or replace function asaas_convite_marcar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     delete from asaas_convites where conta = p ->> 'conta' and cobranca = p ->> 'cobranca';
+     if not coalesce((p ->> 'enviado')::boolean, false) then return jsonb_build_object('em', null); end if;
+     insert into asaas_convites (conta, cobranca) values (p ->> 'conta', p ->> 'cobranca')
+     on conflict (conta, cobranca) do update set enviado_em = now();
+     return jsonb_build_object('em', to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'));
+   end;
+   $$`,
 ];

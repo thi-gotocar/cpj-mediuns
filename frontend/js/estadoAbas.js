@@ -687,6 +687,15 @@ export async function buscarAsaas({ tipo, q, conta, de, ate, chave }) {
 export async function pessoasAsaas() {
   return (await api('GET', '/oferendas?lista=asaaspessoas')).grupos;
 }
+// Convite para o grupo (Financeiro): marca ou desmarca a cobrança ('A:pay_x') como link enviado; aparece quando o servidor grava.
+export async function marcarConvite(chave, enviado) {
+  try {
+    const { em } = await api('POST', '/oferendas', { acao: 'asaas', op: 'convite', conta: chave.slice(0, 1), id: chave.slice(2), enviado });
+    const E = estado.asaas?.grupo?.enviados;
+    if (E) { if (em) E[chave] = em; else delete E[chave]; }
+  } catch (e) { toast('Não deu para gravar a marca: ' + e.message); }
+  avisar();
+}
 export async function acaoAsaas(op, dados = {}) {
   try {
     estado.asaas = await api('POST', '/oferendas', { acao: 'asaas', op, ...dados });

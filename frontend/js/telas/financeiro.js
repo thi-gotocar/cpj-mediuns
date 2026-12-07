@@ -9,6 +9,8 @@ import { esc, toast } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
 import { cardAtrasos, cardAVencer, cliquesAtrasos } from './giraAtrasos.js';
 import { cardBusca, cardCredito, cardEventos, cliques as cliquesAsaas, mudancas as mudancasAsaas, limpar as limparAsaas } from './asaas.js';
+import { cardGrupo, cliques as cliquesGrupo, mudancas as mudancasGrupo, limpar as limparGrupo } from './grupoWhats.js';
+export { enviar as enviarGrupo } from './grupoWhats.js';
 
 const R = (v) => reais(centavos(v));
 const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -19,7 +21,7 @@ const editar = () => pode('asaas:editar');
 const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 
 const ui = { links: false, sel: {} };   // links: bloco aberto (todos os blocos começam minimizados); sel: grupo → quadradinho aberto
-export function limpar() { ui.links = false; ui.sel = {}; limparAsaas(); }
+export function limpar() { ui.links = false; ui.sel = {}; limparAsaas(); limparGrupo(); }
 
 // Junta em grupos mantendo a ordem em que aparecem (a lista já vem da mais nova para a mais antiga).
 function juntar(lista, chave) {
@@ -78,13 +80,14 @@ function cardLinks() {
 
 export function render() {
   const A = estado.asaas;
-  const asaas = A && !A.erro ? cardBusca() + cardCredito(A) + cardEventos(A) : '';
+  const asaas = A && !A.erro ? cardBusca() + cardGrupo() + cardCredito(A) + cardEventos(A) : '';
   return `<section class="panel">${cardAtrasos({ financeiro: true })}${cardAVencer({ financeiro: true })}${cardLinks()}${asaas}</section>`;
 }
 
 export const cliques = {
   ...cliquesAtrasos,
   ...cliquesAsaas,
+  ...cliquesGrupo,
   findobrar() { ui.links = !ui.links; avisar(); },
   finquadro(el) { const g = el.dataset.g; ui.sel[g] = ui.sel[g] === el.dataset.k ? null : el.dataset.k; avisar(); },
   finatualizar() { estado.asaas = null; avisar(); },
@@ -95,4 +98,4 @@ export const cliques = {
   },
 };
 
-export const mudancas = { ...mudancasAsaas };
+export const mudancas = { ...mudancasAsaas, ...mudancasGrupo };

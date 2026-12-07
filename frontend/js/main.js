@@ -727,6 +727,8 @@ main.addEventListener('submit', async (e) => {
     await (await telaDe('diario')).enviar(e.target);
   } else if (id === 'f-tr-val' || id === 'f-tr-busca') {
     await (await telaDe('transparencia')).enviar(e.target);
+  } else if (e.target.dataset.form === 'grupowhats') {
+    await (await telaDe('financeiro')).enviarGrupo(e.target);
   } else if (e.target.dataset.form === 'asaascredito' || e.target.dataset.form === 'asaasbusca') {
     await (await telaDe('asaas')).enviar(e.target);
   } else if (id.startsWith('f-guia-')) {

@@ -4499,6 +4499,27 @@ test('v216: Financeiro — pessoas por grupo para a busca por nome e busca só p
   assert.equal((await api('GET', '/api/oferendas?lista=asaasbusca&tipo=nome&chave=x:1', ADMIN)).status, 400, 'chave inválida');
 });
 
+test('v231: Financeiro — convite para o grupo: só o root, guarda a busca e marca quem recebeu', async () => {
+  const as = (t, b) => api('POST', '/api/oferendas', t, { acao: 'asaas', ...b });
+  const g = { valor: 'R$ 97', de: '2026-11-01', ate: '2026-12-31', descricao: '', link: 'https://chat.whatsapp.com/AbCdEf123', mensagem: 'Oi, {nome}! {link}' };
+  assert.equal((await as(USER, { op: 'grupo', ...g })).status, 403);
+  assert.equal((await as(ADMIN, { op: 'grupo', ...g, link: 'https://example.com/x' })).status, 400, 'só link de grupo do WhatsApp');
+  assert.equal((await as(ADMIN, { op: 'grupo', ...g, valor: 'abc' })).status, 400);
+  const r = await as(ADMIN, { op: 'grupo', ...g });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual(r.json.grupo, { ...g, valor: '97', enviados: {} });
+  assert.equal((await as(ADMIN, { op: 'grupo', ...g, ate: '' })).json.grupo.ate, '', 'a data final é opcional');
+  assert.equal((await as(USER, { op: 'convite', conta: 'A', id: 'pay_x1', enviado: true })).status, 403);
+  assert.equal((await as(ADMIN, { op: 'convite', conta: 'C', id: 'pay_x1', enviado: true })).status, 400);
+  const m = await as(ADMIN, { op: 'convite', conta: 'A', id: 'pay_x1', enviado: true });
+  assert.equal(m.status, 200, JSON.stringify(m.json));
+  const ler = async () => (await api('GET', '/api/oferendas?lista=asaas', ADMIN)).json.grupo.enviados;
+  assert.deepEqual(await ler(), { 'A:pay_x1': m.json.em });
+  assert.equal((await as(ADMIN, { op: 'convite', conta: 'A', id: 'pay_x1', enviado: false })).json.em, null);
+  assert.deepEqual(await ler(), {});
+  sql("delete from sistema where chave = 'grupo_whats'");
+});
+
 test('amaci extra: turma concluída, vagas, reposição confirmada pelo admin e plano', async () => {
   const post = (t, b) => api('POST', '/api/pessoas', t, b);
   const cfg = (b) => post(ADMIN, { acao: 'amaciExtra', ...b });
