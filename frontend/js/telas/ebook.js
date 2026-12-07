@@ -34,6 +34,29 @@ function partesDescricao(d) {
   return { texto: linhas.filter((l) => !l.startsWith('- ')).join(' '), topicos: linhas.filter((l) => l.startsWith('- ')).map((l) => l.slice(2)) };
 }
 
+// Descrição como o root escreveu: parágrafos e quebras de linha, *negrito* (como no WhatsApp), tópicos ("- ") e as linhas
+// seguidas que começam com emoji em lista. A primeira linha igual ao título não se repete.
+const semMarcas = (s) => s.replace(/\*+([^*\n]+)\*+/g, '$1');
+const negrito = (s) => esc(s).replace(/\*+([^*\n]+)\*+/g, '<b>$1</b>');
+function descricaoHtml(p) {
+  const linhas = String(p.descricao || '').split('\n').map((l) => l.trim());
+  while (linhas.length && !linhas[0]) linhas.shift();
+  if (linhas.length && semMarcas(linhas[0]).toLowerCase() === String(p.titulo).trim().toLowerCase()) linhas.shift();
+  const grupos = [];
+  for (const l of linhas) {
+    const tipo = !l ? '' : l.startsWith('- ') ? 'topico' : /^\p{Extended_Pictographic}/u.test(l) ? 'emoji' : 'texto';
+    if (grupos.at(-1)?.tipo === tipo) grupos.at(-1).linhas.push(l); else grupos.push({ tipo, linhas: [l] });
+  }
+  return grupos.filter((g) => g.tipo).map(({ tipo, linhas: ls }) => (tipo === 'topico' ? `<ul class="eb-itens">${ls.map((l) => `<li>${negrito(l.slice(2))}</li>`).join('')}</ul>`
+    : tipo === 'emoji' && ls.length > 1 ? `<ul class="eb-itens eb-emojis">${ls.map((l) => `<li>${negrito(l)}</li>`).join('')}</ul>`
+    : `<p class="eb-sub">${ls.map(negrito).join('<br>')}</p>`)).join('');
+}
+
+// A arte do popup (cortina, cartola e rosa) é só do e-book da Esquerda; os outros PDFs usam as cores do app.
+const EBOOK_ESQUERDA = '00000000-0000-4000-8000-0000000eb001';
+const temArte = (p) => p.id === EBOOK_ESQUERDA && /esquerda/i.test(p.titulo);
+const classeVisual = (p) => (tipoDe(p) !== 'pdf' ? ' eb-simples' : temArte(p) ? '' : ' eb-simples eb-neutro');
+
 // fechado: o × do popup (volta na próxima abertura). comprando: o PDF do popup em que a pessoa tocou em Comprar (o popup
 // segue até o download). janela: o PDF com a janela de compra aberta. confirmar: id do PDF
 // com o "download é uma vez só" à vista. mais: PDFs com a descrição inteira aberta. edit: o PDF em edição (root).
@@ -96,7 +119,7 @@ function etapaCompra(E, p, popup = false) {
   const c = p.compra;
   const b = pendente(c);
   conferir(!!b && c?.status === 'aguardando');
-  if (c?.status === 'paga') return `<p class="eb-ok">Pagamento confirmado!</p><p class="eb-dica">${popup ? 'O seu e-book também fica na aba <b>Compras</b>.' : 'O PDF fica na aba <b>Compras</b>, no bloco 📚 PDFs.'}</p>${botaoBaixar(p)}`;
+  if (c?.status === 'paga') return `<p class="eb-ok">Pagamento confirmado!</p><p class="eb-dica">${popup ? 'O seu PDF também fica na aba <b>Compras</b>.' : 'O PDF fica na aba <b>Compras</b>, no bloco 📚 PDFs.'}</p>${botaoBaixar(p)}`;
   if (b) return `<p class="eb-resumo">${esc(p.titulo)} · <b>${moeda(b.valor)}</b></p>${pix(p, b)}`;
   return formDados(E, p);
 }
@@ -104,18 +127,17 @@ function janela(E) {
   const p = ui.janela && produto(ui.janela);
   if (!p) return '';
   return `<div class="modal-fundo eb-fundo" data-tela="ebook" role="dialog" aria-modal="true" aria-labelledby="eb-tit">
-    <div class="eb-pop eb-comprando"><button class="eb-x" type="button" data-act="ebjanelafechar" aria-label="Fechar">×</button>
+    <div class="eb-pop eb-comprando${classeVisual(p)}"><button class="eb-x" type="button" data-act="ebjanelafechar" aria-label="Fechar">×</button>
       <div class="eb-corpo"><h2 class="eb-tit eb-tit-p" id="eb-tit">${esc(p.titulo)}</h2>${etapaCompra(E, p)}</div></div></div>`;
 }
 
 // ---------- popup de destaque (o mesmo do e-book: anúncio e, no Comprar, a compra e o download ali mesmo) ----------
-// Título em duas linhas como no e-book: o trecho final a partir do último " na " vai embaixo, em itálico.
+// Título em duas linhas (só no e-book da Esquerda): o trecho final a partir do último " na " vai embaixo, em itálico.
 function tituloPopup(t) {
   const k = t.lastIndexOf(' na ');
   return k > 0 ? `${esc(t.slice(0, k))}<span>${esc(t.slice(k + 1))}</span>` : esc(t);
 }
 function anuncio(p) {
-  const { texto, topicos } = partesDescricao(p.descricao);
   const t = tipoDe(p);
   const rotulo = p.compra?.status === 'aguardando' ? 'Continuar o pagamento' : `Comprar · ${moeda(p.valor)}`;
   // PDF: Comprar (a compra segue no popup); link: o botão abre o link do ASAAS; aviso: só Entendi (fecha).
@@ -125,12 +147,10 @@ function anuncio(p) {
     : t === 'link' && p.valor ? `<p class="eb-preco"><b>${moeda(p.valor)}</b></p>` : '';
   return `<div class="eb-anuncio">
     ${p.capa ? `<img class="eb-pop-foto" src="${capaUrl(p.capa)}" alt="">` : `<img class="eb-logo" src="${config().casa.logo === LOGO_DO_APP ? '/icon-192.png' : logoCasa()}" alt="${esc(config().casa.nome)}" width="72" height="72">`}
-    ${t === 'pdf' ? '<p class="eb-pre">E-book · Guia de estudos</p>' : ''}
-    <h2 class="eb-tit" id="eb-tit">${tituloPopup(p.titulo)}</h2>
-    ${texto ? `<p class="eb-sub">${esc(texto)}</p>` : ''}
-    ${topicos.length ? `<ul class="eb-itens">${topicos.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-    ${preco}
-    ${botao}
+    ${temArte(p) ? '<p class="eb-pre">E-book · Guia de estudos</p>' : ''}
+    <h2 class="eb-tit" id="eb-tit">${temArte(p) ? tituloPopup(p.titulo) : esc(p.titulo)}</h2>
+    ${descricaoHtml(p)}
+    <div class="eb-pe">${preco}${botao}</div>
   </div>`;
 }
 // Fechar vale para a pessoa da tela: no "Ver como", outra pessoa ainda vê o popup.
@@ -144,10 +164,10 @@ export function renderPopup() {
   if (!p) return '';
   if (p.compra?.status === 'paga' && !ui.comprando) return '';   // quem já comprou não vê a propaganda
   const corpo = ui.comprando
-    ? `<div class="eb-corpo"><h2 class="eb-tit eb-tit-p" id="eb-tit">${tituloPopup(p.titulo)}</h2>${E.erro ? `<p class="eb-aviso">${esc(E.erro)}</p>` : etapaCompra(E, p, true)}</div>`
+    ? `<div class="eb-corpo"><h2 class="eb-tit eb-tit-p" id="eb-tit">${temArte(p) ? tituloPopup(p.titulo) : esc(p.titulo)}</h2>${E.erro ? `<p class="eb-aviso">${esc(E.erro)}</p>` : etapaCompra(E, p, true)}</div>`
     : anuncio(p);
   return `<div class="modal-fundo eb-fundo" data-tela="ebook" role="dialog" aria-modal="true" aria-labelledby="eb-tit">
-    <div class="eb-pop${ui.comprando ? ' eb-comprando' : ''}${tipoDe(p) === 'pdf' ? '' : ' eb-simples'}"><button class="eb-x" type="button" data-act="ebfechar" aria-label="Fechar">×</button>${corpo}</div></div>`;
+    <div class="eb-pop${ui.comprando ? ' eb-comprando' : ''}${classeVisual(p)}"><button class="eb-x" type="button" data-act="ebfechar" aria-label="Fechar">×</button>${corpo}</div></div>`;
 }
 
 // ---------- aba Compras: 📚 PDFs ----------
@@ -157,8 +177,7 @@ function itemPdf(p) {
   const { texto, topicos } = partesDescricao(p.descricao);
   const longo = texto.length > 110 || topicos.length > 0;
   const aberto = ui.mais.has(p.id);
-  const desc = texto || topicos.length ? `<p class="eb-i-desc${longo && !aberto ? ' eb-i-curta' : ''}">${esc(texto)}</p>
-      ${aberto && topicos.length ? `<ul class="eb-i-top">${topicos.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+  const desc = texto || topicos.length ? `${longo && aberto ? `<div class="eb-i-texto">${descricaoHtml(p)}</div>` : `<p class="eb-i-desc${longo ? ' eb-i-curta' : ''}">${esc(semMarcas(texto))}</p>`}
       ${longo ? `<button class="eb-i-mais" type="button" data-act="ebmais" data-id="${p.id}" aria-expanded="${aberto}">${aberto ? 'Ver menos' : 'Ver mais'}</button>` : ''}` : '';
   const selo = c?.status === 'paga' ? '<span class="badge new">Comprado</span>' : c?.status === 'aguardando' ? '<span class="badge eb-esp">Aguardando pagamento</span>' : '';
   const acao = c?.status === 'paga' ? botaoBaixar(p)
