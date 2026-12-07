@@ -253,8 +253,8 @@ const dadosPessoas = (ev, g) => ({ titulo: `${ev.nome} · ${nomeGrupo(g)}`, data
 // Imagem do bloco Pessoas do grupo, separada por resposta (Vai / Não vai / Não respondeu): o aviso de quem não vai com
 // item pendente, o pagamento da festa (como na tela: quem não vai só mostra se pagou) e os itens de cada pessoa (✓ = recebido).
 const RESPOSTAS_IMG = [['Vai', true], ['Não vai', false], ['Não respondeu', null]];
-const statusImg = (g, m) => {
-  const s = sitFesta(m.chave);
+const statusImg = (g, m, comPagamento) => {
+  const s = comPagamento ? sitFesta(m.chave) : null;
   const st = [
     ...(m.vai === false && itensPendentes(g.itens, m.chave).length ? [['Item pendente', false, '#b3322e']] : []),
     ...(STATUS_IMG[s] && (m.vai !== false || s === 'pago') ? [[`Festa: ${STATUS_IMG[s]}`, s === 'pago']] : []),
@@ -265,10 +265,10 @@ const itensImg = (g, m) => g.itens.flatMap((i) => {
   const d = i.doacoes.find((x) => x.chave === m.chave);
   return d ? [`${qtdAntes(d.quantidade, i.unidade)} ${i.nome}${i.entregue ? ' ✓' : ''}`] : [];
 });
-const dadosPresenca = (ev, g) => ({ todos: g.itens.filter((i) => i.todos).map((i) => `${qtdAntes(i.quantidade, i.unidade)} ${i.nome}${i.entregue ? ' ✓' : ''}`),
+const dadosPresenca = (ev, g, comPagamento) => ({ todos: g.itens.filter((i) => i.todos).map((i) => `${qtdAntes(i.quantidade, i.unidade)} ${i.nome}${i.entregue ? ' ✓' : ''}`),
   titulo: `${ev.nome} · ${nomeGrupo(g)}`, data: ev.data, responsavel: g.responsavel, rotulo: 'PESSOAS DO GRUPO · PRESENÇA',
   listas: RESPOSTAS_IMG.map(([titulo, vai]) => [titulo, g.membros.filter((m) => (m.vai ?? null) === vai)
-    .map((m) => ({ nome: m.nome, status: statusImg(g, m), itens: itensImg(g, m) }))]).filter(([, ps]) => ps.length) });
+    .map((m) => ({ nome: m.nome, status: statusImg(g, m, comPagamento), itens: itensImg(g, m) }))]).filter(([, ps]) => ps.length) });
 
 // ---------- Listas de todas as oferendas — uma imagem por grupo, compartilhadas de uma vez ----------
 // tipo 'pessoas' (Lista de pessoas) ou 'itens' (Lista de itens). As imagens são feitas quando a janela abre:
@@ -355,6 +355,21 @@ function janelaEscolha() {
       ${ev.grupos.map((g) => `<button class="btn" data-act="iemescolhe" data-g="${g.id}" ${com.includes(g) ? '' : 'disabled'}><b>${esc(nomeGrupo(g))}</b> <small class="muted">· ${n(g)}</small></button>`).join('')}
       ${itens ? '' : (ev.transportes || []).map((t) => `<button class="btn" data-act="iemescolhe" data-g="tr:${t.id}" ${t.pessoas.length ? '' : 'disabled'}><b>🚗 ${esc(t.descricao)}</b> <small class="muted">· ${t.pessoas.length} ${t.pessoas.length === 1 ? 'pessoa' : 'pessoas'}</small></button>`).join('')}</div>
     <div class="row" style="justify-content:flex-end"><button class="btn" data-act="iemescolhafechar">Voltar</button></div></div></div>`;
+}
+
+async function enviarPresenca(id, comPagamento) {
+  const { ev, g } = grupoDe(id);
+  if (!g) return;
+  try { compartilharPng(await gerarImagemPessoas(dadosPresenca(ev, g, comPagamento)), `presenca-${arquivo(g)}-${ev.data}.png`, `${ev.nome} · ${nomeGrupo(g)}`); } catch (e) { toast(e.message); }
+}
+// "Enviar imagem" das Pessoas do grupo: com ou sem o pagamento da festa?
+function janelaPresenca() {
+  const g = ui.presenca && grupoDe(ui.presenca).g;
+  if (!g) return '';
+  return `<div class="modal-fundo" role="dialog" aria-modal="true" aria-labelledby="iem-pr-t"><div class="modal">
+    <h3 id="iem-pr-t"><span class="wa-ico" aria-hidden="true">${ICONE_WHATS}</span> Enviar imagem</h3>
+    <p style="margin:0">Mostrar o status de pagamento na imagem?</p>
+    <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-act="iempresfechar">Cancelar</button><button class="btn" data-act="iempresenviar" data-g="${g.id}" data-v="0">Não</button><button class="btn primary" data-act="iempresenviar" data-g="${g.id}" data-v="1">Sim</button></div></div></div>`;
 }
 
 // Janela do "Lista de itens": texto (abre o WhatsApp) ou imagem — de uma oferenda ou de todas.
@@ -683,7 +698,7 @@ export function conteudo() {
   // Detalhes do evento em andamento, acima do bloco do evento (ADMIN).
   const det = aberto ? blocoDetalhes(aberto.id, aberto.detalhes, comoAdmin(aberto), 'iemdetsalvar') : '';
   // No topo: quem já pagou a festa (lista dos links do ASAAS; festaIemanja.js).
-  return `${cardFesta()}${novo}${det}${aberto ? blocoEvento(aberto) : ''}${blocoHistorico(I.eventos.filter((e) => e.encerradoEm))}${janela()}${janelaEscolha()}${janelaItens()}${janelaTodas()}${janelaResumo()}${janelaAlerta()}`;
+  return `${cardFesta()}${novo}${det}${aberto ? blocoEvento(aberto) : ''}${blocoHistorico(I.eventos.filter((e) => e.encerradoEm))}${janela()}${janelaEscolha()}${janelaItens()}${janelaPresenca()}${janelaTodas()}${janelaResumo()}${janelaAlerta()}`;
 }
 
 // Oferenda criada ou excluída durante a edição: mantém o que já foi escolhido nas outras.
@@ -750,11 +765,10 @@ export const cliques = {
       compartilharPng(await gerarImagemPessoas(dadosPessoas(ev, g)), `pessoas-${arquivo(g)}${ui.comStatus ? '-status' : ''}-${ev.data}.png`, `${ev.nome} · ${nomeGrupo(g)}`);
     } catch (e) { toast(e.message); }
   },
-  async iemimgpresenca(el) {
-    const { ev, g } = grupoDe(el.dataset.g);
-    if (!g) return;
-    try { compartilharPng(await gerarImagemPessoas(dadosPresenca(ev, g)), `presenca-${arquivo(g)}-${ev.data}.png`, `${ev.nome} · ${nomeGrupo(g)}`); } catch (e) { toast(e.message); }
-  },
+  // Sem a lista da festa não há pagamento para mostrar: envia direto.
+  iemimgpresenca(el) { if (temFesta()) { ui.presenca = el.dataset.g; avisar(); } else enviarPresenca(el.dataset.g, false); },
+  iempresfechar() { ui.presenca = null; avisar(); },
+  iempresenviar(el) { ui.presenca = null; avisar(); return enviarPresenca(el.dataset.g, el.dataset.v === '1'); },
   // Sorteio: "Listas de pessoas" de todos os grupos — abre a janela e já prepara as imagens.
   iemtodaspessoas() { abrirTodas('pessoas'); },
   // ⚙️ Configurações: Lista de pessoas / Lista de itens → escolhe a oferenda (ou todas).
