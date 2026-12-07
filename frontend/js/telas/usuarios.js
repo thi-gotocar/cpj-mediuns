@@ -370,9 +370,26 @@ export async function salvarIdentidade(form) {
   if (await salvarCasa({ acao: 'casa', casa: dados })) toast('Identidade da casa salva.');
 }
 
+// Senha root digitada para abrir os Módulos: vai de novo ao salvar. Fica só na memória, até recolher o bloco.
+let senhaModulos = '';
+
+const formSenhaModulos = () => `<form id="f-modsenha" class="cfg-form" autocomplete="off">
+      <label class="field">Senha root<input type="password" name="senha" required autocomplete="new-password"><small class="muted">Só quem cuida do app muda os módulos.</small></label>
+      <div class="row" style="justify-content:flex-end"><button class="btn primary" type="submit">Abrir</button></div>
+    </form>`;
+
+export async function abrirModulos(form) {
+  const senha = form.elements.senha.value;
+  try {
+    await api('POST', '/usuarios', { acao: 'modulosAbrir', senha });
+    if (abertosRoot.has('modulos')) senhaModulos = senha;
+    avisar();
+  } catch (e) { toast(e.message); }
+}
+
 // Módulos que a casa usa. Desligar só esconde: os dados continuam guardados.
 function cardModulos() {
-  return `<div class="card adm root">${cabRoot('modulos', '🧩 Módulos', `${MODULOS.filter(([k]) => moduloLigado(k)).length} de ${MODULOS.length} ligados`)}${!abertosRoot.has('modulos') ? '' : `
+  return `<div class="card adm root">${cabRoot('modulos', '🧩 Módulos', `${MODULOS.filter(([k]) => moduloLigado(k)).length} de ${MODULOS.length} ligados`)}${!abertosRoot.has('modulos') ? '' : !senhaModulos ? formSenhaModulos() : `
     <p class="muted" style="margin:0;font-size:.85rem">Desligado, some para todos, inclusive para o root. Nada é apagado: ao religar, volta como estava.</p>
     <form id="f-modulos" class="cfg-form" autocomplete="off">
       ${MODULOS.map(([k, nome, dica]) => `<label class="of-sw"><input type="checkbox" role="switch" name="${k}" ${moduloLigado(k) ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><span><b>${nome}</b><br><small class="muted">${dica}</small></span></label>`).join('')}
@@ -383,7 +400,7 @@ function cardModulos() {
 export async function salvarModulos(form) {
   const desligados = MODULOS.map(([k]) => k).filter((k) => !form.elements[k].checked);
   // Recarrega: as permissões de quem está logado mudam junto.
-  if (await salvarCasa({ acao: 'modulos', desligados })) location.reload();
+  if (await salvarCasa({ acao: 'modulos', senha: senhaModulos, desligados })) location.reload();
 }
 
 // Quadrada, 512 px, com fundo branco (o ícone do iPhone não aceita transparência); PNG pesado demais sai com menos cores.
@@ -549,7 +566,7 @@ export const cliques = {
     if (r) toast(r.reenviadas ? `${r.reenviadas} reenviada(s).` : 'Nenhuma saiu desta vez. Veja o erro de cada uma.');
   },
   waatualizar() { estado.whatsapp = undefined; avisar(); },
-  dobrarroot(el) { if (emDemo() && el.dataset.k !== 'visitas') { toast('Modo demonstração: os blocos do Admin root não abrem.'); return; } const k = el.dataset.k; if (abertosRoot.has(k)) abertosRoot.delete(k); else abertosRoot.add(k); avisar(); },
+  dobrarroot(el) { if (emDemo() && el.dataset.k !== 'visitas') { toast('Modo demonstração: os blocos do Admin root não abrem.'); return; } const k = el.dataset.k; if (k === 'modulos') senhaModulos = ''; if (abertosRoot.has(k)) abertosRoot.delete(k); else abertosRoot.add(k); avisar(); },
   editaralias(el) {
     const index = Number(el.dataset.index);
     const alias = estado.entidadesApelidos?.[index];

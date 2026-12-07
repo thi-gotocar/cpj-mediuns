@@ -15,6 +15,7 @@ let srv, base;
 let ADMIN, USER;  // tokens de sessão
 let CASA_NOVA;    // o banco recém-criado, antes de montarCasa
 process.env.CODIGO_INSTALACAO = 'codigo-de-teste';
+process.env.SENHA_ROOT = 'senha-root-de-teste';
 
 // Responsável padrão das oferendas nos testes (a primeira pessoa da corrente).
 let RESP_ID = null;
@@ -106,7 +107,16 @@ test('v226: banco novo nasce sem dados da CPJ e com os módulos desligados', asy
 });
 
 test('v226: módulo desligado some das permissões e as rotas recusam, até para o root', async () => {
-  const salvar = (desligados, token = ADMIN) => api('POST', '/api/usuarios', token, { acao: 'modulos', desligados });
+  const salvar = (desligados, token = ADMIN, senha = 'senha-root-de-teste') => api('POST', '/api/usuarios', token, { acao: 'modulos', senha, desligados });
+  // Nem o root muda sem a senha root (variável SENHA_ROOT).
+  const abrir = (senha) => api('POST', '/api/usuarios', ADMIN, { acao: 'modulosAbrir', senha });
+  assert.equal((await abrir('errada')).status, 403);
+  assert.equal((await abrir('senha-root-de-teste')).status, 200);
+  assert.equal((await salvar(['oraculo'], ADMIN, 'errada')).status, 403);
+  assert.equal((await api('POST', '/api/usuarios', ADMIN, { acao: 'modulos', desligados: ['oraculo'] })).status, 403);
+  const certa = process.env.SENHA_ROOT;
+  process.env.SENHA_ROOT = '';
+  try { assert.equal((await salvar([], ADMIN, '')).status, 503); } finally { process.env.SENHA_ROOT = certa; }
   assert.equal((await salvar(['oraculo'], null)).status, 401);
   assert.equal((await salvar(['nada'])).status, 400);
   try {

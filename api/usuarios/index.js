@@ -12,12 +12,13 @@
 //                      { acao: 'config', config }              Configurações da casa (shared/config.js) → config completa
 //                      { acao: 'whatsapp', op: 'salvar' | 'teste' | 'reenviar', ... }  WhatsApp (Meta) → como o GET
 //                      { acao: 'casa', casa } · { acao: 'casaLogo', logo: base64 PNG }  Identidade da casa → config completa
-//                      { acao: 'modulos', desligados: [chave] }  Módulos que a casa não usa (shared/permissoes.js MODULOS) → config completa
+//                      { acao: 'modulosAbrir', senha }         confere a senha dos módulos (variável SENHA_ROOT) → { ok }
+//                      { acao: 'modulos', senha, desligados: [chave] }  Módulos que a casa não usa (shared/permissoes.js MODULOS) → config completa
 //                      { acao: 'regras', regras }              Regras da casa (shared/config.js REGRAS_PADRAO) → config completa
 import { rota, corpo, validarId, HttpError } from '../_lib/http.js';
 import { exigir } from '../_lib/sessao.js';
 import { db } from '../_lib/db.js';
-import { gerarHash, SENHA_MINIMA } from '../_lib/senhas.js';
+import { gerarHash, iguaisSeguro, limitarPorIp, SENHA_MINIMA } from '../_lib/senhas.js';
 import { papelValido } from '../_lib/perfis.js';
 import { MODULO_KEYS, PERFIS_SISTEMA, PIN_NOVO, PIN_NOVO_MSG, normalizarAbas } from '../../shared/permissoes.js';
 import { salvarCasa, salvarLogo } from '../_lib/casa.js';
@@ -30,6 +31,15 @@ async function hashPinNovo(b) {
   const senha = String(b.senha ?? '');
   if (!PIN_NOVO.test(senha)) throw new HttpError(400, PIN_NOVO_MSG);
   return gerarHash(senha);
+}
+
+// Módulos: além de ser root, pede a senha de quem cuida do app (só na Vercel; o root da casa não a vê nem a troca).
+// Toda tentativa conta, certa ou errada: depois do limite, nem a certa passa.
+async function exigirSenhaRoot(req, b) {
+  const certa = (process.env.SENHA_ROOT || '').trim();
+  if (!certa) throw new HttpError(503, 'Falta a variável SENHA_ROOT na Vercel (Settings > Environment Variables). Cadastre e faça um Redeploy.');
+  await limitarPorIp(req, 'senharoot', 15, 60, 'Muitas tentativas da senha root. Tente de novo em uma hora.');
+  if (!iguaisSeguro(String(b.senha ?? '').trim(), certa)) throw new HttpError(403, 'Senha root incorreta.');   // 401 derrubaria a sessão
 }
 
 const semVersao = (lista) => lista.map(({ sessaoVersao, abas, ...u }) => u);
@@ -106,7 +116,9 @@ export default rota({
     if (b.acao === 'config') return configCasa(await db.rpc('config_casa_salvar', { config: validarConfig(b.config) }));
     if (b.acao === 'casa') return salvarCasa(b);
     if (b.acao === 'casaLogo') return salvarLogo(b);
+    if (b.acao === 'modulosAbrir') { await exigirSenhaRoot(req, b); return { ok: true }; }
     if (b.acao === 'modulos') {
+      await exigirSenhaRoot(req, b);
       if (!Array.isArray(b.desligados) || b.desligados.some((k) => !MODULO_KEYS.includes(k))) throw new HttpError(400, 'Módulo inválido.');
       return configCasa(await db.rpc('modulos_salvar', { desligados: [...new Set(b.desligados)] }));
     }

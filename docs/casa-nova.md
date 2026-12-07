@@ -24,6 +24,7 @@ Em **Settings → Environment Variables**, só em **Production**:
 |---|---|---|
 | `DATABASE_URL` | Já vem | A Vercel cria ao conectar o banco. |
 | `CODIGO_INSTALACAO` | **Sim** | Frase longa e secreta, pedida uma vez para criar o root. |
+| `SENHA_ROOT` | **Sim** | Senha de quem cuida do app, pedida para abrir e mudar os Módulos. Não passar para a casa. |
 | `CPF_CHAVE` | **Sim** | Cifra os CPFs; sem ela o CPF não grava. **Nunca trocar depois** (os CPFs guardados ficam ilegíveis) e guardar uma cópia em lugar seguro. |
 | `ASAAS_*` e `ASAAS2_*` | Só com pagamentos | Contas ASAAS **da casa nova** (ver `.env.example`). |
 | `VAPID_*` | Só com avisos no celular | `node scripts/vapid.js` gera o par. Pôr o endereço da casa em `VAPID_SUBJECT`. |
@@ -45,7 +46,7 @@ Depois: **Deployments → ⋯ → Redeploy**. Variável nova só vale num deploy
 ## 5. Configurar a casa (aba Admin root → Configurações da casa)
 
 1. **Identidade da casa**: nome, sigla, endereço, logo, localização e distância. Sem localização, ninguém pega senha pelo celular.
-2. **Módulos**: todos começam desligados. Ligar só o que a casa usa; para o piloto, começar com todos desligados (Gira, Fila, Pessoas, Histórico e Perfil já funcionam).
+2. **Módulos** (pede a `SENHA_ROOT`): todos começam desligados. Ligar só o que a casa usa; para o piloto, começar com todos desligados (Gira, Fila, Pessoas, Histórico e Perfil já funcionam).
 3. **Nomes e textos** e **Regras da casa**: dirigente, responsável pela escala, dia da gira, mínimo no Suporte.
 4. Cadastrar as pessoas da corrente e dar acesso a quem administra.
 

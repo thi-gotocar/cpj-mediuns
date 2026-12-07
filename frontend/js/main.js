@@ -703,6 +703,8 @@ main.addEventListener('submit', async (e) => {
     await (await telaDe('usuarios')).enviarFormulario();
   } else if (id === 'f-config') {
     await (await telaDe('usuarios')).salvarConfig(e.target);
+  } else if (id === 'f-modsenha') {
+    await (await telaDe('usuarios')).abrirModulos(e.target);
   } else if (id === 'f-modulos') {
     await (await telaDe('usuarios')).salvarModulos(e.target);
   } else if (id === 'f-casa') {
