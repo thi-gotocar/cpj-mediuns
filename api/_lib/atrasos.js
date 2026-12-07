@@ -16,36 +16,52 @@
 //   descricao, link), e só com a senha criada. No "Ver como" do root, a lista vem mesmo sem a senha, com verComoSemSenha
 //   (a tela avisa que a pessoa ainda não vê o bloco).
 //   Root: todas, com nome e telefone para o lembrete.
+//   aVencer: as cobranças pendentes da própria pessoa que vencem de hoje até daqui a DIAS_A_VENCER dias (mesmos campos e a
+//   mesma regra da senha). Não são atraso: não entram em atrasos, e na visão de todos a lista vem vazia.
 //
 // Variáveis (só no servidor): ASAAS2_API_KEY e ASAAS2_API_URL (conta B) · ASAAS_API_KEY e ASAAS_API_URL (conta A).
 // Sem a URL, usa o sandbox.
 
-import { HttpError } from './http.js';
+import { HttpError, hojeBR } from './http.js';
 import { db } from './db.js';
 import { chamarAsaas, clientesAsaas } from './asaas.js';
 import { pessoasPorHashCpf } from './cpf.js';
 import { pode } from '../../shared/permissoes.js';
+import { somarDias } from '../../shared/oraculo.js';
 
 const CONTAS = { A: 'ASAAS', B: 'ASAAS2' };
 const VALIDADE_MS = 10 * 60 * 1000;
 const INTERVALO_PESSOA_MS = 60 * 1000;
 const MAX_COBRANCAS = 1000;
+export const DIAS_A_VENCER = 5;
+const TEMPO_CLIENTES_MS = 8000;   // os clientes das pendentes não podem estourar os 15 s da função
 
 const ligada = (k) => !!process.env[CONTAS[k] + '_API_KEY'];
 export const configuradoB = () => ligada('B');
 
-// Lê no ASAAS as cobranças vencidas de uma conta e os clientes novos delas (os guardados não são buscados de novo);
+// Lê no ASAAS as cobranças vencidas de uma conta (e as pendentes que vencem nos próximos dias) e os clientes novos delas (os guardados não são buscados de novo);
 // liga cada uma à pessoa pelo hash do CPF.
-async function buscarNoAsaas(k, porHash) {
-  const CONTA = CONTAS[k];
+async function listar(CONTA, filtro) {
   const cobrancas = [];
   for (let offset = 0; offset < MAX_COBRANCAS; offset += 100) {
-    const r = await chamarAsaas(CONTA, 'GET', `/payments?status=OVERDUE&limit=100&offset=${offset}`);
+    const r = await chamarAsaas(CONTA, 'GET', `/payments?${filtro}&limit=100&offset=${offset}`);
     cobrancas.push(...(r?.data || []));
     if (!r?.hasMore) break;
   }
-  const clientes = await clientesAsaas(k, cobrancas.map((c) => c.customer));
-  return cobrancas.map((c) => {
+  return cobrancas;
+}
+
+async function buscarNoAsaas(k, porHash, ate) {
+  const hoje = hojeBR();
+  const [vencidas, pendentes] = await Promise.all([
+    listar(CONTAS[k], 'status=OVERDUE'),
+    // O aviso é extra: se a leitura das pendentes falhar, as vencidas continuam atualizadas.
+    listar(CONTAS[k], `status=PENDING&${encodeURIComponent('dueDate[ge]')}=${hoje}&${encodeURIComponent('dueDate[le]')}=${somarDias(hoje, DIAS_A_VENCER)}`)
+      .catch((e) => { console.error('[atrasos] pendentes da conta', k, e.message); return []; }),
+  ]);
+  const clientes = await clientesAsaas(k, vencidas.map((c) => c.customer));
+  if (pendentes.length) (await clientesAsaas(k, pendentes.map((c) => c.customer), { ms: 4000, ate })).forEach((v, id) => clientes.set(id, v));
+  return [...vencidas, ...pendentes].map((c) => {
     const cli = clientes.get(c.customer) || {};
     // Cliente que o app criou na conta A: a referência é a chave da pessoa ('p:<id>') ou do aluno ('a:<id>').
     const ref = String(cli.referencia || '');
@@ -64,6 +80,7 @@ async function buscarNoAsaas(k, porHash) {
       vencimento: c.dueDate || null,
       descricao: String(c.description || ''),
       link: /^https:\/\//.test(c.invoiceUrl || '') ? c.invoiceUrl : '',
+      pendente: c.status === 'PENDING',
     };
   });
 }
@@ -75,11 +92,11 @@ export async function atrasos(eu, atualizar, { soCache = false, lido = null } = 
   // Visão de todos (ADMIN FINANCEIRO): quem vê a aba ASAAS (root e Admin financeiro).
   const root = pode(eu, 'asaas:ver');
   const contas = { A: ligada('A'), B: ligada('B') };
-  if (!contas.A && !contas.B) return { configurado: false, contas, root, atrasos: [] };
+  if (!contas.A && !contas.B) return { configurado: false, contas, root, atrasos: [], aVencer: [] };
   // Pelo acesso da corrente ou dos alunos, só com a senha criada: sem ela, qualquer um entra com o nome de outra pessoa.
   // No "Ver como" quem olha é o root: mostra o que a pessoa veria depois de criar a senha.
   const semSenha = !root && (eu.papel === 'corrente' || eu.grupo === 'alunos') && !eu.temSenha;
-  if (semSenha && !eu.verComo) return { configurado: true, contas, root, semSenha: true, atrasos: [] };
+  if (semSenha && !eu.verComo) return { configurado: true, contas, root, semSenha: true, atrasos: [], aVencer: [] };
   let s = lido || await db.rpc('atrasos_ler');
   let erro;
   const idade = s.atualizadoEm ? Date.now() - Date.parse(s.atualizadoEm) : Infinity;
@@ -89,9 +106,10 @@ export async function atrasos(eu, atualizar, { soCache = false, lido = null } = 
     // Cada conta é lida e guardada sozinha: se uma falhar, a outra continua atualizada.
     const porHash = await pessoasPorHashCpf();
     const falhas = [];
+    const ate = Date.now() + TEMPO_CLIENTES_MS;
     for (const k of ['B', 'A'].filter((x) => contas[x])) {
       try {
-        await db.rpc('atrasos_salvar', { conta: k, itens: await buscarNoAsaas(k, porHash) });
+        await db.rpc('atrasos_salvar', { conta: k, itens: await buscarNoAsaas(k, porHash, ate) });
       } catch (e) {
         console.error('[atrasos] leitura da conta', k, e.message);
         falhas.push({ k, e });
@@ -101,8 +119,10 @@ export async function atrasos(eu, atualizar, { soCache = false, lido = null } = 
     if (falhas.length) erro = `Não foi possível consultar ${falhas.length > 1 ? 'as contas' : `a conta ${falhas[0].k}`} do ASAAS agora; mostrando a última leitura.`;
     s = await db.rpc('atrasos_ler');
   }
-  const itens = root ? s.itens
-    : s.itens.filter((i) => (eu.pessoaId && i.pessoaId === eu.pessoaId) || (eu.alunoId && i.alunoId === eu.alunoId))
-      .map(({ id, conta, valor, vencimento, descricao, link }) => ({ id, conta, valor, vencimento, descricao, link }));
-  return { configurado: true, contas, root, atualizadoEm: s.atualizadoEm, ...(erro ? { erro } : {}), ...(semSenha ? { verComoSemSenha: true } : {}), atrasos: itens };
+  const minhas = (lista) => lista.filter((i) => (eu.pessoaId && i.pessoaId === eu.pessoaId) || (eu.alunoId && i.alunoId === eu.alunoId))
+    .map(({ id, conta, valor, vencimento, descricao, link }) => ({ id, conta, valor, vencimento, descricao, link }));
+  const itens = root ? s.itens : minhas(s.itens);
+  // A leitura guardada pode ser de ontem: a data confere de novo aqui.
+  const aVencer = root ? [] : minhas(s.aVencer || []).filter((i) => i.vencimento >= hojeBR());
+  return { configurado: true, contas, root, atualizadoEm: s.atualizadoEm, ...(erro ? { erro } : {}), ...(semSenha ? { verComoSemSenha: true } : {}), atrasos: itens, aVencer };
 }

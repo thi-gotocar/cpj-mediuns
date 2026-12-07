@@ -1679,6 +1679,7 @@ button.eu-av{cursor:zoom-in}
 .at-erro{margin:0;font-size:.82rem;color:var(--warn)}
 .at-aviso{margin:0;padding:8px 10px;border-radius:8px;background:var(--warn-soft);color:var(--warn);font-size:.85rem;font-weight:600}
 .at-meu{border-color:var(--off)}
+.at-vencer .at-item{border-left-color:var(--accent)}
 .cd-item{display:grid;gap:6px;border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg)}
 .cd-item.novo{border-color:var(--warn);background:var(--warn-soft)}
 .cd-item.lido{border-color:var(--ok)}
@@ -3141,6 +3142,7 @@ button.am-vou-tg{text-decoration:underline dotted;text-underline-offset:3px}
 .geral .card.di-gal{--faixa:#fb923c}
 .geral .card.cd-card{--faixa:#64748b}
 .geral .card.at-meu{--faixa:var(--off)}
+.geral .card.at-vencer{--faixa:var(--accent)}
 .geral .card.aguardando{--faixa:var(--ok)}
 .geral .card.fila-geral{--faixa:var(--cor)}
 /* A Aula de curimba pintava a faixa da esquerda pela %: aqui ela vai na faixa de cima. */

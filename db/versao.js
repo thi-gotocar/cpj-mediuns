@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 228;  // v228: Links de pagamento (Financeiro) com todos os links do app
+export const VERSAO = 229;  // v229: aviso de cobrança a vencer (aba Geral)

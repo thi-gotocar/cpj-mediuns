@@ -36,10 +36,10 @@ function lembrete(a) {
 }
 
 // comNome = false: dentro do grupo da pessoa; comDesc = false: dentro do grupo da descrição (já estão no título do grupo).
-const linha = (a, root, comNome = true, comDesc = true) => `<div class="at-item">
+const linha = (a, root, comNome = true, comDesc = true, quando = atraso) => `<div class="at-item">
     <div class="at-info">${root && comNome ? `<b>${esc(a.nome || 'Sem nome')}</b>${a.ligado ? '' : ' <span class="badge re" title="O CPF do ASAAS não bate com nenhum Perfil">sem ligação</span>'}` : ''}
       ${comDesc ? `<span class="${root ? 'muted' : ''}">${!root && a.conta === 'A' ? '<span class="badge new">Compras</span> ' : ''}${esc(a.descricao || 'Cobrança')}</span>` : ''}
-      <span class="muted at-venc">${atraso(a.vencimento)}</span></div>
+      <span class="muted at-venc">${quando(a.vencimento)}</span></div>
     <div class="at-lado"><b class="at-valor">${R(a.valor)}</b><span class="at-bts">${pagar(a)}${root ? lembrete(a) : ''}</span></div>
   </div>`;
 
@@ -141,6 +141,23 @@ export function cardAtrasos({ financeiro = false } = {}) {
   return `<div class="card ${root ? 'adm adm-financeiro' : 'at-meu'}">${titulo}${A.erro ? `<p class="muted at-erro">${esc(A.erro)}</p>` : ''}
     ${A.verComoSemSenha ? '<p class="at-aviso">Esta pessoa ainda não criou a senha: ela não vê este bloco.</p>' : ''}
     ${root ? '' : '<p class="muted" style="margin:0;font-size:.85rem">Toque em Pagar para abrir o Pix ou o boleto. Já pagou? Toque em Atualizar.</p>'}${corpo}${rodape}</div>`;
+}
+
+// Cobranças da própria pessoa que ainda vão vencer (o servidor manda as dos próximos dias). Só na aba Geral; quem vê a
+// lista de todos (ADMIN FINANCEIRO) não vê, como no bloco do atraso.
+const aVencerEm = (venc) => {
+  const d = Math.round((pd(venc) - pd(hoje())) / 86400000);
+  return `${d <= 0 ? 'Vence hoje' : d === 1 ? 'Vence amanhã' : `Vence em ${d} dias`} · ${dShort(venc)}`;
+};
+export function cardAVencer() {
+  const A = estado.atrasos;
+  const lista = A?.aVencer || [];
+  if (ehRoot() || !moduloLigado('asaas') || A?.root || !lista.length) return '';
+  return `<div class="card at-vencer"><div class="grp-h"><h2 class="at-tit"><span aria-hidden="true">🗓️</span> Pagamento a vencer</h2><span class="count">${lista.length}</span></div>
+    ${A.verComoSemSenha ? '<p class="at-aviso">Esta pessoa ainda não criou a senha: ela não vê este bloco.</p>' : ''}
+    <p class="muted" style="margin:0;font-size:.85rem">Toque em Pagar para abrir o Pix ou o boleto. Já pagou? Toque em Atualizar.</p>
+    <div class="at-lista">${lista.map((a) => linha(a, false, true, true, aVencerEm)).join('')}</div>
+    <div class="at-rodape"><span></span><button class="btn small" data-act="atatualizar">↻ Atualizar</button></div></div>`;
 }
 
 export const cliquesAtrasos = {

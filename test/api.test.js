@@ -2898,6 +2898,9 @@ test('pagamentos em atraso (conta B do ASAAS): cada um os seus pelo CPF, o root 
   const fetchReal = globalThis.fetch;
   const BASE = 'http://asaasb.teste/v3';
   const BASE_A = 'http://asaasa.teste/v3';
+  const { hojeBR } = await import('../api/_lib/http.js');
+  const { somarDias } = await import('../shared/oraculo.js');
+  const em5 = somarDias(hojeBR(), 5);
   const falso = { pedidos: [], falhar: false, contaA: [] };
   globalThis.fetch = async (url, op = {}) => {
     const u = String(url);
@@ -2906,6 +2909,7 @@ test('pagamentos em atraso (conta B do ASAAS): cada um os seus pelo CPF, o root 
       const c = u.slice(BASE_A.length);
       const j = (st, x) => new Response(JSON.stringify(x), { status: st, headers: { 'Content-Type': 'application/json' } });
       if (c.startsWith('/payments?status=OVERDUE')) return j(200, { hasMore: false, data: falso.contaA });
+      if (c.startsWith('/payments?status=PENDING')) return j(200, { hasMore: false, data: [] });
       if (c.startsWith('/customers/')) return j(200, { id: c.split('/')[2], name: 'Cliente A', externalReference: falso.refCliente });
       return j(404, {});
     }
@@ -2918,6 +2922,12 @@ test('pagamentos em atraso (conta B do ASAAS): cada um os seus pelo CPF, o root 
       return json(200, { hasMore: false, data: [
         { id: 'pay_ana', customer: 'cus_ana', value: 120, dueDate: '2026-10-10', description: 'Mensalidade outubro', invoiceUrl: 'https://www.asaas.com/i/pay_ana' },
         { id: 'pay_ext', customer: 'cus_ext', value: 50.5, dueDate: '2026-10-20', description: 'Doação', invoiceUrl: 'javascript:alert(1)' },
+      ] });
+    }
+    if (caminho.startsWith('/payments?status=PENDING')) {
+      return json(200, { hasMore: false, data: [
+        { id: 'pay_vai', status: 'PENDING', customer: 'cus_ana', value: 120, dueDate: em5, description: 'Mensalidade nova', invoiceUrl: 'https://www.asaas.com/i/pay_vai' },
+        { id: 'pay_vai_ext', status: 'PENDING', customer: 'cus_ext', value: 10, dueDate: em5, description: 'De fora' },
       ] });
     }
     if (caminho === '/customers/cus_ana') return json(200, { id: 'cus_ana', name: 'Ana no ASAAS', cpfCnpj: '52998224725' });
@@ -2944,10 +2954,18 @@ test('pagamentos em atraso (conta B do ASAAS): cada um os seus pelo CPF, o root 
     assert.equal(ana.configurado, true);
     assert.deepEqual(ana.atrasos, [{ id: 'pay_ana', conta: 'B', valor: 120, vencimento: '2026-10-10', descricao: 'Mensalidade outubro', link: 'https://www.asaas.com/i/pay_ana' }],
       'a pessoa vê só a sua, sem nome nem telefone');
+    // A vencer: só a própria, fora da lista de atrasos; a consulta ao ASAAS vai de hoje a 5 dias.
+    assert.deepEqual(ana.aVencer, [{ id: 'pay_vai', conta: 'B', valor: 120, vencimento: em5, descricao: 'Mensalidade nova', link: 'https://www.asaas.com/i/pay_vai' }]);
+    assert.ok(falso.pedidos.some(([, c]) => decodeURIComponent(c).includes(`status=PENDING&dueDate[ge]=${hojeBR()}&dueDate[le]=${em5}`)));
+    assert.deepEqual((await ler(tBia)).json.aVencer, [], 'quem não tem cobrança não vê a dos outros');
+    assert.deepEqual((await ler(ADMIN)).json.aVencer, [], 'na visão de todos, não vem');
+    sql("update asaas2_atrasos set vencimento = current_date - 3 where id = 'pay_vai'");
+    assert.deepEqual((await ler(tAna)).json.aVencer, [], 'a leitura guardada que já passou do dia não aparece');
     assert.ok(falso.pedidos.every(([, , chave]) => chave === 'chave-b'), 'usa a chave da conta B');
     assert.deepEqual((await ler(tBia)).json.atrasos, [], 'sem CPF que bata, nada');
     assert.equal((await ler(semSenha)).json.semSenha, true, 'acesso da corrente sem senha não vê pagamentos');
     assert.deepEqual((await ler(semSenha)).json.atrasos, []);
+    assert.deepEqual((await ler(semSenha)).json.aVencer, []);
     // Ver como do root: mostra o que a pessoa veria, mesmo sem a senha, com o aviso.
     const semSenhaId = sql("select id from pessoas where nome = 'Atraso Sem Senha'");
     const vc = await (await fetch(base + '/api/giras?lista=atrasos', { headers: { Authorization: 'Bearer ' + ADMIN, 'X-Ver-Como': 'p:' + semSenhaId } })).json();

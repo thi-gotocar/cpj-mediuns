@@ -8178,4 +8178,68 @@ export const MIGRACOES = [
                     'itens', coalesce((select jsonb_agg(l.quantidade || 'x ' || l.descricao order by l.criado_em) from guias_linhas l where l.cobranca_id = c.id), c.itens_cancelados, '[]'::jsonb)) as j
              from asaas_eventos e left join asaas_cobrancas c on c.id = e.cobranca_id order by e.recebido_em desc limit 50) x), '[]'::jsonb))
    $$`,
+  // ================================================== v229: aviso de cobrança a vencer (aba Geral)
+  // A mesma leitura do ASAAS guarda também as pendentes que vencem nos próximos dias (pendente = true). Elas não são
+  // atraso: atrasos_validos() continua só com as vencidas (Financeiro, Pedidos, selo do aluno e busca), e as pendentes
+  // saem por atrasos_a_vencer(), com o mesmo filtro das cobranças que o app criou.
+  `alter table asaas2_atrasos add column if not exists pendente boolean not null default false`,
+  `create or replace function atrasos_validos()
+   returns table (conta text, id text, pessoa_id uuid, aluno_id uuid, nome text, telefone text, valor numeric, vencimento date, descricao text, link text)
+   language sql stable as $$
+     select a.conta, a.id, a.pessoa_id,
+            coalesce(a.aluno_id, (select c.aluno_id from alunos_cpf c where a.cpf_hash <> '' and c.hash = a.cpf_hash limit 1)),
+            a.nome, a.telefone, a.valor, a.vencimento, a.descricao, a.link
+       from asaas2_atrasos a
+      where not a.pendente
+        and not (exists (select 1 from asaas_cobrancas c where c.id::text = a.referencia)
+                 and not exists (select 1 from guias_linhas l where l.cobranca_id::text = a.referencia and l.pago_em is null))
+   $$`,
+  `create or replace function atrasos_a_vencer()
+   returns table (conta text, id text, pessoa_id uuid, aluno_id uuid, valor numeric, vencimento date, descricao text, link text)
+   language sql stable as $$
+     select a.conta, a.id, a.pessoa_id,
+            coalesce(a.aluno_id, (select c.aluno_id from alunos_cpf c where a.cpf_hash <> '' and c.hash = a.cpf_hash limit 1)),
+            a.valor, a.vencimento, a.descricao, a.link
+       from asaas2_atrasos a
+      where a.pendente
+        and not (exists (select 1 from asaas_cobrancas c where c.id::text = a.referencia)
+                 and not exists (select 1 from guias_linhas l where l.cobranca_id::text = a.referencia and l.pago_em is null))
+   $$`,
+  `create or replace function atrasos_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_conta text := coalesce(nullif(p ->> 'conta', ''), 'B');
+   begin
+     delete from asaas2_atrasos where conta = v_conta;
+     insert into asaas2_atrasos (conta, id, pessoa_id, aluno_id, nome, telefone, valor, vencimento, descricao, link, referencia, cpf_hash, pendente)
+     select v_conta, x ->> 'id', nullif(x ->> 'pessoaId', '')::uuid,
+            (select al.id from alunos al where al.id::text = nullif(x ->> 'alunoId', '')),
+            coalesce(x ->> 'nome', ''), coalesce(x ->> 'telefone', ''),
+            coalesce((x ->> 'valor')::numeric, 0), nullif(x ->> 'vencimento', '')::date, coalesce(x ->> 'descricao', ''), coalesce(x ->> 'link', ''),
+            coalesce(x ->> 'referencia', ''), coalesce(x ->> 'cpfHash', ''), coalesce((x ->> 'pendente')::boolean, false)
+       from jsonb_array_elements(coalesce(p -> 'itens', '[]'::jsonb)) x
+     on conflict (conta, id) do nothing;
+     insert into sistema (chave, valor) values ('asaas2_atualizado', now()::text)
+     on conflict (chave) do update set valor = excluded.valor;
+     return jsonb_build_object('ok', true);
+   end;
+   $$`,
+  `create or replace function atrasos_ler(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'atualizadoEm', (select to_char(valor::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') from sistema where chave = 'asaas2_atualizado'),
+       'aVencer', coalesce((select jsonb_agg(jsonb_build_object('id', v.id, 'conta', v.conta, 'pessoaId', v.pessoa_id, 'alunoId', v.aluno_id,
+           'valor', v.valor::float8, 'vencimento', v.vencimento, 'descricao', v.descricao, 'link', v.link) order by v.vencimento, v.id)
+         from atrasos_a_vencer() v where v.pessoa_id is not null or v.aluno_id is not null), '[]'::jsonb),
+       'itens', coalesce((select jsonb_agg(jsonb_build_object(
+           'id', a.id, 'conta', a.conta, 'pessoaId', a.pessoa_id, 'alunoId', al.id, 'ligado', pe.id is not null or al.id is not null,
+           'turmaId', al.turma_id, 'turmaNome', t.nome,
+           'nome', coalesce(pe.nome, al.nome, a.nome),
+           'telefone', coalesce(nullif(pe.perfil -> 'info' ->> 'celular', ''), nullif(al.perfil -> 'info' ->> 'celular', ''), a.telefone),
+           'valor', a.valor::float8, 'vencimento', a.vencimento, 'descricao', a.descricao, 'link', a.link)
+           order by a.vencimento nulls last, lower(coalesce(pe.nome, al.nome, a.nome)))
+         from atrasos_validos() a
+         left join pessoas pe on pe.id = a.pessoa_id and pe.saida is null
+         left join alunos al on al.id = a.aluno_id and al.saida is null and pe.id is null
+         left join turmas_alunos t on t.id = al.turma_id), '[]'::jsonb))
+   $$`,
 ];
