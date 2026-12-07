@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Firmô: o app para terreiro de Umbanda</title>
+<meta name="description" content="Sorteio de cambones, escala da gira, eventos e contas do terreiro num app só, no celular da corrente.">
+<meta name="theme-color" content="#ffb51b">
+<meta property="og:title" content="Firmô: o app para terreiro de Umbanda">
+<meta property="og:description" content="Sorteio de cambones, escala da gira, eventos e contas do terreiro num app só.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:url" content="https://firmo-umbanda.vercel.app/">
+<meta property="og:image" content="https://firmo-umbanda.vercel.app/img/compartilhar.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icone.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&display=swap">
+<style>
+:root{--vela:#ffb51b;--brasa:#ff9d12;--vinho:#4a0a2a;--vinho2:#651039;--rosa:#d81e5b;--alvo:#fffaf2}
+*,::before{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth;scroll-padding-top:20px}
+body{font:500 1.125rem/1.5 'Bricolage Grotesque',system-ui,sans-serif;color:var(--vinho);background:var(--vela);overflow-x:clip}
+img{display:block;max-width:100%;height:auto}
+a{color:inherit}
+:focus-visible{outline:3px solid currentColor;outline-offset:4px}
+.w{width:min(1120px,100% - 40px);margin-inline:auto}
+h1,h2{font-weight:800;font-stretch:80%;line-height:.98;text-wrap:balance}
+h1{font-size:clamp(3.1rem,8vw,5.8rem)}
+h2{font-size:clamp(2.5rem,5.6vw,4rem)}
+h3{font-size:1.35rem;line-height:1.2;font-weight:700}
+p{max-width:34em;text-wrap:pretty}
+.faixa{padding-block:clamp(72px,10vw,128px)}
+.bt{display:inline-block;font-family:inherit;font-size:1.15rem;line-height:1.2;font-weight:700;border:0;border-radius:99px;padding:17px 30px 19px;text-decoration:none;cursor:pointer;background:var(--vinho);color:#fff}
+.bt:hover{background:var(--vinho2)}
+.bt.claro{background:var(--vela);color:var(--vinho)}
+.bt.claro:hover{background:#ffc74f}
+.logo{font-weight:800;font-stretch:82%;font-size:2.4rem;line-height:1;text-decoration:none;white-space:nowrap}
+.logo svg{height:.96em;width:.6em;margin-left:.05em;vertical-align:-.04em;overflow:visible}
+.fone{background:#0a0c11;border-radius:13.5%/6.4%;padding:5.5% 3%;box-shadow:0 0 0 3px #39303a,0 24px 50px #2a051766;container-type:inline-size}
+.fone img{border-radius:7cqw;width:100%}
+
+.hero{position:relative;overflow:clip}
+header{display:flex;justify-content:space-between;align-items:center;padding-block:22px}
+header .bt{font-size:1rem;padding:11px 20px 13px}
+.hero-g{display:grid;gap:48px}
+.hero-t{display:grid;gap:26px;justify-items:start;padding-top:32px;position:relative;z-index:1}
+.hero-t p{font-size:1.3rem;line-height:1.4}
+.links{display:flex;flex-wrap:wrap;gap:14px 26px;align-items:center}
+.links a:not(.bt){font-weight:700;text-underline-offset:5px}
+.palco{position:relative;height:clamp(430px,104vw,560px);max-width:560px;width:100%;margin-inline:auto}
+.palco::before{content:"";position:absolute;left:50%;top:30px;width:min(150vw,900px);aspect-ratio:1;border-radius:50%;transform:translateX(-50%);background:radial-gradient(circle,var(--rosa) 0 42%,#f9752b 42.2% 57%,var(--brasa) 57.2%)}
+.palco .fone{position:absolute}
+.palco .a{width:50%;left:25%;top:0;z-index:1}
+.palco .b{width:41%;left:1%;top:80px;transform:rotate(-7deg)}
+.palco .c{width:41%;right:1%;top:80px;transform:rotate(7deg)}
+
+.sorteio{background:var(--vinho);color:#fff}
+.sorteio .w{display:grid;gap:40px;align-items:center}
+.sorteio .txt{display:grid;gap:22px;justify-items:start}
+.mesa{background:var(--alvo);color:var(--vinho);border-radius:24px;padding:clamp(20px,4vw,34px)}
+.mesa table{width:100%;border-collapse:collapse;table-layout:fixed}
+.mesa th{text-align:left;font-weight:600;padding-bottom:8px;color:#7a4a5f;font-size:1rem}
+.mesa td{border-top:2px solid #f0dfc9;padding:13px 0;font-weight:700;font-size:1.12rem}
+.mesa td+td{color:var(--rosa)}
+.mesa .sup{border-top:2px solid #f0dfc9;padding-top:13px}
+.mesa .bt{width:100%;margin-top:22px;background:var(--rosa)}
+.mesa .bt:hover{background:#b8124a}
+.mesa small{display:block;margin-top:12px;font-size:.92rem;color:#7a4a5f}
+
+.gira{background:var(--alvo)}
+.gira ol{list-style:none;padding:0;margin-top:52px;display:grid;gap:36px;counter-reset:n}
+.gira li{counter-increment:n;display:grid;gap:8px;align-content:start}
+.gira li::before{content:counter(n);width:58px;height:58px;border-radius:50%;border:9px solid var(--rosa);display:grid;place-items:center;font-weight:800;font-size:1.2rem;margin-bottom:8px}
+
+.tela .w{display:grid;gap:44px;align-items:center}
+.tela .txt{display:grid;gap:22px}
+.tela .fone{width:min(300px,78vw);margin-inline:auto}
+.contas{background:var(--rosa);color:#fff}
+.diario{background:var(--alvo)}
+
+.tudo{background:var(--vela)}
+.tudo .cols{display:grid;gap:44px;margin-top:48px}
+.tudo ul{list-style:none;padding:0;margin-top:14px}
+.tudo li{padding:13px 0;border-top:2px solid #4a0a2a33}
+
+.duv{background:var(--alvo)}
+.duv .w{display:grid;gap:36px}
+details{border-top:2px solid #4a0a2a2b;padding-block:18px}
+summary{font-weight:700;font-size:1.22rem;cursor:pointer;line-height:1.3}
+details p{margin-top:10px}
+
+.fim{background:var(--vinho);color:#fff;position:relative;overflow:clip}
+.fim .w{display:grid;gap:28px;justify-items:start;position:relative}
+.fim::before{content:"";position:absolute;right:-180px;bottom:-300px;width:640px;aspect-ratio:1;border-radius:50%;border:130px solid var(--vinho2)}
+.fim .logo{margin-top:56px}
+.insta{font-weight:700;text-underline-offset:5px}
+#sem-contato{font-weight:700}
+
+@media(max-width:859px){.gira li{grid-template-columns:58px 1fr;column-gap:20px}.gira li::before{grid-row:span 2}}
+@media(min-width:860px){
+ .hero-g{grid-template-columns:1fr 1.02fr;gap:30px;align-items:start}
+ .hero-t{padding-block:70px 90px}
+ .palco{height:630px;margin-top:24px}
+ .sorteio .w{grid-template-columns:1fr 1fr;gap:80px}
+ .gira ol{grid-template-columns:repeat(4,1fr);gap:32px}
+ .tela .w{grid-template-columns:1.2fr 1fr;gap:80px}
+ .tela.inv .txt{order:2}
+ .tela.inv .w{grid-template-columns:1fr 1.2fr}
+ .tudo .cols{grid-template-columns:1fr 1fr;gap:72px}
+ .duv .w{grid-template-columns:1fr 1.7fr;gap:60px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <div class="w">
+    <header>
+      <a class="logo" href="#" aria-label="Firmô, início">Firm<svg viewBox="0 0 100 160" aria-hidden="true"><circle cx="50" cy="106" r="35" fill="none" stroke="#d81e5b" stroke-width="25"/><path d="M4 48 L50 10 L96 48" fill="none" stroke="currentColor" stroke-width="20" stroke-linejoin="round" stroke-linecap="round"/></svg></a>
+      <a class="bt" href="#contato">Falar com a gente</a>
+    </header>
+    <main class="hero-g">
+      <div class="hero-t">
+        <h1>Sua gira firmada antes de começar.</h1>
+        <p>O Firmô sorteia a escala, avisa a corrente e cuida dos eventos e das contas do terreiro. Tudo no celular.</p>
+        <div class="links"><a class="bt" href="#contato">Quero na minha casa</a><a href="#sorteio">Experimentar o sorteio</a></div>
+      </div>
+      <div class="palco">
+        <div class="fone b"><img src="img/transp.webp" width="780" height="1640" alt="Painel com as contas do terreiro"></div>
+        <div class="fone c"><img src="img/diario.webp" width="780" height="1640" alt="Diário pessoal do médium"></div>
+        <div class="fone a"><img src="img/escala.webp" width="780" height="1640" alt="Escala da gira publicada no app"></div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<section class="sorteio faixa" id="sorteio">
+  <div class="w">
+    <div class="txt">
+      <h2>Quem cambona hoje?</h2>
+      <p>No Firmô, o sorteio olha as giras passadas e faz o rodízio, para não cair sempre a mesma dupla. Faltou alguém? Ele remaneja.</p>
+      <p>E a palavra final é de quem dirige: dá para ajustar tudo à mão, e a corrente só vê depois de publicar.</p>
+    </div>
+    <div class="mesa">
+      <table>
+        <thead><tr><th scope="col">Médium</th><th scope="col">Cambone</th></tr></thead>
+        <tbody id="duplas" aria-live="polite"></tbody>
+      </table>
+      <div class="sup" id="suporte"></div>
+      <button class="bt" type="button" id="sortear">Sortear</button>
+      <small>Exemplo com nomes inventados, sem as regras de rodízio do app.</small>
+    </div>
+  </div>
+</section>
+
+<section class="gira faixa">
+  <div class="w">
+    <h2>Do preparo ao encerramento da gira</h2>
+    <ol>
+      <li><h3>Prepare</h3><p>Escolha a linha do dia e deixe o recado para a corrente.</p></li>
+      <li><h3>Sorteie e publique</h3><p>A escala aparece no app e vai em imagem para o grupo do WhatsApp.</p></li>
+      <li><h3>Confira a presença</h3><p>Cada um avisa pelo celular se vem. Você vê quem falta responder.</p></li>
+      <li><h3>Encerre</h3><p>Anote os atendimentos. O histórico da casa fica guardado.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="tela contas faixa">
+  <div class="w">
+    <div class="txt">
+      <h2>Para onde vai a mensalidade? Todo mundo vê.</h2>
+      <p>O Painel da Transparência mostra o que entrou, o que saiu e o saldo do mês. A corrente confia, e ninguém precisa ficar explicando conta de luz no grupo.</p>
+    </div>
+    <div class="fone"><img loading="lazy" src="img/transp.webp" width="780" height="1640" alt="Tela do Painel da Transparência, com saldo, créditos e débitos"></div>
+  </div>
+</section>
+
+<section class="tela inv diario faixa">
+  <div class="w">
+    <div class="txt">
+      <h2>Um diário que só o médium lê</h2>
+      <p>Como chegou na gira, como saiu, o conselho que o guia deixou, o banho recomendado. Cada um guarda a própria caminhada.</p>
+      <p>Ninguém da casa tem acesso, nem a administração.</p>
+    </div>
+    <div class="fone"><img loading="lazy" src="img/diario.webp" width="780" height="1640" alt="Tela do Diário, com os cuidados do dia e o registro da gira"></div>
+  </div>
+</section>
+
+<section class="tudo faixa">
+  <div class="w">
+    <h2>O terreiro inteiro no mesmo app</h2>
+    <div class="cols">
+      <div><h3>Para quem dirige</h3><ul>
+        <li>Cadastro da corrente, alunos e licenças</li>
+        <li>Sorteio, ajuste manual e publicação da escala</li>
+        <li>Histórico e números das giras</li>
+        <li>Acessos diferentes para cada pessoa</li>
+        <li>Só os módulos que a sua casa usa</li>
+      </ul></div>
+      <div><h3>Para a corrente</h3><ul>
+        <li>A própria função na próxima gira</li>
+        <li>Eventos, oferendas e compra de ervas</li>
+        <li>Pedidos de guias e roupas</li>
+        <li>Aulas de curimba e vídeos das giras</li>
+        <li>Pedidos de oração e diário pessoal</li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="duv faixa">
+  <div class="w">
+    <h2>Perguntas de quem chega</h2>
+    <div>
+      <details open><summary>Precisa baixar na loja de aplicativos?</summary><p>Não. O Firmô abre por um link, no Android ou no iPhone, e pode ficar na tela inicial como qualquer app.</p></details>
+      <details><summary>Fica com o nome e o logo da minha casa?</summary><p>Fica. O nome e o logo do seu terreiro aparecem no topo, na entrada e no ícone do celular.</p></details>
+      <details><summary>Outro terreiro consegue ver os nossos dados?</summary><p>Não. Cada casa tem um banco de dados só dela.</p></details>
+      <details><summary>Minha casa trabalha diferente. Serve?</summary><p>Você escolhe o dia da gira, as regras da escala e os módulos. As linhas, os orixás e as funções já vêm definidos, então a gente confere com você antes de começar.</p></details>
+      <details><summary>Quanto custa?</summary><p>Conte como é a sua casa e a gente passa o valor.</p></details>
+    </div>
+  </div>
+</section>
+
+<footer class="fim faixa" id="contato">
+  <div class="w">
+    <h2>Vamos firmar a sua casa?</h2>
+    <p>Conte quantas pessoas tem na corrente e como vocês montam a escala hoje.</p>
+    <a class="bt claro" id="contato-bt" hidden></a>
+    <p id="sem-contato">Contato em breve.</p>
+    <a class="insta" href="https://www.instagram.com/firmo.umbanda/" target="_blank" rel="noopener">Siga @firmo.umbanda no Instagram</a>
+    <span class="logo">Firm<svg viewBox="0 0 100 160" aria-hidden="true"><circle cx="50" cy="106" r="35" fill="none" stroke="#ffb51b" stroke-width="25"/><path d="M4 48 L50 10 L96 48" fill="none" stroke="currentColor" stroke-width="20" stroke-linejoin="round" stroke-linecap="round"/></svg></span>
+  </div>
+</footer>
+
+<script>
+// Preencher um dos dois (o WhatsApp tem preferência): só números com 55 e DDD, ou o @ sem arroba.
+const WHATSAPP = '5511986070082';
+const INSTAGRAM = 'firmo.umbanda';
+
+const bt = document.getElementById('contato-bt');
+if (WHATSAPP || INSTAGRAM) {
+  bt.href = WHATSAPP
+    ? 'https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent('Oi! Quero conhecer o Firmô para o meu terreiro.')
+    : 'https://ig.me/m/' + INSTAGRAM;
+  bt.textContent = WHATSAPP ? 'Chamar no WhatsApp' : 'Chamar no direct';
+  bt.hidden = false;
+  document.getElementById('sem-contato').hidden = true;
+}
+
+const mediuns = ['Mãe Lúcia', 'Rafael Moura', 'Juliana Prado', 'Marcos Lima'];
+let cambones = ['Beatriz Souza', 'Diego Alves', 'Igor Nunes', 'Marina Duarte', 'Carla Mendes'];
+const corpo = document.getElementById('duplas'), sup = document.getElementById('suporte'), botao = document.getElementById('sortear');
+const embaralhar = (l) => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const mostrar = (l) => {
+  corpo.innerHTML = mediuns.map((m, i) => `<tr><td>${m}</td><td>${l ? l[i] : '?'}</td></tr>`).join('');
+  sup.textContent = 'Suporte: ' + (l ? l[4] : '?');
+};
+mostrar(null);
+botao.onclick = () => {
+  const antes = cambones;
+  do cambones = embaralhar(antes); while (cambones.some((c, i) => i < 4 && c === antes[i]));
+  const fim = () => { mostrar(cambones); botao.disabled = false; botao.textContent = 'Sortear de novo'; };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return fim();
+  botao.disabled = true;
+  corpo.setAttribute('aria-busy', 'true');
+  let n = 0;
+  const t = setInterval(() => {
+    if (++n > 10) { clearInterval(t); corpo.removeAttribute('aria-busy'); fim(); } else mostrar(embaralhar(antes));
+  }, 70);
+};
+</script>
+</body>
+</html>
