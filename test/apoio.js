@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { db } from '../api/_lib/db.js';
+import { db, resumoErro } from '../api/_lib/db.js';
 import { MIGRACOES } from '../db/esquema.js';
 
 export const BANCO = process.env.TEST_DB || 'sortm_teste';
@@ -25,6 +25,8 @@ function psql(sql, banco = BANCO) {
     const m = String(e.stderr).match(/ERROR:\s+([0-9A-Z]{5}):\s+(.*)/);
     const err = new Error(m ? m[2] : String(e.stderr));
     err.code = m && m[1];
+    err.constraint = String(e.stderr).match(/CONSTRAINT NAME:\s+(.*)/)?.[1];
+    err.detail = String(e.stderr).match(/DETAIL:\s+(.*)/)?.[1];
     throw err;
   }
 }
@@ -81,4 +83,10 @@ export function usarBancoLocal() {
       .map((l) => (l === '<nulo>' ? null : JSON.parse(l)));
   };
   db.segredo = () => db.rpc('sistema_segredo');
+  db.ensaiarMigracao = async () => {
+    try {
+      psql(`begin;\n${MIGRACOES.join(';\n')};\nrollback;`);
+      return { ok: true };
+    } catch (e) { return { ok: false, ...resumoErro(e) }; }
+  };
 }

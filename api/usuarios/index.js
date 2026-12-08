@@ -13,6 +13,7 @@
 //                      { acao: 'whatsapp', op: 'salvar' | 'teste' | 'reenviar', ... }  WhatsApp (Meta) → como o GET
 //                      { acao: 'casa', casa } · { acao: 'casaLogo', logo: base64 PNG }  Identidade da casa → config completa
 //                      { acao: 'modulosAbrir', senha }         confere a senha dos módulos (variável SENHA_ROOT) → { ok }
+//                      { acao: 'ensaioBanco', senha }          roda a migração e desfaz (db.ensaiarMigracao) → { ok, indice?, detalhe?, … }
 //                      { acao: 'modulos', senha, desligados: [chave] }  Módulos que a casa não usa (shared/permissoes.js MODULOS) → config completa
 //                      { acao: 'regras', regras }              Regras da casa (shared/config.js REGRAS_PADRAO) → config completa
 import { rota, corpo, validarId, HttpError } from '../_lib/http.js';
@@ -117,6 +118,7 @@ export default rota({
     if (b.acao === 'casa') return salvarCasa(b);
     if (b.acao === 'casaLogo') return salvarLogo(b);
     if (b.acao === 'modulosAbrir') { await exigirSenhaRoot(req, b); return { ok: true }; }
+    if (b.acao === 'ensaioBanco') { await exigirSenhaRoot(req, b); return db.ensaiarMigracao(); }
     if (b.acao === 'modulos') {
       await exigirSenhaRoot(req, b);
       if (!Array.isArray(b.desligados) || b.desligados.some((k) => !MODULO_KEYS.includes(k))) throw new HttpError(400, 'Módulo inválido.');

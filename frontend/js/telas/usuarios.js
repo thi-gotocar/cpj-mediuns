@@ -387,6 +387,21 @@ export async function abrirModulos(form) {
   } catch (e) { toast(e.message); }
 }
 
+// Ensaio da atualização do banco: null, 'rodando' ou a resposta da API.
+let ensaio = null;
+
+function blocoEnsaio() {
+  const r = ensaio;
+  const res = !r ? '' : r === 'rodando' ? '<p class="muted" style="margin:0">Conferindo…</p>'
+    : r.ok ? '<p style="margin:0">✅ A atualização do banco passa: nada trava a próxima versão.</p>'
+      : `<p style="margin:0">⚠️ A atualização do banco trava com os dados de hoje. Mande este texto para quem cuida do app:</p>
+        <pre class="muted" style="white-space:pre-wrap;word-break:break-word;font-size:.8rem;margin:0">${esc([r.mensagem, r.indice && 'Índice: ' + r.indice, r.tabela && 'Tabela: ' + r.tabela, r.detalhe, r.onde].filter(Boolean).join('\n'))}</pre>`;
+  return `<div class="cfg-form" style="border-top:1px solid var(--line, #ddd);padding-top:10px">
+      <p class="muted" style="margin:0;font-size:.85rem">Roda a atualização do banco e desfaz no fim, sem mudar nada. Leva alguns segundos.</p>
+      <div class="row"><button class="btn small" type="button" data-act="ensaiobanco" ${r === 'rodando' ? 'disabled' : ''}>🩺 Conferir a atualização do banco</button></div>
+      ${res}</div>`;
+}
+
 // Módulos que a casa usa. Desligar só esconde: os dados continuam guardados.
 function cardModulos() {
   return `<div class="card adm root">${cabRoot('modulos', '🧩 Módulos', `${MODULOS.filter(([k]) => moduloLigado(k)).length} de ${MODULOS.length} ligados`)}${!abertosRoot.has('modulos') ? '' : !senhaModulos ? formSenhaModulos() : `
@@ -394,7 +409,7 @@ function cardModulos() {
     <form id="f-modulos" class="cfg-form" autocomplete="off">
       ${MODULOS.map(([k, nome, dica]) => `<label class="of-sw"><input type="checkbox" role="switch" name="${k}" ${moduloLigado(k) ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><span><b>${nome}</b><br><small class="muted">${dica}</small></span></label>`).join('')}
       <div class="row" style="justify-content:flex-end"><button class="btn primary" type="submit">Salvar</button></div>
-    </form>`}</div>`;
+    </form>${blocoEnsaio()}`}</div>`;
 }
 
 export async function salvarModulos(form) {
@@ -588,6 +603,12 @@ export const cliques = {
     estado.senhaEdit = { tipo: el.dataset.tipo, id: el.dataset.id };
     avisar();
     document.getElementById('sn-in')?.focus();
+  },
+  async ensaiobanco() {
+    ensaio = 'rodando';
+    avisar();
+    try { ensaio = await api('POST', '/usuarios', { acao: 'ensaioBanco', senha: senhaModulos }); } catch (e) { ensaio = null; toast(e.message); }
+    avisar();
   },
   casalocal() {
     if (!navigator.geolocation) { toast('Este aparelho não informa a localização.'); return; }

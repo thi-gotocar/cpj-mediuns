@@ -132,6 +132,29 @@ test('v226: módulo desligado some das permissões e as rotas recusam, até para
   assert.equal((await api('GET', '/api/oferendas?lista=oraculo', ADMIN)).status, 200);
 });
 
+test('ensaio da migração: só com a senha root; aponta o índice que trava e não muda nada', async () => {
+  const ensaio = (senha = 'senha-root-de-teste', token = ADMIN) => api('POST', '/api/usuarios', token, { acao: 'ensaioBanco', senha });
+  assert.equal((await ensaio('errada')).status, 403);
+  assert.equal((await ensaio(undefined, null)).status, 401);
+  let r = await ensaio();
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual(r.json, { ok: true });
+  // Dois logins sem pessoa com o nome de uma pessoa da corrente: a migração antiga liga os dois à mesma pessoa.
+  const pe = sql("insert into pessoas (nome, funcao) values ('Ensaio Duplo', 'medium') returning id");
+  sql(`insert into usuarios (nome, email, papel, senha_hash) values ('Ensaio Duplo', 'ensaio1@x.org', 'admin', 'x'), ('ensaio duplo', 'ensaio2@x.org', 'admin', 'x')`);
+  try {
+    r = await ensaio();
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(r.json.ok, false);
+    assert.equal(r.json.codigo, '23505');
+    assert.ok(r.json.indice, JSON.stringify(r.json));
+    assert.equal(sql(`select count(*) from usuarios where pessoa_id = '${pe}'`), '0', 'o ensaio desfaz tudo');
+  } finally {
+    sql("delete from usuarios where email like 'ensaio_@x.org'");
+    sql(`delete from pessoas where id = '${pe}'`);
+  }
+});
+
 test('v224: identidade da casa — só o root grava; nome e logo são públicos', async () => {
   const casa = { nome: 'Casa de Teste', sigla: 'CT', oraculo: 'Maria Teste', endereco: 'Rua A, 1', local: `${TERREIRO.lat}, ${TERREIRO.lon}`, raio: 200 };
   assert.equal((await api('POST', '/api/usuarios', null, { acao: 'casa', casa })).status, 401);
