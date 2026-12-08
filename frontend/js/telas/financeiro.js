@@ -10,7 +10,7 @@ import { centavos, reais } from '/shared/ervas.js';
 import { cardAtrasos, cardAVencer, cliquesAtrasos } from './giraAtrasos.js';
 import { cardBusca, cardCredito, cardEventos, cliques as cliquesAsaas, mudancas as mudancasAsaas, limpar as limparAsaas } from './asaas.js';
 import { cardGrupo, cliques as cliquesGrupo, mudancas as mudancasGrupo, limpar as limparGrupo } from './grupoWhats.js';
-export { enviar as enviarGrupo } from './grupoWhats.js';
+export { enviar as enviarGrupo, avisoLigado, abrirConvite, pagamentoNovo } from './grupoWhats.js';
 
 const R = (v) => reais(centavos(v));
 const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });

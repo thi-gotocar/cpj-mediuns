@@ -7652,20 +7652,6 @@ export const MIGRACOES = [
      return jsonb_build_object('ok', true);
    end;
    $$`,
-  // Aparelho que não recebe mais (ou desligado no Oráculo, que cancela a inscrição do navegador) sai das duas listas.
-  `create or replace function push_inscrever(p jsonb)
-   returns jsonb language plpgsql as $$
-   begin
-     if coalesce((p ->> 'remover')::boolean, false) then
-       delete from push_inscricoes where endpoint = p ->> 'endpoint';
-       delete from amaci_push where endpoint = p ->> 'endpoint';
-     else
-       insert into push_inscricoes (endpoint, chave) values (p ->> 'endpoint', p ->> 'chave')
-       on conflict (endpoint) do update set chave = excluded.chave, criado_em = now();
-     end if;
-     return jsonb_build_object('ok', true);
-   end;
-   $$`,
   `create or replace function amaci_extra_avisos(p jsonb default '{}'::jsonb)
    returns jsonb language plpgsql as $$
    declare v_n int;
@@ -8302,6 +8288,75 @@ export const MIGRACOES = [
      insert into asaas_convites (conta, cobranca) values (p ->> 'conta', p ->> 'cobranca')
      on conflict (conta, cobranca) do update set enviado_em = now();
      return jsonb_build_object('em', to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'));
+   end;
+   $$`,
+  // ================================================== v232: Convite para o grupo — aviso no aparelho de quem pagou pelo link
+  // Aparelhos do root que pediram o aviso; cobranças já avisadas (o ASAAS manda CONFIRMED e RECEIVED da mesma cobrança).
+  `create table if not exists grupo_push (
+     endpoint  text primary key,
+     chave     text not null,
+     criado_em timestamptz not null default now()
+   )`,
+  `create table if not exists grupo_avisos (
+     conta      text not null,
+     cobranca   text not null,
+     avisado_em timestamptz not null default now(),
+     primary key (conta, cobranca)
+   )`,
+  `create or replace function grupo_push_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if coalesce((p ->> 'remover')::boolean, false) then
+       delete from grupo_push where endpoint = p ->> 'endpoint';
+     else
+       insert into grupo_push (endpoint, chave) values (p ->> 'endpoint', p ->> 'chave')
+       on conflict (endpoint) do update set chave = excluded.chave, criado_em = now();
+     end if;
+     return jsonb_build_object('ok', true);
+   end;
+   $$`,
+  // Aparelho que não recebe mais (ou desligado no Oráculo, que cancela a inscrição do navegador) sai de todas as listas.
+  `create or replace function push_inscrever(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if coalesce((p ->> 'remover')::boolean, false) then
+       delete from push_inscricoes where endpoint = p ->> 'endpoint';
+       delete from amaci_push where endpoint = p ->> 'endpoint';
+       delete from grupo_push where endpoint = p ->> 'endpoint';
+     else
+       insert into push_inscricoes (endpoint, chave) values (p ->> 'endpoint', p ->> 'chave')
+       on conflict (endpoint) do update set chave = excluded.chave, criado_em = now();
+     end if;
+     return jsonb_build_object('ok', true);
+   end;
+   $$`,
+  // p = { conta, id, link } (cobrança paga, conferida no ASAAS, e o id do link de pagamento dela)
+  // → {} (nada a fazer) · { codigo } (falta guardar o id do link salvo) · { inscricoes } (avisar; cada cobrança uma vez só)
+  `create or replace function grupo_pago(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     g jsonb;
+     v_codigo text;
+   begin
+     if not exists (select 1 from grupo_push) then return '{}'::jsonb; end if;
+     select valor::jsonb into g from sistema where chave = 'grupo_whats';
+     v_codigo := substring(coalesce(g ->> 'pagamento', '') from '/c/([A-Za-z0-9_-]+)');
+     if v_codigo is null then return '{}'::jsonb; end if;
+     if g ->> 'linkCodigo' is distinct from v_codigo then return jsonb_build_object('codigo', v_codigo); end if;
+     if g ->> 'linkConta' is distinct from p ->> 'conta' or g ->> 'linkId' is distinct from p ->> 'link' then return '{}'::jsonb; end if;
+     insert into grupo_avisos (conta, cobranca) values (p ->> 'conta', p ->> 'id') on conflict do nothing;
+     if not found then return '{}'::jsonb; end if;
+     delete from grupo_avisos where avisado_em < now() - interval '400 days';
+     return jsonb_build_object('inscricoes', coalesce((select jsonb_agg(endpoint) from grupo_push), '[]'::jsonb));
+   end;
+   $$`,
+  // p = { codigo, conta, id } — conta e id do link no ASAAS ('' = não existe), enquanto o link salvo for o mesmo.
+  `create or replace function grupo_link_guardar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     update sistema set valor = (valor::jsonb || jsonb_build_object('linkCodigo', p ->> 'codigo', 'linkConta', p ->> 'conta', 'linkId', p ->> 'id'))::text
+      where chave = 'grupo_whats' and substring(coalesce(valor::jsonb ->> 'pagamento', '') from '/c/([A-Za-z0-9_-]+)') = p ->> 'codigo';
+     return jsonb_build_object('ok', true);
    end;
    $$`,
 ];
