@@ -15,7 +15,7 @@ const R = (v) => reais(centavos(v));
 const MENSAGEM = 'Olá, {nome}! Recebemos o seu pagamento e a sua vaga na próxima turma de desenvolvimento está confirmada. Entre no grupo do WhatsApp por este link: {link}';
 // por: aba do formulário ('link' ou 'valor'; null = a da busca salva).
 // velho: o resultado é de antes de entrar na aba (busca de novo por trás).
-const ui = { por: null, aberto: false, editar: false, faltam: true, enviados: false, buscando: false, resultado: null, velho: false };
+const ui = { por: null, aberto: false, editar: false, faltam: true, enviados: false, buscando: false, resultado: null, velho: false, conferido: false };
 export function limpar() { Object.assign(ui, { por: null, aberto: false, editar: false, faltam: true, enviados: false, velho: true }); }
 // Tocar na notificação abre o bloco; pagamento novo com o app aberto busca de novo.
 export function abrirConvite() { ui.aberto = true; ui.editar = false; ui.velho = true; }
@@ -116,6 +116,14 @@ async function alternarAviso() {
   }
   avisar();
 }
+// O Oráculo pode ter cancelado a inscrição do navegador: sem ela, o botão volta a desligado; com ela, o servidor fica com a atual.
+async function conferirAviso() {
+  const sub = navigator.serviceWorker && await (await navigator.serviceWorker.ready).pushManager?.getSubscription().catch(() => null);
+  if (sub) { await acaoAsaas('grupoPush', { endpoint: sub.endpoint }); return; }
+  guardarAviso(false);
+  avisar();
+}
+const chaveBusca = (G) => [G.pagamento, G.valor, G.de, G.ate].join('|');
 function botaoAviso(G) {
   if (!G.pagamento) return '';
   if (!G.push) return '<p class="muted as-dica">Os avisos no celular não estão configurados no servidor.</p>';
@@ -127,8 +135,11 @@ export function cardGrupo() {
   const G = estado.asaas?.grupo;
   if (!G || !ehRootReal() || estado.verComo) return '';
   // Busca sozinha (fora do desenho): ao abrir, a lista já está pronta.
-  if (G.link && !ui.editar && !ui.buscando && (!ui.resultado || ui.velho)) setTimeout(buscar);
-  const L = G.link && ui.resultado ? pessoas(G) : null;
+  // Lista de outra busca (o link mudou em outro aparelho) não aparece: busca de novo.
+  const atual = ui.resultado && ui.resultado.busca === chaveBusca(G);
+  if (G.link && !ui.editar && !ui.buscando && (!atual || ui.velho)) setTimeout(buscar);
+  if (avisoLigado() && !ui.conferido) { ui.conferido = true; setTimeout(conferirAviso); }
+  const L = G.link && atual ? pessoas(G) : null;
   const faltam = L && L.filter((p) => !p.env).length;
   const cab = `<button class="grp-h dobra" data-act="gwdobrar" aria-expanded="${ui.aberto}"><h2><span aria-hidden="true">👥</span> Convite para o grupo</h2>
     <span class="count">${L ? `${faltam} ${faltam === 1 ? 'não enviado' : 'não enviados'} ` : ''}<span class="seta" aria-hidden="true">${ui.aberto ? '▾' : '▸'}</span></span></button>`;
@@ -139,7 +150,7 @@ export function cardGrupo() {
     <p class="muted as-dica">${G.pagamento ? `Quem pagou pelo link <b>${esc(G.pagamento.replace(/^https:\/\/(www\.)?/, ''))}</b> desde ${dBR(G.de)}` : `Quem pagou <b>R$ ${esc(G.valor)}</b>, com vencimento desde ${dBR(G.de)}${G.ate ? ` até ${dBR(G.ate)}` : ''}${G.descricao ? ` e “${esc(G.descricao)}” na descrição` : ''}`}. O envio sai do WhatsApp aberto neste aparelho.</p>
     <div class="cp-bts"><button class="btn" data-act="gweditar">Editar</button><button class="btn primary" data-act="gwbuscar" ${ui.buscando ? 'disabled' : ''}>${ui.buscando ? 'Buscando…' : '↻ Atualizar'}</button></div>
     ${botaoAviso(G)}
-    ${!ui.resultado ? '<p class="muted as-dica">Buscando quem pagou…</p>' : ''}
+    ${!atual ? '<p class="muted as-dica">Buscando quem pagou…</p>' : ''}
     ${L ? `${ui.resultado.avisos.map((a) => `<p class="muted as-dica"><span aria-hidden="true">⚠️</span> ${esc(a)}</p>`).join('')}
       ${grupo(G, 'faltam', 'Não enviados', L.filter((p) => !p.env))}${grupo(G, 'enviados', 'Enviados', L.filter((p) => p.env))}` : ''}</div>`;
 }
@@ -149,11 +160,12 @@ async function buscar() {
   if (!G?.link || ui.buscando) return;
   ui.buscando = true;
   ui.velho = false;
+  const busca = chaveBusca(G);
   // Sem data final, vai até 30 dias à frente: quem pagou antes do vencimento também entra.
   avisar();
-  try { ui.resultado = await buscarAsaas(G.pagamento ? { tipo: 'pagamento', q: G.pagamento, conta: 'ambas', de: G.de, ate: hoje() } : { tipo: 'valor', q: G.valor, conta: 'ambas', de: G.de, ate: G.ate || dia(30) }); } catch (e) {
+  try { ui.resultado = await buscarAsaas(G.pagamento ? { tipo: 'pagamento', q: G.pagamento, conta: 'ambas', de: G.de, ate: hoje() } : { tipo: 'valor', q: G.valor, conta: 'ambas', de: G.de, ate: G.ate || dia(30) }); ui.resultado.busca = busca; } catch (e) {
     // Fica a lista que já estava (ou o erro no lugar dela): sem resultado, o desenho buscaria de novo sem parar.
-    ui.resultado ||= { resultados: [], avisos: ['Não deu para buscar: ' + e.message] };
+    if (ui.resultado?.busca !== busca) ui.resultado = { resultados: [], avisos: ['Não deu para buscar: ' + e.message], busca };
     toast(e.message);
   }
   ui.buscando = false;
