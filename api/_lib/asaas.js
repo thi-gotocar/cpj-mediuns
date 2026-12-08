@@ -13,7 +13,6 @@
 //        { acao: 'asaas', op: 'credito', chave: 'p:<pessoa>' | 'a:<aluno>', remover? }  — quem gera link com cartão de crédito e Pix
 //        { acao: 'asaas', op: 'contatos', desde? }  — Atualizar contatos: busca de novo no ASAAS os clientes guardados (ver contatosAsaas)
 //        { acao: 'asaas', op: 'grupo', pagamento, valor, de, ate, descricao, link, mensagem } · { op: 'convite', conta, id, enviado } → { em }  — Convite para o grupo (só o root)
-//        { acao: 'asaas', op: 'grupoPush', endpoint, remover? }  — este aparelho avisa (ou para de avisar) quem pagar pelo link do Convite
 // Quem está nessa lista gera, na conta A, a cobrança com a forma "cliente escolhe" (UNDEFINED): Pix ou cartão na fatura.
 //
 // Variáveis (só no servidor): ASAAS_API_KEY, ASAAS_WEBHOOK_TOKEN e ASAAS_API_URL (sem ela, usa o sandbox).
@@ -28,7 +27,6 @@ import { candidatos } from './iemanja.js';
 import { cpfValido, cpfMascarado } from '../../shared/perfil.js';
 import { hashCpf, decifrar } from './cpf.js';
 import { config, definirConfig, siglaOu } from '../../shared/config.js';
-import { enviarPush, chavePublicaPush, endpointValido } from './push.js';
 
 const SANDBOX = 'https://api-sandbox.asaas.com/v3';
 // prefixo = 'ASAAS' (conta A, Compras) ou 'ASAAS2' (conta B, pagamentos em atraso: api/_lib/atrasos.js).
@@ -352,18 +350,15 @@ export async function webhookAsaas(req, conta = 'A') {
   const paymentId = typeof b.payment?.id === 'string' ? b.payment.id : null;
   const referencia = typeof b.payment?.externalReference === 'string' ? b.payment.externalReference : null;
   const p = { id, evento, dados: b, paymentId, referencia };
-  let pago = null;
   // Pagamento: confere direto no ASAAS antes de liberar. Se o ASAAS não responder, devolve erro
   // e o evento não é gravado, para o ASAAS reenviar depois.
   if (paymentId && (evento === 'PAYMENT_RECEIVED' || evento === 'PAYMENT_CONFIRMED') && process.env[pref + '_API_KEY']) {
     const real = await chamarAsaas(pref, 'GET', `/payments/${encodeURIComponent(paymentId)}`, null, 5000);
     p.conferido = { status: real.status, valor: Number(real.value) };
-    // Pago por um link de pagamento: pode ser o do Convite para o grupo (avisarConvite).
-    if (PAGO.includes(real.status) && real.paymentLink) pago = { conta, id: paymentId, link: String(real.paymentLink) };
   }
   // whatsapp: se a casa manda avisos pelo WhatsApp (vem na mesma ida ao banco; só a rota usa, não vai para o ASAAS).
   const r = await db.rpc('asaas_evento_webhook', { ...p, casa: typeof req.query?.casa === 'string' ? req.query.casa : 'cpj' });
-  return { ok: true, whatsapp: r?.whatsapp === true, pago };
+  return { ok: true, whatsapp: r?.whatsapp === true };
 }
 
 // ---------- aba ASAAS (root e quem tem a aba no perfil, como o Admin financeiro) ----------
@@ -387,7 +382,7 @@ async function respostaRoot(eu) {
   const [e, grupo] = await Promise.all([db.rpc('asaas_estado'), ehRoot(eu) ? db.rpc('asaas_grupo_ler') : undefined]);
   return {
     ...e,
-    grupo: grupo && { ...grupo, push: chavePublicaPush() },
+    grupo,
     credito: e.credito.map(mascarar),
     // A lista para escolher só vai para quem pode mexer nela.
     candidatos: pode(eu, 'asaas:editar') ? e.candidatos : [],
@@ -463,14 +458,6 @@ const ERRO_LINK = 'Cole o link de pagamento do ASAAS (o endereço tem /c/<códig
 
 // Cobranças pagas pelo link de pagamento, criadas desde a data de. → { k, lista, cortado }
 export async function cobrancasDoLink(codigo, contas, de, limite) {
-  const link = await acharLink(codigo, contas);
-  const rs = await Promise.all(PAGO.map((s) => lerCobrancas(link.k, `status=${s}&${encodeURIComponent('dateCreated[ge]')}=${de}`,
-    (pg) => String(pg.paymentLink || '') === link.id, limite)));
-  return { k: link.k, lista: rs.flatMap((r) => r.lista), cortado: rs.some((r) => r.cortado) };
-}
-
-// Conta e id do link de pagamento pelo código do endereço. → { k, id }
-async function acharLink(codigo, contas) {
   const ligadas = contas.filter((k) => process.env[PREFIXO[k] + '_API_KEY']);
   if (!ligadas.length) throw new HttpError(503, 'O ASAAS não está configurado na Vercel.');
   // O link é de uma das contas: pergunta às duas ao mesmo tempo. Quem não tem o link recusa o pedido (400).
@@ -479,22 +466,9 @@ async function acharLink(codigo, contas) {
     .then((l) => (l?.id ? { k, id: String(l.id) } : null), (e) => { if (e.status !== 400) falhas.push(e); return null; })));
   const link = achados.find(Boolean);
   if (!link) throw falhas[0] || new HttpError(400, 'Não achei este link de pagamento no ASAAS.');
-  return link;
-}
-
-// Convite para o grupo: cobrança paga pelo link salvo avisa os aparelhos inscritos, uma vez por cobrança. Sem ninguém
-// inscrito, nem olha o link. O id do link no ASAAS é achado uma vez e fica guardado (até o root trocar o link).
-export async function avisarConvite(pago) {
-  try {
-    let r = await db.rpc('grupo_pago', pago);
-    if (r.codigo) {
-      // Link que não existe no ASAAS fica guardado vazio: não pergunta de novo a cada pagamento.
-      const link = await acharLink(r.codigo, ['A', 'B']).catch((e) => { if (e.status === 400) return { k: '', id: '' }; throw e; });
-      await db.rpc('grupo_link_guardar', { codigo: r.codigo, conta: link.k, id: link.id });
-      r = await db.rpc('grupo_pago', pago);
-    }
-    if (r.inscricoes?.length) await enviarPush(r.inscricoes);
-  } catch (e) { console.error('[grupo] avisar', e?.message || e); }
+  const rs = await Promise.all(PAGO.map((s) => lerCobrancas(link.k, `status=${s}&${encodeURIComponent('dateCreated[ge]')}=${de}`,
+    (pg) => String(pg.paymentLink || '') === link.id, limite)));
+  return { k: link.k, lista: rs.flatMap((r) => r.lista), cortado: rs.some((r) => r.cortado) };
 }
 
 // Páginas de GET /payments com o filtro, só as cobranças que passam em aceita. → { lista, cortado }
@@ -757,14 +731,10 @@ export async function acaoAsaas(eu, b) {
     await db.rpc('asaas_credito_salvar', b.remover === true ? { chave, remover: true } : { chave, por: eu.nome || '' });
   } else if (b.op === 'contatos') {
     return { ...(await respostaRoot(eu)), contatos: await contatosAsaas(b) };
-  } else if (b.op === 'grupo' || b.op === 'convite' || b.op === 'grupoPush') {
+  } else if (b.op === 'grupo' || b.op === 'convite') {
     if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root envia o convite do grupo.');
     if (b.op === 'grupo') await db.rpc('asaas_grupo_salvar', dadosGrupo(b));
-    else if (b.op === 'grupoPush') {
-      const endpoint = endpointValido(b.endpoint);
-      if (!endpoint) throw new HttpError(400, 'Aparelho inválido.');
-      await db.rpc('grupo_push_salvar', b.remover === true ? { endpoint, remover: true } : { endpoint, chave: chavePessoa(eu) });
-    } else {
+    else {
       if (!['A', 'B'].includes(b.conta) || !/^pay_\w{1,60}$/.test(String(b.id || '')) || typeof b.enviado !== 'boolean') throw new HttpError(400, 'Cobrança inválida.');
       return db.rpc('asaas_convite_marcar', { conta: b.conta, cobranca: b.id, enviado: b.enviado });
     }
