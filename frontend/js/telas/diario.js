@@ -11,11 +11,12 @@
 // recolhidas num botão, as emoções em dois grupos (leve e densa; até 3).
 // Toques salvam na hora; os textos salvam ao sair do campo. O root liga "Visível para todos"; desligado, só ele vê.
 // No card Banho, o root também liga e desliga o Orientador para todos (desligado, só ele vê).
-// Dia de gira: a Carta do dia (3 cartas viradas; a escolhida mostra uma mensagem da linha da gira). O root liga para todos.
+// Hoje: a Carta do dia (3 cartas viradas; a escolhida mostra uma mensagem, na gira a da linha). O root liga para todos.
 
 import { estado, ehConsulente, avisar, carregarDiario, salvarDiaDiario, publicarDiario, orientadorDiario, publicarCartas } from '../estado.js';
+import { token } from '../auth.js';
 import { esc, toast, hoje, dLong, dDM, pd, quadroPrivado } from '../util.js';
-import { cartaDe, tirarCarta, baralhoDe, CARTAS_POR_TIRAGEM } from '/shared/cartas.js';
+import { cartaDe, tirarCarta, baralhoDe, TODAS_AS_CARTAS, CARTAS_POR_TIRAGEM } from '/shared/cartas.js';
 import { linhaDaEntidade, LINHA_LABEL } from '/shared/regras.js';
 import {
   EMOCOES, GRUPOS_EMOCOES, HUMOR, MAX_EMOCOES, GRUPOS_SENSACOES, SONO, LINHAS_DIARIO, TEMPERATURAS, AVISO_QUENTE, ERVAS_SUGESTOES, MAX_CONSELHO, MAX_REFLEXAO,
@@ -25,14 +26,15 @@ import {
 import { BANHO_ORIXA } from '/shared/banhos.js';
 import { calendarioMes, mesMais } from '../calendario.js';
 import { telaGlicemia } from './diarioGlicemia.js';
+import { arteDaCarta, versoDaCarta } from './cartasArte.js';
 
 // dia: data aberta; mes: mês do calendário; rasc: textos ainda não salvos por data; ouvindo: campo com o microfone ligado;
 // mesAberto: calendário do mês aberto no lugar da faixa da semana; passo: passo aberto do Registro por dia (0 = nenhum);
 // emoEd: sentimentos em edição ('data|campo'; fora disso, os escolhidos aparecem recolhidos com Trocar).
 // txtAberto: textos opcionais abertos ('data|campo'; vazios, ficam recolhidos num botão).
 // acomp: card Seu acompanhamento aberto; periodo: dias olhados para trás (PERIODOS).
-// cartaVirou: data em que a carta acabou de ser tirada (a animação de virar só roda nessa hora).
-const ui = { dia: hoje(), mes: hoje().slice(0, 7), rasc: {}, ouvindo: null, mesAberto: false, passo: {}, emoEd: new Set(), txtAberto: new Set(), cuid: null, acomp: false, periodo: 90, cartaVirou: null };
+// cartaVirou: a carta acabou de ser tirada (a animação de virar só roda nessa hora).
+const ui = { dia: hoje(), mes: hoje().slice(0, 7), rasc: {}, ouvindo: null, mesAberto: false, passo: {}, emoEd: new Set(), txtAberto: new Set(), cuid: null, acomp: false, periodo: 90, cartaVirou: false };
 let reconhecimento = null;
 const glic = telaGlicemia(ui);
 export function limpar() { ui.dia = hoje(); ui.mes = ui.dia.slice(0, 7); ui.mesAberto = false; ui.passo = {}; ui.emoEd.clear(); ui.txtAberto.clear(); ui.cuid = null; glic.limpar(); }
@@ -284,24 +286,40 @@ function cardRoot(D) {
     <p class="muted" style="margin:0;font-size:.85rem">${D.publicada ? 'A corrente e os alunos veem a aba (cada um, só o próprio diário).' : 'Desligado: só o root vê esta aba.'}</p></div>`;
 }
 
-// Carta do dia: só no dia de gira, com a Carta no ar (ou para o root). Sem carta, 3 viradas para a pessoa escolher;
-// com carta, a mensagem (da linha da gira; sem linha, do baralho Geral).
+// A carta tirada fica só neste aparelho e só vale no dia (não vai para o servidor). Guardada com o fim do token, para
+// não passar para quem entrar depois no mesmo aparelho.
+const CHAVE_CARTA = 'cpj.carta';
+let cartaMem = null;
+const fimToken = () => String(token() || '').slice(-16);
+function cartaDeHoje() {
+  let v = cartaMem;
+  try { v = JSON.parse(localStorage.getItem(CHAVE_CARTA) || 'null') || cartaMem; } catch { /* fica na memória */ }
+  return v && v.t === fimToken() && v.data === hoje() ? v.carta : null;
+}
+function guardarCarta(carta) {
+  cartaMem = { t: fimToken(), data: hoje(), carta };
+  try { localStorage.setItem(CHAVE_CARTA, JSON.stringify(cartaMem)); } catch { /* fica na memória */ }
+}
+// Baralho de hoje: na gira, o da linha; fora dela, todas as linhas misturadas.
+const baralhoDeHoje = () => (ehGira(hoje()) ? baralhoDe(linhaDoDia(hoje())) : TODAS_AS_CARTAS);
+
+// Carta do dia: só em hoje (os outros dias do calendário não mostram), com a Carta no ar (ou para o root). Sem carta, 3
+// viradas para a pessoa escolher; com carta, a mensagem.
 function cartaDoDia(D) {
-  const d = dadosDe(ui.dia);
-  if (!ehGira(ui.dia, d) || !(D.cartas || D.root)) return '';
+  if (ui.dia !== hoje() || !(D.cartas || D.root)) return '';
   const chave = D.root ? `<label class="of-sw"><input type="checkbox" role="switch" data-act="dicartas" ${D.cartas ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Carta do dia visível para todos</b></label>
     ${D.cartas ? '' : '<p class="muted" style="margin:0;font-size:.85rem">Desligado: só o root vê a Carta do dia.</p>'}` : '';
-  const C = cartaDe(d.carta);
+  const C = cartaDe(cartaDeHoje());
   let corpo;
   if (C) {
     const titulo = C.linha === 'geral' ? 'Mensagem de fé' : `Mensagem da linha de ${LINHA_LABEL[C.linha] || C.linha}`;
-    corpo = `<div class="di-carta-aberta${ui.cartaVirou === ui.dia ? ' vira' : ''}"><p class="di-carta-l">${esc(titulo)}</p>
+    corpo = `<div class="di-carta-aberta${ui.cartaVirou ? ' vira' : ''}">${arteDaCarta(C.linha)}<p class="di-carta-l">${esc(titulo)}</p>
       <p class="di-carta-t">${esc(C.texto)}</p></div>`;
   } else {
-    const linha = linhaDoDia(ui.dia, d);
-    const de = baralhoDe(linha) === 'geral' ? '' : ` da linha de ${esc(LINHA_LABEL[linha])}`;
+    const b = baralhoDeHoje();
+    const de = LINHA_LABEL[b] ? ` da linha de ${esc(LINHA_LABEL[b])}` : '';
     corpo = `<p class="muted di-carta-p">Concentre-se, faça uma prece e escolha uma carta${de}.</p>
-      <div class="di-cartas">${Array.from({ length: CARTAS_POR_TIRAGEM }, (_, i) => `<button type="button" class="di-carta" data-act="dicarta" aria-label="Escolher a carta ${i + 1}"><span aria-hidden="true">✦</span></button>`).join('')}</div>`;
+      <div class="di-cartas">${Array.from({ length: CARTAS_POR_TIRAGEM }, (_, i) => `<button type="button" class="di-carta" data-act="dicarta" aria-label="Escolher a carta ${i + 1}">${versoDaCarta()}</button>`).join('')}</div>`;
   }
   return `<div class="card di-carta-card"><p class="eyebrow">🃏 Carta do dia</p>${corpo}${chave}</div>`;
 }
@@ -719,13 +737,13 @@ export const cliques = {
     setTimeout(() => document.getElementById('di-' + campo)?.focus(), 0);
   },
   divoz(el) { if (SR) ouvir(el.dataset.campo); },
-  // Carta do dia: tira uma carta do baralho do dia (evita as que a pessoa já recebeu) e grava no dia.
+  // Carta do dia: tira uma carta do baralho de hoje, uma vez por dia.
   dicarta() {
-    const d = dadosDe(ui.dia);
-    if (d.carta) return;
-    const ja = (estado.diario?.dias || []).map((x) => x.dados?.carta).filter(Boolean);
-    ui.cartaVirou = ui.dia;
-    salvar((x) => { x.carta = tirarCarta(linhaDoDia(ui.dia, x), ja); });
+    if (cartaDe(cartaDeHoje())) return;
+    guardarCarta(tirarCarta(baralhoDeHoje()));
+    ui.cartaVirou = true;
+    avisar();
+    ui.cartaVirou = false;
   },
 };
 

@@ -1,8 +1,9 @@
-// Financeiro → 👥 Convite para o grupo (só o admin root): quem pagou um valor (ex.: a turma de desenvolvimento) recebe o
+// Financeiro → 👥 Convite para o grupo (só o admin root): quem pagou por um link de pagamento do ASAAS
+// (mais rápido) ou um valor (ex.: a turma de desenvolvimento) recebe o
 // link do grupo do WhatsApp. A busca é a mesma do Buscar por valor (buscarAsaas), só com as pagas, sem depender de cadastro
 // no app: o celular é o do cadastro ou o do cliente no ASAAS. Cada botão abre o WhatsApp deste aparelho com a mensagem
 // pronta (quem envia é o número que está nele) e marca a cobrança como enviada; o quadradinho marca ou desmarca à mão.
-// O valor, o período, o link, a mensagem e os enviados ficam no banco (estado.asaas.grupo): valem em qualquer aparelho.
+// O link de pagamento ou o valor, o período, o link, a mensagem e os enviados ficam no banco (estado.asaas.grupo): valem em qualquer aparelho.
 import { estado, ehRootReal, acaoAsaas, buscarAsaas, marcarConvite, avisar } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
@@ -10,8 +11,9 @@ import { ICONE_WHATS } from './giraComum.js';
 
 const R = (v) => reais(centavos(v));
 const MENSAGEM = 'Olá, {nome}! Recebemos o seu pagamento e a sua vaga na próxima turma de desenvolvimento está confirmada. Entre no grupo do WhatsApp por este link: {link}';
-const ui = { aberto: false, editar: false, faltam: true, enviados: false, buscando: false, resultado: null };
-export function limpar() { Object.assign(ui, { aberto: false, editar: false, faltam: true, enviados: false, resultado: null }); }
+// por: aba do formulário ('link' ou 'valor'; null = a da busca salva).
+const ui = { por: null, aberto: false, editar: false, faltam: true, enviados: false, buscando: false, resultado: null };
+export function limpar() { Object.assign(ui, { por: null, aberto: false, editar: false, faltam: true, enviados: false, resultado: null }); }
 
 const chaveDe = (r) => `${r.conta}:${r.id}`;
 const digitos = (t) => String(t || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
@@ -26,9 +28,9 @@ function mensagem(G, r) {
   return (nome ? base : base.replace(/,?\s*\{nome\}/, '')).replaceAll('{nome}', () => nome).replaceAll('{link}', () => G.link);
 }
 
-// Só as pagas e, com a descrição preenchida, só as que a contêm.
+// Só as pagas e, na busca por valor com a descrição preenchida, só as que a contêm.
 function pagas(G) {
-  const d = semAcento(G.descricao);
+  const d = G.pagamento ? '' : semAcento(G.descricao);
   return (ui.resultado?.resultados || []).filter((r) => r.id && r.tom === 'pago' && (!d || semAcento(r.descricao).includes(d)));
 }
 
@@ -36,12 +38,18 @@ const dia = (n) => new Date(Date.parse(hoje() + 'T12:00:00Z') + n * 86400000).to
 const campoMensagem = (G) => `<label class="field">Mensagem pronta<textarea id="gw-msg" class="gw-msg" name="mensagem" maxlength="1000" required>${esc(G.mensagem || MENSAGEM)}</textarea></label>
     <p class="muted as-dica">{nome} vira o primeiro nome da pessoa e {link}, o link do grupo.</p>`;
 
+const porLink = (G) => (ui.por ? ui.por === 'link' : !!G.pagamento || !G.valor);
 function formulario(G) {
+  const link = porLink(G);
+  const por = (k, t) => `<button type="button" class="chip${link === (k === 'link') ? ' on' : ''}" data-act="gwpor" data-k="${k}" aria-pressed="${link === (k === 'link')}">${t}</button>`;
   return `<form class="as-busca" id="gw-form" data-rascunho data-form="grupowhats" autocomplete="off">
-    <label class="field">Valor pago<input type="text" name="valor" inputmode="decimal" maxlength="20" required value="${esc(G.valor || '')}" placeholder="Ex.: 97"></label>
+    <div class="as-tipos" role="group" aria-label="Buscar por"><span class="muted as-per-r">Buscar por:</span>${por('link', 'Link de pagamento')}${por('valor', 'Valor')}</div>
+    ${link ? `<label class="field">Link de pagamento do ASAAS<input type="text" name="pagamento" inputmode="url" maxlength="300" required value="${esc(G.pagamento || '')}" placeholder="https://www.asaas.com/c/…"></label>
+    <label class="field">Pagamentos feitos pelo link desde<input type="date" name="de" required value="${esc(G.de || dia(-60))}"></label>`
+    : `<label class="field">Valor pago<input type="text" name="valor" inputmode="decimal" maxlength="20" required value="${esc(G.valor || '')}" placeholder="Ex.: 97"></label>
     <div class="as-datas"><label class="field">Vencimento de<input type="date" name="de" required value="${esc(G.de || dia(-60))}"></label>
       <label class="field">Até (opcional)<input type="date" name="ate" value="${esc(G.ate || '')}"></label></div>
-    <label class="field">Descrição da cobrança contém (opcional)<input type="text" name="descricao" maxlength="100" value="${esc(G.descricao || '')}" placeholder="Ex.: desenvolvimento"></label>
+    <label class="field">Descrição da cobrança contém (opcional)<input type="text" name="descricao" maxlength="100" value="${esc(G.descricao || '')}" placeholder="Ex.: desenvolvimento"></label>`}
     <label class="field">Link do grupo<input type="text" name="link" inputmode="url" maxlength="200" required value="${esc(G.link || '')}" placeholder="https://chat.whatsapp.com/…"></label>
     ${G.link ? '' : campoMensagem(G)}
     <div class="cp-bts">${G.link ? '<button type="button" class="btn" data-act="gweditar">Cancelar</button>' : ''}<button class="btn primary" type="submit">Salvar e buscar</button></div>
@@ -88,7 +96,7 @@ export function cardGrupo() {
   const L = pessoas(G);
   return `<div class="card adm adm-root">${cab}
     <form class="as-busca" id="gw-form" data-rascunho data-form="grupowhats" autocomplete="off">${campoMensagem(G)}<button class="btn small" type="submit">Salvar mensagem</button></form>
-    <p class="muted as-dica">Quem pagou <b>R$ ${esc(G.valor)}</b>, com vencimento desde ${dBR(G.de)}${G.ate ? ` até ${dBR(G.ate)}` : ''}${G.descricao ? ` e “${esc(G.descricao)}” na descrição` : ''}. O envio sai do WhatsApp aberto neste aparelho.</p>
+    <p class="muted as-dica">${G.pagamento ? `Quem pagou pelo link <b>${esc(G.pagamento.replace(/^https:\/\/(www\.)?/, ''))}</b> desde ${dBR(G.de)}` : `Quem pagou <b>R$ ${esc(G.valor)}</b>, com vencimento desde ${dBR(G.de)}${G.ate ? ` até ${dBR(G.ate)}` : ''}${G.descricao ? ` e “${esc(G.descricao)}” na descrição` : ''}`}. O envio sai do WhatsApp aberto neste aparelho.</p>
     <div class="cp-bts"><button class="btn" data-act="gweditar">Editar</button><button class="btn primary" data-act="gwbuscar" ${ui.buscando ? 'disabled' : ''}>${ui.buscando ? 'Buscando…' : ui.resultado ? '↻ Atualizar' : '🔍 Buscar quem pagou'}</button></div>
     ${ui.resultado ? `${ui.resultado.avisos.map((a) => `<p class="muted as-dica"><span aria-hidden="true">⚠️</span> ${esc(a)}</p>`).join('')}
       ${grupo(G, 'faltam', 'Não enviados', L.filter((p) => !p.env))}${grupo(G, 'enviados', 'Enviados', L.filter((p) => p.env))}` : ''}</div>`;
@@ -100,7 +108,7 @@ async function buscar() {
   ui.buscando = true;
   // Sem data final, vai até 30 dias à frente: quem pagou antes do vencimento também entra.
   avisar();
-  try { ui.resultado = await buscarAsaas({ tipo: 'valor', q: G.valor, conta: 'ambas', de: G.de, ate: G.ate || dia(30) }); } catch (e) { toast(e.message); }
+  try { ui.resultado = await buscarAsaas(G.pagamento ? { tipo: 'pagamento', q: G.pagamento, conta: 'ambas', de: G.de, ate: hoje() } : { tipo: 'valor', q: G.valor, conta: 'ambas', de: G.de, ate: G.ate || dia(30) }); } catch (e) { toast(e.message); }
   ui.buscando = false;
   avisar();
 }
@@ -109,16 +117,22 @@ export async function enviar(form) {
   // Dois formulários: a busca (Editar) e só a mensagem; o campo que não está nele fica como está salvo.
   const G = estado.asaas?.grupo || {};
   const v = (n) => (form.elements[n] ? form.elements[n].value.trim() : G[n] || '');
-  const dados = { valor: v('valor'), de: v('de'), ate: v('ate'), descricao: v('descricao'), link: v('link'), mensagem: v('mensagem') };
-  const soMensagem = !form.elements.valor;
+  const soMensagem = !form.elements.link;
+  // Na busca por valor, o link de pagamento sai (com ele, o servidor buscaria pelo link).
+  const pagamento = form.elements.valor ? '' : v('pagamento');
+  const dados = { pagamento, valor: v('valor'), de: v('de'), ate: v('ate'), descricao: v('descricao'), link: v('link'), mensagem: v('mensagem') };
   const bt = form.querySelector('[type=submit]');
   bt.disabled = true;
   // Confere antes de chamar o servidor: o erro dele redesenha a tela e apaga o que foi digitado.
   if (!/^https:\/\/chat\.whatsapp\.com\/\S+$/.test(dados.link)) { toast('Cole o link de convite do grupo (https://chat.whatsapp.com/…).'); bt.disabled = false; return; }
+  if (pagamento && !/^https:\/\/\S*\/c\/[\w-]+/.test(pagamento)) { toast('Cole o link de pagamento do ASAAS (o endereço tem /c/<código>).'); bt.disabled = false; return; }
+  // Na busca por link, só a data inicial conta: a final que sobrou da busca por valor sai.
+  if (pagamento) dados.ate = '';
   if (dados.ate && dados.de > dados.ate) { toast('A data inicial é depois da final.'); bt.disabled = false; return; }
   if (!(await acaoAsaas('grupo', dados))) return;
   if (soMensagem) { toast('Mensagem salva.'); return; }
   ui.editar = false;
+  ui.por = null;
   ui.resultado = null;
   await buscar();
 }
@@ -132,7 +146,8 @@ function marcar(ks, enviado) {
 
 export const cliques = {
   gwdobrar() { ui.aberto = !ui.aberto; avisar(); if (ui.aberto && !ui.resultado) buscar(); },
-  gweditar() { ui.editar = !ui.editar; avisar(); },
+  gweditar() { ui.editar = !ui.editar; ui.por = null; avisar(); },
+  gwpor(el) { ui.por = el.dataset.k; avisar(); },
   gwbuscar() { buscar(); },
   gwgrupo(el) { ui[el.dataset.k] = !ui[el.dataset.k]; avisar(); },
   // O link abre o WhatsApp; a marca é gravada por trás (redesenhar agora tiraria o link no meio do toque).

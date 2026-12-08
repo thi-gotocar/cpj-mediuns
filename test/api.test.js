@@ -4507,7 +4507,10 @@ test('v231: Financeiro — convite para o grupo: só o root, guarda a busca e ma
   assert.equal((await as(ADMIN, { op: 'grupo', ...g, valor: 'abc' })).status, 400);
   const r = await as(ADMIN, { op: 'grupo', ...g });
   assert.equal(r.status, 200, JSON.stringify(r.json));
-  assert.deepEqual(r.json.grupo, { ...g, valor: '97', enviados: {} });
+  assert.deepEqual(r.json.grupo, { ...g, pagamento: '', valor: '97', enviados: {} });
+  const pg = 'https://www.asaas.com/c/abc123';
+  assert.equal((await as(ADMIN, { op: 'grupo', ...g, valor: '', pagamento: pg })).json.grupo.pagamento, pg, 'com o link de pagamento, o valor é opcional');
+  assert.equal((await as(ADMIN, { op: 'grupo', ...g, pagamento: 'https://www.asaas.com/i/abc123' })).status, 400, 'fatura não é link de pagamento');
   assert.equal((await as(ADMIN, { op: 'grupo', ...g, ate: '' })).json.grupo.ate, '', 'a data final é opcional');
   assert.equal((await as(USER, { op: 'convite', conta: 'A', id: 'pay_x1', enviado: true })).status, 403);
   assert.equal((await as(ADMIN, { op: 'convite', conta: 'C', id: 'pay_x1', enviado: true })).status, 400);

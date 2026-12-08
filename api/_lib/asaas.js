@@ -12,7 +12,7 @@
 //   POST { acao: 'asaas', op: 'ativar', ativo } · { acao: 'asaas', op: 'cancelar', id }   (root)
 //        { acao: 'asaas', op: 'credito', chave: 'p:<pessoa>' | 'a:<aluno>', remover? }  — quem gera link com cartão de crédito e Pix
 //        { acao: 'asaas', op: 'contatos', desde? }  — Atualizar contatos: busca de novo no ASAAS os clientes guardados (ver contatosAsaas)
-//        { acao: 'asaas', op: 'grupo', valor, de, ate, descricao, link, mensagem } · { op: 'convite', conta, id, enviado } → { em }  — Convite para o grupo (só o root)
+//        { acao: 'asaas', op: 'grupo', pagamento, valor, de, ate, descricao, link, mensagem } · { op: 'convite', conta, id, enviado } → { em }  — Convite para o grupo (só o root)
 // Quem está nessa lista gera, na conta A, a cobrança com a forma "cliente escolhe" (UNDEFINED): Pix ou cartão na fatura.
 //
 // Variáveis (só no servidor): ASAAS_API_KEY, ASAAS_WEBHOOK_TOKEN e ASAAS_API_URL (sem ela, usa o sandbox).
@@ -412,10 +412,14 @@ async function respostaRoot(eu) {
 //   valor     — todas as cobranças com vencimento no período (de/ate) no ASAAS (GET /payments?dueDate[ge]=&dueDate[le]=,
 //               páginas de 100, várias ao mesmo tempo); o filtro pelo valor é feito aqui. O guardado só completa nome e
 //               celular, e entra sozinho (dentro do período) se a conta falhar;
+//   pagamento — quem pagou por um link de pagamento (/c/<código>), com a cobrança criada desde a data de: o ASAAS não filtra
+//               por link, então acha a conta dele (GET /paymentLinks/<código>), lê só as pagas dessa conta e fica com as
+//               do link (campo paymentLink);
 //   descricao — só no que o app guarda (o ASAAS não filtra por ela).
 // O que veio do ASAAS vale sobre o guardado (situação mais nova); nome e celular, do cadastro quando a pessoa é ligada.
-// A tela oferece a busca por valor e por nome (a pessoa escolhida do cadastro); descrição e link continuam aqui.
-//   GET /api/oferendas?lista=asaasbusca&tipo=nome|valor|descricao|link&q=<texto>&conta=A|B|ambas[&de=AAAA-MM-DD&ate=AAAA-MM-DD][&chave=p:<id>|a:<id>]
+// A tela oferece a busca por valor e por nome (a pessoa escolhida do cadastro) e, no Convite para o grupo, por valor e por
+// pagamento; descrição e link continuam aqui.
+//   GET /api/oferendas?lista=asaasbusca&tipo=nome|valor|descricao|link|pagamento&q=<texto>&conta=A|B|ambas[&de=AAAA-MM-DD&ate=AAAA-MM-DD][&chave=p:<id>|a:<id>]
 //     → { resultados: [{ id, conta, nome, telefone, status, situacao, tom, valor, vencimento, descricao, link }], avisos }
 const SITUACAO = {
   pendente: ['Aguardando pagamento', 'pendente'], paga: ['Pago', 'pago'], vencida: ['Vencido', 'vencido'],
@@ -442,12 +446,37 @@ const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const dataValida = (d) => DATA.test(d) && !Number.isNaN(Date.parse(d + 'T12:00:00Z')) && new Date(d + 'T12:00:00Z').toISOString().slice(0, 10) === d;
 
 // Cobranças de uma conta com vencimento entre de e ate, só as do valor (em centavos). → { lista, cortado }
-async function cobrancasNoPeriodo(conta, de, ate, valor, limite) {
-  const base = `/payments?${encodeURIComponent('dueDate[ge]')}=${de}&${encodeURIComponent('dueDate[le]')}=${ate}&limit=${POR_PAGINA}`;
-  const pagina = (n) => chamarAsaas(PREFIXO[conta], 'GET', `${base}&offset=${n * POR_PAGINA}`, null, ESPERA_BUSCA_MS.cobrancas);
+function cobrancasNoPeriodo(conta, de, ate, valor, limite) {
   const alvo = Math.round(valor * 100);
+  return lerCobrancas(conta, `${encodeURIComponent('dueDate[ge]')}=${de}&${encodeURIComponent('dueDate[le]')}=${ate}`,
+    (pg) => Math.round(Number(pg.value) * 100) === alvo, limite);
+}
+
+// Código do link de pagamento (o endereço dele tem /c/<código>); '' se não for um.
+const codigoDoLink = (t) => /^https:\/\/\S+$/i.test(t) ? (t.match(/\/c\/([A-Za-z0-9_-]+)/) || [])[1] || '' : '';
+const ERRO_LINK = 'Cole o link de pagamento do ASAAS (o endereço tem /c/<código>).';
+
+// Cobranças pagas pelo link de pagamento, criadas desde a data de. → { k, lista, cortado }
+export async function cobrancasDoLink(codigo, contas, de, limite) {
+  const ligadas = contas.filter((k) => process.env[PREFIXO[k] + '_API_KEY']);
+  if (!ligadas.length) throw new HttpError(503, 'O ASAAS não está configurado na Vercel.');
+  // O link é de uma das contas: pergunta às duas ao mesmo tempo. Quem não tem o link recusa o pedido (400).
+  const falhas = [];
+  const achados = await Promise.all(ligadas.map((k) => chamarAsaas(PREFIXO[k], 'GET', `/paymentLinks/${encodeURIComponent(codigo)}`, null, ESPERA_BUSCA_MS.clientes)
+    .then((l) => (l?.id ? { k, id: String(l.id) } : null), (e) => { if (e.status !== 400) falhas.push(e); return null; })));
+  const link = achados.find(Boolean);
+  if (!link) throw falhas[0] || new HttpError(400, 'Não achei este link de pagamento no ASAAS.');
+  const rs = await Promise.all(PAGO.map((s) => lerCobrancas(link.k, `status=${s}&${encodeURIComponent('dateCreated[ge]')}=${de}`,
+    (pg) => String(pg.paymentLink || '') === link.id, limite)));
+  return { k: link.k, lista: rs.flatMap((r) => r.lista), cortado: rs.some((r) => r.cortado) };
+}
+
+// Páginas de GET /payments com o filtro, só as cobranças que passam em aceita. → { lista, cortado }
+async function lerCobrancas(conta, filtro, aceita, limite) {
+  const base = `/payments?${filtro}&limit=${POR_PAGINA}`;
+  const pagina = (n) => chamarAsaas(PREFIXO[conta], 'GET', `${base}&offset=${n * POR_PAGINA}`, null, ESPERA_BUSCA_MS.cobrancas);
   const lista = [];
-  const juntar = (r) => lista.push(...(r?.data || []).filter((pg) => !pg.deleted && Math.round(Number(pg.value) * 100) === alvo));
+  const juntar = (r) => lista.push(...(r?.data || []).filter((pg) => !pg.deleted && aceita(pg)));
   const p0 = await pagina(0);
   juntar(p0);
   if (!p0?.hasMore) return { lista, cortado: false };
@@ -482,7 +511,7 @@ export function nomeContem(a, b) {
   return x.length > 0 && x.every((w) => y.includes(w));
 }
 const escaparLike = (s) => s.replace(/[\\%_]/g, (c) => '\\' + c);
-const TIPOS_BUSCA = ['nome', 'valor', 'descricao', 'link'];
+const TIPOS_BUSCA = ['nome', 'valor', 'descricao', 'link', 'pagamento'];
 // "110", "110,50", "R$ 1.250,00" ou "1250.5" → número; senão null.
 function valorDaBusca(t) {
   const s = t.replace(/^r\$\s*/i, '').trim();
@@ -518,6 +547,11 @@ export async function buscaAsaas(eu, query) {
     if (!dataValida(de) || !dataValida(ate)) throw new HttpError(400, 'Informe a data inicial e a final.');
     if (de > ate) throw new HttpError(400, 'A data inicial é depois da final.');
     if ((Date.parse(ate) - Date.parse(de)) / 86400000 > MAX_DIAS_PERIODO) throw new HttpError(400, 'Período de no máximo 1 ano.');
+  } else if (tipo === 'pagamento') {
+    if (!codigoDoLink(texto)) throw new HttpError(400, ERRO_LINK);
+    de = String(query.de || '');
+    if (!dataValida(de)) throw new HttpError(400, 'Informe a data inicial.');
+    link = texto;
   } else if (tipo === 'link') {
     if (!/^https:\/\/\S+$/i.test(texto)) throw new HttpError(400, 'Cole o link de pagamento inteiro (começa com https://).');
     link = texto;
@@ -555,7 +589,12 @@ export async function buscaAsaas(eu, query) {
   const doAsaas = tipo === 'descricao' ? [] : contas;
   const codigo = link.match(/\/i\/([A-Za-z0-9]+)/)?.[1];
   // Cada conta lê o ASAAS ao mesmo tempo; o resultado entra em res depois, na ordem das contas.
-  const lidas = await Promise.all(doAsaas.map(async (k) => {
+  const doLink = async () => {
+    const { k, lista, cortado } = await cobrancasDoLink(codigoDoLink(link), contas, de, limitePaginas);
+    const clientes = await clientesAsaas(k, lista.map((pg) => pg.customer), { ms: ESPERA_BUSCA_MS.dados });
+    return [{ k, pagamentos: lista, clientes, aviso: cortado ? `Conta ${k}: muitas cobranças; a lista pode estar incompleta. Use uma data inicial mais recente.` : '' }];
+  };
+  const lidas = tipo === 'pagamento' ? await doLink() : await Promise.all(doAsaas.map(async (k) => {
     if (!process.env[PREFIXO[k] + '_API_KEY']) return { k, falhou: true, aviso: `Conta ${k}: sem a chave na Vercel; só o que o app guarda.` };
     try {
       if (tipo === 'valor') {
@@ -665,8 +704,11 @@ export async function respostaAsaas(eu) {
 // Convite para o grupo (Financeiro): o que o root salva para achar quem pagou e mandar o link.
 function dadosGrupo(b) {
   const t = (k, max) => String(b[k] ?? '').trim().slice(0, max);
-  const g = { valor: t('valor', 20).replace(/^r\$\s*/i, ''), de: t('de', 10), ate: t('ate', 10), descricao: t('descricao', 100), link: t('link', 200), mensagem: t('mensagem', 1000) };
-  if (!(valorDaBusca(g.valor) > 0)) throw new HttpError(400, 'Valor inválido. Ex.: 97 ou 97,50.');
+  const g = { pagamento: t('pagamento', 300), valor: t('valor', 20).replace(/^r\$\s*/i, ''), de: t('de', 10), ate: t('ate', 10), descricao: t('descricao', 100), link: t('link', 200), mensagem: t('mensagem', 1000) };
+  // Com o link de pagamento, a busca é por ele e o valor não conta.
+  if (g.pagamento) {
+    if (!codigoDoLink(g.pagamento)) throw new HttpError(400, ERRO_LINK);
+  } else if (!(valorDaBusca(g.valor) > 0)) throw new HttpError(400, 'Valor inválido. Ex.: 97 ou 97,50.');
   // Sem a data final, a busca acompanha o dia (todo dia pode ter gente nova).
   if (!dataValida(g.de) || (g.ate && !dataValida(g.ate))) throw new HttpError(400, 'Data inválida.');
   if (g.ate && g.de > g.ate) throw new HttpError(400, 'A data inicial é depois da final.');

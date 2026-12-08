@@ -4,7 +4,6 @@
 
 import { LINHAS } from './regras.js';
 import { BANHO_ORIXA, BANHO_GUIA } from './banhos.js';
-import { cartaValida } from './cartas.js';
 
 // Escala de 1 a 5 com rostos: como a pessoa se sente, no geral.
 export const HUMOR = [[1, '😣', 'Muito mal'], [2, '😟', 'Mal'], [3, '😐', 'Mais ou menos'], [4, '🙂', 'Bem'], [5, '😄', 'Muito bem']];
@@ -564,7 +563,6 @@ export function normalizarDia(d) {
     reflexao: texto(d.reflexao, MAX_REFLEXAO),
     gratidao: gratidoes(d.gratidao),
     gratidaoInicio: d.gratidaoInicio === true ? true : undefined,
-    carta: cartaValida(d.carta),
     banho: ervas.length ? { ervas, feito: d.banho.feito === true, origem: ['orientador', 'proprio'].includes(d.banho.origem) ? d.banho.origem : 'guia',
       ...(d.banho.feito !== true && d.banho.pulado === true ? { pulado: true } : {}) } : undefined,
   }) || {};

@@ -126,6 +126,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 
 /* ---------- base ---------- */
 *{box-sizing:border-box}
+/* Dois toques rápidos num botão (abrir e fechar um bloco) não dão zoom no iPhone, que ignora o user-scalable=no. */
+button,a,label,summary,input,select{touch-action:manipulation}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 img{max-width:100%}
@@ -445,7 +447,7 @@ nav.tabs button{flex:1 0 auto}
 .of-doador .eu{font-weight:700;color:var(--accent)}
 .of-doador .n{min-width:1.6em;text-align:center;font-weight:700}
 .of-por{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.of-por select{flex:1 1 160px;width:auto;padding:6px 9px}
+.of-por select{flex:1 1 160px;width:auto;min-width:0;max-width:100%;padding:6px 9px}
 .of-por input{width:70px;padding:6px 9px}
 .papel.root{background:var(--warn-soft);color:var(--gold)}
 body.deslogado header.top > div:first-child{display:none}
@@ -1631,7 +1633,7 @@ button.eu-av{cursor:zoom-in}
 .cd-lista{display:grid;gap:10px}
 .cd-sub{margin:4px 0 0;font-size:.95rem}
 /* Pagamentos em atraso (aba Geral, conta B do ASAAS) */
-.at-lista{display:grid;gap:8px}
+.at-lista{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .at-item{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line);border-left:4px solid var(--off);border-radius:10px;padding:8px 10px}
 .at-info{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
 .at-venc{font-size:.8rem}
@@ -1647,7 +1649,7 @@ button.eu-av{cursor:zoom-in}
 .at-q-tur{--fn:var(--gold)}
 .at-q-sem{--fn:var(--orange)}
 .at-q-lig{--fn:var(--off)}
-.at-grupo{display:grid;gap:8px;padding:10px;border:1px solid var(--line);border-radius:10px}
+.at-grupo{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:10px;border:1px solid var(--line);border-radius:10px}
 /* Sub-aba Pedidos (Compras): uma linha por pedido, agrupadas pelo andamento. */
 .card.adm.adm-compras::before{content:"ADMIN COMPRAS"}
 .pf-of-totais.pd-quads{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -1963,17 +1965,17 @@ section.panel.gi-tela{gap:12px}
 .gx-sel{gap:8px;flex-wrap:wrap}
 .gx-sel .field{flex:1 1 140px;min-width:0}
 /* Aba ASAAS: sub-blocos (grupo nas cobranças, valor no retorno) que abrem e fecham. */
-.as-subs{display:grid;gap:8px}
+.as-subs{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .as-sub{border:1px solid var(--line);border-radius:10px;background:var(--bg);overflow:hidden}
 .as-sub-h{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 12px;background:none;border:0;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
 .as-sub-x{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:.85rem;white-space:nowrap}
 .as-sub-x .seta{color:var(--accent);font-size:1rem}
 .as-sub-c{padding:0 12px 10px;border-top:1px solid var(--line)}
 /* Pedidos e pagamentos: um grupo por vez, com os quadradinhos de situação (mesmo desenho dos de Pessoas/Oferendas). */
-.as-grupos{display:grid;gap:10px}
-.as-grupo{display:grid;gap:8px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:10px}
+.as-grupos{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.as-grupo{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:10px}
 .as-grupo-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.as-grupo-h b{overflow-wrap:break-word;min-width:0}
+.as-grupo-h b{overflow-wrap:anywhere;min-width:0}
 .as-grupo-h .muted{font-size:.85rem;white-space:nowrap}
 .pf-of-totais.as-quadros{grid-template-columns:repeat(4,minmax(0,1fr))}
 .as-quadros .pf-of-total{background:var(--surface)}
@@ -1987,11 +1989,11 @@ section.panel.gi-tela{gap:12px}
 .pf-of-total.as-q-atr{--fn:var(--off)}
 .pf-of-total.as-q-est{--fn:var(--orange)}
 .as-grupo .as-lista{max-height:none}
-.as-sit{display:grid;gap:8px}
+.as-sit{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .as-sit+.as-sit{border-top:1px solid var(--line);padding-top:12px}
 .as-sit-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .as-sit-h h3{margin:0;font-size:1rem}
-.as-sub-h b{flex:1 1 auto;min-width:0;overflow-wrap:break-word}
+.as-sub-h b{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
 .as-sub-h{flex-wrap:wrap}
 .as-sub-x{margin-left:auto}
 .gi-foto.zoom{cursor:zoom-in}
@@ -2041,22 +2043,22 @@ textarea.gw-msg{font:inherit;font-size:1rem;min-height:120px}
 .gw-chk input{width:20px;height:20px;margin:0}
 /* Título do bloco de pagamentos atrasados: quebra a linha em vez de passar da borda no celular. */
 .grp-h h2.at-tit{flex:1 1 auto;min-width:0}
-.at-conta{display:grid;gap:8px}
+.at-conta{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .at-conta+.at-conta{border-top:1px solid var(--line);padding-top:12px}
 /* Blocos Por nome e Por descrição (as mesmas cobranças, agrupadas de dois jeitos); começam minimizados. */
 .at-bloco{border:1px solid color-mix(in srgb,var(--gold) 40%,var(--line));border-radius:12px;overflow:hidden}
 .at-bloco-h{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:48px;padding:10px 12px;background:color-mix(in srgb,var(--gold) 8%,transparent);border:0;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
 .at-bloco-h h3{margin:0;font-size:1.02rem}
 .at-bloco-h .seta{color:var(--accent);font-size:1.1rem}
-.at-bloco-c{display:grid;gap:12px;padding:12px;border-top:1px solid var(--line)}
+.at-bloco-c{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:12px;border-top:1px solid var(--line)}
 .at-conta-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .at-conta-h h4{margin:0;font-size:.98rem}
 .at-conta-h .muted{font-size:.85rem;white-space:nowrap}
-.at-pessoas{display:grid;gap:8px}
+.at-pessoas{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .at-pessoa{border:1px solid var(--line);border-radius:10px;background:var(--bg);overflow:hidden}
 .at-pessoa-h{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 12px;background:none;border:0;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
 .at-pessoa-h{flex-wrap:wrap}
-.at-pessoa-h b{flex:1 1 auto;min-width:0;overflow-wrap:break-word}
+.at-pessoa-h b{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
 .at-pessoa-x{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:.85rem;white-space:nowrap;margin-left:auto}
 .at-pessoa-x .seta{color:var(--accent);font-size:1rem}
 .at-pessoa .at-lista{padding:0 8px 8px}
@@ -2244,10 +2246,12 @@ textarea.gw-msg{font:inherit;font-size:1rem;min-height:120px}
 .gi-pix-bt{white-space:normal}
 /* Aba ASAAS (root) */
 .as-cfg{list-style:none;margin:0;padding:0;display:grid;gap:4px}
-.as-busca{display:grid;gap:8px}
+.as-busca{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+/* Letra de 16 px: com menos, o iPhone dá zoom ao tocar no campo. Sem a aparência nativa, a data não passa da borda. */
+.as-busca :is(input[type=month],input[type=date]){-webkit-appearance:none;appearance:none;font:inherit;font-size:1rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%;min-width:0;min-height:44px}
 .as-tipos{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .as-per-r{font-size:.85rem}
-.as-datas{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.as-datas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .as-datas .field,.as-datas input{min-width:0}
 .as-tipos .chip{color:var(--ink);font:inherit;font-size:.88rem;min-height:34px;padding:4px 12px}
 .as-tipos .chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:700}
@@ -2256,19 +2260,22 @@ textarea.gw-msg{font:inherit;font-size:1rem;min-height:120px}
 .as-busca-l{display:flex;gap:8px;align-items:center}
 .as-busca-l select{flex:1 1 auto;min-width:0}
 .as-busca-l .btn{flex:0 0 auto}
-.as-dica{margin:0;font-size:.85rem}
+.as-dica{margin:0;font-size:.85rem;overflow-wrap:anywhere}
 .as-busca-x{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;font-size:.85rem}
 .as-busca-bts{display:flex;gap:6px}
 .as-busca-bts a{text-decoration:none}
-.as-res-lista li.as-res{grid-template-columns:auto 1fr;align-items:start;gap:4px 10px;padding:6px 10px}
+.as-res-lista li.as-res{grid-template-columns:auto minmax(0,1fr);align-items:start;gap:4px 10px;padding:6px 10px}
 .as-res-m{display:flex;align-items:center;min-height:24px}
 .as-res-m input{width:20px;height:20px;margin:0}
 .as-res-c{display:grid;gap:1px;min-width:0}
 .as-res.marcado .as-res-c{opacity:.55}
-.as-lista{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-height:min(70vh,560px);overflow-y:auto}
-.as-lista li{display:grid;gap:2px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg);min-width:0}
+.as-lista{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;max-height:min(70vh,560px);overflow-y:auto}
+/* No celular a lista rola com a página: rolando por dentro, o dedo ficava preso nela. */
+@media (max-width:700px){.as-lista{max-height:none;overflow:visible}}
+.as-lista li{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg);min-width:0}
 .as-l1,.as-l3{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
 .as-l1{flex-wrap:wrap}
+.as-l1 b{min-width:0;overflow-wrap:anywhere}
 .as-l2{font-size:.88rem;overflow-wrap:anywhere}
 /* Aba Compras: ação no servidor — sem clique em nada até responder (evita duplo clique) */
 .gi-ocupado{cursor:progress}
@@ -3277,9 +3284,14 @@ button.am-vou-tg{text-decoration:underline dotted;text-underline-offset:3px}
 .di-carta{aspect-ratio:2/3;border-radius:12px;border:1px solid color-mix(in srgb,var(--gold) 55%,var(--line));cursor:pointer;color:var(--gold);font-size:1.6rem;
   background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--gold) 10%,var(--surface)) 0 8px,var(--surface) 8px 16px);
   box-shadow:inset 0 0 0 5px var(--surface),inset 0 0 0 6px color-mix(in srgb,var(--gold) 40%,transparent)}
+.di-verso{display:block;width:68%;margin:auto}
+.di-verso .f,.di-arte .f{fill:currentColor;fill-opacity:.14}
 .di-carta:active{transform:translateY(2px)}
-.di-carta-aberta{border-radius:14px;border:1px solid color-mix(in srgb,var(--gold) 55%,var(--line));padding:18px 16px;text-align:center;display:grid;gap:8px;
+.di-carta-aberta{border-radius:14px;border:1px solid color-mix(in srgb,var(--gold) 55%,var(--line));padding:24px 22px;text-align:center;display:grid;gap:8px;
+  width:100%;max-width:270px;min-height:380px;margin:0 auto;align-content:space-evenly;
+  box-shadow:inset 0 0 0 6px var(--surface),inset 0 0 0 7px color-mix(in srgb,var(--gold) 40%,transparent);
   background:color-mix(in srgb,var(--gold) 8%,var(--surface))}
+.di-arte{width:132px;height:132px;margin:0 auto;color:var(--gold)}
 .di-carta-l{margin:0;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--gold)}
 .di-carta-t{margin:0;font-family:var(--f-display);font-size:1.15rem;font-style:italic;line-height:1.5}
 @media (prefers-reduced-motion:no-preference){

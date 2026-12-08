@@ -1,5 +1,5 @@
-// Carta do dia (aba Diário): no dia de gira, a pessoa escolhe uma de 3 cartas viradas e recebe uma mensagem de fé da
-// linha da gira (sem linha, o baralho Geral). As mensagens são um RASCUNHO para a Casa revisar: textos próprios, sem
+// Carta do dia (aba Diário): a pessoa escolhe uma de 3 cartas viradas e recebe uma mensagem de fé. No dia de gira, da
+// linha da gira (sem linha, o baralho Geral); nos outros, de qualquer linha. As mensagens são um RASCUNHO para a Casa revisar: textos próprios, sem
 // copiar de livros ou sites. Para ajustar, troque o texto; para tirar, apague a linha (a carta de quem já tinha tirado
 // aquela some do dia). Cada mensagem tem um id fixo ('linha:n'): não reaproveite um número apagado para outro texto.
 export const CARTAS = {
@@ -129,7 +129,7 @@ export const CARTAS_POR_TIRAGEM = 3;
 
 const idsValidos = new Set(Object.entries(CARTAS).flatMap(([l, L]) => L.map(([n]) => `${l}:${n}`)));
 export const cartaValida = (id) => (typeof id === 'string' && idsValidos.has(id) ? id : undefined);
-// { linha, texto } da carta gravada, ou null se ela saiu do baralho.
+// { linha, texto } da carta tirada, ou null se ela saiu do baralho.
 export function cartaDe(id) {
   if (!cartaValida(id)) return null;
   const [linha, n] = id.split(':');
@@ -137,13 +137,10 @@ export function cartaDe(id) {
 }
 // Baralho do dia: o da linha ou, sem linha (ou sem cartas para ela), o Geral.
 export const baralhoDe = (linha) => (CARTAS[linha] ? linha : 'geral');
-// Tira uma carta do baralho, evitando as que a pessoa já recebeu (recentes primeiro) enquanto houver outras.
-// rnd: número de 0 a 1 (Math.random no aparelho; fixo nos testes).
-export function tirarCarta(linha, jaTiradas = [], rnd = Math.random()) {
-  const b = baralhoDe(linha);
-  const ids = CARTAS[b].map(([n]) => `${b}:${n}`);
-  const usadas = new Set(jaTiradas);
-  const livres = ids.filter((id) => !usadas.has(id));
-  const L = livres.length ? livres : ids;
+// Baralho de fora da gira: todas as linhas (e o Geral) misturadas.
+export const TODAS_AS_CARTAS = 'todas';
+// Tira uma carta do baralho. rnd: número de 0 a 1 (Math.random no aparelho; fixo nos testes).
+export function tirarCarta(linha, rnd = Math.random()) {
+  const L = linha === TODAS_AS_CARTAS ? [...idsValidos] : CARTAS[baralhoDe(linha)].map(([n]) => `${baralhoDe(linha)}:${n}`);
   return L[Math.min(L.length - 1, Math.floor(rnd * L.length))];
 }

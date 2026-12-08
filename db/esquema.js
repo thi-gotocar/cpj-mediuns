@@ -8284,7 +8284,7 @@ export const MIGRACOES = [
          || jsonb_build_object('enviados', coalesce((select jsonb_object_agg(c.conta || ':' || c.cobranca,
               to_char(c.enviado_em at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) from asaas_convites c), '{}'::jsonb))
    $$`,
-  // p = { valor, de, ate, descricao, link, mensagem } (já validado no servidor)
+  // p = { pagamento, valor, de, ate, descricao, link, mensagem } (já validado no servidor)
   `create or replace function asaas_grupo_salvar(p jsonb)
    returns jsonb language plpgsql as $$
    begin
