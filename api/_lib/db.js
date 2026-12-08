@@ -47,6 +47,7 @@ async function enviar(corpo, extras = {}) {
   if (!r.ok) {
     const err = new Error(json?.message || `Falha no banco (${r.status}).`);
     err.code = json?.code;
+    for (const k of ['detail', 'constraint', 'table', 'where']) if (json?.[k]) err[k] = json[k];
     throw err;
   }
   return json;
@@ -55,6 +56,12 @@ async function enviar(corpo, extras = {}) {
 let esquemaPronto = null;
 let segredoLido = null;     // o segredo das sessões vem na mesma ida que confere a versão (instância nova: uma ida a menos)
 const JA_MIGRADO = 'SM001'; // SQLSTATE nosso: outro acesso terminou a migração enquanto este esperava a trava
+const ENSAIO = 'SM002';     // fim do ensaio da migração: o erro desfaz tudo
+const TRAVA = { query: 'select pg_advisory_xact_lock(7230416)', params: [] };
+
+// O que o Postgres diz do erro (o 23505 traduzido para a tela esconde qual índice bateu).
+export const resumoErro = (e) => ({ codigo: e.code || null, mensagem: e.message, indice: e.constraint || null,
+  tabela: e.table || null, detalhe: e.detail || null, onde: e.where || null });
 
 async function garantirEsquema() {
   esquemaPronto ||= (async () => {
@@ -76,7 +83,7 @@ async function garantirEsquema() {
     try {
       await enviar({
         queries: [
-          { query: 'select pg_advisory_xact_lock(7230416)', params: [] },
+          TRAVA,
           // Banco novo: há funções SQL que usam outras criadas mais adiante na lista. Só nele, sem conferir o corpo na criação.
           ...(novo ? [{ query: "select set_config('check_function_bodies', 'off', true)", params: [] }] : []),
           {
@@ -97,7 +104,9 @@ async function garantirEsquema() {
         ],
       }, { 'Neon-Batch-Isolation-Level': 'ReadCommitted' });
     } catch (e) {
-      if (e.code !== JA_MIGRADO) throw e;
+      if (e.code === JA_MIGRADO) return;
+      console.error('[db] migração falhou', resumoErro(e));
+      throw e;
     }
   })().catch((e) => { esquemaPronto = null; throw e; });
   return esquemaPronto;
@@ -140,6 +149,22 @@ export const db = {
       const valor = x?.rows?.[0]?.[0];
       return valor == null ? null : JSON.parse(valor);
     });
+  },
+  // Ensaio: roda toda a lista MIGRACOES como a próxima VERSAO rodaria e desfaz no fim. Mostra o que travaria a
+  // migração com os dados deste banco, sem travar o app. Enquanto roda, as outras chamadas esperam as travas.
+  async ensaiarMigracao() {
+    await garantirEsquema();
+    const { MIGRACOES } = await import('../../db/esquema.js');
+    try {
+      await enviar({
+        queries: [TRAVA, ...MIGRACOES.map((q) => ({ query: q, params: [] })),
+          { query: `do $$ begin raise exception using errcode = '${ENSAIO}', message = 'Ensaio.'; end $$`, params: [] }],
+      }, { 'Neon-Batch-Isolation-Level': 'ReadCommitted' });
+    } catch (e) {
+      if (e.code === ENSAIO) return { ok: true };
+      return { ok: false, ...resumoErro(e) };
+    }
+    return { ok: true };
   },
   // Segredo das sessões: já lido junto com a versão do esquema; banco recém-criado busca pela função.
   async segredo() {
