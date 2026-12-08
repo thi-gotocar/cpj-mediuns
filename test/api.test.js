@@ -155,6 +155,17 @@ test('ensaio da migração: só com a senha root; aponta o índice que trava e n
   }
 });
 
+test('migração: quem comprou dois PDFs não trava a atualização (índice antigo de uma compra por pessoa)', async () => {
+  const [a, b] = sql(`insert into ebook_produtos (titulo, valor) values ('Ensaio A', 10), ('Ensaio B', 10) returning id`).split('\n');
+  sql(`insert into ebook_compras (chave, produto_id) values ('p:ensaio', '${a}'), ('p:ensaio', '${b}')`);
+  try {
+    const r = await api('POST', '/api/usuarios', ADMIN, { acao: 'ensaioBanco', senha: 'senha-root-de-teste' });
+    assert.deepEqual(r.json, { ok: true });
+  } finally {
+    sql(`delete from ebook_produtos where id in ('${a}', '${b}')`);
+  }
+});
+
 test('v224: identidade da casa — só o root grava; nome e logo são públicos', async () => {
   const casa = { nome: 'Casa de Teste', sigla: 'CT', oraculo: 'Maria Teste', endereco: 'Rua A, 1', local: `${TERREIRO.lat}, ${TERREIRO.lon}`, raio: 200 };
   assert.equal((await api('POST', '/api/usuarios', null, { acao: 'casa', casa })).status, 401);

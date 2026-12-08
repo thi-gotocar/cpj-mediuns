@@ -6225,7 +6225,13 @@ export const MIGRACOES = [
      pago_em     timestamptz,
      baixado_em  timestamptz
    )`,
-  `create unique index if not exists ebook_compras_chave on ebook_compras (chave) where status <> 'cancelada'`,
+  // Uma compra por pessoa só até haver vários PDFs (ebook_compras_chave_produto, mais adiante, troca este índice).
+  // Sem a condição, toda migração recriava o índice antigo e travava quando alguém comprava dois PDFs.
+  `do $$ begin
+     if to_regclass('ebook_compras_chave_produto') is null then
+       create unique index if not exists ebook_compras_chave on ebook_compras (chave) where status <> 'cancelada';
+     end if;
+   end $$`,
   // O PDF original (o repositório é público, então ele não vai no código): base64 em pedaços, por versão do upload,
   // para um upload pela metade não estragar o download de quem está baixando. A versão em uso fica em sistema.ebook_pdf.
   `create table if not exists ebook_partes (
