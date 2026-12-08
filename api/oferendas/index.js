@@ -33,7 +33,7 @@ import { chavePessoa } from '../../shared/ervas.js';
 import { PAGAMENTO_KEYS, ENTREGA_KEYS, grupoOferendaValido, abasOcultas, temAbaPublica, limparDetalhes, detalhesOk, DETALHES_LINHAS, unidadeValida, quantidadeValida, aceitaFracao } from '../../shared/oferendas.js';
 import { respostaIemanja, acaoIemanja } from '../_lib/iemanja.js';
 import { respostaGuias, acaoGuias, fotoGuia, respostaPedidos, respostaDoacoes } from '../_lib/guias.js';
-import { webhookAsaas, respostaAsaas, acaoAsaas, buscaAsaas, pessoasAsaas } from '../_lib/asaas.js';
+import { webhookAsaas, avisarConvite, respostaAsaas, acaoAsaas, buscaAsaas, pessoasAsaas } from '../_lib/asaas.js';
 import { festaIemanja, acaoFesta, acaoFestaGeral, acaoFestaDinheiro } from '../_lib/festaIemanja.js';
 import { respostaOraculo, acaoOraculo, avisarPagos, agendaIcs } from '../_lib/oraculo.js';
 import { respostaConvites, acaoConvites } from '../_lib/convites.js';
@@ -157,15 +157,18 @@ export default rota({
   },
   POST: async (req, res) => {
     // Conta A: a cobrança do Oráculo ou do amaci extra paga avisa quem administra (notificação no aparelho).
+    // Nas duas contas, quem pagou pelo link do Convite para o grupo avisa os aparelhos do root inscritos.
     // O aviso pelo WhatsApp só é chamado com ele ligado (a resposta do banco já diz): desligado, nenhum pedido a mais.
     if (req.query.webhook === 'asaas') {
       const r = await webhookAsaas(req);
       await avisarPagos(); await avisarAmaciPago();
+      if (r.pago) await avisarConvite(r.pago);
       if (r.whatsapp) await avisoDoWebhook(req, 'A');
       return { ok: true };
     }
     if (req.query.webhook === 'asaas2') {   // conta B: mensalidades e Pix dos itens de doação
       const r = await webhookAsaas(req, 'B');
+      if (r.pago) await avisarConvite(r.pago);
       if (r.whatsapp) await avisoDoWebhook(req, 'B');
       return { ok: true };
     }
