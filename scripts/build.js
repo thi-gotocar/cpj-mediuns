@@ -63,11 +63,24 @@ async function limpar(url) {
 const aLimpar = (await listar(DIST)).filter((u) => /\.(js|css)$/.test(u));
 await Promise.all(Array.from({ length: 8 }, async () => { while (aLimpar.length) await limpar(aLimpar.pop()); }));
 
+// Prévia do link compartilhado (WhatsApp, redes): quem monta a prévia não roda o JS, então o nome vai escrito no HTML.
+// Outra casa troca o nome pela variável NOME_SITE; a imagem precisa do endereço completo (domínio de produção da Vercel).
+const NOME_PADRAO = 'Casa do Pai João';
+function previa(html) {
+  const esc = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+  const nome = (process.env.NOME_SITE || '').trim().replace(/[&<>"]/g, (c) => esc[c]);
+  if (nome) html = html.replaceAll(NOME_PADRAO, () => nome);
+  const dominio = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  if (!dominio) return html;
+  const base = 'https://' + dominio;
+  return html.replace('<meta property="og:image" content="/', `<meta property="og:url" content="${base}/">\n<meta property="og:image" content="${base}/`);
+}
+
 const modulos = await modulosDaAbertura();
 const html = await readFile(path.join(DIST, 'index.html'), 'utf8');
 if (!html.includes(SCRIPT_MAIN)) throw new Error('index.html sem o script de main.js: o build não sabe onde pré-carregar.');
 const preload = modulos.map((u) => `<link rel="modulepreload" href="${u}">`).join('\n');
-await writeFile(path.join(DIST, 'index.html'), html.replace(SCRIPT_MAIN, preload + '\n' + SCRIPT_MAIN));
+await writeFile(path.join(DIST, 'index.html'), previa(html).replace(SCRIPT_MAIN, preload + '\n' + SCRIPT_MAIN));
 
 // A versão muda só quando algum arquivo do app muda; deploy que mexe só na API não obriga a baixar nada.
 // Cada arquivo leva a própria marca (hash do conteúdo): na versão nova, o aparelho baixa só os que mudaram.

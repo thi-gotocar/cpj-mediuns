@@ -27,6 +27,7 @@ Em **Settings → Environment Variables**, só em **Production**:
 | `SENHA_ROOT` | **Sim** | Senha de quem cuida do app, pedida para abrir e mudar os Módulos. Não passar para a casa. |
 | `CPF_CHAVE` | **Sim** | Cifra os CPFs; sem ela o CPF não grava. **Nunca trocar depois** (os CPFs guardados ficam ilegíveis) e guardar uma cópia em lugar seguro. |
 | `ASAAS_*` e `ASAAS2_*` | Só com pagamentos | Contas ASAAS **da casa nova** (ver `.env.example`). |
+| `NOME_SITE` | **Sim** | Nome da casa na prévia do link compartilhado (WhatsApp, redes). Sem ela, a prévia sai com o nome da CPJ. |
 | `VAPID_*` | Só com avisos no celular | `node scripts/vapid.js` gera o par. Pôr o endereço da casa em `VAPID_SUBJECT`. |
 | `SEGREDOS_CHAVE` e `CRON_SECRET` | Só com avisos de cobrança no WhatsApp | Ver `visao.md`. |
 
