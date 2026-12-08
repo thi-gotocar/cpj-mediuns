@@ -4,8 +4,6 @@
 // no app: o celular é o do cadastro ou o do cliente no ASAAS. Cada botão abre o WhatsApp deste aparelho com a mensagem
 // pronta (quem envia é o número que está nele) e marca a cobrança como enviada; o quadradinho marca ou desmarca à mão.
 // O link de pagamento ou o valor, o período, o link, a mensagem e os enviados ficam no banco (estado.asaas.grupo): valem em qualquer aparelho.
-// A lista busca sozinha ao entrar na aba (o bloco abre já com ela); a última fica na tela enquanto a nova chega.
-// Na busca por link, o aparelho pode pedir aviso: quem pagar pelo link gera uma notificação (webhook do ASAAS).
 import { estado, ehRootReal, acaoAsaas, buscarAsaas, marcarConvite, avisar } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
@@ -14,12 +12,8 @@ import { ICONE_WHATS } from './giraComum.js';
 const R = (v) => reais(centavos(v));
 const MENSAGEM = 'Olá, {nome}! Recebemos o seu pagamento e a sua vaga na próxima turma de desenvolvimento está confirmada. Entre no grupo do WhatsApp por este link: {link}';
 // por: aba do formulário ('link' ou 'valor'; null = a da busca salva).
-// velho: o resultado é de antes de entrar na aba (busca de novo por trás).
-const ui = { por: null, aberto: false, editar: false, faltam: true, enviados: false, buscando: false, resultado: null, velho: false, conferido: false };
-export function limpar() { Object.assign(ui, { por: null, aberto: false, editar: false, faltam: true, enviados: false, velho: true }); }
-// Tocar na notificação abre o bloco; pagamento novo com o app aberto busca de novo.
-export function abrirConvite() { ui.aberto = true; ui.editar = false; ui.velho = true; }
-export function pagamentoNovo() { ui.velho = true; avisar(); }
+const ui = { por: null, aberto: false, editar: false, faltam: true, enviados: false, buscando: false, resultado: null };
+export function limpar() { Object.assign(ui, { por: null, aberto: false, editar: false, faltam: true, enviados: false, resultado: null }); }
 
 const chaveDe = (r) => `${r.conta}:${r.id}`;
 const digitos = (t) => String(t || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
@@ -92,66 +86,19 @@ function grupo(G, k, titulo, L) {
     ${!aberto ? '' : L.length ? `<ul class="as-lista">${L.map((p) => linha(G, p)).join('')}</ul>` : '<p class="muted as-dica">Ninguém.</p>'}</div>`;
 }
 
-// ---------- aviso no aparelho ----------
-const CHAVE_AVISO = 'cpj-grupo-aviso';
-export const avisoLigado = () => { try { return localStorage.getItem(CHAVE_AVISO) === '1'; } catch { return false; } };
-const guardarAviso = (v) => { try { localStorage.setItem(CHAVE_AVISO, v ? '1' : ''); } catch { /* sem armazenamento */ } };
-const base64Url = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0));
-
-async function alternarAviso() {
-  if (!navigator.serviceWorker || !('PushManager' in globalThis)) { toast('Este aparelho não recebe avisos. No iPhone, instale o app na tela inicial.'); return; }
-  const reg = await navigator.serviceWorker.ready;
-  let sub = await reg.pushManager.getSubscription();
-  if (avisoLigado()) {
-    // A inscrição do navegador fica: o Oráculo e o amaci podem estar usando a mesma.
-    if (sub && !(await acaoAsaas('grupoPush', { endpoint: sub.endpoint, remover: true }))) return;
-    guardarAviso(false);
-    toast('Avisos desligados neste aparelho.');
-  } else {
-    if ((await Notification.requestPermission()) !== 'granted') { toast('Sem permissão, o aparelho não mostra os avisos.'); return; }
-    sub ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64Url(estado.asaas.grupo.push) });
-    if (!(await acaoAsaas('grupoPush', { endpoint: sub.endpoint }))) return;
-    guardarAviso(true);
-    toast('Pronto: este aparelho avisa quando alguém pagar pelo link.');
-  }
-  avisar();
-}
-// O Oráculo pode ter cancelado a inscrição do navegador: sem ela, o botão volta a desligado; com ela, o servidor fica com a atual.
-async function conferirAviso() {
-  const sub = navigator.serviceWorker && await (await navigator.serviceWorker.ready).pushManager?.getSubscription().catch(() => null);
-  if (sub) { await acaoAsaas('grupoPush', { endpoint: sub.endpoint }); return; }
-  guardarAviso(false);
-  avisar();
-}
-const chaveBusca = (G) => [G.pagamento, G.valor, G.de, G.ate].join('|');
-function botaoAviso(G) {
-  if (!G.pagamento) return '';
-  if (!G.push) return '<p class="muted as-dica">Os avisos no celular não estão configurados no servidor.</p>';
-  const ligado = avisoLigado();
-  return `<button type="button" class="btn small" data-act="gwavisar" aria-pressed="${ligado}">${ligado ? '🔔 Avisos de pagamento ligados neste aparelho · Desligar' : '🔕 Me avisar quando alguém pagar pelo link'}</button>`;
-}
-
 export function cardGrupo() {
   const G = estado.asaas?.grupo;
   if (!G || !ehRootReal() || estado.verComo) return '';
-  // Busca sozinha (fora do desenho): ao abrir, a lista já está pronta.
-  // Lista de outra busca (o link mudou em outro aparelho) não aparece: busca de novo.
-  const atual = ui.resultado && ui.resultado.busca === chaveBusca(G);
-  if (G.link && !ui.editar && !ui.buscando && (!atual || ui.velho)) setTimeout(buscar);
-  if (avisoLigado() && !ui.conferido) { ui.conferido = true; setTimeout(conferirAviso); }
-  const L = G.link && atual ? pessoas(G) : null;
-  const faltam = L && L.filter((p) => !p.env).length;
   const cab = `<button class="grp-h dobra" data-act="gwdobrar" aria-expanded="${ui.aberto}"><h2><span aria-hidden="true">👥</span> Convite para o grupo</h2>
-    <span class="count">${L ? `${faltam} ${faltam === 1 ? 'não enviado' : 'não enviados'} ` : ''}<span class="seta" aria-hidden="true">${ui.aberto ? '▾' : '▸'}</span></span></button>`;
+    <span class="count"><span class="seta" aria-hidden="true">${ui.aberto ? '▾' : '▸'}</span></span></button>`;
   if (!ui.aberto) return `<div class="card adm adm-root">${cab}</div>`;
   if (!G.link || ui.editar) return `<div class="card adm adm-root">${cab}${formulario(G)}</div>`;
+  const L = pessoas(G);
   return `<div class="card adm adm-root">${cab}
     <form class="as-busca" id="gw-form" data-rascunho data-form="grupowhats" autocomplete="off">${campoMensagem(G)}<button class="btn small" type="submit">Salvar mensagem</button></form>
     <p class="muted as-dica">${G.pagamento ? `Quem pagou pelo link <b>${esc(G.pagamento.replace(/^https:\/\/(www\.)?/, ''))}</b> desde ${dBR(G.de)}` : `Quem pagou <b>R$ ${esc(G.valor)}</b>, com vencimento desde ${dBR(G.de)}${G.ate ? ` até ${dBR(G.ate)}` : ''}${G.descricao ? ` e “${esc(G.descricao)}” na descrição` : ''}`}. O envio sai do WhatsApp aberto neste aparelho.</p>
-    <div class="cp-bts"><button class="btn" data-act="gweditar">Editar</button><button class="btn primary" data-act="gwbuscar" ${ui.buscando ? 'disabled' : ''}>${ui.buscando ? 'Buscando…' : '↻ Atualizar'}</button></div>
-    ${botaoAviso(G)}
-    ${!atual ? '<p class="muted as-dica">Buscando quem pagou…</p>' : ''}
-    ${L ? `${ui.resultado.avisos.map((a) => `<p class="muted as-dica"><span aria-hidden="true">⚠️</span> ${esc(a)}</p>`).join('')}
+    <div class="cp-bts"><button class="btn" data-act="gweditar">Editar</button><button class="btn primary" data-act="gwbuscar" ${ui.buscando ? 'disabled' : ''}>${ui.buscando ? 'Buscando…' : ui.resultado ? '↻ Atualizar' : '🔍 Buscar quem pagou'}</button></div>
+    ${ui.resultado ? `${ui.resultado.avisos.map((a) => `<p class="muted as-dica"><span aria-hidden="true">⚠️</span> ${esc(a)}</p>`).join('')}
       ${grupo(G, 'faltam', 'Não enviados', L.filter((p) => !p.env))}${grupo(G, 'enviados', 'Enviados', L.filter((p) => p.env))}` : ''}</div>`;
 }
 
@@ -159,15 +106,9 @@ async function buscar() {
   const G = estado.asaas?.grupo;
   if (!G?.link || ui.buscando) return;
   ui.buscando = true;
-  ui.velho = false;
-  const busca = chaveBusca(G);
   // Sem data final, vai até 30 dias à frente: quem pagou antes do vencimento também entra.
   avisar();
-  try { ui.resultado = await buscarAsaas(G.pagamento ? { tipo: 'pagamento', q: G.pagamento, conta: 'ambas', de: G.de, ate: hoje() } : { tipo: 'valor', q: G.valor, conta: 'ambas', de: G.de, ate: G.ate || dia(30) }); ui.resultado.busca = busca; } catch (e) {
-    // Fica a lista que já estava (ou o erro no lugar dela): sem resultado, o desenho buscaria de novo sem parar.
-    if (ui.resultado?.busca !== busca) ui.resultado = { resultados: [], avisos: ['Não deu para buscar: ' + e.message], busca };
-    toast(e.message);
-  }
+  try { ui.resultado = await buscarAsaas(G.pagamento ? { tipo: 'pagamento', q: G.pagamento, conta: 'ambas', de: G.de, ate: hoje() } : { tipo: 'valor', q: G.valor, conta: 'ambas', de: G.de, ate: G.ate || dia(30) }); } catch (e) { toast(e.message); }
   ui.buscando = false;
   avisar();
 }
@@ -204,8 +145,7 @@ function marcar(ks, enviado) {
 }
 
 export const cliques = {
-  gwdobrar() { ui.aberto = !ui.aberto; avisar(); },
-  gwavisar() { alternarAviso(); },
+  gwdobrar() { ui.aberto = !ui.aberto; avisar(); if (ui.aberto && !ui.resultado) buscar(); },
   gweditar() { ui.editar = !ui.editar; ui.por = null; avisar(); },
   gwpor(el) { ui.por = el.dataset.k; avisar(); },
   gwbuscar() { buscar(); },

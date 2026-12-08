@@ -76,9 +76,6 @@ let emailLogin = '';
 let telaLogin = '';           // '' (entrar) · 'cadastro' (Criar cadastro) · 'esqueci' (Esqueci a senha) · 'criarsenha'
 // /?cadastro (botão Criar cadastro da página /fila): já abre no Criar cadastro; o endereço volta a ser o do app.
 if (new URLSearchParams(location.search).has('cadastro')) { telaLogin = 'cadastro'; history.replaceState(null, '', '/'); }
-// Notificação de pagamento tocada com o app fechado (o service worker abre /?aviso=pagamento).
-let abrirAviso = new URLSearchParams(location.search).get('aviso') === 'pagamento';
-if (abrirAviso) history.replaceState(null, '', '/');
 let confirmarLogin = '';      // criar senha sem login: 'celular' ou 'email' (o outro contato do cadastro)
 let cadastroDigitado = null;  // o que a pessoa digitou no Criar cadastro (volta depois de um erro)
 let cadastroCpf = null;       // Criar cadastro depois do CPF: { cpf, existe, temSenha, confirmar }
@@ -261,32 +258,11 @@ async function iniciar() {
   estado.visaoRoot = 'root';
   try {
     await carregarTudo();
-    if (abrirAviso) irParaConvite();
   } catch (e) {
     if (e.status === 401) return;
     main.innerHTML = `<div class="card"><p class="erro">${esc(e.message)}</p><button class="btn" data-conta="recarregar">Tentar de novo</button></div>`;
   }
 }
-
-// Com o aviso do Convite para o grupo ligado neste aparelho (só o root), a notificação abre Financeiro com o bloco aberto;
-// a lista busca sozinha. O aviso vem sem conteúdo: com outros avisos ligados (Oráculo, amaci), também abre aqui.
-async function irParaConvite() {
-  abrirAviso = false;
-  const fin = await telaDe('financeiro');
-  if (!fin.avisoLigado() || !ehRootReal() || estado.verComo || estado.visaoRoot !== 'root') return;
-  prefs.tab = 'financeiro';
-  estado.confirm = null;
-  atualizarAoAbrir('asaas', '/oferendas?lista=asaas');
-  fin.limpar();
-  fin.abrirConvite();
-  render();
-}
-// O service worker avisa: notificação tocada com o app aberto, ou pagamento novo (o Financeiro aberto busca de novo).
-navigator.serviceWorker?.addEventListener('message', (e) => {
-  if (!logado() || !estado.pronto) return;
-  if (e.data?.tipo === 'abrirPagamento') irParaConvite();
-  else if (e.data?.tipo === 'pagamento' && prefs.tab === 'financeiro') TELAS.financeiro?.pagamentoNovo();
-});
 
 quandoSessaoExpirar(() => {
   definirVerComo('');
