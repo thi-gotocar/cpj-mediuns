@@ -69,7 +69,7 @@ const NOME_PADRAO = 'Casa do Pai João';
 function previa(html) {
   const esc = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
   const nome = (process.env.NOME_SITE || '').trim().replace(/[&<>"]/g, (c) => esc[c]);
-  if (nome) html = html.replaceAll(NOME_PADRAO, nome);
+  if (nome) html = html.replaceAll(NOME_PADRAO, () => nome);
   const dominio = process.env.VERCEL_PROJECT_PRODUCTION_URL;
   if (!dominio) return html;
   const base = 'https://' + dominio;
