@@ -2539,6 +2539,82 @@ test('iemanjá: transporte — admin define vagas, valor e descrição; quem est
   await iem({ op: 'visivel', id: ev.id, visivel: ev.visivel });
 });
 
+test('Convite para o grupo: pagamento pelo link salvo avisa os aparelhos inscritos, uma vez por cobrança', async () => {
+  const { generateKeyPairSync } = await import('node:crypto');
+  const jwk = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ format: 'jwk' });
+  const vapid = { VAPID_PUBLIC_KEY: Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url')]).toString('base64url'), VAPID_PRIVATE_KEY: jwk.d };
+  const fetchReal = globalThis.fetch;
+  const BASES = { A: 'http://asaasa.convite/v3', B: 'http://asaasb.convite/v3' };
+  const falso = { links: 0, pushes: [], pagamentos: { pay_c1: '77', pay_c2: '88', pay_c3: '77' } };
+  globalThis.fetch = async (url, op = {}) => {
+    const u = String(url);
+    const json = (st, j) => new Response(JSON.stringify(j), { status: st, headers: { 'Content-Type': 'application/json' } });
+    if (u.startsWith('https://push.teste/')) { falso.pushes.push(u); return new Response(null, { status: 201 }); }
+    const conta = Object.keys(BASES).find((k) => u.startsWith(BASES[k]));
+    if (!conta) return fetchReal(url, op);
+    const caminho = u.slice(BASES[conta].length);
+    if (caminho === '/paymentLinks/abc') { falso.links++; return conta === 'B' ? json(200, { id: '77' }) : json(400, { errors: [{ description: 'não achei' }] }); }
+    if (caminho.startsWith('/payments/')) {
+      const id = caminho.split('/')[2];
+      return json(200, { id, status: 'RECEIVED', value: 97, paymentLink: falso.pagamentos[id] || null });
+    }
+    return json(404, {});
+  };
+  const nomes = ['ASAAS_API_KEY', 'ASAAS_WEBHOOK_TOKEN', 'ASAAS_API_URL', 'ASAAS2_API_KEY', 'ASAAS2_WEBHOOK_TOKEN', 'ASAAS2_API_URL', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY'];
+  const env = Object.fromEntries(nomes.map((k) => [k, process.env[k]]));
+  const as = (tok, b) => api('POST', '/api/oferendas', tok, { acao: 'asaas', ...b });
+  const hookB = (id, event, pay) => fetchReal(base + '/api/oferendas?webhook=asaas2', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'asaas-access-token': 'token-b' }, body: JSON.stringify({ id, event, payment: { id: pay } }),
+  }).then((r) => r.status);
+  try {
+    Object.assign(process.env, vapid, { ASAAS_API_KEY: 'chave-a', ASAAS_API_URL: BASES.A, ASAAS2_API_KEY: 'chave-b', ASAAS2_WEBHOOK_TOKEN: 'token-b', ASAAS2_API_URL: BASES.B });
+    const grupo = { pagamento: 'https://www.asaas.com/c/abc', de: '2026-11-01', link: 'https://chat.whatsapp.com/XYZ', mensagem: 'Oi {nome}: {link}' };
+    assert.equal((await as(ADMIN, { op: 'grupo', ...grupo })).status, 200);
+
+    // Sem ninguém inscrito, o webhook nem procura o link.
+    assert.equal(await hookB('evt_c0', 'PAYMENT_RECEIVED', 'pay_c1'), 200);
+    assert.equal(falso.links, 0);
+
+    // Só o root inscreve; endereço precisa ser https. A tela recebe a chave pública.
+    assert.equal((await as(USER, { op: 'grupoPush', endpoint: 'https://push.teste/g1' })).status, 403);
+    assert.equal((await as(ADMIN, { op: 'grupoPush', endpoint: 'http://push.teste/g1' })).status, 400);
+    const r = await as(ADMIN, { op: 'grupoPush', endpoint: 'https://push.teste/g1' });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.grupo.push, vapid.VAPID_PUBLIC_KEY);
+
+    // Pago pelo link: avisa uma vez (CONFIRMED e RECEIVED da mesma cobrança, e o reenvio, não repetem).
+    assert.equal(await hookB('evt_c1', 'PAYMENT_CONFIRMED', 'pay_c1'), 200);
+    assert.deepEqual(falso.pushes, ['https://push.teste/g1']);
+    assert.equal(await hookB('evt_c2', 'PAYMENT_RECEIVED', 'pay_c1'), 200);
+    assert.equal(await hookB('evt_c2', 'PAYMENT_RECEIVED', 'pay_c1'), 200);
+    assert.equal(falso.pushes.length, 1);
+    // Outro link não avisa; outra cobrança do mesmo link avisa. O link foi procurado no ASAAS uma vez só (nas duas contas).
+    assert.equal(await hookB('evt_c3', 'PAYMENT_RECEIVED', 'pay_c2'), 200);
+    assert.equal(falso.pushes.length, 1);
+    assert.equal(await hookB('evt_c4', 'PAYMENT_RECEIVED', 'pay_c3'), 200);
+    assert.equal(falso.pushes.length, 2);
+    assert.equal(falso.links, 2);
+
+    // Salvar a busca de novo procura o link outra vez; desligado o aparelho, não avisa mais.
+    await as(ADMIN, { op: 'grupo', ...grupo });
+    falso.pagamentos.pay_c4 = '77';
+    assert.equal(await hookB('evt_c5', 'PAYMENT_RECEIVED', 'pay_c4'), 200);
+    assert.equal(falso.pushes.length, 3);
+    assert.equal(falso.links, 4);
+    assert.equal((await as(ADMIN, { op: 'grupoPush', endpoint: 'https://push.teste/g1', remover: true })).status, 200);
+    falso.pagamentos.pay_c5 = '77';
+    assert.equal(await hookB('evt_c6', 'PAYMENT_RECEIVED', 'pay_c5'), 200);
+    assert.equal(falso.pushes.length, 3);
+  } finally {
+    globalThis.fetch = fetchReal;
+    for (const k of nomes) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
+    sql('delete from grupo_push');
+    sql('delete from grupo_avisos');
+    sql(`delete from sistema where chave = 'grupo_whats'`);
+    sql(`delete from asaas_eventos where id like 'evt\\_c%'`);
+  }
+});
+
 test('ASAAS: Pedir gera o link de pagamento; só o webhook conferido no ASAAS marca como pago', async () => {
   // API do ASAAS falsa: o servidor roda neste processo, então o fetch para o ASAAS é trocado aqui.
   const fetchReal = globalThis.fetch;
@@ -4541,7 +4617,7 @@ test('v231: Financeiro — convite para o grupo: só o root, guarda a busca e ma
   assert.equal((await as(ADMIN, { op: 'grupo', ...g, valor: 'abc' })).status, 400);
   const r = await as(ADMIN, { op: 'grupo', ...g });
   assert.equal(r.status, 200, JSON.stringify(r.json));
-  assert.deepEqual(r.json.grupo, { ...g, pagamento: '', valor: '97', enviados: {} });
+  assert.deepEqual(r.json.grupo, { ...g, pagamento: '', valor: '97', enviados: {}, push: '' });
   const pg = 'https://www.asaas.com/c/abc123';
   assert.equal((await as(ADMIN, { op: 'grupo', ...g, valor: '', pagamento: pg })).json.grupo.pagamento, pg, 'com o link de pagamento, o valor é opcional');
   assert.equal((await as(ADMIN, { op: 'grupo', ...g, pagamento: 'https://www.asaas.com/i/abc123' })).status, 400, 'fatura não é link de pagamento');

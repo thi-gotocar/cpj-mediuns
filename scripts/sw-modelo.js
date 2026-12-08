@@ -116,7 +116,8 @@ self.addEventListener('fetch', (e) => {
   })());
 });
 
-// Notificação de pagamento (Oráculo ou amaci extra): o aviso vem sem conteúdo (api/_lib/push.js), o texto é um só.
+// Notificação de pagamento (Oráculo, amaci extra ou Convite para o grupo): o aviso vem sem conteúdo (api/_lib/push.js),
+// o texto é um só. O app aberto fica sabendo (o Financeiro busca de novo quem pagou).
 // O nome e a logo da casa vêm do servidor; sem rede, o aviso sai neutro.
 async function casaDoAviso() {
   try {
@@ -126,18 +127,22 @@ async function casaDoAviso() {
   } catch { /* sem rede */ }
   return { nome: 'Sort Médiuns', icone: '/img/casa.svg' };
 }
+const janelasDoApp = async () => (await self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
+  .filter((c) => new URL(c.url).origin === location.origin && !ehPaginaPropria(c.url));
 self.addEventListener('push', (e) => {
-  e.waitUntil(casaDoAviso().then(({ nome, icone, badge }) => self.registration.showNotification(nome, {
-    body: 'Chegou um pagamento. Toque para abrir o app.', icon: icone, ...(badge ? { badge } : {}), tag: 'pagamento', renotify: true,
-  })));
+  e.waitUntil(Promise.all([
+    casaDoAviso().then(({ nome, icone, badge }) => self.registration.showNotification(nome, {
+      body: 'Chegou um pagamento. Toque para abrir o app.', icon: icone, ...(badge ? { badge } : {}), tag: 'pagamento', renotify: true,
+    })),
+    janelasDoApp().then((js) => js.forEach((c) => c.postMessage({ tipo: 'pagamento' }))),
+  ]));
 });
 // Tocar na notificação: traz o app aberto para a frente; senão, abre o app.
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   e.waitUntil((async () => {
-    const abertos = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const app = abertos.find((c) => new URL(c.url).origin === location.origin && !ehPaginaPropria(c.url));
-    if (app) { await app.focus(); return; }
-    await self.clients.openWindow('/');
+    const [app] = await janelasDoApp();
+    if (app) { await app.focus(); app.postMessage({ tipo: 'abrirPagamento' }); return; }
+    await self.clients.openWindow('/?aviso=pagamento');
   })());
 });
