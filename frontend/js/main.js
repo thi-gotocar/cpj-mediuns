@@ -44,6 +44,7 @@ const SOB_DEMANDA = {
   ebook: () => import('./telas/ebook.js'),   // não é aba: os PDFs à venda (blocos da aba Compras e o popup de destaque)
 };
 const baixando = {};
+const abrindo = new Set();
 function telaDe(tab) {
   if (TELAS[tab]) return Promise.resolve(TELAS[tab]);
   baixando[tab] ||= SOB_DEMANDA[tab]()
@@ -53,10 +54,12 @@ function telaDe(tab) {
 }
 // Aba ainda não baixada: o aviso só aparece se demorar, para não piscar.
 function abrirTela(tab) {
-  if (baixando[tab]) return;
+  if (abrindo.has(tab)) return;
+  abrindo.add(tab);
   const aviso = setTimeout(() => { if (prefs.tab === tab) { ultimoDesenho = ''; main.innerHTML = '<div class="loading">Carregando…</div>'; } }, 200);
-  telaDe(tab).then(() => { clearTimeout(aviso); if (prefs.tab === tab) render(); }).catch(() => {
+  telaDe(tab).then(() => { clearTimeout(aviso); abrindo.delete(tab); if (prefs.tab === tab) render(); }).catch(() => {
     clearTimeout(aviso);
+    abrindo.delete(tab);
     // O app pode ter atualizado com esta página aberta: a aba nova não encaixa no código antigo. Recarrega uma vez;
     // se a mesma aba falhar de novo logo depois, não entra em laço: mostra o erro (o Atualizar app limpa o cache).
     let ultima = null;

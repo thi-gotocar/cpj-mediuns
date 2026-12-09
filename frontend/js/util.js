@@ -118,12 +118,12 @@ const valorPadrao = (el) => (el.tagName === 'SELECT' ? ([...el.options].find((o)
 // Redesenhar troca o HTML inteiro: as imagens seriam recriadas (piscam e decodificam de novo) e os carrosséis voltariam
 // para o começo. Guarda as <img> já carregadas (pelo src) e a rolagem lateral dos carrosséis, e devolve depois.
 const CARROSSEIS = '.di-gal-l, .gi-car, .matrix';
-const ROLAGENS_V = '.evs-lista, [data-rolar]';
+const ROLAGENS_V = ['.evs-lista', '[data-rolar]'];
 export function guardarTela(main) {
   const imgs = new Map();
   main.querySelectorAll('img[src]').forEach((i) => { if (i.complete) { const k = i.getAttribute('src'); imgs.set(k, [...(imgs.get(k) || []), i]); } });
   const rolagem = [...main.querySelectorAll(CARROSSEIS)].map((el) => el.scrollLeft);
-  const rolagemV = [...main.querySelectorAll(ROLAGENS_V)].map((el) => el.scrollTop);
+  const rolagemV = ROLAGENS_V.map((s) => [...main.querySelectorAll(s)].map((el) => el.scrollTop));
   return { imgs, rolagem, rolagemV };
 }
 export function devolverTela(main, { imgs, rolagem, rolagemV }) {
@@ -138,8 +138,10 @@ export function devolverTela(main, { imgs, rolagem, rolagemV }) {
   }
   const els = main.querySelectorAll(CARROSSEIS);
   if (els.length === rolagem.length) els.forEach((el, i) => { if (rolagem[i]) el.scrollLeft = rolagem[i]; });
-  const elsV = main.querySelectorAll(ROLAGENS_V);
-  if (elsV.length === rolagemV.length) elsV.forEach((el, i) => { if (rolagemV[i]) el.scrollTop = rolagemV[i]; });
+  ROLAGENS_V.forEach((s, j) => {
+    const elsV = main.querySelectorAll(s);
+    if (elsV.length === rolagemV[j].length) elsV.forEach((el, i) => { if (rolagemV[j][i]) el.scrollTop = rolagemV[j][i]; });
+  });
 }
 
 export function guardarRascunhos(main) {
