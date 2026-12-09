@@ -95,6 +95,7 @@ A cada `push` ou `pull_request` para `main`, o CI:
 
 - Cada tela exporta `render()` (string HTML), `cliques` (por `data-act`), `mudancas` (evento change por `data-act`) e handlers de submit roteados por `id` do form em `main.js`.
 - Aba nova entra em `SOB_DEMANDA` no `main.js`. Formulário de aba sob demanda é roteado com `await telaDe('aba')`.
+- Classe de uma aba com CSS próprio (`CSS_ABA` no `main.js`) vai no CSS dela. Se passar a ser usada fora da aba (Geral, Gira, outra aba), a regra volta para o `estilo.css`: o CSS da aba só existe na página depois que a aba abre.
 - Redesenho: `avisar()`. Para não perder foco/rascunho, guardar valores em `estado` antes de redesenhar ou atualizar em silêncio.
 - `.card.adm` (borda dourada) = bloco só de admin. Na aba Perfil, os blocos de admin ficam dentro da moldura `.pf-adm-area` com o rótulo **ADMIN**.
 - Confirmação de exclusão: janela `.modal-fundo/.modal` (Pessoas) ou caixa inline (`estado.confirm = 'chave'`).

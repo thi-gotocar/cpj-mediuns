@@ -1,0 +1,333 @@
+/* Visual da aba oferendas: baixado só quando a aba abre (sai do estilo.css, que vai para todo mundo na abertura). */
+.datehead{display:grid;gap:2px}
+.datehead .dia{font-family:var(--f-display);font-size:1.5rem;font-weight:700;text-transform:capitalize}
+.datehead .ent{color:var(--gold);font-weight:700}
+.iem-topo{gap:14px}
+.iem-topo .of-sec{margin-top:2px}
+.iem-grupos{display:grid;gap:10px;min-width:0}
+.iem-grupo{gap:12px;padding:14px;border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
+.iem-cab{align-items:center;gap:10px;flex-wrap:nowrap;min-height:40px}
+.iem-tit{flex:1 1 auto;display:grid;gap:1px;min-width:0;overflow-wrap:anywhere;line-height:1.25}
+.iem-tit small{font-size:.82rem}
+.iem-pct{flex:none}
+.iem-grupo .of-pct{margin:0}
+.iem-grupo .of-rod{grid-template-columns:repeat(3,minmax(0,1fr))}
+.subaba-adm{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 14px;margin-top:-4px}
+.subaba-bts{display:flex;gap:14px}
+.iem-ed{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.iem-ed select,.iem-ed input{width:100%;min-width:0;box-sizing:border-box}
+.iem-larga{grid-column:1/-1}
+.iem-sorteio{gap:12px}
+.iem-chips{display:flex;flex-wrap:wrap;gap:8px}
+.iem-chips .chip{min-height:36px;box-sizing:border-box}
+.iem-mini{display:grid;gap:10px;padding-top:12px;border-top:1px dashed var(--line);min-width:0}
+.iem-mini h3{margin:0;font-size:.95rem}
+.iem-lista{display:grid;gap:6px;min-width:0}
+.iem-p{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:3px 8px 3px 10px;background:var(--bg);border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere;box-sizing:border-box}
+.iem-cats{display:grid;gap:8px;margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.iem-cats .grp-h h3{margin:0}
+.iem-cat-bts{display:flex;gap:6px;flex:none}
+.iem-p.fora span{color:var(--muted);text-decoration:line-through}
+.iem-p .btn{flex:none;width:36px;height:36px;min-width:0;padding:0}
+/* Pessoas por lista (Corrente, Curimba, turmas): título da lista e nomes em duas colunas. */
+.iem-pg{display:grid;gap:14px;min-width:0}
+.iem-pg-nomes{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px}
+.iem-pg-nomes .iem-p{min-height:40px;padding:2px 4px 2px 10px;font-size:.92rem;line-height:1.25}
+.iem-pg-nomes .iem-p .btn{width:32px;height:32px}
+/* Pessoas do grupo: uma por linha, com Vai / Não vai e o ❗ de quem não vai e tem item no nome. */
+.iem-pg-linhas{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.iem-pg-linhas .iem-p{min-height:48px;gap:6px;padding:3px 6px 3px 10px;font-size:.92rem;line-height:1.25}
+.iem-p-nome{flex:1;min-width:0}
+.iem-p .btn.iem-vai{width:40px;height:40px;font-size:1.05rem;filter:grayscale(1);opacity:.55}
+.iem-p .btn.iem-vai[aria-pressed="true"]{filter:none;opacity:1;border-width:2px}
+.iem-p .btn.iem-vai.sim[aria-pressed="true"]{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 28%,transparent)}
+.iem-p .btn.iem-vai.nao[aria-pressed="true"]{border-color:var(--off);background:color-mix(in srgb,var(--off) 28%,transparent)}
+.iem-p .btn.iem-x{width:32px;height:32px;margin-left:4px}
+.iem-alerta{position:relative;flex:none;display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:#ffc533;color:#1b1400;font-weight:800;font-size:1rem;cursor:pointer}
+.iem-alerta::after{content:"";position:absolute;inset:-8px}
+.iem-alerta.sem-resposta{background:transparent;border:2px solid #ffc533;color:#ffc533}
+/* WhatsApp do grupo: "Lista pessoas" e "Lista de itens" (e Texto / Imagem na janela), lado a lado e do mesmo tamanho. */
+.iem-wa-bts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.iem-wa-bts .btn{width:100%;min-width:0;margin:0;height:48px;padding:4px 8px;box-sizing:border-box;border-width:1px;border-radius:10px;font-size:.9rem;line-height:1.15;white-space:normal;text-align:center;text-decoration:none;gap:6px}
+.iem-wa-bts .wa-ico svg{width:18px;height:18px;flex:none}
+.iem-wa-bts.iem-wa-uma{grid-template-columns:1fr}
+/* Prévia das imagens de todos os grupos (uma embaixo da outra, com o nome do grupo). */
+.iem-todas{display:grid;gap:10px;padding:8px;background:var(--bg)}
+.iem-todas figure{margin:0;display:grid;gap:4px}
+.iem-todas img{border-radius:8px}
+.iem-todas figcaption{font-size:.8rem;font-weight:700;color:var(--muted);text-align:center}
+.iem-add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.iem-add select,.iem-add input{width:100%;min-width:0;min-height:44px;box-sizing:border-box}
+.iem-add .btn{min-height:44px}
+/* oferendas */
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;flex:none;vertical-align:-1px}
+.dot.ok{background:#2f9e5b}
+.dot.pend{background:#e3b021}
+/* Cor do item: cinza ninguém doou, vermelho abaixo de 50%, amarelo de 50% a 99%, verde completo */
+.dot.nada{background:#8a94a3}
+.dot.baixo{background:#d9534f}
+.dot.meio{background:#e3b021}
+.dot.cheio{background:#2f9e5b}
+.legenda .leg-i{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.of-itens{display:grid;gap:6px}
+.of-cat{margin:10px 0 0;font-size:.8rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--accent)}
+.of-cat .muted{font-weight:500;letter-spacing:0}
+.of-item{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:4px;background:var(--surface)}
+.of-item.completo{border-color:color-mix(in srgb,#2f9e5b 45%,var(--line))}
+/* Item recolhido: uma linha só (o cabeçalho é o botão que abre/recolhe) */
+.of-item.recolhido,.of-item.completo.recolhido{padding:8px 12px}
+.of-item-l{gap:8px}
+.of-item-cab{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:8px;background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.of-item-tx{flex:1 1 auto;min-width:0;display:grid}
+/* O nome do item quebra em quantas linhas precisar; quem doa fica numa linha só. */
+.of-item-tx .of-nome{overflow-wrap:anywhere;line-height:1.25}
+.of-resp-i{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Caixinha de entregue: vazia (admin toca para marcar) e marcada (verde) quando entregue. */
+.of-check{flex:none;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;margin:-4px -6px -4px 0;padding:0;border:0;background:none;border-radius:10px;color:var(--muted);cursor:pointer}
+button.of-check:not(:disabled):hover{color:var(--accent);background:var(--bg)}
+button.of-check:disabled{opacity:.4;cursor:not-allowed}
+.of-check.feito{color:var(--ok);cursor:default}
+button.of-check.feito,button.of-check.feito:not(:disabled):hover{color:var(--ok);cursor:pointer}
+.of-resp-i{font-size:.8rem;color:var(--ink);opacity:.85}
+.of-resp-i.muted{color:var(--muted);opacity:1}
+.of-item-cab .seta{flex:none;color:var(--accent);font-size:.95rem}
+.of-top{display:flex;align-items:center;gap:8px}
+.of-nome{font-weight:700;flex:1;min-width:0}
+.of-qtd{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.of-sub{font-size:.86rem}
+.of-doadores{font-size:.92rem}
+.of-doadores .eu{font-weight:700;color:var(--accent)}
+.of-doar{display:flex;align-items:center;gap:8px;font-size:.9rem;margin-top:2px}
+.of-doar .n{min-width:1.5em;text-align:center;font-weight:700}
+.of-adm{gap:6px;margin-top:4px;align-items:center}
+.of-novo form{margin-top:8px}
+.of-det-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.of-det-h .btn{flex:none}
+.of-det-tit{font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.of-det-in{font-family:var(--f-body);font-size:.92rem;line-height:1.4;min-height:0;resize:none;padding:6px 10px}
+.of-det-txt{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem;line-height:1.45}
+.datehead .dia.of-titulo{text-transform:none}
+.of-doad-adm{display:grid;gap:6px}
+.of-doador{display:flex;align-items:center;gap:6px;font-size:.92rem}
+.of-doador > span:first-child{flex:1;min-width:0}
+.of-doador .eu{font-weight:700;color:var(--accent)}
+.of-doador .n{min-width:1.6em;text-align:center;font-weight:700}
+.of-item.completo{padding:6px 12px;gap:2px}
+.of-item.completo .of-doadores,.of-item.completo .of-doad-adm{font-size:.85rem}
+.of-dobra{justify-self:start;padding:2px 0}
+/* Aba Oferendas: "Seus compromissos" no topo — por oferenda, a data do evento, o nome e o que levar */
+.card.of-meus{gap:10px}
+.of-meus h2{display:flex;align-items:center;gap:6px}
+.of-meus-g{display:grid;gap:4px;padding-top:10px;border-top:1px solid var(--line)}
+.of-meus-data{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.of-meus-data .eyebrow{color:var(--accent)}
+.of-meus-data .ent{color:var(--gold);font-weight:700;font-size:.92rem}
+/* Admin: tabela das oferendas por pessoa (moldura dourada de "só admin vê") */
+.of-est-t{width:100%;border-collapse:collapse;font-size:.88rem}
+.of-est-t th{font-size:.72rem;font-weight:700;color:var(--muted);text-align:center;padding:4px 2px;line-height:1.15}
+.of-est-t th:first-child{text-align:left}
+.of-est-t td{border-top:1px solid var(--line);padding:6px 2px;text-align:center;vertical-align:middle}
+.of-est-t td:first-child{text-align:left;width:100%}
+.btn.link.of-est-of{display:grid;padding:0;text-align:left;font-weight:700;color:var(--ink);overflow-wrap:anywhere;white-space:normal}
+.of-est-of .eyebrow{color:var(--accent);font-size:.68rem}
+.of-est-n{min-width:40px;font:800 1rem var(--f-display);border-radius:20px;padding:2px 8px;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.of-est-n.pagar{color:var(--off);border-color:color-mix(in srgb,var(--off) 45%,var(--line));background:color-mix(in srgb,var(--off) 12%,transparent)}
+.of-est-n.entregar{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,var(--line));background:color-mix(in srgb,var(--warn) 12%,transparent)}
+.of-est-n.zero{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,var(--line));background:color-mix(in srgb,var(--ok) 10%,transparent);cursor:default}
+.of-est-n[aria-expanded="true"]{outline:2px solid currentColor;outline-offset:1px}
+.of-est-t tfoot th,.of-est-t tfoot td{border-top:2px solid var(--gold);padding:6px 2px;font:800 1rem var(--f-display);color:var(--ink);text-align:center}
+.of-est-t tfoot th{text-align:left;font-size:.9rem;color:var(--gold)}
+.of-est-nomes td{text-align:left!important;border-top:0;padding-top:0;font-size:.85rem;overflow-wrap:anywhere}
+.btn.link.of-meus-tit{justify-self:start;padding:0;font:700 1.08rem var(--f-display);text-align:left;color:var(--ink);white-space:normal;overflow-wrap:anywhere}
+.of-meus-med{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;font-size:.92rem}
+.of-meus ul{margin:0;padding-left:18px;display:grid;gap:2px;font-size:.92rem}
+.of-resp{font-family:var(--f-body);font-size:.85rem;font-weight:500;color:var(--muted);white-space:nowrap;display:inline-block;border:1px solid var(--line);border-radius:20px;padding:1px 10px;vertical-align:middle}
+.of-topo{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+/* Oferenda com uma linha por médium */
+.of-med{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.of-med-h{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.of-med-h .btn{margin-left:auto}
+.of-med-cont{display:flex;flex-wrap:wrap;gap:6px}
+/* Oferenda por pessoa: um cartão por pessoa. Verde = feito (pago / entregue), amarelo = falta (não pago / pendente).
+   Faixa à esquerda: verde com tudo feito, metade verde/metade amarela com um dos dois, amarela sem nada. */
+.of-med-lista{display:grid;gap:6px}
+.of-med-l{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 8px;padding:8px 10px 8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.of-med-l::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--warn)}
+.of-med-l.ok{border-color:color-mix(in srgb,var(--ok) 45%,var(--line));background:color-mix(in srgb,var(--ok) 8%,var(--surface))}
+.of-med-l.ok::before{background:var(--ok)}
+.of-med-l.meio::before{background:linear-gradient(var(--ok) 50%,var(--warn) 50%)}
+.of-med-l .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+/* Admin: nome e ✕ em cima; os dois combos embaixo, lado a lado do mesmo tamanho */
+.of-med-sts{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.of-med-l .lock-x{width:30px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.st-med.nao_vai,.sel-med.nao_vai{background:#e4e7ec;color:#5b6678}
+.datehead .dia.gira-nome{text-transform:none}
+/* oferendas: percentual das doações */
+.of-pct{margin:6px 0 4px}
+.of-pct-h{display:flex;align-items:baseline;gap:6px;font-size:.92rem}
+.of-pct-h b{font:700 1.3rem var(--f-display);color:var(--faixa,var(--accent))}
+.of-pct-barra{height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:4px}
+.of-pct-barra span{display:block;height:100%;background:var(--faixa,var(--accent));border-radius:6px}
+.of-pct-aviso{margin:6px 0 0;font-size:.85rem;color:var(--ink)}
+/* oferenda por pessoa: pagamento e entrega separados */
+.of-med-etqs{display:inline-flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.of-med-cont .muted{font-size:.8rem;align-self:center}
+/* Oferendas cadastradas: cada uma bem separada — borda de cima na cor da situação (azul publicada, vermelha bloqueada,
+   amarela aguardando, verde completa, cinza encerrada), faixa no cabeçalho e sombra */
+.of-card{scroll-margin-top:64px;--of:var(--accent);border:1px solid color-mix(in srgb,var(--of) 30%,var(--line));border-top:5px solid var(--of);box-shadow:0 8px 22px rgba(0,0,0,.28);margin-bottom:6px}
+.of-card.espera{--of:var(--warn)}
+.of-card.bloqueada{--of:var(--off)}
+.of-card.completa{--of:var(--ok)}
+.of-card.encerrada{--of:var(--muted)}
+.of-cab{margin:-16px -16px 0;padding:14px 16px 12px;border-radius:var(--r) var(--r) 0 0;border-bottom:1px solid color-mix(in srgb,var(--of) 25%,var(--line));background:linear-gradient(180deg,color-mix(in srgb,var(--of) 16%,transparent),color-mix(in srgb,var(--of) 4%,transparent))}
+.of-cab .eyebrow{color:var(--of);display:flex;justify-content:space-between;gap:8px}
+/* O cabeçalho é o botão que recolhe/expande a oferenda */
+button.of-cab{font:inherit;color:inherit;text-align:left;border-top:0;border-left:0;border-right:0;cursor:pointer;-webkit-appearance:none;appearance:none}
+button.of-cab:focus-visible{outline:2px solid var(--of);outline-offset:-2px}
+.of-seta{font-size:.9rem}
+.of-card.recolhida .of-cab{margin-bottom:-16px;border-bottom:0;border-radius:var(--r)}
+.of-resumo{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.of-res{font-size:.78rem;font-weight:600;border-radius:20px;padding:2px 9px;color:var(--faixa);border:1px solid color-mix(in srgb,var(--faixa) 45%,var(--line));background:color-mix(in srgb,var(--faixa) 14%,transparent)}
+.of-res b{font-weight:800}
+.of-cab-l{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.of-sec{display:flex;align-items:center;gap:10px;margin-top:6px}
+.of-sec h2{font-size:1.15rem}
+.of-sec::after{content:"";flex:1;height:2px;border-radius:2px;background:linear-gradient(90deg,color-mix(in srgb,var(--gold) 55%,transparent),transparent)}
+.of-sec-n{font-size:.75rem;font-weight:800;font-variant-numeric:tabular-nums;color:var(--surface);background:var(--gold);border-radius:20px;padding:1px 8px}
+.of-grupos{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 2px 26px}
+.of-grupos[hidden]{display:none}
+.of-incluir{padding:4px 0 8px}
+.of-medp{margin:4px 0}
+.of-medp .of-pct-h b{font-size:1.1rem}
+.of-olho-bt{margin-left:auto;padding:0 6px;font-size:1.05rem;text-decoration:none}
+.of-olho-bt[aria-expanded="true"]{background:var(--accent-soft);border-radius:6px}
+.of-olho-bt:disabled{opacity:.35}
+.of-olho{margin:6px 0 0;font-size:.88rem;overflow-wrap:anywhere}
+.of-rod{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.of-rod .btn{min-width:0;white-space:normal;line-height:1.15;padding:6px 4px;font-size:.8rem;min-height:44px}
+/* Sorteio: dois quadradinhos — quantos estão em grupos e quantos ficaram sem grupo (toca e vê os nomes). */
+.iem-tot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.iem-tot-n{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:70px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;box-sizing:border-box}
+.iem-tot-n b{font-size:1.6rem;line-height:1.1;font-variant-numeric:tabular-nums}
+.iem-tot-n span{font-size:.82rem;color:var(--muted)}
+button.iem-tot-n{cursor:pointer}
+.iem-tot-n.sem{border-color:color-mix(in srgb,var(--warn) 55%,var(--line))}
+.iem-tot-n.sem b{color:var(--warn)}
+.iem-tot-n.sem:disabled{cursor:default;border-color:var(--line)}
+.iem-tot-n.sem:disabled b{color:var(--ok)}
+.iem-semg{display:grid;gap:12px}
+/* Oferenda (admin): o botão Encerrar fica no topo, à direita do título; título longo termina em "…" */
+.of-card.com-enc{position:relative}
+.of-card.com-enc .of-cab,.of-card.com-enc .of-cab > *{min-width:0}
+   /* o título sem quebra não alarga o card */
+.of-card .of-enc{position:absolute;top:36px;right:14px;z-index:1;padding:4px 12px}
+.of-card.com-enc .of-titulo{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:104px}
+/* Interruptor "Visível para todos" ao lado da barra de doações */
+.of-pct-sw{margin-left:auto;align-self:center}
+.of-pct-sw .of-sw{font-size:.85rem}
+.pf-of-totais.as-quadros.tres{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* Cadastro do item da oferenda: prévia do que a corrente vai ver */
+.of-todos{flex:1 1 100%;align-self:flex-start;min-height:40px;box-sizing:border-box;border-radius:8px}
+.of-previa{flex:1 1 100%;margin:0;font-size:.88rem;padding:8px 10px;border:1px dashed var(--line);border-radius:8px;overflow-wrap:anywhere}
+/* Iemanjá, Sorteio: pessoas dos grupos com item assumido (verde) e sem nenhum (vermelho) */
+.iem-tot-n.com-item{border-color:color-mix(in srgb,var(--ok) 55%,var(--line))}
+.iem-tot-n.com-item b{color:var(--ok)}
+.iem-tot-n.sem-item{border-color:color-mix(in srgb,var(--off) 55%,var(--line))}
+.iem-tot-n.sem-item b{color:var(--off)}
+.iem-tot-n:is(.com-item,.sem-item):disabled{cursor:default;border-color:var(--line)}
+.iem-tot-n:is(.com-item,.sem-item):disabled b{color:var(--muted)}
+.iem-itens-nomes{display:grid;gap:4px}
+.iem-itens-nomes .iem-p{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:0;padding:6px 10px}
+.iem-itens-nomes .iem-p small{text-align:right;overflow-wrap:anywhere}
+.iem-trava{margin:0;font-size:.85rem}
+/* Iemanjá: ⚙️ Configurações (associar, trocar, listas por oferenda) */
+.iem-add2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.iem-cfg{display:grid;gap:12px}
+.iem-cfg>.grp-h.dobra h2{margin:0}
+.iem-cfg-sec{display:grid;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
+.iem-dica{margin:0;font-size:.85rem}
+.iem-escolha{display:grid;gap:8px;max-height:55dvh;overflow:auto}
+.iem-escolha .btn{justify-content:flex-start;text-align:left;min-height:44px}
+/* Itens da oferenda: botão bem visível (o pessoal não achava o rótulo pequeno) */
+.iem-itens-bt{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:48px;padding:10px 14px;border:2px solid var(--accent);border-radius:12px;background:color-mix(in srgb,var(--accent) 14%,var(--surface));color:var(--ink);font:700 1.02rem var(--f-body);cursor:pointer;box-sizing:border-box}
+.iem-itens-bt[aria-expanded=true]{margin-bottom:8px}
+.iem-itens-n{display:inline-block;min-width:24px;padding:0 7px;margin-left:4px;border-radius:12px;background:var(--accent);color:var(--bg);font-size:.85rem;text-align:center}
+.iem-itens-acao{font-size:.85rem;font-weight:600;color:var(--accent);white-space:nowrap}
+/* Categorias e subtítulos das listas de pessoas: tocar minimiza e expande */
+.of-cat.dobra{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;margin:10px 0 4px;padding:6px 2px;background:none;border:0;border-bottom:1px solid var(--line);font:700 .8rem var(--f-body);letter-spacing:.05em;text-transform:uppercase;color:var(--accent);cursor:pointer;text-align:left}
+.of-cat.dobra .seta{color:var(--accent)}
+.card.adm.adm-oferendas::before{content:"ADMIN OFERENDAS"}
+/* Pessoas do grupo (admin): borda verde-limão = já escolheu item; vermelha = ainda não */
+.iem-pg-linhas .iem-p.com-item{border-color:#9be81f}
+.iem-pg-linhas .iem-p.sem-item{border-color:var(--off)}
+.iem-tot-tit{margin:0;font-size:.85rem;font-weight:700;color:var(--ink)}
+.iem-tot-tit span{color:var(--muted);font-weight:500}
+/* Iemanjá, ADMIN ROOT (⚙️ Configuração evento): borda roxa e cada função minimizada */
+.card.adm.root.iem-root{border-color:#a066e8;background:color-mix(in srgb,#a066e8 6%,var(--surface))}
+.card.adm.root.iem-root::before{color:#c79bff}
+.iem-root{gap:10px}
+.iem-root>.grp-h.dobra h2{margin:0}
+.iem-sec{border:1px solid color-mix(in srgb,#a066e8 40%,var(--line));border-radius:10px;background:var(--bg);overflow:hidden}
+.iem-sec-h{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:46px;padding:8px 12px;background:none;border:0;color:var(--ink);font:700 .95rem var(--f-body);text-align:left;cursor:pointer}
+.iem-sec-x{display:flex;align-items:center;gap:6px;color:#c79bff;font-weight:600;white-space:nowrap}
+.iem-sec-x small{color:var(--muted);font-weight:500}
+.iem-sec-c{display:grid;gap:10px;padding:4px 12px 12px}
+/* Evento encerrado: selo Concluído e o Resumo */
+.iem-hist{gap:8px}
+.iem-hist-topo{display:flex;align-items:center;gap:8px}
+.iem-hist-topo .grp-h.dobra{flex:1;min-width:0}
+.iem-concl{flex:none;display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:20px;background:var(--ok-soft);color:var(--ok);border:1px solid color-mix(in srgb,var(--ok) 50%,transparent);font-size:.78rem;font-weight:700}
+.iem-resumo-bt{justify-self:end;min-height:38px;padding:4px 14px}
+/* Sub-aba Eventos (aba Eventos, antiga Oferendas): listas de pessoas por evento */
+.cv{display:grid;gap:10px}
+.cv-novo{justify-self:start}
+.cv-form{display:grid;gap:8px}
+.cv-ev .grp-h h2{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:1.05rem}
+.cv-data{font-size:.85rem;font-weight:800;color:var(--gold);font-variant-numeric:tabular-nums}
+.cv-ev.passou{opacity:.8}
+.cv-bts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+.cv-conf{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.88rem}
+.cv-add{display:grid;gap:8px;padding:10px;margin:4px 0 10px;border:1px solid var(--gold);border-radius:var(--r);background:var(--bg)}
+.cv-add-h{display:flex;justify-content:space-between;align-items:center}
+.cv-escolha{display:grid;gap:8px}
+.cv-cks{display:grid;gap:2px;max-height:280px;overflow-y:auto;padding:4px;border:1px solid var(--line);border-radius:8px}
+.cv-ck{display:flex;gap:8px;align-items:center;min-height:36px;padding:0 6px;font-size:.92rem;cursor:pointer}
+.cv-ck input{width:18px;height:18px;flex:none}
+.cv-ck.ja{color:var(--muted)}
+.cv-todos{border-bottom:1px solid var(--line)}
+.cv-fora{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
+.cv-dica{margin:0;font-size:.85rem}
+.cv-grupo{margin-top:10px}
+.cv-g-h{margin:0 0 4px;font-size:.92rem;color:var(--gold)}
+.cv-lista{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.cv-p{display:flex;align-items:center;gap:8px;min-height:38px;padding:2px 4px 2px 8px;border-radius:8px;background:var(--bg);flex-wrap:wrap}
+.cv-p.conf{outline:1px solid var(--off)}
+.cv-nome{flex:1;min-width:0;overflow-wrap:anywhere}
+.cv-x{width:34px;height:34px;border-radius:50%;border:1px solid var(--off);background:transparent;color:var(--off);font-size:1rem;cursor:pointer;flex:none}
+.cv-fim{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.cv-passados{margin:8px 0 0;font-size:.9rem;color:var(--muted)}
+/* Resposta da pessoa da corrente e os convidados dela; selos e resumo para os admins */
+.cv-eu{display:grid;gap:8px;margin:8px 0 12px;padding:10px;border:1px solid var(--accent);border-radius:var(--r);background:var(--bg)}
+.cv-eu-t{margin:0;font-weight:700;font-size:.95rem}
+.cv-eu .cv-bts{margin:0}
+.cv-resp[aria-pressed="true"].vou{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.cv-resp[aria-pressed="true"].nao,.cv-resp[aria-pressed="true"].desisti{background:var(--off-soft);border-color:var(--off);color:var(--off)}
+.cv-selo{font-size:.75rem;font-weight:700;padding:2px 8px;border-radius:10px;flex:none}
+.cv-selo.vou{background:var(--ok-soft);color:var(--ok)}
+.cv-selo.nao,.cv-selo.desisti{background:var(--off-soft);color:var(--off)}
+.cv-p.fora .cv-nome{text-decoration:line-through;color:var(--muted)}
+.cv-de{display:block;font-size:.78rem}
+.cv-cont{margin:4px 0 8px;font-size:.85rem;color:var(--muted)}
+.cv-cont b{color:var(--ink)}
+/* Admin: Vão, Não vão e Faltam responder (corrente) */
+.cv-sec{margin-top:12px;padding-top:8px;border-top:1px solid var(--line)}
+.cv-sec-h{display:flex;justify-content:space-between;align-items:center;margin:0 0 4px;font-size:1rem}
+.cv-sec-h .count{font-size:.85rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.cv-sec.vao .cv-sec-h{color:var(--ok)}
+.cv-sec.nao .cv-sec-h{color:var(--off)}
+.cv-sec.falta .cv-sec-h{color:var(--warn)}
+.cv-faltam{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px;font-size:.9rem;max-height:240px;overflow-y:auto;padding:2px 0}
+.cv-faltam span{overflow-wrap:anywhere}
+.cv-desc{margin:0;white-space:pre-line;line-height:1.45}
+.cv-desc-campo textarea{resize:vertical}
+.cv-geral-sw{margin-left:auto}

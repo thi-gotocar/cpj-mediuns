@@ -1,0 +1,102 @@
+/* Visual da aba ervas: baixado só quando a aba abre (sai do estilo.css, que vai para todo mundo na abertura). */
+.nmcell{display:grid;gap:2px;min-width:0}
+.pp .nmcell{white-space:normal}
+.erva .nmcell{display:grid;gap:2px;min-width:0}
+.ervas-pedido{--faixa:var(--ok)}
+.ervas-pedido-cab{align-items:center;gap:10px}
+.ervas-pedido-cab>div{display:grid;gap:2px}
+.ervas-pedido-cab h2{margin:0}
+.ervas-pedido-pessoa{display:inline-flex;align-items:center;gap:6px;max-width:48%;padding:5px 10px;border:1px solid color-mix(in srgb,var(--ok) 30%,var(--line));border-radius:20px;background:var(--ok-soft);color:var(--ok);font-size:.82rem;font-weight:700;overflow-wrap:anywhere}
+.ervas-pedido-dica{margin:0;padding:9px 11px;border-radius:9px;background:color-mix(in srgb,var(--ok) 7%,var(--surface));color:var(--muted);font-size:.88rem}
+.erva-pedido-item{min-height:64px;padding:10px 12px;border-radius:11px}
+.erva-pedido-item.sel{border-width:1.5px}
+.erva-pedido-item .nm{font-size:1rem}
+.erva-pedido-item .muted{line-height:1.35}
+.erva-pedido-item .qtd{gap:9px}
+.erva-pedido-item .qtd .btn{width:42px;height:42px;padding:4px;font-size:1.2rem}
+.erva-pedido-item .qtd .n{min-width:1.8em;font-size:1.05rem}
+.ervas-pedido-resumo{gap:7px;padding:12px;border:1px solid color-mix(in srgb,var(--ok) 24%,var(--line));border-radius:11px;background:color-mix(in srgb,var(--ok) 5%,var(--surface))}
+.ervas-pedido-resumo .tot{align-items:center;margin-top:3px;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--ok) 25%,var(--line));font-size:1.08rem}
+.ervas-pedido-resumo .tot b{color:var(--ok);font-size:1.2rem}
+.ervas-pedido-explica{font-size:.84rem;color:var(--muted)}
+.ervas-pedido-explica summary{width:fit-content;color:var(--accent);font-weight:700;cursor:pointer}
+.ervas-pedido-explica summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:3px}
+.ervas-pedido-explica p{margin:7px 0 0;line-height:1.45}
+/* Cadastro de ervas: nova erva numa caixa tracejada; cada erva num cartão com nome, campos com rótulo e ações. */
+.ec-nova{display:grid;gap:10px;padding:12px;border:1.5px dashed var(--gold);border-radius:10px}
+.ec-campos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ec-campos .field{font-size:.82rem}
+.ec-un{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:.88rem;white-space:nowrap}
+.ec-un input{width:100%;min-width:0}
+.ec-linha{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+/* Bloco Compra: nome da gira e data lado a lado também no celular; campos travados até "Editar". */
+.row.compra-ev{flex-wrap:nowrap}
+.row.compra-ev>label.field:first-child{flex:1 1 0}
+.row.compra-ev>label.field:last-child{flex:0 0 150px}
+/* Nova compra (opções no pop-up) e Histórico de compras. */
+.nova-ops{display:grid;gap:8px}
+.nova-ops .btn{display:flex;flex-direction:column;align-items:flex-start;text-align:left;white-space:normal;gap:2px}
+.nova-sub{font-weight:400;font-size:.8rem;opacity:.85}
+.hist-compra .compra-tab{font-size:.82rem}
+.hist-compra .compra-tab th,.hist-compra .compra-tab td{padding-left:4px;padding-right:4px}
+.hc-h{margin:0;font-size:.95rem}
+.hc-pessoas{display:grid;gap:4px}
+.hc-p{display:flex;justify-content:space-between;gap:10px;font-size:.9rem;border-bottom:1px solid var(--line);padding:4px 0}
+.hc-p:last-child{border-bottom:0}
+.hc-p>b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.cp-lista{display:grid;gap:4px}
+.cp-l{display:grid;grid-template-columns:minmax(0,1fr) 68px 92px 32px;align-items:center;gap:6px;min-height:44px;padding:3px 6px 3px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.cp-l.sel{border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}
+.cp-cab{min-height:0;padding-block:0;border:0;background:none;font-size:.7rem;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted)}
+.cp-qtd-t{text-align:center}
+.cp-nome{display:grid;min-width:0;line-height:1.2;overflow-wrap:anywhere}
+.cp-nome small{font-size:.72rem}
+.cp-preco{text-align:right;font-size:.85rem;font-variant-numeric:tabular-nums}
+.cp-preco input{width:100%;min-height:32px;padding:3px 5px;box-sizing:border-box;text-align:right;font-size:.85rem}
+.cp-preco input.falta{border-color:var(--warn);background:var(--warn-soft)}
+.cp-qtd{gap:2px;justify-content:space-between}
+.cp-qtd .btn{min-width:30px;width:30px;height:30px;padding:0;font-size:1rem}
+.cp-qtd .n{min-width:1.5em;font-size:.9rem}
+.cp-ed{width:30px;height:30px;min-width:0;padding:0}
+/* Ervas: cabeçalho com selos, Seu pedido com o total no topo, listas no lugar de tabelas e o fim do admin. */
+.ervas-cab{display:grid;gap:6px;padding:4px 2px 0}
+.ervas-cab>.muted{font-size:.9rem}
+.ervas-cab h1{margin:0;font-size:1.75rem;line-height:1.12;overflow-wrap:anywhere}
+.ervas-selos{display:flex;flex-wrap:wrap;gap:6px}
+.ervas-cab-ed{justify-self:start}
+.selo-erva{display:inline-flex;align-items:center;padding:3px 11px;border-radius:999px;background:color-mix(in srgb,var(--ink) 9%,var(--surface));color:var(--ink);font-size:.82rem;font-weight:700;font-variant-numeric:tabular-nums}
+.selo-erva.ok{background:var(--ok-soft);color:var(--ok)}
+.selo-erva.fech{background:var(--warn-soft);color:var(--warn)}
+.ervas-pedido-cab{align-items:flex-start}
+.ervas-tot{display:grid;justify-items:end;gap:1px;text-align:right}
+.ervas-tot b{color:var(--ok);font-size:1.3rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ervas-tot small{font-size:.8rem}
+.ervas-quem .ervas-pedido-pessoa{max-width:100%}
+.ervas-pes{display:grid}
+.ervas-pe{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.ervas-pe:first-child{border-top:0}
+.ervas-pe.eu .ervas-pe-n b{color:var(--ok)}
+.ervas-pe-n,.ervas-pe-v{display:grid;gap:1px;min-width:0}
+.ervas-pe-n small{overflow-wrap:anywhere}
+.ervas-pe-v{text-align:right;font-variant-numeric:tabular-nums}
+.ervas-pe-v b{white-space:nowrap}
+.ervas-pe-v small{font-size:.78rem;white-space:nowrap}
+.ervas-pe-a{grid-column:1/-1;display:flex;gap:6px;justify-content:flex-end}
+.ervas-pe-tot{display:flex;justify-content:space-between;padding-top:9px;border-top:1px solid var(--line);font-weight:700;font-variant-numeric:tabular-nums}
+.ervas-compra{display:grid;gap:12px;min-width:0}
+.ervas-fim{gap:12px}
+/* Blocos de admin da tela de Ervas: o degradê padrão em dourado, com a moldura ADMIN. */
+.ervas-tela>:is(.card.adm,.ervas-gestao){border-radius:20px;background:linear-gradient(165deg,color-mix(in srgb,var(--gold) 12%,var(--surface)) 0%,var(--surface) 55%)}
+.ervas-fim-l{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ervas-fim-l>span{display:grid;gap:1px}
+.ervas-pessoa-sel select{flex:1 1 auto;min-width:0;max-width:100%;min-height:0;padding:0 2px;border:0;background:transparent;color:inherit;font:inherit;font-weight:700}
+.ervas-pessoa-sel select option,.ervas-pessoa-sel select optgroup{color:var(--ink);background:var(--surface)}
+.compra-tab td,.compra-tab th{font-variant-numeric:tabular-nums}
+.er-pagos{display:grid;gap:6px}
+.er-pagos-h h3{margin:0}
+.er-pagos-l{display:grid;gap:4px}
+.er-pago{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:.92rem}
+.er-pago input{width:20px;height:20px;margin:0}
+.er-pago-n{min-width:0;overflow-wrap:anywhere}
+.er-pago.ok{background:var(--ok-soft);border-color:transparent}
+.er-pago.ok .er-pago-n{color:var(--ok)}

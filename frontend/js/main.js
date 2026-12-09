@@ -43,12 +43,24 @@ const SOB_DEMANDA = {
   usuarios: () => import('./telas/usuarios.js'),
   ebook: () => import('./telas/ebook.js'),   // não é aba: os PDFs à venda (blocos da aba Compras e o popup de destaque)
 };
+// O visual das abas mais pesadas fica num CSS próprio (o estilo.css vai para todo mundo na abertura). A tela só é
+// desenhada depois que o CSS chega, para não piscar sem estilo; sem rede, não trava a aba: segue depois de 4 s.
+const CSS_ABA = { oferendas: 'oferendas', diario: 'diario', amaci: 'amaci', ervas: 'ervas', fila: 'giraFila' };
+function cssDaAba(tab) {
+  const nome = CSS_ABA[tab];
+  if (!nome || document.querySelector(`link[data-aba="${nome}"]`)) return null;
+  const l = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `/css/${nome}.css` });
+  l.dataset.aba = nome;
+  const pronto = new Promise((ok) => { l.onload = l.onerror = ok; setTimeout(ok, 4000); });
+  document.head.append(l);
+  return pronto;
+}
 const baixando = {};
 const abrindo = new Set();
 function telaDe(tab) {
   if (TELAS[tab]) return Promise.resolve(TELAS[tab]);
-  baixando[tab] ||= SOB_DEMANDA[tab]()
-    .then((m) => { TELAS[tab] = m; return m; })
+  baixando[tab] ||= Promise.all([SOB_DEMANDA[tab](), cssDaAba(tab)])
+    .then(([m]) => { TELAS[tab] = m; return m; })
     .finally(() => { delete baixando[tab]; });
   return baixando[tab];
 }
