@@ -8370,8 +8370,8 @@ export const MIGRACOES = [
   `alter table ebook_produtos add column if not exists popup_vezes int not null default 3 check (popup_vezes between 0 and 99)`,
   `create or replace function ebook_produto_json(x ebook_produtos, admin boolean)
    returns jsonb language sql stable as $$
-     select jsonb_build_object('id', x.id, 'titulo', x.titulo, 'descricao', x.descricao, 'valor', x.valor, 'capa', x.capa,
-       'paginas', (x.pdf ->> 'paginas')::int, 'temPdf', x.pdf is not null, 'visivel', x.visivel, 'popup', x.popup, 'vezes', x.popup_vezes)
+     select jsonb_build_object('id', x.id, 'tipo', x.tipo, 'titulo', x.titulo, 'descricao', x.descricao, 'valor', x.valor, 'capa', x.capa,
+       'link', nullif(x.link, ''), 'paginas', (x.pdf ->> 'paginas')::int, 'temPdf', x.pdf is not null, 'visivel', x.visivel, 'popup', x.popup, 'vezes', x.popup_vezes)
        || case when admin then jsonb_build_object('cobranca', x.cobranca, 'pdf', x.pdf - 'versao') else '{}'::jsonb end
    $$`,
   `create or replace function ebook_produto_salvar(p jsonb)
@@ -8427,7 +8427,7 @@ export const MIGRACOES = [
      s as (select * from fila_senhas where gira_data = v_data),
      t as (select fila_tel_autor(v_autor) as tel),
      minha as (
-       select s.*, ((v_aparelho is not null and s.aparelho = v_aparelho) or (v_autor is not null and s.autor = v_autor)) as meu
+       select s.*, coalesce((v_aparelho is not null and s.aparelho = v_aparelho) or (v_autor is not null and s.autor = v_autor), false) as meu
          from s, t
         where s.status <> 'cancelada'
           and ((v_aparelho is not null and s.aparelho = v_aparelho) or (v_autor is not null and s.autor = v_autor)
