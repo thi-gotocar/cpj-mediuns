@@ -1,17 +1,19 @@
 // Tela "Eventos" (chave oferendas; antes se chamava Oferendas): as sub-abas com as listas de itens (o admin monta; todos
 // escolhem o que vão doar), a Iemanjá e a sub-aba Eventos (listas de pessoas por evento, em convites.js).
 
-import { situacao, textoEntrega, dataBR, PAGAMENTO, ENTREGA, ROTULO_MEDIUM, medConferido, percentualDoado, travadaPara, fechaEm, GRUPOS_CORRENTE, opcoesGruposOferenda, gruposMarcados, gruposParaEnviar, faixaPct, compromissosDe, estatisticasPorPessoa, qtdTxt, qtdAntes, arred, passoLevar, responsaveisItem } from '/shared/oferendas.js';
-import { estado, pode, pessoasOrd, carregarOferendas, abrirOferendasAnteriores, acaoOferendas, doarItem, carregarAlunos, avisar, veIemanja, carregarIemanja, visaoAtiva } from '../estado.js';
-import { esc, toast, baixar, hoje, podeCompartilharImagem, compartilharImagem } from '../util.js';
-import { gerarImagemOferenda } from '../imagemOferenda.js';
-import { rotuloCorrente } from '/shared/config.js';
-import { U, Dia, camposItem, listaItens, botoesCompartilhar, painelCompartilhar, textoCompartilhar, blocoDetalhes, salvarDetalhes, atualizarPrevia, dobrarCategoria } from './oferendaComum.js';
+import { situacao, textoEntrega, dataBR, percentualDoado, travadaPara, fechaEm, GRUPOS_CORRENTE, gruposParaEnviar, faixaPct, compromissosDe, estatisticasPorPessoa, qtdTxt, qtdAntes, arred, passoLevar, responsaveisItem } from '/shared/oferendas.js';
+import { estado, pode, pessoasOrd, carregarOferendas, abrirOferendasAnteriores, acaoOferendas, doarItem, carregarAlunos, avisar, veIemanja, carregarIemanja } from '../estado.js';
+import { esc, toast, hoje } from '../util.js';
+import { U, Dia, camposItem, listaItens, botoesCompartilhar, painelCompartilhar, blocoDetalhes, salvarDetalhes, atualizarPrevia, dobrarCategoria } from './oferendaComum.js';
 export { atualizarPrevia };
 // Ao abrir a aba: a Iemanjá volta ao padrão e as listas dos eventos são buscadas de novo (outro admin pode ter mexido).
 export const aoAbrirAba = () => { iemanja.aoAbrirAba(); if (estado.convites) estado.convites = null; convites.limpar(); };
 import * as iemanja from './iemanja.js';
 import * as convites from './convites.js';
+import { veLista, subabas, abaAtiva, daAba, grupoOferendaLivres, optGrupoOferenda, achar } from './oferendasComum.js';
+import { barraAbas, janelaAba, cliquesAbas, mudancasAbas } from './oferendasAbas.js';
+import { etqMed, chipsGrupos, blocoMediuns, pctMediuns, barrasMediuns, cliquesMediuns, mudancasMediuns } from './oferendasMediuns.js';
+import { cliquesCompartilhar } from './oferendasCompartilhar.js';
 
 const opcoesPessoas = (atual) => `<option value="">— escolha —</option>${pessoasOrd().map((p) => `<option value="${p.id}" ${p.id === atual ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}`;
 // "rascunho" aparece como Bloqueado (vermelho): a corrente não vê e os itens ficam ocultos.
@@ -31,77 +33,12 @@ document.addEventListener('toggle', (e) => {
     if (d.open && pode('oferendas:gerenciar')) abrirOferendasAnteriores();
   }
 }, true);
-// Quem só tem a Iemanjá (alunos) não usa as listas de oferendas.
-// O grupo Oferenda (oferendas:ver) vê as listas, mas não doa.
-const veLista = () => (pode('oferendas:doar') || pode('oferendas:ver')) && (visaoAtiva() !== 'alunos' || !!estado.me?.grupoOferenda);
-const souRoot = () => estado.me?.papel === 'root' && estado.visaoRoot === 'root';
-const ABA_IEMANJA = { id: 'iemanja', nome: 'Iemanjá', iemanja: true };
-function subabas() {
-  if (!veLista()) return veIemanja() ? [ABA_IEMANJA] : [];
-  return (estado.oferendas.abas || []).filter((a) => (a.iemanja ? veIemanja() : a.visivel || pode('oferendas:gerenciar')));
-}
-const abaAtiva = () => { const l = subabas(); return l.find((a) => a.id === U().aba) || l[0]; };
-const daAba = (aba) => estado.oferendas.oferendas.filter((o) => o.abaId === aba?.id);
 
-// Grupo Oferenda (cadastros pelo login que o admin pôs no grupo): fora da lista de alunos, só entra pelo admin.
-const grupoOferendaLivres = (ja) => (estado.alunos?.grupoOferenda || []).filter((a) => !ja.has('a:' + a.id));
-const optGrupoOferenda = (l) => (l.length ? `<optgroup label="Grupo Oferenda">${l.map((a) => `<option value="a:${a.id}">${esc(a.nome)}</option>`).join('')}</optgroup>` : '');
 // Doação por outra pessoa: qualquer cadastrado, da corrente (com a curimba), aluno ou do grupo Oferenda.
 function opcoesDoador(ja) {
   const livres = pessoasOrd().filter((p) => !ja.has('p:' + p.id));
   const alunosLivres = (estado.alunos?.alunos || []).filter((a) => !ja.has('a:' + a.id));
   return `${livres.length ? `<optgroup label="Corrente">${livres.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join('')}</optgroup>` : ''}${alunosLivres.length ? `<optgroup label="Alunos">${alunosLivres.map((a) => `<option value="a:${a.id}">${esc(a.nome)}</option>`).join('')}</optgroup>` : ''}${optGrupoOferenda(grupoOferendaLivres(ja))}`;
-}
-
-// Oferenda com uma linha por médium: a situação de cada um. O admin escolhe; a corrente só vê.
-const etqMed = (st) => `<span class="st-med ${st}">${ROTULO_MEDIUM[st] || st}</span>`;
-const etqsMed = (m) => `<span class="of-med-etqs">${etqMed(m.pagamento)}${etqMed(m.entrega)}</span>`;
-// Um combo para cada conferência: pagamento e entrega.
-// 💰 pagamento e 📦 entrega, para diferenciar os dois combos de longe.
-const ICONE_MED = { pagamento: '💰', entrega: '📦' };
-const comboMed = (of, m, campo, opcoes, rotulo) => `<select class="sel-med ${m[campo]}" data-act="ofmedium" data-campo="${campo}" data-of="${of.id}" data-p="${m.pessoaId}" aria-label="${rotulo} de ${esc(m.nome)}">${opcoes.map(([k, l]) => `<option value="${k}" ${k === m[campo] ? 'selected' : ''}>${ICONE_MED[campo]} ${l}</option>`).join('')}</select>`;
-// "Incluir novos cadastrados": de quais listas puxar (começa com os grupos da oferenda) e Confirmar.
-// Grupos para escolher: "Médiuns" (a corrente toda) e os alunos por turma (quando a lista de alunos está carregada).
-const opcoesGrupos = () => opcoesGruposOferenda(estado.alunos?.turmas, estado.alunos?.alunos);
-const chipsGrupos = (nome, act, marcados) => {
-  const ops = opcoesGrupos();
-  const m = gruposMarcados(marcados, ops);
-  return ops.map(([k, l]) => `<label class="chip"><input type="checkbox" name="${nome}" data-act="${act}" value="${esc(k)}" ${m.includes(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('');
-};
-function painelIncluir(of) {
-  const marcados = U().incluirGrupos || of.grupos || GRUPOS_CORRENTE;
-  return `<div class="of-grupos of-incluir"><span class="muted" style="font-size:.85rem;flex-basis:100%">De quais listas puxar quem ainda não está:</span>
-    ${chipsGrupos('grupoinc', 'grupoinc', marcados)}
-    <div class="row" style="flex-basis:100%"><button class="btn small primary" data-act="atualizarmed" data-id="${of.id}">Confirmar</button><button class="btn small" data-act="incluirmed" data-id="${of.id}">Cancelar</button></div></div>`;
-}
-// Admin: acrescenta na lista alguém do cadastro (corrente ou aluno) que ainda não está nela.
-function formAddPessoa(of, ms) {
-  const ja = new Set(ms.map((m) => m.pessoaId));
-  const livres = pessoasOrd().filter((p) => !ja.has(p.id));
-  const alunosLivres = (estado.alunos?.alunos || []).filter((a) => !ja.has('a:' + a.id));
-  const grupoLivres = grupoOferendaLivres(ja);
-  if (!livres.length && !alunosLivres.length && !grupoLivres.length) return '';
-  return `<form class="of-por" data-form="addmedium" data-of="${of.id}" autocomplete="off">
-    <select name="pessoa" aria-label="Pessoa do cadastro para adicionar na lista"><option value="">+ adicionar pessoa do cadastro…</option>
-      ${livres.length ? `<optgroup label="Corrente">${livres.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join('')}</optgroup>` : ''}
-      ${alunosLivres.length ? `<optgroup label="Alunos">${alunosLivres.map((a) => `<option value="a:${a.id}">${esc(a.nome)}</option>`).join('')}</optgroup>` : ''}${optGrupoOferenda(grupoLivres)}</select>
-    <button class="btn small primary" type="submit">Adicionar</button></form>`;
-}
-function blocoMediuns(of, admin) {
-  const ms = of.mediuns || [];
-  const doGrupo = new Set((estado.alunos?.grupoOferenda || []).map((a) => 'a:' + a.id));
-  let h = `<div class="of-med"><div class="of-med-h"><b>Pessoas</b> <span class="muted">(${ms.length})</span>
-    ${admin ? `<button class="btn link small" data-act="incluirmed" data-id="${of.id}" aria-expanded="${U().incluir === of.id}" title="Acrescenta quem foi cadastrado depois">↻ Incluir novos cadastrados</button>` : ''}</div>
-    ${admin && U().incluir === of.id ? painelIncluir(of) : ''}
-    ${admin ? formAddPessoa(of, ms) : ''}`;
-  if (!ms.length) return h + `<p class="muted" style="margin:0;font-size:.88rem">Ninguém na lista.</p></div>`;
-  // Um cartão por pessoa: o nome (e, para o admin, ✕ para tirar) e embaixo Pagamento e Entrega, na cor da situação.
-  h += `<div class="of-med-lista">${ms.map((m) => `<div class="of-med-l ${medConferido(m) ? 'ok' : m.pagamento === 'pago' || m.entrega === 'entregue' ? 'meio' : 'pend'}"><span class="nm">${esc(m.nome)}${m.aluno ? ` <span class="tag of-aluno">${doGrupo.has(m.pessoaId) ? 'oferenda' : 'aluno'}</span>` : ''}</span>
-    ${admin ? `${estado.confirm === 'om:' + of.id + ':' + m.pessoaId
-        ? `<button class="btn small danger" data-act="delmedium" data-of="${of.id}" data-p="${m.pessoaId}">Tirar</button>`
-        : `<button class="btn small lock-x" data-act="askdel" data-k="om:${of.id}:${m.pessoaId}" title="Tirar ${esc(m.nome)} desta lista" aria-label="Tirar ${esc(m.nome)} desta lista">✕</button>`}
-      <span class="of-med-sts">${comboMed(of, m, 'pagamento', PAGAMENTO, 'Pagamento')}${comboMed(of, m, 'entrega', ENTREGA, 'Entrega')}</span>` : etqsMed(m)}</div>`).join('')}</div>`;
-  return h + `</div>`;
 }
 
 // Admin, logo abaixo de "Seus compromissos": as oferendas com uma linha por pessoa marcadas "Exibir no resumo"
@@ -165,29 +102,6 @@ function barraDoacoes(of, aoLado = '') {
   return `<div class="of-pct ${faixaPct(pct)}"><div class="of-pct-h"><b>${pct}%</b> <span class="muted">das doações</span>${aoLado}</div>
     <div class="of-pct-barra" role="img" aria-label="${pct}% das doações"><span style="width:${pct}%"></span></div>
     ${aviso ? `<p class="of-pct-aviso">${aviso}</p>` : ''}</div>`;
-}
-
-// Lista por pessoa: quantos já pagaram / entregaram, em porcentagem.
-const pctMediuns = (of, campo, ok) => {
-  const ms = of.mediuns || [];
-  return ms.length ? Math.floor((ms.filter((m) => m[campo] === ok).length / ms.length) * 100) : 0;
-};
-
-// Lista por pessoa: Pagamento (pagos) e Entrega (entregues) em barra com a porcentagem; o 👁 mostra quem falta.
-function barrasMediuns(of) {
-  const ms = of.mediuns || [];
-  if (!ms.length) return '';
-  const linha = (k, titulo, campo, ok, rotFalta) => {
-    const n = ms.filter((m) => m[campo] === ok).length;
-    const pct = pctMediuns(of, campo, ok);
-    const faltam = ms.filter((m) => m[campo] !== ok);
-    const aberto = U().olho === of.id + ':' + k && faltam.length;
-    return `<div class="of-medp ${k} ${faixaPct(pct)}"><div class="of-pct-h"><span class="muted">${titulo}:</span> <b>${pct}%</b> <span class="muted">${n} de ${ms.length}</span>
-        <button class="btn link small of-olho-bt" data-act="olhomed" data-k="${of.id}:${k}" aria-expanded="${!!aberto}" ${faltam.length ? '' : 'disabled'} aria-label="Ver ${rotFalta}" title="Ver ${rotFalta}">👁</button></div>
-      <div class="of-pct-barra" role="img" aria-label="${titulo}: ${pct}%"><span style="width:${pct}%"></span></div>
-      ${aberto ? `<p class="of-olho"><span class="muted">${rotFalta[0].toUpperCase() + rotFalta.slice(1)} (${faltam.length}):</span> ${faltam.map((m) => esc(m.nome)).join(', ')}</p>` : ''}</div>`;
-  };
-  return linha('pag', 'Pagamento', 'pagamento', 'pago', 'quem não pagou') + linha('ent', 'Entrega', 'entrega', 'entregue', 'entregas pendentes');
 }
 
 // Oferenda recolhida: no cabeçalho, só os percentuais (com a cor da faixa).
@@ -309,30 +223,11 @@ function listaDaAba(aba) {
   return h;
 }
 
-// Sub-abas; o + e Renomear/Excluir são só do root.
-function barraAbas(aba) {
-  const l = subabas();
-  const root = souRoot() && veLista();
-  if (l.length < 2 && !root) return '';
-  const nome = (a) => `${a.iemanja || a.visivel ? '' : '<span title="Só os admins veem" aria-label="Oculta">🔒</span> '}${esc(a.nome)}`;
-  const botoes = l.map((a) => `<button class="subaba" role="tab" data-act="ofaba" data-id="${a.id}" aria-selected="${a.id === aba.id}">${nome(a)}</button>`);
-  return `<div class="subabas" role="tablist" aria-label="Sub-abas de oferendas">${botoes.join('')}${root ? '<button class="subaba mais" data-act="ofabanova" aria-label="Criar sub-aba" title="Criar sub-aba">＋</button>' : ''}</div>
-    ${root && !aba.iemanja ? `<div class="subaba-adm"><label class="of-sw"><input type="checkbox" role="switch" data-act="ofabavisivel" data-id="${aba.id}" ${aba.visivel ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>${aba.convites ? 'Visível para a ' + esc(rotuloCorrente().replace('C', 'c')) : 'Visível para todos'}</b></label><span class="subaba-bts"><button class="btn link small" data-act="ofabaeditar">✎ Renomear</button>${aba.convites ? '' : '<button class="btn link small danger" data-act="ofabaexcluir">Excluir sub-aba</button>'}</span></div>` : ''}`;
-}
-
 function janelaNova() {
   const r = U().novaConfirma ? U().novaRascunho : null;
   if (!r) return '';
   return `<div class="modal-fundo" role="dialog" aria-modal="true" aria-labelledby="nova-t"><div class="modal"><h3 id="nova-t">Criar esta oferenda?</h3><p style="margin:0"><b>${esc(r.titulo)}</b> em ${dataBR(r.data)}, na sub-aba <b>${esc(abaAtiva().nome)}</b>.</p>
     <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-act="ofnovanao">Voltar</button><button class="btn primary" data-act="ofnovasim">Criar</button></div></div></div>`;
-}
-
-function janelaAba() {
-  const j = U().abaJanela;
-  if (!j) return '';
-  const rodape = (bt, act, cor) => `<div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-act="ofabajanelanao">Voltar</button><button class="btn ${cor}" data-act="${act}">${bt}</button></div>`;
-  if (j.t === 'excluir') return `<div class="modal-fundo" role="dialog" aria-modal="true" aria-labelledby="aba-t"><div class="modal"><h3 id="aba-t">Excluir esta sub-aba?</h3><p style="margin:0"><b>${esc(j.nome)}</b> sai da aba Oferendas.</p>${rodape('Excluir', 'ofabaconfirma', 'danger')}</div></div>`;
-  return `<div class="modal-fundo" role="dialog" aria-modal="true" aria-labelledby="aba-t"><div class="modal"><h3 id="aba-t">${j.t === 'nova' ? 'Nova sub-aba' : 'Renomear sub-aba'}</h3><label class="field">Nome<input type="text" id="ofaba-nome" maxlength="40" value="${esc(j.nome)}"></label>${rodape('Salvar', 'ofabasalvar', 'primary')}</div></div>`;
 }
 
 export function render() {
@@ -360,23 +255,14 @@ function janelaEntregue() {
   </div></div>`;
 }
 
-const achar = (id) => {
-  for (const of of estado.oferendas?.oferendas || []) {
-    if (of.id === id) return { of };
-    const i = of.itens.find((x) => x.id === id);
-    if (i) return { of, item: i };
-  }
-  // Grupo da Iemanjá, para compartilhar com as mesmas ações.
-  const of = iemanja.comoOferenda(id);
-  return of ? { of } : {};
-};
-
 export const cliques = {
+  ...cliquesAbas,
+  ...cliquesMediuns,
+  ...cliquesCompartilhar,
   ...iemanja.cliques,
   ...convites.cliques,
   catdobra: dobrarCategoria,
   iemver(el) { U().aba = subabas().find((a) => a.iemanja)?.id; iemanja.cliques.iemver(el); },
-  ofaba(el) { U().aba = el.dataset.id; U().novaAberta = undefined; U().novaRascunho = null; avisar(); },
   ofnovanao() { U().novaConfirma = false; avisar(); },
   async ofnovasim() {
     const { titulo, data, responsavelId, porMedium, grupos } = U().novaRascunho;
@@ -388,33 +274,6 @@ export const cliques = {
       const nova = estado.oferendas.oferendas.filter((o) => o.porMedium === porMedium && o.titulo === titulo.replace(/\s+/g, ' ').trim() && o.data === data).pop();
       if (nova) U().abertas = [...new Set([...(U().abertas || []), nova.id])];
     }
-    avisar();
-  },
-  ofabanova() { U().abaJanela = { t: 'nova', nome: '' }; avisar(); },
-  ofabaeditar() { const a = abaAtiva(); U().abaJanela = { t: 'renomear', id: a.id, nome: a.nome }; avisar(); },
-  ofabaexcluir() {
-    const a = abaAtiva();
-    if (daAba(a).length) { toast('Mova ou exclua as oferendas desta sub-aba antes.'); return; }
-    U().abaJanela = { t: 'excluir', id: a.id, nome: a.nome }; avisar();
-  },
-  ofabajanelanao() { U().abaJanela = null; avisar(); },
-  async ofabasalvar() {
-    const j = U().abaJanela;
-    const nome = document.getElementById('ofaba-nome').value.trim();
-    if (!nome) { toast('Escreva o nome da sub-aba.'); return; }
-    const antes = new Set(estado.oferendas.abas.map((a) => a.id));
-    if (await acaoOferendas('abaSalvar', { id: j.id, nome })) {
-      U().abaJanela = null;
-      const nova = estado.oferendas.abas.find((a) => !antes.has(a.id));
-      if (nova) U().aba = nova.id;
-      toast(j.id ? 'Sub-aba renomeada.' : 'Sub-aba criada. Ligue Visível para todos quando estiver pronta.');
-      avisar();
-    }
-  },
-  async ofabaconfirma() {
-    const { id } = U().abaJanela;
-    U().abaJanela = null;
-    if (await acaoOferendas('abaExcluir', { id })) toast('Sub-aba excluída.');
     avisar();
   },
   ofdetsalvar(el) { return salvarDetalhes((detalhes) => acaoOferendas('abaDetalhes', { id: el.dataset.id, detalhes })); },
@@ -467,7 +326,6 @@ export const cliques = {
   async delitem(el) { estado.confirm = null; if (await acaoOferendas('excluirItem', { id: el.dataset.id })) toast('Item excluído.'); },
   editarof(el) { U().editar = el.dataset.id; avisar(); },
   cancelarof() { U().editar = null; avisar(); },
-  olhomed(el) { U().olho = U().olho === el.dataset.k ? null : el.dataset.k; avisar(); },
   // Tabela do admin: tocar no número mostra (ou esconde) as pessoas.
   estolho(el) { U().estOlho = U().estOlho === el.dataset.k ? null : el.dataset.k; avisar(); },
   // Seus compromissos → abre a oferenda e rola até ela.
@@ -488,60 +346,7 @@ export const cliques = {
     const t = { publicado: 'Oferenda visível para todos: a corrente já pode ver e doar.', encerrado: 'Oferenda encerrada: saiu da lista da corrente.', aguardando: 'Oferenda reaberta: só os admins veem.' };
     if (await acaoOferendas('status', { id: el.dataset.id, status: el.dataset.v })) toast(t[el.dataset.v]);
   },
-  async delmedium(el) {
-    estado.confirm = null;
-    const m = (achar(el.dataset.of).of?.mediuns || []).find((x) => x.pessoaId === el.dataset.p);
-    if (await acaoOferendas('excluirMedium', { oferendaId: el.dataset.of, pessoaId: el.dataset.p })) toast(`${m?.nome || 'A pessoa'} saiu da lista desta oferenda.`);
-  },
-  incluirmed(el) { U().incluir = U().incluir === el.dataset.id ? null : el.dataset.id; U().incluirGrupos = null; avisar(); },
-  async atualizarmed(el) {
-    const grupos = gruposParaEnviar([...el.closest('.of-incluir').querySelectorAll('input[name=grupoinc]:checked')].map((x) => x.value));
-    if (!grupos.length) { toast('Escolha pelo menos uma lista.'); return; }
-    const antes = (achar(el.dataset.id).of?.mediuns || []).length;
-    if (await acaoOferendas('atualizarMediuns', { id: el.dataset.id, grupos })) {
-      U().incluir = null; U().incluirGrupos = null;
-      const n = (achar(el.dataset.id).of?.mediuns || []).length - antes;
-      toast(n ? `${n} pessoa${n > 1 ? 's' : ''} incluída${n > 1 ? 's' : ''}.` : 'Ninguém novo nessas listas.');
-      avisar();
-    }
-  },
   async delof(el) { estado.confirm = null; if (await acaoOferendas('excluir', { id: el.dataset.id })) toast('Oferenda excluída.'); },
-  compartilhar(el) { U().compartilhar = U().compartilhar === el.dataset.id ? null : el.dataset.id; avisar(); },
-  copiarof(el) {
-    const t = document.getElementById('of-txt-' + el.dataset.id);
-    const fb = () => { t.focus(); t.select(); toast('Lista selecionada. Copie com o menu do aparelho.'); };
-    try { navigator.clipboard.writeText(t.value).then(() => toast('Copiado. Cole no grupo do WhatsApp.'), fb); } catch { fb(); }
-  },
-  async imgof(el) {
-    const { of } = achar(el.dataset.id);
-    try {
-      const blob = await gerarImagemOferenda(of);
-      if (U().img) URL.revokeObjectURL(U().img.url);
-      U().img = { id: of.id, chave: textoCompartilhar(of), blob, url: URL.createObjectURL(blob), nome: 'oferenda-' + of.data + '.png' };
-      avisar();
-    } catch (e) { toast(e.message); }
-  },
-  // Gera a imagem e já abre o compartilhar do aparelho; se não der, mostra a imagem para salvar.
-  async imgofdireto(el) {
-    const { of } = achar(el.dataset.id);
-    try {
-      const blob = await gerarImagemOferenda(of);
-      if (U().img) URL.revokeObjectURL(U().img.url);
-      U().img = { id: of.id, chave: textoCompartilhar(of), blob, url: URL.createObjectURL(blob), nome: 'oferenda-' + of.data + '.png' };
-      if (podeCompartilharImagem(blob, U().img.nome)) {
-        compartilharImagem(blob, U().img.nome, of.titulo);
-      } else {
-        U().compartilhar = of.id;
-        toast('Imagem pronta: toque em Salvar imagem.');
-      }
-      avisar();
-    } catch (e) { toast(e.message); }
-  },
-  saveimgof() { const i = U().img; if (i) baixar(i.url, i.nome); },
-  async shareimgof() {
-    const i = U().img;
-    if (i && !(await compartilharImagem(i.blob, i.nome, 'Oferenda'))) toast('Não deu para compartilhar daqui. Use Salvar imagem.');
-  },
 };
 
 async function porAlguem(el, delta) {
@@ -555,13 +360,10 @@ async function porAlguem(el, delta) {
 }
 
 export const mudancas = {
+  ...mudancasAbas,
+  ...mudancasMediuns,
   ...iemanja.mudancas,
   ...convites.mudancas,
-  async ofabavisivel(t) {
-    const visivel = t.checked;
-    if (await acaoOferendas('abaVisivel', { id: t.dataset.id, visivel })) toast(visivel ? 'Sub-aba visível para todos.' : 'Sub-aba oculta: só os admins veem.');
-    else t.checked = !visivel;
-  },
   // "Exibir no resumo": a oferenda por pessoa entra (ou sai) da tabela do admin.
   // "Visível para todos": ligado publica (a corrente vê e doa); desligado, só os admins veem.
   async ofvisivel(t) {
@@ -569,14 +371,6 @@ export const mudancas = {
   },
   async ofresumo(t) {
     if (await acaoOferendas('resumo', { id: t.dataset.id, noResumo: t.checked })) toast(t.checked ? 'A oferenda aparece no resumo.' : 'A oferenda saiu do resumo.');
-  },
-  // "Uma linha para cada pessoa": mostra os grupos (sem redesenhar, para não perder o que foi digitado).
-  pormedium(t) { U().novaPorMedium = t.checked; const g = document.getElementById('of-grupos'); if (g) g.hidden = !t.checked; },
-  grupoof(t) { U().novaGrupos = [...t.form.querySelectorAll('input[name=grupo]:checked')].map((x) => x.value); },
-  grupoinc(t) { U().incluirGrupos = [...t.closest('.of-incluir').querySelectorAll('input[name=grupoinc]:checked')].map((x) => x.value); },
-  async ofmedium(t) {
-    t.className = 'sel-med ' + t.value;
-    if (!(await acaoOferendas('medium', { oferendaId: t.dataset.of, pessoaId: t.dataset.p, [t.dataset.campo]: t.value }))) avisar();
   },
   // "No dia do evento" esconde a data; "Escolher data" mostra.
   modoentrega(t) {

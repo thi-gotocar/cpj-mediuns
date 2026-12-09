@@ -96,7 +96,7 @@ A cada `push` ou `pull_request` para `main`, o CI:
 ### Frontend
 
 - Cada tela exporta `render()` (string HTML), `cliques` (por `data-act`), `mudancas` (evento change por `data-act`) e handlers de submit roteados por `id` do form em `main.js`.
-- Tela grande se divide em peças (`gira*.js`, `iemanja*.js`, `perfil*.js`, `diario*.js`): cada peça exporta os seus `cliquesX` / `mudancasX` e a tela junta com `...cliquesX` no próprio `cliques`. O estado da tela e os ajudantes que as peças usam ficam no `*Comum.js`; evite a peça importar da tela (no ciclo, o que a peça usar ao carregar ainda não existe; dentro de função, como `giraJanelas.js` faz, funciona). Data-act repetido em duas peças: vale o último espalhado.
+- Tela grande se divide em peças com o nome dela como prefixo (`gira*.js`, `iemanja*.js`…): cada peça exporta os seus `cliquesX` / `mudancasX` e a tela junta com `...cliquesX` no próprio `cliques`. O estado da tela e os ajudantes que as peças usam ficam no `*Comum.js`; evite a peça importar da tela (no ciclo, o que a peça usar ao carregar ainda não existe; dentro de função, como `giraJanelas.js` faz, funciona). Data-act repetido em duas peças: vale o último espalhado.
 - Aba nova entra em `SOB_DEMANDA` no `main.js`. Formulário de aba sob demanda é roteado com `await telaDe('aba')`.
 - Classe de uma aba com CSS próprio (`CSS_ABA` no `main.js`) vai no CSS dela. Se passar a ser usada fora da aba (Geral, Gira, outra aba), a regra volta para o `estilo.css`: o CSS da aba só existe na página depois que a aba abre.
 - Redesenho: `avisar()`. Para não perder foco/rascunho, guardar valores em `estado` antes de redesenhar ou atualizar em silêncio.

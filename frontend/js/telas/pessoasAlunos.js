@@ -6,7 +6,7 @@ import { esc, toast, dDM } from '../util.js';
 import { ICONE_WHATS } from './giraComum.js';
 import { rotuloCorrente, siglaOu } from '/shared/config.js';
 import { soDigitos as soDig } from '/shared/formato.js';
-import { cabDobra, dBR } from './pessoas.js';
+import { cabDobra, dBR } from './pessoasComum.js';
 
 // ---------- dados do aluno: nome completo, CPF, celular e e-mail (quem edita Alunos) ----------
 const telBR = (n) => {

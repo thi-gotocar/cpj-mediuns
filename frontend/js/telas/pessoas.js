@@ -1,74 +1,25 @@
 // Tela "Pessoas": cadastro da corrente e dos alunos da CPJ (por turma).
 
-import { FUNCOES, LINHAS_CADASTRO, LINHA_LABEL, LINHA_KEYS, turmasLimpeza, CURIMBA, ehCurimba } from '/shared/regras.js';
-import { config, rotuloCorrente } from '/shared/config.js';
-import { estado, prefs, salvarPrefs, pode, pessoasOrd, adicionarPessoas, atualizarPessoa, excluirPessoa, salvarLicenca, editarLicenca, removerLicenca, carregarAlunos, acaoAlunos, revelarCpfAluno, acaoUsuarios, avisar } from '../estado.js';
-import { esc, toast, hoje, dDM } from '../util.js';
+import { FUNCOES, turmasLimpeza, CURIMBA, ehCurimba } from '/shared/regras.js';
+import { rotuloCorrente } from '/shared/config.js';
+import { estado, prefs, salvarPrefs, pode, pessoasOrd, adicionarPessoas, atualizarPessoa, carregarAlunos, acaoAlunos, revelarCpfAluno, acaoUsuarios, avisar } from '../estado.js';
+import { esc, toast } from '../util.js';
 import { PIN_NOVO, PIN_NOVO_MSG } from '/shared/permissoes.js';
 import { cardOferendasPendentes, cliques as cliquesPerfil } from './perfil.js';
-import { ICONE_WHATS } from './giraComum.js';
-import { camposAluno, cardAlunos, cardCadastrosLogin, confirmarPromover } from './pessoasAlunos.js';
-// O main.js chama estes pela tela Pessoas (envio dos formulários): continuam saindo daqui.
+import { cardAlunos, cardCadastrosLogin, confirmarPromover } from './pessoasAlunos.js';
+export { cabDobra, dBR } from './pessoasComum.js';
+import { listaLicencas, cliquesLicencas, mudancasLicencas } from './pessoasLicencas.js';
+export { enviarLicenca } from './pessoasLicencas.js';
+import { camposDe, resumoLinhas, editorLinhas, mudancasLinhas } from './pessoasLinhas.js';
+import { ALUNO, cardAdicionar, blocoAdicionar, cliquesAdicionar, mudancasAdicionar } from './pessoasAdicionar.js';
+export { renderAdicionar } from './pessoasAdicionar.js';
+import { janelaExcluir, cliquesExcluir } from './pessoasExcluir.js';
 export { salvarDadosCadastro, salvarAluno, salvarTurma, salvarAlunosTurma } from './pessoasAlunos.js';
 
 // Ordem das funções exibidas nos totais da Corrente CPJ.
 const ORDEM_FUNCOES = ['medium', 'extra', 'passe', 'cambone', 'senha'].map((k) => FUNCOES.find((f) => f.k === k)).filter(Boolean);
 // Quadradinhos da Corrente: as funções e, por último, a curimba (cadastrada na corrente, fora do sorteio e do total).
 const QUADROS_CORRENTE = [...ORDEM_FUNCOES, { k: CURIMBA, pl: 'Curimba' }];
-export const cabDobra = (act, titulo, count, aberto) => `<button class="grp-h dobra" data-act="${act}" aria-expanded="${aberto}" aria-label="${aberto ? 'Minimizar' : 'Expandir'}">
-  <h2>${titulo}</h2><span class="count">${count} <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>`;
-
-export const dBR = (s) => { const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; };
-
-// Licenças em vigor ou futuras (as que já terminaram saem da lista sozinhas), dentro do card da Corrente.
-// Cada uma num mini bloco: cruz vermelha, nome, datas e Editar; embaixo, o motivo.
-// Licença não mexe em gira encerrada (ela guarda o retrato de como estava ao encerrar).
-
-function listaLicencas(ps, editar) {
-  const hj = hoje();
-  const lics = ps.flatMap((p) => (p.licencas || []).filter((l) => l.fim >= hj).map((l) => ({ ...l, pessoa: p })))
-    .sort((a, b) => a.inicio.localeCompare(b.inicio) || a.pessoa.nome.localeCompare(b.pessoa.nome, 'pt-BR'));
-  if (!lics.length) return '';
-  return `<div class="lic-lista">${lics.map((l) => {
-    if (editar && estado.editLic === l.id) {
-      return `<div class="lic-mini lic-ed"><div class="lic-l1"><span class="cruz-vermelha" aria-hidden="true">✚</span><span class="nm">${esc(l.pessoa.nome)}</span></div>
-        <div class="row"><label class="field" style="flex:1 1 130px">Início<input type="date" id="el-i" value="${l.inicio}"></label>
-        <label class="field" style="flex:1 1 130px">Fim<input type="date" id="el-f" value="${l.fim}"></label>
-        <label class="field" style="flex:2 1 200px">Motivo<input type="text" id="el-m" maxlength="200" value="${esc(l.motivo || '')}"></label></div>
-        <div class="row"><button class="btn small primary" data-act="salvarlic" data-id="${l.id}">Salvar</button><button class="btn small" data-act="cancelarlic">Cancelar</button>
-          <button class="btn small danger" data-act="excluirask" data-tipo="lic" data-id="${l.id}">Remover</button></div></div>`;
-    }
-    return `<div class="lic-mini"><div class="lic-l1"><span class="cruz-vermelha" aria-hidden="true">✚</span><span class="lic-txt"><span class="nm">${esc(l.pessoa.nome)}</span> <span class="lic-datas">${dBR(l.inicio)} a ${dBR(l.fim)}</span></span>
-        ${editar ? `<button class="btn small pp-ico" data-act="editlic" data-id="${l.id}" aria-label="Editar licença de ${esc(l.pessoa.nome)}" title="Editar"><span aria-hidden="true">✎</span></button>` : ''}</div>
-      ${l.motivo ? `<div class="lic-mot muted">${esc(l.motivo)}</div>` : ''}</div>`;
-  }).join('')}</div>`;
-}
-
-// Adicionar → Licença: ao escolher a pessoa, o histórico de todas as licenças dela (uma por linha), com Editar.
-function historicoLicencas(p) {
-  if (!p) return '';
-  const lics = [...(p.licencas || [])].sort((a, b) => b.inicio.localeCompare(a.inicio));
-  const hj = hoje();
-  return `<div class="lic-hist"><div class="grp-h"><h3>Histórico de licenças · ${esc(p.nome)}</h3><span class="count">${lics.length}</span></div>
-    ${lics.length ? lics.map((l) => {
-      if (estado.editLicH === l.id) {
-        return `<div class="lic-h-l lic-ed"><div class="lic-datas-f"><label class="field">Início<input type="date" id="elh-i" value="${l.inicio}"></label>
-          <label class="field">Fim<input type="date" id="elh-f" value="${l.fim}"></label></div>
-          <label class="field">Motivo<input type="text" id="elh-m" maxlength="200" value="${esc(l.motivo || '')}"></label>
-          <div class="row"><button class="btn small primary" type="button" data-act="salvarlich" data-id="${l.id}">Salvar</button><button class="btn small" type="button" data-act="cancelarlich">Cancelar</button>
-            <button class="btn small danger" type="button" data-act="excluirask" data-tipo="lic" data-id="${l.id}">Remover</button></div></div>`;
-      }
-      const sit = l.fim < hj ? '' : l.inicio <= hj ? ' <span class="badge lic">em andamento</span>' : ' <span class="badge rep">futura</span>';
-      return `<div class="lic-h-l"><span class="lic-h-t"><b>${dBR(l.inicio)} a ${dBR(l.fim)}</b>${sit}${l.motivo ? `<span class="muted"> · ${esc(l.motivo)}</span>` : ''}</span>
-        <button class="btn small pp-ico" type="button" data-act="editlich" data-id="${l.id}" aria-label="Editar licença de ${dBR(l.inicio)} a ${dBR(l.fim)}" title="Editar"><span aria-hidden="true">✎</span></button></div>`;
-    }).join('') : '<p class="nota">Nenhuma licença registrada.</p>'}</div>`;
-}
-
-// Guarda o que já foi digitado no cadastro de licença antes de redesenhar.
-function guardarRascunhoLic() {
-  const i = document.getElementById('lic-i');
-  if (i) estado.licRasc = { i: i.value, f: document.getElementById('lic-f')?.value || '', m: document.getElementById('lic-m')?.value || '' };
-}
 
 // Quem é de cada turma da limpeza (para conferir de uma vez). Sub-bloco da Corrente CPJ, com os mesmos quadradinhos.
 function blocoTurmas(todas, editar) {
@@ -95,48 +46,6 @@ function blocoTurmas(todas, editar) {
           <button class="btn primary" type="submit">＋ Adicionar</button></form>`
           : '<p class="nota">Não há pessoas sem turma de limpeza para adicionar.</p>' : ''}</div>`;
     })() : ''}</div>`;
-}
-
-const nomeFuncao = (p) => (p.funcao === 'extra' ? 'at. extra' : 'médium de passe');
-
-// Escolhas de entidades de cada função, nesta ordem:
-// "linhas": as do cadastro (valem no sorteio; nenhuma marcada = em todas as giras).
-// "afinidadePasse" / "afinidadeExtra": as mesmas do Perfil (100% de afinidade e segurança).
-const CAMPOS_LINHAS = { extra: ['linhas', 'afinidadePasse'], passe: ['linhas', 'afinidadeExtra'], cambone: ['afinidadePasse'] };
-const NOME_CAMPO = { afinidadePasse: 'médium de passe', afinidadeExtra: 'atendimento extra' };
-const camposDe = (p) => CAMPOS_LINHAS[p.funcao] || [];
-// "Todas" = todas as entidades marcadas. Nenhuma marcada = não está apto a nenhuma.
-const todasMarcadas = (c, ls) => LINHA_KEYS.every((k) => ls.includes(k));
-const rotLinhas = (ls) => (LINHA_KEYS.every((k) => ls.includes(k)) ? 'todas as giras' : ls.map((l) => LINHA_LABEL[l] || l).join(', '));
-
-function resumoLinhas(p) {
-  return camposDe(p).map((c) => {
-    const ls = p[c] || [];
-    const t = c === 'linhas'
-      ? (!ls.length ? `⚠️ Nenhuma marcada: não atua como ${nomeFuncao(p)} em nenhuma gira (cambona).`
-        : todasMarcadas(c, ls) ? `Como ${nomeFuncao(p)} em todas as giras.` : `Como ${nomeFuncao(p)} em: ${rotLinhas(ls)}. Nas outras giras, cambona.`)
-      : (ls.length ? `Confiante como ${NOME_CAMPO[c]} em: ${rotLinhas(ls)}.` : `Como ${NOME_CAMPO[c]}: nenhuma marcada (não apto).`);
-    return `<span class="muted">${t}</span>`;
-  }).join('');
-}
-
-function editorLinhas(p, c) {
-  const ls = p[c] || [];
-  const chave = p.id + ':' + c;
-  const resumo = c === 'linhas'
-    ? (!ls.length ? `⚠️ Como ${nomeFuncao(p)}: nenhuma marcada (não apto) · escolher`
-      : todasMarcadas(c, ls) ? `Como ${nomeFuncao(p)} em todas as giras` : `Como ${nomeFuncao(p)} em ${ls.length} linha${ls.length > 1 ? 's' : ''}: ${rotLinhas(ls)}`)
-    : (ls.length ? `Confiante como ${NOME_CAMPO[c]} em: ${rotLinhas(ls)}` : `Como ${NOME_CAMPO[c]}: nenhuma marcada (não apto) · escolher`);
-  const texto = c === 'linhas'
-    ? `Marque as linhas em que atua como ${nomeFuncao(p)}. Nas giras das outras linhas, entra no sorteio como cambone. Marque “Todas” para atuar em todas as giras. Sem nenhuma marcada, não está apto a nenhuma: cambona em todas.`
-    : `Marque as entidades em que tem 100% de afinidade e segurança como ${NOME_CAMPO[c]} (o mesmo que a pessoa marca no Perfil). Vale para a Sugestão ${esc(config().sugestao)}.`;
-  return `<details class="linhas"${estadoAberto.has(chave) ? ' open' : ''} data-id="${chave}">
-    <summary>${resumo}</summary>
-    <p class="nota" style="margin:6px 0">${texto}</p>
-    <label class="chip chip-todas"><input type="checkbox" id="ln-${p.id}-${c}-todas" data-act="lnedit" data-c="${c}" data-todas="1" ${todasMarcadas(c, ls) ? 'checked' : ''}> Todas</label>
-    ${LINHAS_CADASTRO.map((grp) => `<div class="lgrp"><span class="tag">${grp.grupo}</span><div class="lchips">${grp.itens.map(([k, label]) =>
-      `<label class="chip"><input type="checkbox" id="ln-${p.id}-${c}-${k}" data-act="lnedit" data-c="${c}" data-l="${k}" ${ls.includes(k) ? 'checked' : ''}> ${k === 'mista' ? 'Encontro das Linhas (Mista)' : label}</label>`).join('')}</div></div>`).join('')}
-  </details>`;
 }
 
 // Uma pessoa (quem edita): linha 1 = nome, função, 🧹 turma, "+ médium de passe" e os botões ✎ (Editar) e 🗑️ (Excluir);
@@ -172,119 +81,6 @@ function linhaPessoa(p, { funcao = true, acoes = true, simples = false } = {}) {
         ${!simples && p.funcao === 'medium' ? `<label class="check small pp-exp"><input type="checkbox" id="ren-exp" ${p.experiente ? 'checked' : ''}> + médium de passe</label>` : ''}</div>
       ${simples ? '' : camposDe(p).map((c) => editorLinhas(p, c)).join('')}
     </form></div>`;
-}
-
-// Lembra quais editores de linhas estão abertos entre redesenhos.
-const estadoAberto = new Set();
-document.addEventListener('toggle', (e) => {
-  const d = e.target;
-  if (d instanceof HTMLDetailsElement && d.classList.contains('linhas')) {
-    if (d.open) estadoAberto.add(d.dataset.id); else estadoAberto.delete(d.dataset.id);
-  }
-}, true);
-
-// "Adicionar": escolhe o que cadastrar (pessoas da corrente, licença ou curimba).
-// Quem vê a corrente: botão no fim do bloco Corrente CPJ, que abre o cadastro ali mesmo.
-// Quem só cuida dos alunos: card próprio.
-const MODOS = [['pessoas', 'Pessoas'], ['licenca', 'Licença'], ['curimba', 'Curimba']];
-const ALUNO = 'aluno';
-// Funções que este perfil pode cadastrar: a corrente (quem edita Pessoas) e/ou Aluno (quem edita Alunos).
-const funcoesCadastro = () => [
-  ...(pode('pessoas:editar') ? FUNCOES.map((f) => [f.k, f.label]) : []),
-  ...(pode('alunos:editar') ? [[ALUNO, 'Aluno']] : []),
-];
-const addAberto = (ps) => estado.addAberto ?? (pode('pessoas:editar') && !ps.length);
-function cardAdicionar(ps) {
-  const aberto = addAberto(ps);
-  return `<div class="card adm">${cabDobra('dobraradd', '＋ Adicionar', '', aberto)}${aberto ? conteudoAdicionar(ps) : ''}</div>`;
-}
-function blocoAdicionar(ps) {
-  if (!addAberto(ps)) return `<div class="sub-bloco"><button class="btn primary" type="button" data-act="dobraradd">＋ Adicionar</button></div>`;
-  return `<div class="sub-bloco">${cabDobra('dobraradd', '＋ Adicionar', '', true)}${conteudoAdicionar(ps)}</div>`;
-}
-function conteudoAdicionar(ps) {
-  const corrente = pode('pessoas:editar');
-  const modo = corrente ? estado.addModo || 'pessoas' : 'pessoas';
-  let h = corrente ? `<div class="seg add-seg" role="group" aria-label="O que adicionar">${MODOS.map(([k, t]) => `<button data-act="addmodo" data-v="${k}" aria-pressed="${modo === k}">${t}</button>`).join('')}</div>` : '';
-  if (modo === 'pessoas') {
-    const fs = funcoesCadastro();
-    const func = fs.some(([k]) => k === prefs.lastFunc) ? prefs.lastFunc : fs[0][0];
-    const turmas = estado.alunos?.turmas || [];
-    const turmaSel = turmas.some((t) => t.id === estado.turmaSel) ? estado.turmaSel : turmas[turmas.length - 1]?.id || '';
-    h += `<form id="f-add" data-rascunho class="row">
-      <label class="field" style="flex:0 1 150px">Função<select id="f-func" data-act="funcnova">${fs.map(([k, l]) => `<option value="${k}" ${k === func ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <label class="field add-turma" id="f-turma-campo" ${func === ALUNO ? '' : 'hidden'}>Turma<span class="turma-sel"><select id="f-turma" data-act="turmasel">${turmas.map((t) => `<option value="${t.id}" ${t.id === turmaSel ? 'selected' : ''}>${esc(t.nome)}</option>`).join('')}</select><button class="btn" type="button" data-act="novaturma" title="Adicionar turma" aria-label="Adicionar turma">＋</button></span></label>
-      <label class="field grow">Nome<input type="text" id="f-nome" placeholder="Um nome, ou vários separados por vírgula" autocomplete="off" maxlength="4000" value="${esc(estado.addRascunho || '')}"></label>
-      <div class="al-add-dados" id="f-dados-campo" ${func === ALUNO ? '' : 'hidden'}><p class="nota al-nota">Dados do aluno: opcionais e só quando é um aluno de cada vez.</p>${camposAluno('fa')}</div>
-      <button class="btn primary" type="submit">Adicionar</button></form>`;
-  } else if (modo === 'licenca') {
-    const R = estado.licRasc || {};
-    const sel = estado.licPessoa || '';
-    h += `<form id="f-lic" data-rascunho class="lic-form" autocomplete="off">
-      <label class="field">Pessoa<select id="lic-p" data-act="licpessoa"><option value="">— escolha —</option>${ps.map((p) => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>
-      <div class="lic-datas-f"><label class="field">Início<input type="date" id="lic-i" value="${esc(R.i ?? hoje())}"></label>
-      <label class="field">Fim<input type="date" id="lic-f" value="${esc(R.f || '')}"></label></div>
-      <label class="field">Motivo (opcional)<input type="text" id="lic-m" maxlength="200" placeholder="Ex.: Férias, Gravidez…" value="${esc(R.m || '')}"></label>
-      <button class="btn primary" type="submit">Adicionar</button></form>
-      ${historicoLicencas(ps.find((p) => p.id === sel))}
-      <p class="nota">Quem estiver de licença fica fora do sorteio e aparece como “de licença” na gira. A licença sai da lista sozinha depois da data final.</p>`;
-  } else {
-    h += `<form id="f-curimba" data-rascunho class="row" autocomplete="off">
-      <label class="field grow">Nome<input type="text" id="cur-nome" placeholder="Um nome, ou vários separados por vírgula" maxlength="4000"></label>
-      <button class="btn primary" type="submit">Adicionar</button></form>
-      <p class="nota">A curimba entra nas turmas da limpeza, mas não conta presença nem falta e não entra no sorteio.</p>`;
-  }
-  return h;
-}
-// Janela de confirmação para excluir (pessoa, aluno ou licença) ou remover uma turma.
-function janelaExcluir() {
-  const x = estado.excluirPop;
-  if (!x) return '';
-  let titulo = '', texto = '';
-  if (x.tipo === 'p') {
-    const p = estado.pessoas.find((y) => y.id === x.id);
-    if (!p) return '';
-    titulo = 'Excluir pessoa'; texto = `Excluir <b>${esc(p.nome)}</b> da corrente? Sai das próximas giras e listas. As presenças, escalas e oferendas já feitas ficam guardadas; perfil, foto, Anamnese e senha são apagados.`;
-  } else if (x.tipo === 'al') {
-    const a = (estado.alunos?.alunos || []).find((y) => y.id === x.id);
-    if (!a) return '';
-    titulo = 'Excluir aluno'; texto = `Excluir o aluno <b>${esc(a.nome)}</b>? Vai para <b>Ex-alunos</b>: sai das listas, do login e das próximas oferendas, mas o cadastro (perfil, foto, senha e CPF) fica guardado e pode voltar.`;
-  } else if (x.tipo === 'exal') {
-    const a = (estado.alunos?.exAlunos || []).find((y) => y.id === x.id);
-    if (!a) return '';
-    titulo = 'Apagar de vez'; texto = `Apagar <b>${esc(a.nome)}</b> de vez? Perfil, foto, senha e CPF são apagados agora e <b>não dá para desfazer</b>. As oferendas já encerradas continuam com o nome.`;
-  } else if (x.tipo === 'turma') {
-    const t = (estado.alunos?.turmas || []).find((y) => y.id === x.id);
-    if (!t) return '';
-    const n = (estado.alunos?.alunos || []).filter((a) => a.turmaId === x.id).length;
-    titulo = 'Remover turma';
-    texto = `Remover <b>${esc(t.nome)}</b>? ${n
-      ? `${n} aluno${n === 1 ? '' : 's'} passar${n === 1 ? 'á' : 'ão'} para “Sem turma”; nenhum aluno será excluído.`
-      : 'Nenhum aluno será excluído.'}`;
-  } else if (x.tipo === 'limpezaPessoa') {
-    const p = estado.pessoas.find((y) => y.id === x.id);
-    if (!p) return '';
-    titulo = 'Retirar da turma da limpeza';
-    texto = `Retirar <b>${esc(p.nome)}</b> da Turma ${p.limpeza}? O cadastro da pessoa será mantido.`;
-  } else {
-    const p = estado.pessoas.find((y) => (y.licencas || []).some((l) => l.id === x.id));
-    const l = p && p.licencas.find((y) => y.id === x.id);
-    if (!l) return '';
-    titulo = 'Remover licença'; texto = `Remover a licença de <b>${esc(p.nome)}</b> (${dBR(l.inicio)} a ${dBR(l.fim)})?`;
-  }
-  return `<div class="modal-fundo" role="dialog" aria-modal="true" aria-labelledby="ex-t"><div class="modal">
-    <h3 id="ex-t">${titulo}</h3><p style="margin:0">${texto}</p>
-    <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-act="excluircancel">Cancelar</button><button class="btn danger" data-act="excluirok">Confirmar</button></div>
-  </div></div>`;
-}
-
-// embutida: dentro do bloco Pessoas da aba Perfil (a aba Pessoas saiu do menu). Ali aparecem a Corrente (as funções)
-// e as Oferendas pendentes; Turmas da limpeza, licenças, Adicionar, Alunos e Cadastros ficam atrás do "Ver mais"
-// (estado.pessoasMais).
-// Perfil → Corrente: o Adicionar em bloco próprio, o primeiro da sub-aba (fora do Ver mais).
-export function renderAdicionar() {
-  if (!pode('pessoas:editar') && !pode('alunos:editar')) return '';
-  return cardAdicionar(pessoasOrd().filter((p) => !ehCurimba(p)));
 }
 
 export function render({ embutida = false } = {}) {
@@ -335,6 +131,9 @@ ${cardOferendasPendentes()}${embutida ? (verAlunos ? cardAlunos({ secao: true })
 }
 
 export const cliques = {
+  ...cliquesLicencas,
+  ...cliquesAdicionar,
+  ...cliquesExcluir,
   pessoasmais() { estado.pessoasMais = !estado.pessoasMais; avisar(); },
   cadquadro(el) { estado.cadQuadro = estado.cadQuadro === el.dataset.q ? null : el.dataset.q; estado.cadEditar = null; estado.cadAberto = null; avisar(); },
   cadpessoa(el) { estado.cadAberto = estado.cadAberto === el.dataset.id ? null : el.dataset.id; avisar(); },
@@ -360,7 +159,6 @@ export const cliques = {
   // Bloco Oferendas pendentes (vem da aba Perfil).
   pfdobra: (el) => cliquesPerfil.pfdobra(el),
   pfofertas: (el) => cliquesPerfil.pfofertas(el),
-  dobraradd() { estado.addAberto = !(estado.addAberto ?? !pessoasOrd().some((p) => !ehCurimba(p))); avisar(); },
   // Alunos: tocar no título minimiza/abre (minimizar fecha a turma aberta).
   dobraralunos() {
     estado.alunosAberto = !estado.alunosAberto;
@@ -408,61 +206,12 @@ export const cliques = {
       avisar();
     }
   },
-  // Troca o que adicionar sem abrir nenhum campo sozinho (o combo de pessoas só abre ao tocar nele).
-  addmodo(el) { estado.addModo = el.dataset.v; avisar(); },
-  editlich(el) { guardarRascunhoLic(); estado.editLicH = el.dataset.id; avisar(); },
-  cancelarlich() { guardarRascunhoLic(); estado.editLicH = null; avisar(); },
-  async salvarlich(el) {
-    guardarRascunhoLic();
-    const inicio = document.getElementById('elh-i').value;
-    const fim = document.getElementById('elh-f').value;
-    if (!inicio || !fim) { toast('Informe o início e o fim da licença.'); return; }
-    if (fim < inicio) { toast('A data final é antes do início.'); return; }
-    if (await editarLicenca(el.dataset.id, inicio, fim, document.getElementById('elh-m').value.trim())) { estado.editLicH = null; toast('Licença alterada.'); avisar(); }
-  },
-  editlic(el) { estado.editLic = el.dataset.id; avisar(); },
-  cancelarlic() { estado.editLic = null; avisar(); },
-  async salvarlic(el) {
-    const inicio = document.getElementById('el-i').value;
-    const fim = document.getElementById('el-f').value;
-    if (!inicio || !fim) { toast('Informe o início e o fim da licença.'); return; }
-    if (fim < inicio) { toast('A data final é antes do início.'); return; }
-    if (await editarLicenca(el.dataset.id, inicio, fim, document.getElementById('el-m').value.trim())) { estado.editLic = null; toast('Licença alterada.'); avisar(); }
-  },
-  dellic(el) { estado.confirm = null; estado.editLic = null; removerLicenca(el.dataset.id); },
-  // Excluir: abre a janela Confirmar / Cancelar.
-  excluirask(el) { guardarRascunhoLic(); this._excluirask(el); },
-  _excluirask(el) { estado.excluirPop = { tipo: el.dataset.tipo, id: el.dataset.id }; avisar(); },
-  excluircancel() { estado.excluirPop = null; avisar(); },
-  async excluirok() {
-    const x = estado.excluirPop;
-    estado.excluirPop = null;
-    avisar();
-    if (!x) return;
-    if (x.tipo === 'p') await excluirPessoa(x.id);
-    else if (x.tipo === 'limpezaPessoa') {
-      const p = estado.pessoas.find((y) => y.id === x.id);
-      if (p && await atualizarPessoa(x.id, { limpeza: null })) toast(`${p.nome} foi retirada da turma. O cadastro foi mantido.`);
-    }
-    else if (x.tipo === 'al') { if (await acaoAlunos('excluirAluno', { id: x.id })) toast('Aluno movido para Ex-alunos.'); }
-    else if (x.tipo === 'exal') { if (await acaoAlunos('apagarAluno', { id: x.id })) toast('Ex-aluno apagado de vez.'); }
-    else if (x.tipo === 'turma') {
-      estado.editTurma = null;
-      if (await acaoAlunos('excluirTurma', { id: x.id })) {
-        estado.alunosTurmaAberta = null;
-        toast('Turma removida. Os alunos foram mantidos sem turma.');
-      }
-    }
-    else if (x.tipo === 'lic') { estado.editLic = null; estado.editLicH = null; await removerLicenca(x.id); }
-  },
-  delpessoa(el) { estado.confirm = null; excluirPessoa(el.dataset.id); },
   ren(el) {
     estado.renomear = el.dataset.id;
     avisar();
   },
   editarLimpezaPessoa(el) { estado.limpezaPessoaEditando = el.dataset.id; avisar(); },
   cancelLimpezaPessoa() { estado.limpezaPessoaEditando = null; avisar(); },
-  limpezaRemoverAsk(el) { estado.excluirPop = { tipo: 'limpezaPessoa', id: el.dataset.id }; avisar(); },
   cancelren() { estado.renomear = null; avisar(); },
   // "＋" ao lado da turma: cadastra uma turma nova e já deixa escolhida.
   async novaturma() {
@@ -568,16 +317,9 @@ export async function salvarTurmaLimpeza(form) {
 }
 
 export const mudancas = {
-  // Função "Aluno" no Adicionar: mostra a turma (sem redesenhar, para não perder o que foi digitado).
-  funcnova(t) {
-    prefs.lastFunc = t.value;
-    salvarPrefs();
-    const campo = document.getElementById('f-turma-campo');
-    if (campo) campo.hidden = t.value !== ALUNO;
-    const dados = document.getElementById('f-dados-campo');
-    if (dados) dados.hidden = t.value !== ALUNO;
-  },
-  turmasel(t) { estado.turmaSel = t.value; },
+  ...mudancasLicencas,
+  ...mudancasLinhas,
+  ...mudancasAdicionar,
   // UP CPJ: marca/desmarca o aluno (o número no Confirmar acompanha).
   promoverSel(t) {
     const sel = estado.alunosPromover;
@@ -585,46 +327,10 @@ export const mudancas = {
     sel.ids = t.checked ? [...new Set([...sel.ids, t.dataset.id])] : sel.ids.filter((x) => x !== t.dataset.id);
     avisar();
   },
-  licpessoa(t) { guardarRascunhoLic(); estado.licPessoa = t.value; estado.editLicH = null; avisar(); },
   exp(t) { atualizarPessoa(t.dataset.id, { experiente: t.checked }); },
   func(t) { atualizarPessoa(t.dataset.id, { funcao: t.value }); },
   limpeza(t) { atualizarPessoa(t.dataset.id, { limpeza: t.value ? Number(t.value) : null }); },
-  // Em Editar: marca/desmarca na tela (grava só no Salvar). "Todas" marca ou desmarca todas da mesma escolha.
-  lnedit(t) {
-    const box = t.closest('details');
-    if (!box) return;
-    const itens = [...box.querySelectorAll(`input[data-act="lnedit"][data-c="${t.dataset.c}"][data-l]`)];
-    const todas = box.querySelector(`input[data-act="lnedit"][data-c="${t.dataset.c}"][data-todas]`);
-    if (t.dataset.todas) itens.forEach((i) => { i.checked = t.checked; });
-    else if (todas) todas.checked = itens.every((i) => i.checked);
-  },
-  linhatodas(t) {
-    const p = estado.pessoas.find((x) => x.id === t.dataset.id);
-    if (!p) return;
-    const c = t.dataset.c;
-    atualizarPessoa(p.id, { [c]: t.checked ? [...LINHA_KEYS].sort() : [] });
-  },
-  linha(t) {
-    const p = estado.pessoas.find((x) => x.id === t.dataset.id);
-    if (!p) return;
-    const c = t.dataset.c || 'linhas';
-    const atuais = new Set(p[c] || []);
-    if (t.checked) atuais.add(t.dataset.l); else atuais.delete(t.dataset.l);
-    atualizarPessoa(p.id, { [c]: [...atuais].sort() });
-  },
 };
-
-export async function enviarLicenca() {
-  const pessoa = document.getElementById('lic-p').value;
-  const inicio = document.getElementById('lic-i').value;
-  const fim = document.getElementById('lic-f').value;
-  if (!pessoa) { toast('Escolha a pessoa.'); return; }
-  if (!inicio || !fim) { toast('Informe o início e o fim da licença.'); return; }
-  if (fim < inicio) { toast('A data final é antes do início.'); return; }
-  guardarRascunhoLic();
-  estado.licPessoa = pessoa;
-  if (await salvarLicenca(pessoa, inicio, fim, document.getElementById('lic-m').value.trim())) { estado.licRasc = null; toast('Licença cadastrada.'); avisar(); }
-}
 
 export async function enviarCurimba() {
   const inp = document.getElementById('cur-nome');
