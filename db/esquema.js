@@ -662,21 +662,6 @@ export const MIGRACOES = [
   `alter table oferendas add column if not exists completa_em timestamptz`,
   // Marca quando todos os itens ficaram completos (e desmarca se voltar a faltar),
   // mas depois de fechada (um dia completa) continua fechada.
-  `create or replace function oferenda_conferir_completa(v_of uuid)
-   returns void language plpgsql as $$
-   declare v_completa boolean;
-   begin
-     select exists (select 1 from oferenda_itens i where i.oferenda_id = v_of)
-        and not exists (select 1 from oferenda_itens i where i.oferenda_id = v_of
-                        and i.quantidade > coalesce((select sum(d.quantidade) from oferenda_doacoes d where d.item_id = i.id), 0))
-       into v_completa;
-     update oferendas set completa_em = case
-         when completa_em is not null and completa_em <= now() - interval '1 day' then completa_em
-         when v_completa then coalesce(completa_em, now())
-         else null end
-     where id = v_of;
-   end;
-   $$`,
   `create or replace function oferenda_completa_trg()
    returns trigger language plpgsql as $$
    declare v_of uuid;
@@ -726,13 +711,6 @@ export const MIGRACOES = [
   `create index if not exists eventos_por_data on eventos (data)`,
   // O Admin já cuida da aba Eventos (os outros perfis, o root libera na aba Usuários).
   `update perfis set abas = abas || '{"eventos": {"ver": true, "editar": true}}'::jsonb where chave = 'admin' and not (abas ? 'eventos')`,
-  `create or replace function evento_excluir(p jsonb)
-   returns jsonb language plpgsql as $$
-   begin
-     delete from eventos where id = (p ->> 'id')::uuid;
-     return eventos_listar();
-   end;
-   $$`,
 
   // ================================================== v39: oferenda por pessoa: pagamento (Pago/Não pago) e entrega (Pendente/Entregue) separados
   `alter table oferenda_mediuns add column if not exists pagamento text not null default 'nao_pago' check (pagamento in ('pago', 'nao_pago'))`,
@@ -2582,15 +2560,6 @@ export const MIGRACOES = [
      criado_em     timestamptz not null default now(),
      primary key (transporte_id, chave)
    )`,
-  `create or replace function iemanja_transportes_listar(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'eventoId', t.evento_id, 'descricao', t.descricao,
-       'responsavelId', t.responsavel_id, 'responsavel', coalesce((select pe.nome from pessoas pe where pe.id = t.responsavel_id), nullif(t.responsavel_nome, '')),
-       'pessoas', (select coalesce(jsonb_agg(jsonb_build_object('chave', x.chave, 'nome', x.nome, 'lista', x.lista, 'pago', x.pago, 'pulseira', x.pulseira)
-                     order by lower(x.nome)), '[]'::jsonb) from iemanja_transporte_pessoas x where x.transporte_id = t.id)
-     ) order by t.criado_em), '[]'::jsonb)
-     from iemanja_transportes t
-   $$`,
   `create or replace function iemanja_transporte_excluir(p jsonb)
    returns jsonb language plpgsql as $$
    begin
@@ -3089,24 +3058,6 @@ export const MIGRACOES = [
   `create or replace function aluno_cpf_ler(p jsonb)
    returns jsonb language sql stable as $$
      select to_jsonb(cifrado) from alunos_cpf where aluno_id = (p ->> 'id')::uuid
-   $$`,
-  `create or replace function atrasos_salvar(p jsonb)
-   returns jsonb language plpgsql as $$
-   declare v_conta text := coalesce(nullif(p ->> 'conta', ''), 'B');
-   begin
-     delete from asaas2_atrasos where conta = v_conta;
-     insert into asaas2_atrasos (conta, id, pessoa_id, aluno_id, nome, telefone, valor, vencimento, descricao, link, referencia, cpf_hash)
-     select v_conta, x ->> 'id', nullif(x ->> 'pessoaId', '')::uuid,
-            (select al.id from alunos al where al.id::text = nullif(x ->> 'alunoId', '')),
-            coalesce(x ->> 'nome', ''), coalesce(x ->> 'telefone', ''),
-            coalesce((x ->> 'valor')::numeric, 0), nullif(x ->> 'vencimento', '')::date, coalesce(x ->> 'descricao', ''), coalesce(x ->> 'link', ''),
-            coalesce(x ->> 'referencia', ''), coalesce(x ->> 'cpfHash', '')
-       from jsonb_array_elements(coalesce(p -> 'itens', '[]'::jsonb)) x
-     on conflict (conta, id) do nothing;
-     insert into sistema (chave, valor) values ('asaas2_atualizado', now()::text)
-     on conflict (chave) do update set valor = excluded.valor;
-     return jsonb_build_object('ok', true);
-   end;
    $$`,
 
   // ================================================== v124: login por e-mail ou celular, 3 tentativas e autocadastro como aluno
@@ -3755,20 +3706,6 @@ export const MIGRACOES = [
   // O evento criado pelo root em Presenças → "Cadastrar amaci que já passou" fica marcado (retroativo): nele o aluno
   // marca a própria presença sem a localização. Os outros amacis passados (cadastro normal de Eventos) só o root marca.
   `alter table eventos add column if not exists retroativo boolean not null default false`,
-  `create or replace function evento_salvar(p jsonb)
-   returns jsonb language plpgsql as $$
-   begin
-     if not exists (select 1 from eventos_tipos where chave = p ->> 'tipo') then raise exception 'Escolha o tipo do evento.'; end if;
-     if coalesce(p ->> 'id', '') = '' then
-       insert into eventos (data, nome, tipo, retroativo)
-       values ((p ->> 'data')::date, btrim(p ->> 'nome'), p ->> 'tipo', coalesce((p ->> 'retroativo')::boolean, false));
-     else
-       update eventos set data = (p ->> 'data')::date, nome = btrim(p ->> 'nome'), tipo = p ->> 'tipo' where id = (p ->> 'id')::uuid;
-       if not found then raise exception 'Evento não encontrado.'; end if;
-     end if;
-     return eventos_listar();
-   end;
-   $$`,
   // p = { alunoId? } — os amacis (tipo com "Amaci" no nome; cada um com as turmas do tipo e se é retroativo) e as presenças.
   `create or replace function amaci_presencas_dados(p jsonb default '{}'::jsonb)
    returns jsonb language sql stable as $$
@@ -4160,25 +4097,7 @@ export const MIGRACOES = [
      primary key (foto_id, chave)
    )`,
   // Começo da semana da galeria: a terça-feira mais recente, 0h em Brasília.
-  `create or replace function diario_fotos_limpar()
-   returns void language sql as $$
-     delete from diario_fotos
-      where (criado_em at time zone 'America/Sao_Paulo')
-            < date_trunc('week', (now() at time zone 'America/Sao_Paulo') - interval '1 day') + interval '1 day'
-   $$`,
   // p = { chave } → [{ id, nome, descricao, criadoEm, v, curtidas, curti, minha }] (mais nova primeiro)
-  `create or replace function diario_fotos(p jsonb)
-   returns jsonb language plpgsql as $$
-   begin
-     perform diario_fotos_limpar();
-     return coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'nome', f.nome, 'descricao', f.descricao, 'criadoEm', f.criado_em,
-              'v', substr(md5(f.foto), 1, 10),
-              'curtidas', (select count(*) from diario_curtidas c where c.foto_id = f.id),
-              'curti', exists (select 1 from diario_curtidas c where c.foto_id = f.id and c.chave = p ->> 'chave'),
-              'minha', f.chave = p ->> 'chave') order by f.criado_em desc)
-       from diario_fotos f), '[]'::jsonb);
-   end;
-   $$`,
   // p = { id, chave, admin }: a própria pessoa apaga a sua; o root, qualquer uma.
   `create or replace function diario_foto_excluir(p jsonb)
    returns jsonb language plpgsql as $$
@@ -4238,33 +4157,8 @@ export const MIGRACOES = [
    )`,
   `create index if not exists visitas_abas_dia on visitas_abas (dia)`,
   // p = { chave, aba, nome }: soma uma entrada de hoje e apaga o que passou dos 3 dias.
-  `create or replace function visita_registrar(p jsonb)
-   returns jsonb language plpgsql as $$
-   declare v_hoje date := (now() at time zone 'America/Sao_Paulo')::date;
-   begin
-     insert into visitas_abas (chave, aba, dia, nome) values (p ->> 'chave', p ->> 'aba', v_hoje, coalesce(p ->> 'nome', ''))
-     on conflict (chave, aba, dia) do update set vezes = visitas_abas.vezes + 1, ultima = now(), nome = excluded.nome;
-     delete from visitas_abas where dia < v_hoje - 2;
-     return '{}'::jsonb;
-   end;
-   $$`,
   // Últimos 3 dias, com o nome e o grupo de hoje no cadastro: Corrente CPJ ou Curimba (pessoas), a turma do aluno
   // (ou "Alunos sem turma") e "Outros" (usuário sem cadastro).
-  `create or replace function visitas_listar(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     select coalesce(jsonb_agg(jsonb_build_object(
-         'chave', v.chave, 'aba', v.aba, 'dia', v.dia, 'vezes', v.vezes, 'ultima', v.ultima,
-         'nome', coalesce(pe.nome, al.nome, nullif(v.nome, ''), 'Sem nome'),
-         'grupo', case when pe.id is not null then case when pe.funcao = 'curimba' then 'Curimba' else 'Corrente CPJ' end
-                       when al.id is not null then coalesce(t.nome, 'Alunos sem turma')
-                       else 'Outros' end
-       ) order by v.ultima desc), '[]'::jsonb)
-     from visitas_abas v
-     left join pessoas pe on v.chave like 'p:%' and pe.id::text = substr(v.chave, 3)
-     left join alunos al on v.chave like 'a:%' and al.id::text = substr(v.chave, 3)
-     left join turmas_alunos t on t.id = al.turma_id
-     where v.dia >= (now() at time zone 'America/Sao_Paulo')::date - 2
-   $$`,
 
   // ================================================== v152: galeria do Diário mais leve
   // A versão da foto (v) era um md5 da foto inteira, calculado a cada listagem: o banco lia todas as fotos.
@@ -4303,16 +4197,6 @@ export const MIGRACOES = [
   //    gatilho da versão: agora essa chave não conta (os atrasos nem vão na abertura);
   // 2) a versão levava a hora, só por causa das orações que vencem: agora leva o dia e quantas orações já venceram
   //    (muda quando uma vence e de novo quando ela é apagada na leitura).
-  `create or replace function versao_dados_subir()
-   returns trigger language plpgsql as $$
-   begin
-     if tg_table_name = 'sistema' then
-       if coalesce(new.chave, old.chave) = 'asaas2_atualizado' then return null; end if;
-     end if;
-     perform nextval('versao_dados_seq');
-     return null;
-   end;
-   $$`,
   `create or replace function versao_dados()
    returns text language sql volatile as $$
      select (select last_value from versao_dados_seq)::text
@@ -4512,29 +4396,6 @@ export const MIGRACOES = [
   // Iemanjá: o mesmo responsável Todos, valendo para cada pessoa do grupo (oferenda) do item.
   `alter table iemanja_itens add column if not exists todos boolean not null default false`,
   // Itens com o campo todos (igual à v104).
-  `create or replace function iemanja_estado(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     select coalesce(jsonb_agg(jsonb_build_object(
-       'id', e.id, 'nome', e.nome, 'data', e.data, 'visivel', e.visivel, 'sorteado', e.sorteado, 'encerradoEm', e.encerrado_em, 'fora', to_jsonb(e.fora), 'listas', to_jsonb(e.listas), 'categorias', to_jsonb(e.categorias),
-       'detalhes', e.detalhes,
-       'grupos', (select coalesce(jsonb_agg(jsonb_build_object(
-           'id', g.id, 'ordem', g.ordem, 'nome', g.nome, 'responsavelId', g.responsavel_id,
-           'responsavel', case when e.encerrado_em is not null then g.responsavel_nome
-                               else (select pe.nome from pessoas pe where pe.id = g.responsavel_id) end,
-           'membros', (select coalesce(jsonb_agg(jsonb_build_object('chave', m.chave, 'nome', m.nome, 'fixo', m.fixo,
-               'lista', case when m.chave like 'a:%'
-                               then coalesce((select t.nome from alunos a join turmas_alunos t on t.id = a.turma_id where a.id::text = substr(m.chave, 3)), 'Alunos sem turma')
-                             when (select pe.funcao from pessoas pe where pe.id::text = substr(m.chave, 3)) = 'curimba' then 'Curimba'
-                             else 'Corrente' end) order by lower(m.nome)), '[]'::jsonb)
-                       from iemanja_membros m where m.grupo_id = g.id),
-           'itens', (select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'nome', i.nome, 'categoria', i.categoria, 'quantidade', i.quantidade, 'unidade', i.unidade, 'entrega', i.entrega, 'entregue', i.entregue, 'todos', i.todos,
-               'doacoes', (select coalesce(jsonb_agg(jsonb_build_object('chave', d.chave, 'nome', d.nome, 'quantidade', d.quantidade) order by lower(d.nome)), '[]'::jsonb)
-                           from iemanja_doacoes d where d.item_id = i.id)) order by i.criado_em), '[]'::jsonb)
-                     from iemanja_itens i where i.grupo_id = g.id)
-         ) order by g.ordem), '[]'::jsonb) from iemanja_grupos g where g.evento_id = e.id)
-     ) order by (e.encerrado_em is not null), e.encerrado_em desc nulls first, e.data desc), '[]'::jsonb)
-     from iemanja_eventos e
-   $$`,
   `create or replace function iemanja_item_salvar(p jsonb)
    returns jsonb language plpgsql as $$
    declare
@@ -4775,18 +4636,6 @@ export const MIGRACOES = [
 
   // ================================================== v160: menos idas e menos dados lidos (visitas, uma pessoa, doar)
   // As abas abertas que pegam carona na abertura do app: uma chamada para todas, em vez de uma por aba.
-  `create or replace function visitas_registrar(p jsonb)
-   returns jsonb language plpgsql as $$
-   declare v_hoje date := (now() at time zone 'America/Sao_Paulo')::date;
-   begin
-     insert into visitas_abas (chave, aba, dia, nome)
-     select p ->> 'chave', a, v_hoje, coalesce(p ->> 'nome', '')
-       from (select distinct jsonb_array_elements_text(coalesce(p -> 'abas', '[]'::jsonb)) as a) x
-     on conflict (chave, aba, dia) do update set vezes = visitas_abas.vezes + 1, ultima = now(), nome = excluded.nome;
-     delete from visitas_abas where dia < v_hoje - 2;
-     return '{}'::jsonb;
-   end;
-   $$`,
   // Igual à v154, com { id } para ler uma pessoa só (quem procurava uma pessoa lia a corrente inteira).
   `create or replace function pessoas_listar(p jsonb default '{}'::jsonb)
    returns jsonb language sql stable as $$
@@ -5089,14 +4938,6 @@ export const MIGRACOES = [
      ) end
    $$`,
   // Painel de quem controla a fila: o resumo e todas as senhas, com nome e telefone.
-  `create or replace function fila_painel(p jsonb)
-   returns jsonb language sql stable as $$
-     select fila_json((p ->> 'data')::date, null, null) || jsonb_build_object('senhas', coalesce((
-       select jsonb_agg(jsonb_build_object('id', s.id, 'tipo', s.tipo, 'numero', s.numero, 'nome', s.nome, 'telefone', s.telefone,
-                                           'balcao', s.balcao, 'logado', s.autor is not null, 'status', s.status,
-                                           'criadaEm', s.criada_em, 'chamadaEm', s.chamada_em) order by s.criada_em)
-         from fila_senhas s where s.gira_data = (p ->> 'data')::date), '[]'::jsonb))
-   $$`,
   // p = { data, id, status } — chamada (chamar fora da ordem ou chamar de novo), ausente, aguardando (volta ao lugar dela) ou cancelada.
   `create or replace function fila_marcar(p jsonb)
    returns jsonb language plpgsql as $$
@@ -5137,12 +4978,6 @@ export const MIGRACOES = [
      primary key (evento_id, pessoa_id)
    )`,
   // p = { eventoId } → [{ pessoaId, nome }] de quem vai (ativos na corrente), por nome.
-  `create or replace function amaci_vou_listar(p jsonb)
-   returns jsonb language sql stable as $$
-     select coalesce(jsonb_agg(jsonb_build_object('pessoaId', pe.id, 'nome', pe.nome) order by lower(pe.nome)), '[]'::jsonb)
-       from amaci_vou v join pessoas pe on pe.id = v.pessoa_id and pe.saida is null
-      where v.evento_id = (p ->> 'eventoId')::uuid
-   $$`,
 
   // ================================================== v170: versão do app de cada pessoa e "forçar atualização" (saiu na v186)
 
@@ -5164,11 +4999,6 @@ export const MIGRACOES = [
   // 6 = sábado; começa na quarta). Fica numa chave própria de sistema, e não dentro de config_casa, porque o Salvar das
   // Configurações da casa (root) regrava aquele JSON inteiro. Vai para o app junto com a config (config_casa).
   `insert into sistema (chave, valor) values ('dia_gira', '3') on conflict (chave) do nothing`,
-  `create or replace function config_casa(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     select coalesce((select valor::jsonb from sistema where chave = 'config_casa'), '{}'::jsonb)
-         || jsonb_build_object('diaGira', coalesce((select valor from sistema where chave = 'dia_gira'), '3'));
-   $$`,
   // p = { dia: 0 a 6 } → a config da casa, já com o dia novo.
   `create or replace function dia_gira_salvar(p jsonb)
    returns jsonb language plpgsql as $$
@@ -5187,56 +5017,6 @@ export const MIGRACOES = [
   // emite no balcão. A página e a TV continuam mostrando as chamadas e dizem que as senhas são no balcão.
   // fila_json ganha 'manual', fila_entrar recusa pelo celular e fila_config grava (redefinidas aqui; só a última vale).
   `alter table giras add column if not exists fila_manual boolean not null default false`,
-  `create or replace function fila_json(v_data date, v_aparelho text, v_autor text)
-   returns jsonb language sql stable as $$
-     with g as (select data, fila_aberta, fila_limite, fila_manual, encerrada from giras where data = v_data),
-     s as (select * from fila_senhas where gira_data = v_data),
-     minha as (
-       select * from s
-        where status <> 'cancelada'
-          and ((v_aparelho is not null and s.aparelho = v_aparelho) or (v_autor is not null and s.autor = v_autor))
-        order by s.criada_em desc limit 1
-     )
-     select case when not exists (select 1 from g) then jsonb_build_object('existe', false) else jsonb_build_object(
-       'existe', true,
-       'aberta', (select fila_aberta and not encerrada from g),
-       'encerrada', (select encerrada from g),
-       'limite', (select fila_limite from g),
-       'manual', (select fila_manual from g),
-       'emitidas', jsonb_build_object(
-         'preferencial', (select count(*) from s where tipo = 'preferencial' and status <> 'cancelada'),
-         'atendimento', (select count(*) from s where tipo = 'atendimento' and status <> 'cancelada'),
-         'passe', (select count(*) from s where tipo = 'passe' and status <> 'cancelada')),
-       'aguardando', jsonb_build_object(
-         'preferencial', (select count(*) from s where tipo = 'preferencial' and status = 'aguardando'),
-         'atendimento', (select count(*) from s where tipo = 'atendimento' and status = 'aguardando'),
-         'passe', (select count(*) from s where tipo = 'passe' and status = 'aguardando')),
-       'atendimentoLotado', coalesce((select g.fila_limite is not null
-           and (select count(*) from s where tipo = 'atendimento' and status <> 'cancelada') >= g.fila_limite from g), false),
-       'chamadas', coalesce((select jsonb_agg(jsonb_build_object('tipo', c.tipo, 'numero', c.numero, 'chamadaEm', c.chamada_em) order by c.chamada_em desc)
-           from (select * from s where status = 'chamada' order by chamada_em desc limit 10) c), '[]'::jsonb),
-       'minha', (select jsonb_build_object('id', m.id, 'tipo', m.tipo, 'numero', m.numero, 'nome', m.nome, 'status', m.status,
-                   'chamadaEm', m.chamada_em,
-                   'aFrente', case when m.status <> 'aguardando' then null
-                                   when m.tipo = 'atendimento' then (select count(*) from s where status = 'aguardando'
-                                      and (tipo = 'preferencial' or (tipo = 'atendimento' and numero < m.numero)))
-                                   else (select count(*) from s where status = 'aguardando' and tipo = m.tipo and numero < m.numero) end)
-                   from minha m)
-     ) end
-   $$`,
-  `create or replace function fila_config(p jsonb)
-   returns jsonb language plpgsql as $$
-   declare v_data date := (p ->> 'data')::date;
-   begin
-     update giras
-        set fila_aberta = case when p ? 'aberta' then (p ->> 'aberta')::boolean else fila_aberta end,
-            fila_limite = case when p ? 'limite' then (p ->> 'limite')::integer else fila_limite end,
-            fila_manual = case when p ? 'manual' then (p ->> 'manual')::boolean else fila_manual end
-      where data = v_data;
-     if not found then raise exception using errcode = 'SM404', message = 'Esta gira ainda não foi criada.'; end if;
-     return fila_painel(jsonb_build_object('data', v_data));
-   end;
-   $$`,
 
   // ---------- v174: ervas — quem já pagou a cobrança ----------
   // Passo Cobrar a turma (aba Ervas, admin): um checkbox por pessoa da cobrança. Tabela própria (e não sistema, que sobe a
@@ -5276,12 +5056,6 @@ export const MIGRACOES = [
   `insert into sistema (chave, valor)
      values ('recado_corrente', coalesce((select recado from giras where not encerrada and recado <> '' order by data desc limit 1), ''))
    on conflict (chave) do nothing`,
-  `create or replace function config_casa(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     select coalesce((select valor::jsonb from sistema where chave = 'config_casa'), '{}'::jsonb)
-         || jsonb_build_object('diaGira', coalesce((select valor from sistema where chave = 'dia_gira'), '3'),
-                               'recado', coalesce((select valor from sistema where chave = 'recado_corrente'), ''));
-   $$`,
   // p = { recado } → a config da casa, já com o recado novo ('' tira o recado).
   `create or replace function recado_corrente_salvar(p jsonb)
    returns jsonb language plpgsql as $$
@@ -5297,43 +5071,6 @@ export const MIGRACOES = [
   // Atendidas. As chamadas (só as que estão com status chamada) levam o nome, para a TV mostrar número e nome.
   `alter table fila_senhas drop constraint if exists fila_senhas_status_check`,
   `alter table fila_senhas add constraint fila_senhas_status_check check (status in ('aguardando', 'chamada', 'ausente', 'cancelada', 'atendida'))`,
-  `create or replace function fila_json(v_data date, v_aparelho text, v_autor text)
-   returns jsonb language sql stable as $$
-     with g as (select data, fila_aberta, fila_limite, fila_manual, encerrada from giras where data = v_data),
-     s as (select * from fila_senhas where gira_data = v_data),
-     minha as (
-       select * from s
-        where status <> 'cancelada'
-          and ((v_aparelho is not null and s.aparelho = v_aparelho) or (v_autor is not null and s.autor = v_autor))
-        order by s.criada_em desc limit 1
-     )
-     select case when not exists (select 1 from g) then jsonb_build_object('existe', false) else jsonb_build_object(
-       'existe', true,
-       'aberta', (select fila_aberta and not encerrada from g),
-       'encerrada', (select encerrada from g),
-       'limite', (select fila_limite from g),
-       'manual', (select fila_manual from g),
-       'emitidas', jsonb_build_object(
-         'preferencial', (select count(*) from s where tipo = 'preferencial' and status <> 'cancelada'),
-         'atendimento', (select count(*) from s where tipo = 'atendimento' and status <> 'cancelada'),
-         'passe', (select count(*) from s where tipo = 'passe' and status <> 'cancelada')),
-       'aguardando', jsonb_build_object(
-         'preferencial', (select count(*) from s where tipo = 'preferencial' and status = 'aguardando'),
-         'atendimento', (select count(*) from s where tipo = 'atendimento' and status = 'aguardando'),
-         'passe', (select count(*) from s where tipo = 'passe' and status = 'aguardando')),
-       'atendimentoLotado', coalesce((select g.fila_limite is not null
-           and (select count(*) from s where tipo = 'atendimento' and status <> 'cancelada') >= g.fila_limite from g), false),
-       'chamadas', coalesce((select jsonb_agg(jsonb_build_object('tipo', c.tipo, 'numero', c.numero, 'nome', c.nome, 'chamadaEm', c.chamada_em) order by c.chamada_em desc)
-           from (select * from s where status = 'chamada' order by chamada_em desc limit 10) c), '[]'::jsonb),
-       'minha', (select jsonb_build_object('id', m.id, 'tipo', m.tipo, 'numero', m.numero, 'nome', m.nome, 'status', m.status,
-                   'chamadaEm', m.chamada_em,
-                   'aFrente', case when m.status <> 'aguardando' then null
-                                   when m.tipo = 'atendimento' then (select count(*) from s where status = 'aguardando'
-                                      and (tipo = 'preferencial' or (tipo = 'atendimento' and numero < m.numero)))
-                                   else (select count(*) from s where status = 'aguardando' and tipo = m.tipo and numero < m.numero) end)
-                   from minha m)
-     ) end
-   $$`,
 
   // ---------- v177: chamar em lote por tipo ----------
   // Os botões Chamar Preferencial / Atendimento / Passe do painel chamam até 10 daquele tipo (com menos, as que houver);
@@ -5376,13 +5113,6 @@ export const MIGRACOES = [
   `alter table pessoas add constraint pessoas_limpeza_check check (limpeza between 1 and 12)`,
   `alter table giras drop constraint if exists giras_limpeza_check`,
   `alter table giras add constraint giras_limpeza_check check (limpeza between 1 and 12)`,
-  `create or replace function config_casa(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     select coalesce((select valor::jsonb from sistema where chave = 'config_casa'), '{}'::jsonb)
-         || jsonb_build_object('diaGira', coalesce((select valor from sistema where chave = 'dia_gira'), '3'),
-                               'recado', coalesce((select valor from sistema where chave = 'recado_corrente'), ''),
-                               'regras', coalesce((select valor::jsonb from sistema where chave = 'regras_casa'), '{}'::jsonb));
-   $$`,
   // p = { regras } (já validadas no servidor) → a config da casa, já com as regras novas.
   `create or replace function regras_casa_salvar(p jsonb)
    returns jsonb language plpgsql as $$
@@ -5690,18 +5420,6 @@ export const MIGRACOES = [
    end;
    $$`,
   // p = { endpoint, chave } inscreve o aparelho; { endpoint, remover } tira.
-  `create or replace function push_inscrever(p jsonb)
-   returns jsonb language plpgsql as $$
-   begin
-     if coalesce((p ->> 'remover')::boolean, false) then
-       delete from push_inscricoes where endpoint = p ->> 'endpoint';
-     else
-       insert into push_inscricoes (endpoint, chave) values (p ->> 'endpoint', p ->> 'chave')
-       on conflict (endpoint) do update set chave = excluded.chave, criado_em = now();
-     end if;
-     return jsonb_build_object('ok', true);
-   end;
-   $$`,
 
   // ---------- v182: oraculo_avisos recebe o jsonb do db.rpc ----------
   // A v181 criou a função sem parâmetro; o db.rpc sempre manda um jsonb, então o aviso de consulta paga falhava (a
@@ -5958,15 +5676,6 @@ export const MIGRACOES = [
   `alter table convite_pessoas add column if not exists por text`,
   // Os eventos (os de hoje em diante primeiro, por data; depois os que passaram, do mais recente) com as pessoas, a
   // resposta de cada uma e quem convidou (com o nome do cadastro). Substitui a da v185.
-  `create or replace function convites_listar(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'nome', e.nome, 'data', e.data,
-       'pessoas', (select coalesce(jsonb_agg(jsonb_build_object('chave', x.chave, 'nome', x.nome, 'lista', x.lista, 'resposta', x.resposta, 'por', x.por,
-                     'porNome', (select pe.nome from pessoas pe where 'p:' || pe.id::text = x.por)) order by lower(x.nome)), '[]'::jsonb)
-                     from convite_pessoas x where x.evento_id = e.id))
-       order by (e.data < (now() at time zone 'America/Sao_Paulo')::date), case when e.data >= (now() at time zone 'America/Sao_Paulo')::date then e.data end, e.data desc), '[]'::jsonb)
-     from convite_eventos e
-   $$`,
   // O evento ainda aberto (de hoje em diante): a corrente só responde e convida nele.
   `create or replace function convite_aberto(p_id uuid)
    returns void language plpgsql as $$
@@ -6280,34 +5989,7 @@ export const MIGRACOES = [
   `create trigger ebook_cobranca_paga after update of status on asaas_cobrancas
    for each row when (new.ebook_id is not null) execute function ebook_cobranca_paga()`,
   // No retorno do webhook (aba ASAAS), a cobrança do Oráculo e a do e-book não têm itens: não é "conferir", é paga.
-  `create or replace function oraculo_evento_resultado()
-   returns trigger language plpgsql as $$
-   begin
-     if new.resultado like 'paga, mas %' then
-       if exists (select 1 from asaas_cobrancas where id = new.cobranca_id and oraculo_id is not null) then new.resultado := 'paga (Oráculo)';
-       elsif exists (select 1 from asaas_cobrancas where id = new.cobranca_id and ebook_id is not null) then new.resultado := 'paga (E-book)';
-       end if;
-     end if;
-     return new;
-   end;
-   $$`,
   // O Pix da pessoa nas Compras não mostra as cobranças do Oráculo nem a do e-book (substitui a da v181).
-  `create or replace function asaas_minhas(p jsonb)
-   returns jsonb language sql stable as $$
-     select jsonb_build_object(
-       'cliente', (select cliente_id from asaas_clientes where chave = p ->> 'chave' and conta = 'A'),
-       'clienteB', (select cliente_id from asaas_clientes where chave = p ->> 'chave' and conta = 'B'),
-       'credito', exists (select 1 from asaas_credito where chave = p ->> 'chave'),
-       'cobrancas', coalesce((select jsonb_agg(x.j order by x.ordem) from (
-           select row_number() over (order by (c.status = 'pendente') desc, c.criado_em desc) as ordem,
-                  jsonb_build_object('id', c.id, 'conta', c.conta, 'pedido', c.pedido, 'valor', c.valor, 'status', c.status, 'link', c.link, 'forma', c.forma,
-                    'pixPayload', case when c.status = 'pendente' then c.pix_payload end,
-                    'pixImagem', case when c.status = 'pendente' then c.pix_imagem end,
-                    'vencimento', c.vencimento, 'criadoEm', c.criado_em, 'pagoEm', c.pago_em,
-                    'itens', coalesce((select jsonb_agg(l.quantidade || 'x ' || l.descricao order by l.criado_em) from guias_linhas l where l.cobranca_id = c.id), c.itens_cancelados, '[]'::jsonb)) as j
-             from asaas_cobrancas c where c.chave = p ->> 'chave' and c.status <> 'criando' and c.oraculo_id is null and c.ebook_id is null
-            order by (c.status = 'pendente') desc, c.criado_em desc limit 10) x), '[]'::jsonb))
-   $$`,
   `create or replace function ebook_pendentes(p jsonb)
    returns jsonb language sql stable as $$
      select coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'asaasId', b.asaas_id)), '[]'::jsonb)
@@ -6319,13 +6001,6 @@ export const MIGRACOES = [
      select to_jsonb(dados) from ebook_partes where versao = p ->> 'versao' and parte = (p ->> 'parte')::int
    $$`,
   // ---------- Admin root ----------
-  `create or replace function ebook_admin(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     select jsonb_build_object('popup', ebook_popup(),
-       'pdf', (select valor::jsonb - 'versao' from sistema where chave = 'ebook_pdf'),
-       'compras', coalesce((select jsonb_agg(ebook_json(c, false) order by c.criado_em desc) from ebook_compras c
-          where c.id in (select id from ebook_compras where status <> 'cancelada' or criado_em > now() - interval '30 days' order by criado_em desc limit 300)), '[]'::jsonb))
-   $$`,
   `create or replace function ebook_popup_salvar(p jsonb)
    returns jsonb language plpgsql as $$
    begin
@@ -6404,98 +6079,6 @@ export const MIGRACOES = [
        select al.perfil -> 'info' ->> 'celular' from alunos al
         where al.saida is null and al.id = case when v_autor like 'a:%' then substr(v_autor, 3)::uuid end) x
      limit 1
-   $$`,
-  `create or replace function fila_json(v_data date, v_aparelho text, v_autor text)
-   returns jsonb language sql stable as $$
-     with g as (select data, fila_aberta, fila_limite, fila_manual, encerrada from giras where data = v_data),
-     s as (select * from fila_senhas where gira_data = v_data),
-     t as (select fila_tel_autor(v_autor) as tel),
-     minha as (
-       select s.*, ((v_aparelho is not null and s.aparelho = v_aparelho) or (v_autor is not null and s.autor = v_autor)) as meu
-         from s, t
-        where s.status <> 'cancelada'
-          and ((v_aparelho is not null and s.aparelho = v_aparelho) or (v_autor is not null and s.autor = v_autor)
-               or (t.tel is not null and s.para_outra and fila_tel(s.telefone) = t.tel))
-        order by s.criada_em desc limit 1
-     )
-     select case when not exists (select 1 from g) then jsonb_build_object('existe', false) else jsonb_build_object(
-       'existe', true,
-       'aberta', (select fila_aberta and not encerrada from g),
-       'encerrada', (select encerrada from g),
-       'limite', (select fila_limite from g),
-       'manual', (select fila_manual from g),
-       'emitidas', jsonb_build_object(
-         'preferencial', (select count(*) from s where tipo = 'preferencial' and status <> 'cancelada'),
-         'atendimento', (select count(*) from s where tipo = 'atendimento' and status <> 'cancelada'),
-         'passe', (select count(*) from s where tipo = 'passe' and status <> 'cancelada')),
-       'aguardando', jsonb_build_object(
-         'preferencial', (select count(*) from s where tipo = 'preferencial' and status = 'aguardando'),
-         'atendimento', (select count(*) from s where tipo = 'atendimento' and status = 'aguardando'),
-         'passe', (select count(*) from s where tipo = 'passe' and status = 'aguardando')),
-       'atendimentoLotado', coalesce((select g.fila_limite is not null
-           and (select count(*) from s where tipo = 'atendimento' and status <> 'cancelada') >= g.fila_limite from g), false),
-       'chamadas', coalesce((select jsonb_agg(jsonb_build_object('tipo', c.tipo, 'numero', c.numero, 'nome', c.nome, 'chamadaEm', c.chamada_em) order by c.chamada_em desc)
-           from (select * from s where status = 'chamada' order by chamada_em desc limit 10) c), '[]'::jsonb),
-       'minha', (select jsonb_build_object('id', m.id, 'tipo', m.tipo, 'numero', m.numero, 'nome', m.nome, 'status', m.status,
-                   'chamadaEm', m.chamada_em,
-                   'quem', case when not m.meu then 'porOutro' when m.para_outra then 'paraOutra' end,
-                   'aFrente', case when m.status <> 'aguardando' then null
-                                   when m.tipo = 'atendimento' then (select count(*) from s where status = 'aguardando'
-                                      and (tipo = 'preferencial' or (tipo = 'atendimento' and numero < m.numero)))
-                                   else (select count(*) from s where status = 'aguardando' and tipo = m.tipo and numero < m.numero) end)
-                   from minha m)
-     ) end
-   $$`,
-  `create or replace function fila_entrar(p jsonb)
-   returns jsonb language plpgsql as $$
-   declare
-     v_data date := (p ->> 'data')::date;
-     v_tipo text := p ->> 'tipo';
-     v_balcao boolean := coalesce((p ->> 'balcao')::boolean, false);
-     v_aparelho text := nullif(p ->> 'aparelho', '');
-     v_autor text := nullif(p ->> 'autor', '');
-     v_outra boolean := coalesce((p ->> 'outra')::boolean, false) and not coalesce((p ->> 'balcao')::boolean, false);
-     v_tel text := fila_tel_autor(nullif(p ->> 'autor', ''));
-     g giras;
-   begin
-     select * into g from giras where data = v_data for update;
-     if not found then raise exception using errcode = 'SM404', message = 'Hoje não tem gira cadastrada.'; end if;
-     if g.encerrada then raise exception using errcode = 'SM409', message = 'A gira já foi encerrada.'; end if;
-     if not v_balcao then
-       if not g.fila_aberta then raise exception using errcode = 'SM409', message = 'A fila ainda não está aberta.'; end if;
-       if g.fila_manual then raise exception using errcode = 'SM409', message = 'Hoje as senhas são só no balcão. Peça a sua a quem está cuidando da fila.'; end if;
-       if exists (select 1 from fila_senhas where gira_data = v_data and status in ('aguardando', 'ausente')
-                    and ((v_aparelho is not null and aparelho = v_aparelho) or (v_autor is not null and autor = v_autor)
-                         or (v_tel is not null and para_outra and fila_tel(telefone) = v_tel))) then
-         return fila_json(v_data, v_aparelho, v_autor);
-       end if;
-     end if;
-     if v_tipo = 'atendimento' and g.fila_limite is not null
-        and (select count(*) from fila_senhas where gira_data = v_data and tipo = 'atendimento' and status <> 'cancelada') >= g.fila_limite then
-       raise exception using errcode = 'SM409', message = 'As senhas de atendimento acabaram. Pegue uma senha de passe.';
-     end if;
-     insert into fila_senhas (gira_data, tipo, numero, nome, telefone, autor, aparelho, balcao, para_outra)
-     values (v_data, v_tipo,
-             coalesce((select max(numero) from fila_senhas where gira_data = v_data and tipo = v_tipo), 0) + 1,
-             btrim(p ->> 'nome'), btrim(coalesce(p ->> 'telefone', '')), v_autor, v_aparelho, v_balcao, v_outra);
-     if v_balcao then return fila_painel(jsonb_build_object('data', v_data)); end if;
-     return fila_json(v_data, v_aparelho, v_autor);
-   end;
-   $$`,
-  `create or replace function fila_desistir(p jsonb)
-   returns jsonb language plpgsql as $$
-   declare
-     v_data date := (p ->> 'data')::date;
-     v_aparelho text := nullif(p ->> 'aparelho', '');
-     v_autor text := nullif(p ->> 'autor', '');
-     v_tel text := fila_tel_autor(nullif(p ->> 'autor', ''));
-   begin
-     update fila_senhas set status = 'cancelada', mudou_em = now()
-      where gira_data = v_data and status in ('aguardando', 'ausente')
-        and ((v_aparelho is not null and aparelho = v_aparelho) or (v_autor is not null and autor = v_autor)
-             or (v_tel is not null and para_outra and fila_tel(telefone) = v_tel));
-     return fila_json(v_data, v_aparelho, v_autor);
-   end;
    $$`,
   // eu.corrente: só quem é da corrente vê o "Para outra pessoa" na /fila (o servidor confere em api/_lib/fila.js).
   `create or replace function fila_obter(p jsonb)
@@ -6977,12 +6560,6 @@ export const MIGRACOES = [
    returns boolean language sql immutable as $$
      select case x.tipo when 'pdf' then x.pdf is not null when 'link' then x.link <> '' else true end
    $$`,
-  `create or replace function ebook_produto_json(x ebook_produtos, admin boolean)
-   returns jsonb language sql stable as $$
-     select jsonb_build_object('id', x.id, 'tipo', x.tipo, 'titulo', x.titulo, 'descricao', x.descricao, 'valor', x.valor, 'capa', x.capa,
-       'link', nullif(x.link, ''), 'paginas', (x.pdf ->> 'paginas')::int, 'temPdf', x.pdf is not null, 'visivel', x.visivel, 'popup', x.popup)
-       || case when admin then jsonb_build_object('cobranca', x.cobranca, 'pdf', x.pdf - 'versao') else '{}'::jsonb end
-   $$`,
   `create or replace function ebook_me(p jsonb)
    returns jsonb language sql stable as $$
      select jsonb_build_object(
@@ -7097,34 +6674,6 @@ export const MIGRACOES = [
    $$`,
   // p = { id?, tipo, titulo, descricao, valor (null no link sem valor e no aviso), link, visivel, popup, capa? ('' apaga) }.
   // O tipo não muda em PDF com compra. O aviso só existe no popup: Visível acompanha o Destaque.
-  `create or replace function ebook_produto_salvar(p jsonb)
-   returns jsonb language plpgsql as $$
-   declare
-     v_id uuid := nullif(p ->> 'id', '')::uuid;
-     v_tipo text := coalesce(nullif(p ->> 'tipo', ''), 'pdf');
-   begin
-     if v_id is null then
-       insert into ebook_produtos (tipo, titulo, descricao, valor, link, ordem) values (v_tipo, p ->> 'titulo', p ->> 'descricao',
-         nullif(p ->> 'valor', '')::numeric, coalesce(p ->> 'link', ''), coalesce((select max(ordem) + 1 from ebook_produtos), 0)) returning id into v_id;
-     else
-       if exists (select 1 from ebook_produtos where id = v_id and tipo <> v_tipo)
-          and exists (select 1 from ebook_compras where produto_id = v_id and status <> 'cancelada') then
-         raise exception 'Este PDF já tem compras: o tipo não muda.';
-       end if;
-       update ebook_produtos set tipo = v_tipo, titulo = p ->> 'titulo', descricao = p ->> 'descricao', valor = nullif(p ->> 'valor', '')::numeric,
-         link = coalesce(p ->> 'link', '') where id = v_id;
-       if not found then raise exception using errcode = 'SM404', message = 'Item não encontrado.'; end if;
-     end if;
-     if p ? 'capa' then update ebook_produtos set capa = nullif(p ->> 'capa', '') where id = v_id; end if;
-     update ebook_produtos x set
-       popup = coalesce((p ->> 'popup')::boolean, false) and ebook_pronto(x),
-       visivel = case when v_tipo = 'aviso' then coalesce((p ->> 'popup')::boolean, false)
-                      else coalesce((p ->> 'visivel')::boolean, false) and ebook_pronto(x) end
-      where id = v_id;
-     perform ebook_item_axe(v_id);
-     return ebook_admin() || jsonb_build_object('id', v_id);
-   end;
-   $$`,
   // ================================================== v213: Carta do dia (aba Diário, dia de gira)
   // A carta tirada fica no próprio dia do diário (dados.carta). Aqui só o interruptor do root: começa desligado.
   `create or replace function cartas_publicada(p jsonb default '{}'::jsonb)
@@ -7300,19 +6849,6 @@ export const MIGRACOES = [
   // ================================================== v218: Amaci — ocultar turma da lista Orixás e visibilidade
   // Só some da lista da Configuração: o que os alunos da turma veem não muda.
   `alter table amaci_turmas add column if not exists oculta boolean not null default false`,
-  `create or replace function amaci_estado(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     select jsonb_build_object(
-       'publicada', amaci_publicada(),
-       'turmas', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'nome', t.nome, 'orixas', coalesce(a.orixas, '[]'::jsonb),
-                                                              'oculta', coalesce(a.oculta, false)) order by lower(t.nome))
-                           from turmas_alunos t left join amaci_turmas a on a.turma_id = t.id
-                          where t.id is distinct from (select turma_oferenda_id())
-                            and (t.id is distinct from (select turma_consulentes_id())
-                                 or coalesce((select (abas -> 'amaci' ->> 'ver')::boolean or (abas -> 'amaci' ->> 'editar')::boolean
-                                              from perfis where chave = 'consulente'), false))), '[]'::jsonb),
-       'orientacoes', coalesce((select jsonb_object_agg(o.orixa, o.texto) from amaci_orientacoes o where o.texto <> ''), '{}'::jsonb))
-   $$`,
   // p = { turmaId, oculta }
   `create or replace function amaci_turma_ocultar(p jsonb)
    returns jsonb language plpgsql as $$
@@ -8021,14 +7557,6 @@ export const MIGRACOES = [
      imagem     text not null,
      criado_em  timestamptz not null default now()
    )`,
-  `create or replace function config_casa(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     select coalesce((select valor::jsonb from sistema where chave = 'config_casa'), '{}'::jsonb)
-         || jsonb_build_object('diaGira', coalesce((select valor from sistema where chave = 'dia_gira'), '3'),
-                               'recado', coalesce((select valor from sistema where chave = 'recado_corrente'), ''),
-                               'regras', coalesce((select valor::jsonb from sistema where chave = 'regras_casa'), '{}'::jsonb),
-                               'casa', coalesce((select valor::jsonb from sistema where chave = 'casa'), '{}'::jsonb));
-   $$`,
   // p = { casa } (já validada no servidor; a logo é gravada à parte e continua) → a config da casa.
   `create or replace function casa_salvar(p jsonb)
    returns jsonb language plpgsql as $$
@@ -8214,25 +7742,6 @@ export const MIGRACOES = [
      on conflict (chave) do update set valor = excluded.valor;
      return jsonb_build_object('ok', true);
    end;
-   $$`,
-  `create or replace function atrasos_ler(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     select jsonb_build_object(
-       'atualizadoEm', (select to_char(valor::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') from sistema where chave = 'asaas2_atualizado'),
-       'aVencer', coalesce((select jsonb_agg(jsonb_build_object('id', v.id, 'conta', v.conta, 'pessoaId', v.pessoa_id, 'alunoId', v.aluno_id,
-           'valor', v.valor::float8, 'vencimento', v.vencimento, 'descricao', v.descricao, 'link', v.link) order by v.vencimento, v.id)
-         from atrasos_a_vencer() v where v.pessoa_id is not null or v.aluno_id is not null), '[]'::jsonb),
-       'itens', coalesce((select jsonb_agg(jsonb_build_object(
-           'id', a.id, 'conta', a.conta, 'pessoaId', a.pessoa_id, 'alunoId', al.id, 'ligado', pe.id is not null or al.id is not null,
-           'turmaId', al.turma_id, 'turmaNome', t.nome,
-           'nome', coalesce(pe.nome, al.nome, a.nome),
-           'telefone', coalesce(nullif(pe.perfil -> 'info' ->> 'celular', ''), nullif(al.perfil -> 'info' ->> 'celular', ''), a.telefone),
-           'valor', a.valor::float8, 'vencimento', a.vencimento, 'descricao', a.descricao, 'link', a.link)
-           order by a.vencimento nulls last, lower(coalesce(pe.nome, al.nome, a.nome)))
-         from atrasos_validos() a
-         left join pessoas pe on pe.id = a.pessoa_id and pe.saida is null
-         left join alunos al on al.id = a.aluno_id and al.saida is null and pe.id is null
-         left join turmas_alunos t on t.id = al.turma_id), '[]'::jsonb))
    $$`,
   // ================================================== v230: lista A vencer na aba Financeiro
   // As a vencer com o nome, o telefone e se estão ligadas a alguém (as sem ligação também vêm: só o admin vê).
@@ -8567,4 +8076,28 @@ export const MIGRACOES = [
      return fila_json(v_data, v_aparelho, v_autor);
    end;
    $$`,
+  // ================================================== v236: índices nas FKs mais consultadas
+  `create index if not exists alunos_turma_idx on alunos (turma_id) where turma_id is not null`,
+  `create index if not exists asaas2_atrasos_pessoa_idx on asaas2_atrasos (pessoa_id) where pessoa_id is not null`,
+  `create index if not exists asaas2_atrasos_aluno_idx on asaas2_atrasos (aluno_id) where aluno_id is not null`,
+  `create index if not exists asaas_cobrancas_oraculo_idx on asaas_cobrancas (oraculo_id) where oraculo_id is not null`,
+  `create index if not exists asaas_cobrancas_ebook_idx on asaas_cobrancas (ebook_id) where ebook_id is not null`,
+  `create index if not exists asaas_cobrancas_amaci_idx on asaas_cobrancas (amaci_id) where amaci_id is not null`,
+  `create index if not exists guias_itens_grupo_idx on guias_itens (grupo_id)`,
+  `create index if not exists guias_linhas_grupo_idx on guias_linhas (grupo_id) where grupo_id is not null`,
+  `create index if not exists guias_linhas_item_idx on guias_linhas (item_id) where item_id is not null`,
+  `create index if not exists oferendas_aba_idx on oferendas (aba_id) where aba_id is not null`,
+  `create index if not exists curimba_presencas_aluno_idx on curimba_presencas (aluno_id)`,
+  `create index if not exists amaci_presencas_aluno_idx on amaci_presencas (aluno_id)`,
+  `create index if not exists amaci_vou_pessoa_idx on amaci_vou (pessoa_id)`,
+  `create index if not exists ausencias_previas_pessoa_idx on ausencias_previas (pessoa_id)`,
+  `create index if not exists eventos_tipo_idx on eventos (tipo)`,
+  `create index if not exists anamnese_respostas_pergunta_idx on anamnese_respostas (pergunta_id)`,
+  `create index if not exists ervas_escolhas_erva_idx on ervas_escolhas (erva_id)`,
+  `create index if not exists iemanja_itens_grupo_idx on iemanja_itens (grupo_id)`,
+  `create index if not exists iemanja_transportes_evento_idx on iemanja_transportes (evento_id)`,
+  `create index if not exists tarefas_grupo_idx on tarefas (grupo_id)`,
+  `create index if not exists tarefas_feitas_tarefa_idx on tarefas_feitas (tarefa_id)`,
+  `create index if not exists ebook_compras_produto_idx on ebook_compras (produto_id) where produto_id is not null`,
+  `create index if not exists ebook_partes_produto_idx on ebook_partes (produto_id) where produto_id is not null`,
 ];
