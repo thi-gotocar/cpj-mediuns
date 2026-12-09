@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 232;  // v232: Convite para o grupo — aviso no aparelho de quem pagou pelo link
+export const VERSAO = 233;  // v233: Pop up com limite de vezes por pessoa (contadas no aparelho)

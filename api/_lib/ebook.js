@@ -112,6 +112,11 @@ function dadosProduto(b) {
   const link = tipo === 'link' ? String(b.link ?? '').trim() : '';
   if (tipo === 'link' && !LINK_ASAAS.test(link)) throw new HttpError(400, 'Cole o link de pagamento do ASAAS (https://www.asaas.com/...).');
   const d = { tipo, link, visivel: b.visivel === true, popup: b.popup === true };
+  // Quantas vezes o pop up aparece para cada um (0 = sempre); a tela conta no aparelho.
+  if (b.vezes != null && b.vezes !== '') {
+    d.vezes = Number(b.vezes);
+    if (!Number.isInteger(d.vezes) || d.vezes < 0 || d.vezes > 99) throw new HttpError(400, 'Vezes do pop up: de 0 (sempre) a 99.');
+  }
   // Descrição: a digitada; no link, vazia vale a do link no ASAAS (salvar, abaixo).
   d.descricao = String(b.descricao ?? '').replace(/\r/g, '').trim();
   if (d.descricao.length > PDF_DESCRICAO_MAX) throw new HttpError(400, `A descrição pode ter até ${PDF_DESCRICAO_MAX} letras.`);

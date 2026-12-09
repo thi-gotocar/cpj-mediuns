@@ -57,7 +57,7 @@ const EBOOK_ESQUERDA = '00000000-0000-4000-8000-0000000eb001';
 const temArte = (p) => p.id === EBOOK_ESQUERDA && /esquerda/i.test(p.titulo);
 const classeVisual = (p) => (tipoDe(p) !== 'pdf' ? ' eb-simples' : temArte(p) ? '' : ' eb-simples eb-neutro');
 
-// fechado: o × do popup (volta na próxima abertura). comprando: o PDF do popup em que a pessoa tocou em Comprar (o popup
+// fechado: o × do popup (volta na próxima abertura, até o limite de vezes). comprando: o PDF do popup em que a pessoa tocou em Comprar (o popup
 // segue até o download). janela: o PDF com a janela de compra aberta. confirmar: id do PDF
 // com o "download é uma vez só" à vista. mais: PDFs com a descrição inteira aberta. edit: o PDF em edição (root).
 const ui = { fechado: new Set(), comprando: null, janela: null, enviando: false, baixando: false, confirmar: null, mais: new Set(), ultimo: {},
@@ -155,6 +155,29 @@ function anuncio(p) {
 }
 // Fechar vale para a pessoa da tela: no "Ver como", outra pessoa ainda vê o popup.
 const quemVe = () => String(estado.verComo || '');
+
+// Limite de vezes (cadastro, padrão 3; 0 = sempre): cada abertura do app em que o popup aparece conta 1, no aparelho
+// (localStorage), por pessoa e por popup. Decide uma vez por abertura; o "Ver como" não conta.
+const VEZES = 'sm-popup-vezes';
+const decidido = new Map();
+function mostrarAgora(p) {
+  if (estado.verComo) return true;
+  const chave = `${estado.me?.pessoaId || estado.me?.id || ''}:${p.id}`;
+  if (!decidido.has(chave)) {
+    let contas = {};
+    try { contas = JSON.parse(localStorage.getItem(VEZES) || '{}') || {}; } catch { /* ignora */ }
+    const limite = p.vezes ?? 3;
+    const ja = Number(contas[chave]) || 0;
+    const mostra = !limite || ja < limite;
+    if (mostra) {
+      contas[chave] = ja + 1;
+      try { localStorage.setItem(VEZES, JSON.stringify(contas)); } catch { /* ignora */ }
+    }
+    decidido.set(chave, mostra);
+  }
+  return decidido.get(chave);
+}
+
 export function renderPopup() {
   const id = ui.comprando || estado.me?.ebook?.destaque;
   if (ui.fechado.has(quemVe()) || !id) return '';
@@ -163,6 +186,7 @@ export function renderPopup() {
   const p = produto(id);
   if (!p) return '';
   if (p.compra?.status === 'paga' && !ui.comprando) return '';   // quem já comprou não vê a propaganda
+  if (!ui.comprando && !mostrarAgora(p)) return '';
   const corpo = ui.comprando
     ? `<div class="eb-corpo"><h2 class="eb-tit eb-tit-p" id="eb-tit">${temArte(p) ? tituloPopup(p.titulo) : esc(p.titulo)}</h2>${E.erro ? `<p class="eb-aviso">${esc(E.erro)}</p>` : etapaCompra(E, p, true)}</div>`
     : anuncio(p);
@@ -235,6 +259,8 @@ function formPdf(A) {
       <small class="muted">Até 4 MB. Cada download sai com o nome e o e-mail de quem comprou em todas as páginas.</small>` : '<small class="muted">Salve para enviar o arquivo PDF.</small>'}</div>`}
     ${t === 'aviso' ? '' : sw('ebvis', P.visivel, 'Visível (à venda, na aba Compras)', !pronto)}
     ${sw('ebpop', P.popup, 'Destaque no popup (ao abrir o app)', !pronto)}
+    <label class="field">Vezes que o popup aparece para cada um<input type="number" id="pdf-vezes" name="vezes" required min="0" max="99" step="1" inputmode="numeric" value="${atual?.vezes ?? 3}">
+      <small class="muted">Cada abertura do app conta uma vez, em cada aparelho. 0 = aparece sempre.</small></label>
     ${pronto ? '' : '<small class="muted">Visível e Destaque ligam depois de enviar o arquivo.</small>'}
     <div class="row" style="gap:8px;justify-content:flex-end;flex-wrap:wrap">
       ${P.id && !comCompra ? (ui.excluir === P.id
@@ -258,9 +284,10 @@ export function cardAdmin() {
   const linha = (p) => {
     const pagas = p.compras.filter((c) => c.status === 'paga').length;
     const t = tipoDe(p);
-    const tags = t === 'aviso' ? ['Aviso', p.popup ? 'No popup' : 'Fora do popup']
-      : t === 'link' ? ['Link de pagamento', p.valor ? moeda(p.valor) : '', p.visivel ? 'Visível' : 'Oculto', p.popup ? 'Destaque' : '']
-      : [moeda(p.valor), p.visivel ? 'Visível' : 'Oculto', p.popup ? 'Destaque' : '', p.pdf ? paginas(p) : 'sem arquivo', `${pagas} paga${pagas === 1 ? '' : 's'}`];
+    const vezes = p.popup ? (p.vezes ? `${p.vezes}×` : 'sempre') : '';
+    const tags = t === 'aviso' ? ['Aviso', p.popup ? 'No popup' : 'Fora do popup', vezes]
+      : t === 'link' ? ['Link de pagamento', p.valor ? moeda(p.valor) : '', p.visivel ? 'Visível' : 'Oculto', p.popup ? 'Destaque' : '', vezes]
+      : [moeda(p.valor), p.visivel ? 'Visível' : 'Oculto', p.popup ? 'Destaque' : '', vezes, p.pdf ? paginas(p) : 'sem arquivo', `${pagas} paga${pagas === 1 ? '' : 's'}`];
     return `<li class="eb-adm-p${p.visivel ? '' : ' oculto'}">${capa(p, 'eb-capa eb-capa-p')}<span class="eb-adm-p-t"><b>${esc(p.titulo)}</b><small class="muted">${tags.filter(Boolean).join(' · ')}</small></span>
       <button class="btn small" type="button" data-act="ebeditar" data-id="${p.id}" aria-label="Editar ${esc(p.titulo)}">✎</button></li>`;
   };
@@ -360,7 +387,7 @@ export const cliques = {
     const f = el.closest('form');
     if (!f.reportValidity()) return;
     const v = Object.fromEntries(new FormData(f));
-    const dados = { tipo: ui.edit.tipo || 'pdf', titulo: v.titulo, descricao: v.descricao, valor: v.valor ?? '', link: v.link ?? '', visivel: !!ui.edit.visivel, popup: !!ui.edit.popup, ...(ui.edit.id ? { id: ui.edit.id } : {}), ...(ui.capa !== undefined ? { capa: ui.capa } : {}) };
+    const dados = { tipo: ui.edit.tipo || 'pdf', titulo: v.titulo, descricao: v.descricao, valor: v.valor ?? '', link: v.link ?? '', vezes: v.vezes ?? '', visivel: !!ui.edit.visivel, popup: !!ui.edit.popup, ...(ui.edit.id ? { id: ui.edit.id } : {}), ...(ui.capa !== undefined ? { capa: ui.capa } : {}) };
     return enviando(async () => {
       const r = await acaoEbookAdmin('salvar', dados);
       if (!r) return;

@@ -8365,4 +8365,42 @@ export const MIGRACOES = [
      return jsonb_build_object('ok', true);
    end;
    $$`,
+  // ================================================== v233: Pop up com limite de vezes
+  // Quantas vezes o pop up aparece para cada um (0 = sempre). A contagem fica no aparelho (a tela), não no banco.
+  `alter table ebook_produtos add column if not exists popup_vezes int not null default 3 check (popup_vezes between 0 and 99)`,
+  `create or replace function ebook_produto_json(x ebook_produtos, admin boolean)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object('id', x.id, 'titulo', x.titulo, 'descricao', x.descricao, 'valor', x.valor, 'capa', x.capa,
+       'paginas', (x.pdf ->> 'paginas')::int, 'temPdf', x.pdf is not null, 'visivel', x.visivel, 'popup', x.popup, 'vezes', x.popup_vezes)
+       || case when admin then jsonb_build_object('cobranca', x.cobranca, 'pdf', x.pdf - 'versao') else '{}'::jsonb end
+   $$`,
+  `create or replace function ebook_produto_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v_id uuid := nullif(p ->> 'id', '')::uuid;
+     v_tipo text := coalesce(nullif(p ->> 'tipo', ''), 'pdf');
+   begin
+     if v_id is null then
+       insert into ebook_produtos (tipo, titulo, descricao, valor, link, ordem) values (v_tipo, p ->> 'titulo', p ->> 'descricao',
+         nullif(p ->> 'valor', '')::numeric, coalesce(p ->> 'link', ''), coalesce((select max(ordem) + 1 from ebook_produtos), 0)) returning id into v_id;
+     else
+       if exists (select 1 from ebook_produtos where id = v_id and tipo <> v_tipo)
+          and exists (select 1 from ebook_compras where produto_id = v_id and status <> 'cancelada') then
+         raise exception 'Este PDF já tem compras: o tipo não muda.';
+       end if;
+       update ebook_produtos set tipo = v_tipo, titulo = p ->> 'titulo', descricao = p ->> 'descricao', valor = nullif(p ->> 'valor', '')::numeric,
+         link = coalesce(p ->> 'link', '') where id = v_id;
+       if not found then raise exception using errcode = 'SM404', message = 'Item não encontrado.'; end if;
+     end if;
+     if p ? 'capa' then update ebook_produtos set capa = nullif(p ->> 'capa', '') where id = v_id; end if;
+     update ebook_produtos x set
+       popup = coalesce((p ->> 'popup')::boolean, false) and ebook_pronto(x),
+       visivel = case when v_tipo = 'aviso' then coalesce((p ->> 'popup')::boolean, false)
+                      else coalesce((p ->> 'visivel')::boolean, false) and ebook_pronto(x) end,
+       popup_vezes = case when p ? 'vezes' then least(greatest((p ->> 'vezes')::int, 0), 99) else x.popup_vezes end
+      where id = v_id;
+     perform ebook_item_axe(v_id);
+     return ebook_admin() || jsonb_build_object('id', v_id);
+   end;
+   $$`,
 ];
