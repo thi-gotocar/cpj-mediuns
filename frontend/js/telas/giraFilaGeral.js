@@ -1,7 +1,9 @@
 // Bloco da fila de senhas na aba Geral, para quem está logado mas não é da corrente (alunos, consulentes, grupo
 // Oferenda): eles não têm a aba Gira. Aparece só quando há fila hoje (pergunta à mesma rota pública da página /fila)
 // e leva para /fila dentro do próprio app, já com o login (no iPhone, o app instalado não divide o login com o Safari).
-// Com senha, mostra a senha e quantas pessoas estão na frente.
+// Com senha (de qualquer pessoa logada, inclusive a corrente, e mesmo com o bloco desligado pelo root), o cartão da
+// senha (cartaoSenha): o número, quantos estão na frente, a barra do andamento, se a senha está no próximo lote de
+// chamada (o painel chama de 10 em 10, cada lote de um tipo só) e as senhas sendo chamadas agora, por tipo.
 // A doação (cardDoacaoVitrine) fica no topo da Geral, no formato da vitrine, para qualquer pessoa logada (sem senha e
 // sem a aba Compras): Doar abre os valores (ou Outro valor), confirma e paga o Pix ali mesmo, sem ir para a aba Compras.
 
@@ -11,7 +13,7 @@ import { token, emDemo } from '../auth.js';
 import { esc, toast } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
 import { moduloLigado } from '/shared/config.js';
-import { rotuloSenha, tipoFila, VALORES_DOACAO } from '/shared/fila.js';
+import { rotuloSenha, tipoFila, TIPOS_FILA, CHAMAR_LOTE, VALORES_DOACAO } from '/shared/fila.js';
 
 const VALIDADE_MS = 30000;   // a Geral redesenha muito: consulta a fila no máximo a cada 30 s
 const CHAVE_TOKEN = 'sortmediuns:fila';   // o mesmo aparelho da página /fila
@@ -155,6 +157,48 @@ document.addEventListener('keydown', (e) => {
   e.target.closest('.fila-doa-outro')?.querySelector('[data-act="filadoarvalor"]')?.click();
 });
 
+// ---------- cartão da senha (o mesmo para a corrente e para quem não é) ----------
+// Quantos do mesmo tipo estão na frente: o lote de atendimento não chama preferencial, então elas saem da conta.
+function frenteMesmoTipo(f, m) {
+  const n = m.aFrente || 0;
+  return Math.max(0, m.tipo === 'atendimento' ? n - (f.aguardando?.preferencial || 0) : n);
+}
+// As senhas chamadas agora, uma faixa por tipo (do menor ao maior número): "A11–A20".
+function chamandoAgora(f) {
+  const faixas = TIPOS_FILA.map((t) => {
+    const ns = (f.chamadas || []).filter((c) => c.tipo === t.k).map((c) => c.numero).sort((a, b) => a - b);
+    if (!ns.length) return '';
+    const txt = rotuloSenha(t.k, ns[0]) + (ns.length > 1 ? '–' + rotuloSenha(t.k, ns.at(-1)) : '');
+    return `<span class="fila-sg-faixa ${t.k}">${esc(txt)}</span>`;
+  }).join('');
+  return `<div class="fila-sg-ch"><small>Chamando agora</small>${faixas || '<span class="muted">ninguém ainda</span>'}</div>`;
+}
+export function cartaoSenha(f, m) {
+  const outra = m.quem === 'paraOutra';
+  const tipo = (tipoFila(m.tipo)?.nome || '').toLowerCase();
+  const sub = outra ? `Senha de ${tipo} · ${esc(m.nome)}` : `Sua senha de ${tipo}`;
+  let txt;
+  if (m.status === 'aguardando') txt = m.aFrente ? `${m.aFrente} ${m.aFrente === 1 ? 'pessoa' : 'pessoas'} na frente` : outra ? 'É a próxima' : 'Você é a próxima';
+  else if (m.status === 'chamada') txt = outra ? `A senha foi chamada. Avise ${m.nome}.` : 'Sua senha foi chamada. Pode ir.';
+  else if (m.status === 'atendida') txt = outra ? 'Já foi para o atendimento' : 'Você já foi para o atendimento';
+  else txt = outra ? 'Chamada quando não estava' : 'Chamada quando você não estava: procure quem cuida da fila';
+  let andamento = '';
+  if (m.status === 'aguardando') {
+    const frente = frenteMesmoTipo(f, m);
+    const antes = Math.max(0, m.numero - 1);
+    const pct = antes ? Math.round(((antes - Math.min(frente, antes)) / antes) * 100) : 100;
+    const lotes = Math.floor(frente / CHAMAR_LOTE);
+    const lote = lotes ? `Faltam ${lotes} ${lotes === 1 ? 'chamada' : 'chamadas'} de ${CHAMAR_LOTE} antes da ${outra ? 'senha' : 'sua'}`
+      : `<b>${outra ? 'A senha está' : 'Sua senha está'} na próxima chamada</b>`;
+    andamento = `<div class="fila-sg-barra" role="progressbar" aria-label="Andamento da fila" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="width:${pct}%"></span></div>
+      <p class="fila-sg-lote${lotes ? '' : ' perto'}">${lote}</p>`;
+  }
+  return `<div class="card fila-geral fila-sg ${m.tipo}${m.status === 'chamada' ? ' chamada' : ''}">
+    <a class="fila-geral-l" href="/fila"><span class="fila-geral-n">${esc(rotuloSenha(m.tipo, m.numero))}</span>
+      <span class="fila-geral-t"><small>${sub}</small><b>${esc(txt)}</b></span><span class="seta" aria-hidden="true">›</span></a>
+    ${andamento}${m.status === 'atendida' ? '' : chamandoAgora(f)}</div>`;
+}
+
 export function cardFilaGeral() {
   if (!token() || emDemo()) return '';
   const data = hojeBR();
@@ -162,17 +206,13 @@ export function cardFilaGeral() {
   const g = estado.filaGeral?.data === data && estado.filaGeral.sessao === token() ? estado.filaGeral : null;
   if (!g || Date.now() - g.em > VALIDADE_MS) buscar(data);
   const f = g?.fila;
-  // Desligado pelo root (interruptor na sub-aba Fila): o bloco não aparece. Sem o bloco da fila, o consulente ainda vê a doação.
-  if (!f?.existe || f.encerrada || !f.blocoGeral) return '';
-  const m = f.minha;
+  if (!f?.existe || f.encerrada) return '';
+  // Com senha (pega aqui, pelo QR com o telefone do cadastro ou por alguém da corrente), o cartão aparece sempre.
+  if (f.minha) return cartaoSenha(f, f.minha);
+  // Desligado pelo root (interruptor na sub-aba Fila): o convite para pegar senha não aparece. Sem ele, o consulente ainda vê a doação.
+  if (!f.blocoGeral) return '';
   let linha;
-  if (m) {
-    const txt = m.status === 'aguardando' ? (m.aFrente ? `${m.aFrente} ${m.aFrente === 1 ? 'pessoa' : 'pessoas'} na sua frente` : 'Você é a próxima')
-      : m.status === 'chamada' ? 'Sua senha foi chamada' : m.status === 'atendida' ? 'Você já foi para o atendimento' : 'Chamada quando você não estava';
-    linha = `<a class="fila-geral-l" href="/fila"><span class="fila-geral-n">${esc(rotuloSenha(m.tipo, m.numero))}</span>
-      <span class="fila-geral-t"><small>Sua senha de ${esc((tipoFila(m.tipo)?.nome || '').toLowerCase())}</small><b>${txt}</b></span>
-      <span class="seta" aria-hidden="true">›</span></a>`;
-  } else if (f.aberta && f.manual) {
+  if (f.aberta && f.manual) {
     linha = `<div class="fila-geral-l"><span class="fila-geral-ico" aria-hidden="true">🎟️</span>
       <span class="fila-geral-t"><b>Fila de senhas aberta</b><small>Hoje as senhas são no balcão: peça a sua a quem está cuidando da fila.</small></span></div>`;
   } else if (f.aberta) {
@@ -180,7 +220,7 @@ export function cardFilaGeral() {
       <span class="fila-geral-t"><b>Fila de senhas aberta</b><small>Pegue a sua senha para a gira de hoje.</small></span>
       <span class="seta" aria-hidden="true">›</span></a>`;
   } else return '';
-  return `<div class="card fila-geral ${m ? m.tipo : ''}${m?.status === 'chamada' ? ' chamada' : ''}">${linha}</div>`;
+  return `<div class="card fila-geral">${linha}</div>`;
 }
 
 // Na Geral da corrente (que não vê o bloco acima): com a fila aberta hoje, o atalho para pegar senha para alguém
@@ -193,14 +233,7 @@ export function cardFilaCorrente() {
   if (!g || Date.now() - g.em > VALIDADE_MS) buscar(data);
   const f = g?.fila;
   if (!f?.existe || f.encerrada) return '';
-  const m = f.minha;
-  if (m) {
-    const txt = m.status === 'aguardando' ? (m.aFrente ? `${m.aFrente} ${m.aFrente === 1 ? 'pessoa' : 'pessoas'} na frente` : 'É a próxima')
-      : m.status === 'chamada' ? 'A senha foi chamada' : m.status === 'atendida' ? 'Já foi para o atendimento' : 'Chamada quando não estava';
-    return `<div class="card fila-geral ${m.tipo}${m.status === 'chamada' ? ' chamada' : ''}"><a class="fila-geral-l" href="/fila"><span class="fila-geral-n">${esc(rotuloSenha(m.tipo, m.numero))}</span>
-      <span class="fila-geral-t"><small>Senha de ${esc((tipoFila(m.tipo)?.nome || '').toLowerCase())} · ${esc(m.nome)}</small><b>${txt}</b></span>
-      <span class="seta" aria-hidden="true">›</span></a></div>`;
-  }
+  if (f.minha) return cartaoSenha(f, f.minha);
   if (!f.aberta || f.manual) return '';
   return `<div class="card fila-geral fila-corrente"><a class="fila-geral-l" href="/fila?para=outra"><span class="fila-geral-ico" aria-hidden="true">🎟️</span>
     <span class="fila-geral-t"><b>Pegar senha para alguém</b><small>Para quem não tem celular ou não conseguiu. A senha fica no seu celular e ele avisa quando chamar.</small></span>
