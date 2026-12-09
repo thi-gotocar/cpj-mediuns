@@ -66,7 +66,7 @@ node test/e2e-servidor.js             # servidor de teste na porta 4310 (banco s
 A cada `push` ou `pull_request` para `main`, o CI:
 
 1. **Cria banco Postgres** temporário (container) no Ubuntu
-2. **Roda `npm run check`** — verificação estática zero-deps (limite de funções da Vercel, pureza de `shared/`, boot do frontend e integridade de `db/esquema.js`)
+2. **Roda `npm run check`** — verificação estática zero-deps (limite de funções da Vercel, pureza de `shared/`, boot do frontend e integridade de `db/esquema/`)
 3. **Roda `npm run build`** — valida que o bundle fica funcional
 4. **Roda `npm test`** — testa backend com Postgres real + testes de regras/ervas/resumo
 
@@ -76,10 +76,11 @@ A cada `push` ou `pull_request` para `main`, o CI:
 
 ## Convenções de código
 
-### Banco / migrações (`db/esquema.js`)
+### Banco / migrações (`db/esquema/`)
 
+- Os comandos ficam por área em `db/esquema/<área>.js` (abra só o da área; ache uma função com `grep -n "function nome(" db/esquema/*.js`). Cada item é `[N, comando]` e a lista `MIGRACOES` (`db/esquema.js`) junta todas as áreas **na ordem de N**, que é a ordem em que rodam: um comando pode depender de outro de outra área com N menor. Número repetido trava o carregamento; buraco pode.
 - **Toda** a lista `MIGRACOES` roda de novo a cada aumento de `VERSAO` (`db/versao.js`) → todo comando precisa ser **idempotente** (`create … if not exists`, `create or replace function`, `alter … add column if not exists`).
-- Coisa nova vai **no fim da lista**; uma função redefinida depois substitui a anterior. Ao redefinir, apague a versão antiga se nenhum comando entre as duas a usa (só a última vale; a lista fica menor e a migração mais rápida). Conta também o uso indireto: um `do $$`, insert ou update entre as duas que chama outra função (ou dispara um gatilho) que chama a antiga. Num banco novo (o do CI), a antiga apagada faz a migração parar com "function … does not exist".
+- Coisa nova vai **no fim da lista**: no arquivo da área, com o N que o `npm run check` mostra como "próxima migração" (e N+1, N+2… se forem vários); uma função redefinida depois substitui a anterior. Ao redefinir, apague a versão antiga se nenhum comando entre as duas a usa (só a última vale; a lista fica menor e a migração mais rápida). Conta também o uso indireto: um `do $$`, insert ou update entre as duas que chama outra função (ou dispara um gatilho) que chama a antiga. Num banco novo (o do CI), a antiga apagada faz a migração parar com "function … does not exist".
 - Migração que falha trava **todas** as chamadas (o app inteiro responde o erro, já que cada uma tenta migrar de novo). Comandos antigos que leem dados (update/insert de acerto) podem passar a falhar com dados novos. Antes de subir uma `VERSAO` nova, o root confere em Admin → Módulos → **Conferir a atualização do banco**: roda a lista toda em produção e desfaz, mostrando o índice e a linha que travariam.
 - Índice ou restrição trocada por outra mais adiante: o `create` antigo fica num `do $$` que só cria se a nova ainda não existe. Sem isso, toda migração recria a regra antiga sobre dados que ela já não aceita (ex.: `ebook_compras_chave`).
 - Backfill que só pode rodar uma vez usa marcador (ex.: `publicada is null`, ou chave na tabela `sistema` como em v47 `v47_linhas_todas`).

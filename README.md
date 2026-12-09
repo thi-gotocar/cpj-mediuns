@@ -27,7 +27,7 @@ api/                   Backend: funções da Vercel (Node)
   pessoas/index.js     cadastro, edição, curimba
   usuarios/index.js    criação e gerenciamento de contas
   giras/[data]/index.js giras: criar, editar, sortear, presença, escala e eventos
-db/esquema.js          tabelas e funções do banco (aplicadas automaticamente)
+db/esquema/            tabelas e funções do banco por área (aplicadas automaticamente)
 shared/                Usado pelos dois lados
   regras.js            regras do sorteio, rodízio e remanejamento
   permissoes.js        o que cada perfil pode fazer e acessos de corrente

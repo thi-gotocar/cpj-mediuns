@@ -230,7 +230,7 @@ async function gerarNaConta(eu, chave, pedido, conta, b) {
     cliente = (await chamarAsaas(pref, 'POST', '/customers', { name: eu.nome, cpfCnpj: cpf, externalReference: chave, notificationDisabled: true })).id;
     await db.rpc('asaas_cliente_salvar', { chave, conta, clienteId: cliente });
   }
-  // A descrição começa com a sigla da casa; asaas_buscar (db/esquema.js) remonta o mesmo texto.
+  // A descrição começa com a sigla da casa; asaas_buscar (db/esquema/financeiro.js) remonta o mesmo texto.
   definirConfig(await db.rpc('config_casa'));
   // Reserva as linhas não pagas da pessoa neste pedido e nesta conta (o valor sai do banco, nunca do navegador).
   const c = await db.rpc('asaas_cobranca_reservar', { chave, nome: eu.nome, pedido, conta });

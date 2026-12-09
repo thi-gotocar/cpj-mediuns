@@ -113,7 +113,7 @@ async function garantirEsquema() {
 }
 
 export const db = {
-  // Chama uma função do banco (db/esquema.js): recebe e devolve JSON.
+  // Chama uma função do banco (db/esquema/): recebe e devolve JSON.
   async rpc(funcao, p = {}) {
     if (!/^[a-z_]+$/.test(funcao)) throw new Error('Função inválida: ' + funcao);
     await garantirEsquema();

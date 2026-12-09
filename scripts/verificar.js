@@ -4,7 +4,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { MIGRACOES } from '../db/esquema.js';
+import { MIGRACOES, PROXIMA_MIGRACAO } from '../db/esquema.js';
 import { tirarComentariosJs } from './comentarios.js';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -28,7 +28,7 @@ const PROIBIDOS_NO_BOOT = new Set([
   '/js/telas/perfil.js',
   '/js/telas/usuarios.js',
 ]);
-// Referências adiantadas pré-existentes em funções `language sql` de db/esquema.js.
+// Referências adiantadas pré-existentes em funções `language sql` de db/esquema/.
 // Novas referências adiantadas quebram upgrades em bancos existentes (`check_function_bodies = on`).
 const FORWARD_SQL_LEGADO = new Set([
   'usuario_obter->usuario_json',
@@ -98,7 +98,7 @@ export async function verificar(raiz = RAIZ) {
     }
   }
 
-  // 5. Integridade de db/esquema.js: sem novas referências adiantadas em funções `language sql`
+  // 5. Integridade de db/esquema/: sem novas referências adiantadas em funções `language sql`
   const fnRe = /^\s*create\s+or\s+replace\s+function\s+([a-z0-9_]+)\s*\(/i;
   const definidas = new Set();
   for (const s of MIGRACOES) {
@@ -116,7 +116,7 @@ export async function verificar(raiz = RAIZ) {
         if (new RegExp(`\\b${alvo}\\s*\\(`, 'i').test(s)) {
           const par = `${nome}->${alvo}`;
           if (!FORWARD_SQL_LEGADO.has(par)) {
-            erros.push(`db/esquema.js: função language sql "${nome}" referencia "${alvo}" antes da definição.`);
+            erros.push(`db/esquema: função language sql "${nome}" referencia "${alvo}" antes da definição.`);
           }
         }
       }
@@ -152,5 +152,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     for (const e of r.erros) console.error('✗', e);
     process.exit(1);
   }
-  console.log(`✓ Verificação OK (${r.resumo.funcoesApi}/${MAX_FUNCOES_VERCEL} funções Vercel, ${r.resumo.modulosBoot} módulos no boot, ${r.resumo.migracoes} comandos SQL).`);
+  console.log(`✓ Verificação OK (${r.resumo.funcoesApi}/${MAX_FUNCOES_VERCEL} funções Vercel, ${r.resumo.modulosBoot} módulos no boot, ${r.resumo.migracoes} comandos SQL; próxima migração: ${PROXIMA_MIGRACAO}).`);
 }

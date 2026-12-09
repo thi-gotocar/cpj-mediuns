@@ -28,7 +28,7 @@ Tudo isso para caber no plano gratuito (Vercel Hobby + Neon) e não ter dependê
 | `frontend/js/telas/` | Uma tela por aba (ver padrão em [como-trabalhamos.md](como-trabalhamos.md)); a aba Gira separa composição e ações em `gira.js`, blocos informativos em `giraInformacoes.js` e outras peças em `gira*.js` (topo, "Você nesta gira", Sugestão, componentes comuns e, em `giraJanelas.js`, as janelas por cima da tela: WhatsApp, imagens, troca de data, presença); a tela Pessoas deixa os alunos e os cadastros pelo login em `pessoasAlunos.js` (os salvamentos que o `main.js` chama continuam saindo de `pessoas.js`) |
 | `frontend/js/` | `main.js` (boot, abas, roteamento de eventos), `estado.js` (estado + chamadas à API; as das abas, de usuários a ASAAS, ficam em `estadoAbas.js`, que o `estado.js` reexporta: as telas importam tudo de `estado.js`), exportação para WhatsApp (texto e PNG) |
 | `api/` | Endpoints; `api/_lib/` tem banco, sessão/permissão, senhas, HTTP, `escala.js` (esconde escala não publicada) e a lógica que sai dos arquivos de rota grandes (`videos.js`, `oracoes.js`, `fotos.js`, usados por `api/giras`; `perfil.js`, com Perfil, foto e Anamnese, usado por `api/auth`) |
-| `db/esquema.js` | lista `MIGRACOES`: todas as tabelas e funções SQL; o `VERSAO` fica em `db/versao.js`, para as funções conferirem a versão sem carregar as migrações |
+| `db/esquema/` | tabelas e funções SQL por área, como `[N, comando]`; `db/esquema.js` junta tudo na lista `MIGRACOES` em ordem de N; o `VERSAO` fica em `db/versao.js`, para as funções conferirem a versão sem carregar as migrações |
 | `shared/` | Regras de negócio: `regras.js` (sorteio, remanejar, encerrar, trocas do dia, sugestões), `permissoes.js`, `perfil.js`, eventos, oferendas, ervas, resumos |
 | `scripts/` | Servidor local (`npm run dev`) e build |
 | `test/` | Testes com Postgres local; os da API ficam por área em `test/api/` |
@@ -82,7 +82,7 @@ A abertura do app e a atualização ao voltar para ele usam um pedido só (`/api
 
 ## Entidades
 
-Só as relações. Colunas: `db/esquema.js`. O significado dos campos de negócio (`linhas`, `experiente`, `papeis`, status de presença) está em [regras/pessoas.md](regras/pessoas.md).
+Só as relações. Colunas: `db/esquema/`. O significado dos campos de negócio (`linhas`, `experiente`, `papeis`, status de presença) está em [regras/pessoas.md](regras/pessoas.md).
 
 ```mermaid
 erDiagram

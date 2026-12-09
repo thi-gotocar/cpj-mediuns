@@ -1,0 +1,323 @@
+// Migrações: Perfil, Anamnese, afinidade e conduta.
+// Cada item é [N, comando]; N é a posição na lista MIGRACOES (db/esquema.js junta as áreas na ordem de N).
+
+export default [
+  [88, `create or replace function perfil_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     update pessoas set perfil = coalesce(p -> 'perfil', '{}'::jsonb) where id = (p ->> 'pessoaId')::uuid;
+     if not found then raise exception 'Pessoa não encontrada.'; end if;
+     return perfil_ler(p);
+   end;
+   $$`],
+  [95, `create or replace function perfis_config(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(jsonb_build_object('chave', f.chave, 'nome', f.nome, 'abas', f.abas,
+                     'usuarios', (select count(*) from usuarios u where u.papel = f.chave)) order by f.ordem, lower(f.nome)), '[]'::jsonb)
+     from perfis f
+   $$`],
+  [96, `create or replace function perfil_config_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if coalesce(p ->> 'chave', '') = '' then
+       insert into perfis (chave, nome, abas, ordem)
+       values ('p_' || substr(md5(random()::text || clock_timestamp()::text), 1, 10), btrim(p ->> 'nome'), coalesce(p -> 'abas', '{}'::jsonb), 50);
+     else
+       update perfis set
+         nome = case when p ? 'nome' then btrim(p ->> 'nome') else nome end,
+         abas = case when p ? 'abas' then p -> 'abas' else abas end
+       where chave = p ->> 'chave';
+       if not found then raise exception 'Perfil não encontrado.'; end if;
+     end if;
+     return perfis_config();
+   exception when unique_violation then
+     raise exception 'Já existe um perfil com esse nome.';
+   end;
+   $$`],
+  [97, `create or replace function perfil_config_excluir(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if exists (select 1 from usuarios where papel = p ->> 'chave') then
+       raise exception 'Ainda há usuários com esse perfil. Troque o perfil deles antes.';
+     end if;
+     delete from perfis where chave = p ->> 'chave';
+     if not found then raise exception 'Perfil não encontrado.'; end if;
+     return perfis_config();
+   end;
+   $$`],
+  [129, `create or replace function perfil_ler(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare r jsonb;
+   begin
+     select jsonb_build_object('pessoaId', id, 'nome', nome, 'perfil', perfil, 'funcao', funcao, 'linhas', to_jsonb(linhas),
+                               'afinidadeExtra', to_jsonb(afinidade_extra), 'afinidadePasse', to_jsonb(afinidade_passe)) into r
+     from pessoas where id = (p ->> 'pessoaId')::uuid;
+     if r is null then raise exception 'Pessoa não encontrada.'; end if;
+     return r;
+   end;
+   $$`],
+  [130, `create or replace function afinidade_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_l text[] := array(select distinct jsonb_array_elements_text(coalesce(p -> 'linhas', '[]'::jsonb)) order by 1);
+   begin
+     if p ->> 'campo' = 'linhas' then update pessoas set linhas = v_l where id = (p ->> 'pessoaId')::uuid;
+     elsif p ->> 'campo' = 'extra' then update pessoas set afinidade_extra = v_l where id = (p ->> 'pessoaId')::uuid;
+     elsif p ->> 'campo' = 'passe' then update pessoas set afinidade_passe = v_l where id = (p ->> 'pessoaId')::uuid;
+     else raise exception 'Campo inválido.'; end if;
+     if not found then raise exception 'Pessoa não encontrada.'; end if;
+     return perfil_ler(p);
+   end;
+   $$`],
+  // ================================================== v70: anamnese (aba Perfil)
+  // Perguntas que o admin do perfil cadastra (texto numa linha; resposta em texto ou sim/não) e as respostas de cada pessoa.
+  [202, `create table if not exists anamnese_perguntas (
+     id        uuid primary key default gen_random_uuid(),
+     texto     text not null check (length(btrim(texto)) between 1 and 120),
+     tipo      text not null check (tipo in ('texto', 'simnao')),
+     criado_em timestamptz not null default now()
+   )`],
+  [203, `create table if not exists anamnese_respostas (
+     pessoa_id     uuid not null references pessoas (id) on delete cascade,
+     pergunta_id   uuid not null references anamnese_perguntas (id) on delete cascade,
+     resposta      text not null,
+     atualizado_em timestamptz not null default now(),
+     primary key (pessoa_id, pergunta_id)
+   )`],
+  [204, `create or replace function anamnese_pergunta_excluir(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     delete from anamnese_perguntas where id = (p ->> 'id')::uuid;
+     if not found then raise exception 'Pergunta não encontrada.'; end if;
+     return anamnese_estado();
+   end;
+   $$`],
+  // p = { pessoaId, respostas: { perguntaId: resposta } } — resposta vazia apaga.
+  [205, `create or replace function anamnese_responder(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_p uuid := (p ->> 'pessoaId')::uuid;
+   begin
+     delete from anamnese_respostas r using jsonb_each_text(coalesce(p -> 'respostas', '{}'::jsonb)) e
+      where r.pessoa_id = v_p and r.pergunta_id = e.key::uuid and btrim(e.value) = '';
+     insert into anamnese_respostas (pessoa_id, pergunta_id, resposta)
+     select v_p, e.key::uuid, e.value from jsonb_each_text(coalesce(p -> 'respostas', '{}'::jsonb)) e
+      where btrim(e.value) <> '' and exists (select 1 from anamnese_perguntas q where q.id = e.key::uuid)
+     on conflict (pessoa_id, pergunta_id) do update set resposta = excluded.resposta, atualizado_em = now();
+     return anamnese_estado();
+   end;
+   $$`],
+  // ================================================== v76: questionário da anamnese (opções, obrigatoriedade e respostas longas)
+  [213, `alter table anamnese_perguntas add column if not exists opcoes jsonb not null default '[]'::jsonb`],
+  [214, `alter table anamnese_perguntas add column if not exists obrigatoria boolean not null default true`],
+  [215, `alter table anamnese_perguntas drop constraint if exists anamnese_perguntas_texto_check`],
+  [216, `alter table anamnese_perguntas add constraint anamnese_perguntas_texto_check check (length(btrim(texto)) between 1 and 500)`],
+  [217, `alter table anamnese_perguntas drop constraint if exists anamnese_perguntas_tipo_check`],
+  [218, `alter table anamnese_perguntas add constraint anamnese_perguntas_tipo_check check (tipo in ('texto', 'data', 'simnao', 'opcao', 'multipla'))`],
+  [219, `do $$
+   begin
+     if not exists (select 1 from sistema where chave = 'v76_anamnese_forms_seed') then
+       insert into anamnese_perguntas (texto, tipo, opcoes, obrigatoria)
+       select v.texto, v.tipo, v.opcoes::jsonb, v.obrigatoria
+       from (values
+         ('Nome Completo', 'texto', '[]', true),
+         ('Data de Nascimento', 'data', '[]', true),
+         ('RG', 'texto', '[]', false),
+         ('CPF', 'texto', '[]', false),
+         ('Número Carteira do SUS', 'texto', '[]', false),
+         ('Estado Civil', 'texto', '[]', false),
+         ('Profissão', 'texto', '[]', true),
+         ('Gênero / Identidade de Gênero', 'texto', '[]', true),
+         ('Endereço Residencial', 'texto', '[]', true),
+         ('Telefone', 'texto', '[]', true),
+         ('E-mail', 'texto', '[]', true),
+         ('Possui convênio?', 'simnao', '[]', true),
+         ('Se sim, qual seu convênio?', 'texto', '[]', false),
+         ('Nos informe 1 (um) contato de emergência (nome da pessoa; telefone; parentesco):', 'texto', '[]', true),
+         ('Doenças Anteriores', 'texto', '[]', true),
+         ('Já realizou alguma cirurgia (de qualquer porte)?', 'simnao', '[]', true),
+         ('Cirurgias já realizadas (de qualquer porte):', 'texto', '[]', false),
+         ('Alérgico(a) a algum medicamento?', 'simnao', '[]', true),
+         ('Se sim, qual (quais)?', 'texto', '[]', false),
+         ('Utiliza algum medicamento de forma contínua?', 'simnao', '[]', true),
+         ('Se sim, qual (quais)?', 'texto', '[]', false),
+         ('Sua família possui alguma doença hereditária (câncer, diabetes, entre outros)?', 'simnao', '[]', true),
+         ('Se sim, qual (quais)?', 'texto', '[]', false),
+         ('Ingere bebidas alcoólicas?', 'opcao', '["Sim, frequentemente.", "Sim, socialmente.", "Já experimentei, somente.", "Não mais.", "Nunca bebi."]', true),
+         ('Se sim, qual (quais)?', 'texto', '[]', false),
+         ('Fuma?', 'opcao', '["Sim, frequentemente.", "Sim, socialmente.", "Já experimentei, somente.", "Não mais.", "Nunca fumei."]', true),
+         ('Se sim, qual (quais)?', 'texto', '[]', false),
+         ('Vacinas em dia?', 'simnao', '[]', true),
+         ('Possui alguma doença psicológica ou distúrbio do neurodesenvolvimento diagnosticada? Selecione quais se enquadram.', 'multipla', '["Sim, TDAH.", "Sim, Depressão.", "Sim, Transtorno do Espectro Autista.", "Sim, Ansiedade.", "Sim, Transtorno Obsessivo-Compulsivo (TOC).", "Sim, Transtorno Bipolar.", "Sim, Transtorno de Personalidade Borderline (TPB).", "Sim, Transtorno de Estresse Pós-Traumático (TEPT).", "Sim, Esquizofrenia.", "Sim, Transtorno de Pânico.", "Sim, Transtorno de Aprendizagem (como dislexia, discalculia).", "Sim, Transtorno Esquizoafetivo.", "Sim, Transtorno de Ansiedade Generalizada (TAG).", "Sim, Transtorno de Compulsão Alimentar.", "Sim, Fobia Social (Ansiedade Social).", "Sim, Anorexia ou Bulimia Nervosa.", "Só tenho suspeita.", "Estou realizando exames para descobrir.", "Não tenho certeza (nunca procurei saber).", "Nenhuma acima (assinale somente caso tenha confirmação médica)."]', true),
+         ('Possui algum outro não listado acima? Se sim, qual?', 'texto', '[]', false),
+         ('Já teve COVID?', 'opcao', '["Sim, com sequelas.", "Sim, não tive sequelas.", "Não, nunca tive."]', true),
+         ('Se sim, com sequelas, quais?', 'texto', '[]', false),
+         ('Possui dor frequente em alguma região do corpo?', 'simnao', '[]', true),
+         ('Se sim, em qual região? (Especificar)', 'texto', '[]', false),
+         ('Já foi internado?', 'simnao', '[]', true),
+         ('Se sim, por qual motivo? (Especificar)', 'texto', '[]', false),
+         ('Já teve lesão muscular, articular ou óssea?', 'simnao', '[]', true),
+         ('Já teve entorse, fratura ou problema de coluna?', 'simnao', '[]', true),
+         ('Possui histórico de pressão alta ou problemas cardíacos?', 'simnao', '[]', true),
+         ('Caso haja alguma informação extra (surdez, hérnia, instabilidade nos joelhos, problemas motores, entre outros), informe abaixo:', 'texto', '[]', false)
+       ) as v(texto, tipo, opcoes, obrigatoria)
+       where not exists (select 1 from anamnese_perguntas q where lower(q.texto) = lower(v.texto));
+       insert into sistema (chave, valor) values ('v76_anamnese_forms_seed', 'ok') on conflict (chave) do nothing;
+     end if;
+   end;
+   $$`],
+  // ================================================== v77: editar pergunta sem alterar respostas nem formato
+  [220, `create or replace function anamnese_pergunta_editar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     update anamnese_perguntas set texto = btrim(p ->> 'texto') where id = (p ->> 'id')::uuid;
+     if not found then raise exception 'Pergunta não encontrada.'; end if;
+     return anamnese_estado();
+   end;
+   $$`],
+  [222, `create or replace function anamnese_visibilidade(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     update sistema set valor = case when (p ->> 'visivel')::boolean then 'true' else 'false' end
+      where chave = 'anamnese_visivel';
+     if not found then raise exception 'Configuração de visibilidade da Anamnese não encontrada.'; end if;
+     return anamnese_estado();
+   end;
+   $$`],
+  // ================================================== v79: ordem persistida das perguntas
+  [223, `alter table anamnese_perguntas add column if not exists ordem integer`],
+  [224, `with ordenadas as (
+     select id, row_number() over (order by criado_em, id)::integer as n from anamnese_perguntas
+   )
+   update anamnese_perguntas q set ordem = o.n from ordenadas o where q.id = o.id and q.ordem is null`],
+  [225, `alter table anamnese_perguntas alter column ordem set default 2147483647`],
+  [226, `alter table anamnese_perguntas alter column ordem set not null`],
+  [227, `create or replace function anamnese_estado(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'perguntas', coalesce((select jsonb_agg(jsonb_build_object(
+         'id', id, 'texto', texto, 'tipo', tipo, 'opcoes', opcoes, 'obrigatoria', obrigatoria) order by ordem, criado_em, id)
+         from anamnese_perguntas), '[]'::jsonb),
+       'respostas', coalesce((select jsonb_agg(jsonb_build_object('pessoaId', pessoa_id, 'perguntaId', pergunta_id, 'resposta', resposta))
+         from anamnese_respostas), '[]'::jsonb),
+       'visivel', coalesce((select valor = 'true' from sistema where chave = 'anamnese_visivel'), true));
+   $$`],
+  [228, `create or replace function anamnese_pergunta_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     insert into anamnese_perguntas (texto, tipo, opcoes, obrigatoria, ordem)
+     values (btrim(p ->> 'texto'), p ->> 'tipo', coalesce(p -> 'opcoes', '[]'::jsonb),
+       coalesce((p ->> 'obrigatoria')::boolean, true),
+       coalesce((select max(ordem) from anamnese_perguntas), 0) + 1);
+     return anamnese_estado();
+   end;
+   $$`],
+  [229, `create or replace function anamnese_perguntas_reordenar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v_total integer;
+     v_ids jsonb := p -> 'ids';
+   begin
+     if v_ids is null then raise exception 'Lista de perguntas inválida.'; end if;
+     if jsonb_typeof(v_ids) <> 'array' then raise exception 'Lista de perguntas inválida.'; end if;
+     if jsonb_array_length(v_ids) > 500 then raise exception 'Lista de perguntas inválida.'; end if;
+     select count(*) into v_total from anamnese_perguntas;
+     if jsonb_array_length(v_ids) <> v_total then raise exception 'A lista de perguntas mudou; atualize e tente novamente.'; end if;
+     if (select count(distinct value) from jsonb_array_elements_text(v_ids)) <> v_total then
+       raise exception 'A lista contém perguntas repetidas.';
+     end if;
+     if exists (
+       select 1 from jsonb_array_elements_text(v_ids) e
+       where not exists (select 1 from anamnese_perguntas q where q.id = e.value::uuid)
+     ) then raise exception 'A lista contém uma pergunta que não existe.'; end if;
+     update anamnese_perguntas q set ordem = e.pos
+       from (select value::uuid as id, ordinality::integer as pos
+         from jsonb_array_elements_text(v_ids) with ordinality) e
+       where q.id = e.id;
+     return anamnese_estado();
+   end;
+   $$`],
+  // ================================================== v95: Gestão de Conduta e Risco (aba Geral, último bloco)
+  // Qualquer pessoa logada abre relatos; só o admin root lê todos (com o nome). Quem abriu edita enquanto não foi lido.
+  // O root marca como lido e escreve a resposta: fica como rascunho até publicar; publicada, só quem abriu vê e não muda mais.
+  // autor = 'p:<pessoa>' ou 'u:<usuário>', como nas orações.
+  [299, `create table if not exists condutas (
+     id            uuid primary key default gen_random_uuid(),
+     texto         text not null check (length(btrim(texto)) between 1 and 1500),
+     autor         text not null,
+     autor_nome    text not null default '',
+     criado_em     timestamptz not null default now(),
+     editado_em    timestamptz,
+     lido_em       timestamptz,
+     resposta      text not null default '' check (length(resposta) <= 1500),
+     publicada_em  timestamptz
+   )`],
+  [300, `create or replace function condutas_listar(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'texto', c.texto, 'autor', c.autor, 'autorNome', c.autor_nome,
+                                                  'criadoEm', c.criado_em, 'editadoEm', c.editado_em, 'lidoEm', c.lido_em,
+                                                  'resposta', c.resposta, 'publicadaEm', c.publicada_em)
+                               order by c.criado_em desc), '[]'::jsonb)
+     from condutas c;
+   $$`],
+  // p = { id?, texto, autor, autorNome } — sem id abre um relato; com id, só quem abriu edita, e só antes de ser lido.
+  [301, `create or replace function conduta_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if coalesce(p ->> 'id', '') = '' then
+       insert into condutas (texto, autor, autor_nome) values (btrim(p ->> 'texto'), p ->> 'autor', coalesce(p ->> 'autorNome', ''));
+     else
+       update condutas set texto = btrim(p ->> 'texto'), editado_em = now()
+         where id = (p ->> 'id')::uuid and autor = p ->> 'autor' and lido_em is null;
+       if not found then raise exception 'Este relato já foi lido pela direção e não pode mais ser editado.'; end if;
+     end if;
+     return condutas_listar();
+   end;
+   $$`],
+  // p = { id } — o root marca como lido (não volta a não lido).
+  [302, `create or replace function conduta_ler(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     update condutas set lido_em = coalesce(lido_em, now()) where id = (p ->> 'id')::uuid;
+     if not found then raise exception 'Relato não encontrado.'; end if;
+     return condutas_listar();
+   end;
+   $$`],
+  // p = { id, resposta, publicar } — rascunho (publicar false) ou publicada; só depois de lido e antes de publicar.
+  [303, `create or replace function conduta_responder(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     update condutas set resposta = btrim(coalesce(p ->> 'resposta', '')),
+                         publicada_em = case when coalesce((p ->> 'publicar')::boolean, false) then now() end
+       where id = (p ->> 'id')::uuid and lido_em is not null and publicada_em is null;
+     if not found then raise exception 'Marque o relato como lido antes de responder (resposta publicada não muda mais).'; end if;
+     return condutas_listar();
+   end;
+   $$`],
+  [305, `create or replace function conduta_ativa(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select to_jsonb(coalesce((select valor = 'true' from sistema where chave = 'conduta_ativa'), false))
+   $$`],
+  [306, `create or replace function conduta_ativar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     insert into sistema (chave, valor) values ('conduta_ativa', case when (p ->> 'ativa')::boolean then 'true' else 'false' end)
+     on conflict (chave) do update set valor = excluded.valor;
+     return conduta_ativa();
+   end;
+   $$`],
+  // ================================================== v107: Gestão de Conduta: cancelar o envio e excluir relato
+  // p = { id, autor } — com autor: quem abriu cancela o envio, só antes de ser lido; autor vazio: o root exclui qualquer um.
+  [369, `create or replace function conduta_excluir(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if coalesce(p ->> 'autor', '') = '' then
+       delete from condutas where id = (p ->> 'id')::uuid;
+       if not found then raise exception 'Relato não encontrado.'; end if;
+     else
+       delete from condutas where id = (p ->> 'id')::uuid and autor = p ->> 'autor' and lido_em is null;
+       if not found then raise exception 'Este relato já foi lido pela comissão e o envio não pode mais ser cancelado.'; end if;
+     end if;
+     return condutas_listar();
+   end;
+   $$`],
+  [956, `create index if not exists anamnese_respostas_pergunta_idx on anamnese_respostas (pergunta_id)`],
+];

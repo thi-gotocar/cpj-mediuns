@@ -20,7 +20,7 @@ Leia o doc certo antes de mexer na área:
 
 - **Vercel Hobby: máximo de 12 funções** (hoje há 3 vagas, guardadas para quando não houver outro jeito). Não criar arquivo novo em `api/` (exceto `_lib/`) sem combinar; funcionalidade nova vira `acao` / `?lista=` num arquivo existente.
 - **Zero dependências npm.** Sem framework, sem bundler.
-- **Migrações idempotentes** em `db/esquema.js`: toda a lista roda de novo a cada `VERSAO` (em `db/versao.js`); coisa nova vai no fim.
+- **Migrações idempotentes** em `db/esquema/<área>.js`: toda a lista roda de novo a cada `VERSAO` (em `db/versao.js`), na ordem do número de cada item; coisa nova leva o número da "próxima migração" do `npm run check`. Não leia `db/esquema/` nem `test/api/` inteiros: busque o nome e leia o trecho.
 - **Dados de produção só mudam por migração no código.** Nunca acessar o banco de produção, nunca imprimir segredos nem decifrar variáveis da Vercel.
 - **Permissão é checada no backend** (`exigir` / `pode`); no frontend só esconde botões.
 - **Quem faz o `git push` é o usuário.** A Vercel publica sozinha a cada push em `main`.
