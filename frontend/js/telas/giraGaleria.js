@@ -4,7 +4,6 @@
 import { estado, avisar, veGaleria, carregarGaleria, acaoGaleria } from '../estado.js';
 import { esc, toast } from '../util.js';
 import { GALERIA_POR_PESSOA } from '/shared/fotos.js';
-import { abrirImagem, reduzirJpeg, base64 } from '../foto.js';
 
 // novo: foto escolhida (base64), descrição e envio; zoom: foto aberta em tela cheia.
 const ui = { novo: { foto: null, desc: '', enviando: false }, zoom: null };
@@ -59,6 +58,7 @@ export function digitarGaleria(t) { if (t.dataset.galeria === 'desc') ui.novo.de
 // A foto é reduzida no aparelho (maior lado 1280 px, JPEG até ~600 KB).
 async function escolherFoto(arquivo) {
   try {
+    const { abrirImagem, reduzirJpeg, base64 } = await import('../foto.js');
     let blob;
     try { ({ blob } = await reduzirJpeg(await abrirImagem(arquivo), { lado: 1280, max: 600 * 1024, passo: 0.12 })); } catch (e) {
       toast(e.message === 'foto grande demais' ? 'Foto grande demais.' : 'Não foi possível abrir essa foto.');

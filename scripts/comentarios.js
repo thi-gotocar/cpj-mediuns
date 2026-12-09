@@ -84,3 +84,36 @@ export function tirarComentariosCss(s) {
   }
   return saida;
 }
+
+// Minifica CSS preservando textos entre aspas, url(...) e espaços dentro de calc().
+export function minificarCss(s) {
+  let saida = '', i = 0;
+  const partes = [];
+  while (i < s.length) {
+    if (s[i] === '"' || s[i] === "'") {
+      const t = ler(TEXTO, s, i);
+      if (!t) throw new Error('texto sem fim');
+      partes.push({ literal: true, t });
+      i += t.length;
+    } else if (s.startsWith('url(', i)) {
+      const t = s.slice(i).match(/^url\((?:"[^"]*"|'[^']*'|[^)]*)\)/)?.[0];
+      if (!t) throw new Error('url sem fim');
+      partes.push({ literal: true, t });
+      i += t.length;
+    } else {
+      let j = i;
+      while (j < s.length && s[j] !== '"' && s[j] !== "'" && !s.startsWith('url(', j)) j++;
+      partes.push({ literal: false, t: s.slice(i, j) });
+      i = j;
+    }
+  }
+  for (const p of partes) {
+    if (p.literal) { saida += p.t; continue; }
+    saida += p.t
+      .replace(/\s+/g, ' ')
+      .replace(/\s*([{};,>~])\s*/g, '$1')
+      .replace(/:\s+/g, ':')
+      .replace(/;}/g, '}');
+  }
+  return saida.trim();
+}

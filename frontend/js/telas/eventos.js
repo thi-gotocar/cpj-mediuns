@@ -180,15 +180,7 @@ export function render() {
   return `<section class="panel">${blocosEventos()}</section>`;
 }
 
-// Campo de data no celular (teclado só de números): a barra entra sozinha.
-// "3110" → "31/10" · "31102027" → "31/10/2027". Ao apagar, não põe a barra de volta.
-export function mascaraData(el, apagando) {
-  const d = el.value.replace(/\D/g, '').slice(0, 8);
-  let v = d.slice(0, 2);
-  if (d.length > 2 || (d.length === 2 && !apagando)) v += '/' + d.slice(2, 4);
-  if (d.length > 4 || (d.length === 4 && !apagando)) v += '/' + d.slice(4, 8);
-  el.value = v;
-}
+export { mascaraData } from '../util.js';
 
 export const cliques = {
   evnovo(el) { U().novo = el.getAttribute('aria-expanded') !== 'true'; avisar(); if (U().novo) document.getElementById('ev-data')?.focus(); },

@@ -2,8 +2,7 @@
 // para a abertura do app não baixar aquele arquivo: o interruptor "Mostrar na aba Geral" começa desligado.
 
 import { estado, carregarFesta } from '../estado.js';
-import { esc } from '../util.js';
-import { centavos, reais } from '/shared/ervas.js';
+import { esc, centavos, reais } from '../util.js';
 
 const R = (v) => reais(centavos(v));
 

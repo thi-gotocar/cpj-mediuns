@@ -6,7 +6,7 @@ import { tituloGira, orixaDaGira, nomeEntidadeGira, status, presencaDe, licencaE
 import { aniversariantesDoDia, mensagensAniversario, orixasDoDia, rotuloTipo, ehAmaci } from '/shared/eventos.js';
 import { orixasDoNome } from '/shared/amaci.js';
 import { estado, prefs, salvarPrefs, pode, girasLista, giraAtual, excluirGira, carregarFoto, avisar } from '../estado.js';
-import { esc, dLong, dDM, hoje, iniciais, pd, toast } from '../util.js';
+import { esc, dLong, dDM, hoje, iniciais, pd, toast, desenhoOrixa, urlFotoEvento } from '../util.js';
 import { api } from '../api.js';
 import { config } from '/shared/config.js';
 import { ICONE_WHATS, htmlStatus } from './giraComum.js';
@@ -14,7 +14,6 @@ import { blocoLimpeza, blocoBanho, blocoPedirErvas, blocosOferenda, escolhaTurma
 import { atualizarJanela } from './giraJanelas.js';
 import { blocoTarefas } from './giraTarefas.js';
 import { amaciVou } from './giraAmaci.js';
-import { desenhoOrixa, urlFotoEvento } from './eventos.js';
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const SEMANA = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];

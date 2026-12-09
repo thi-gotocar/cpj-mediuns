@@ -16,7 +16,7 @@
 //        novaCompra  — descarta: começa uma nova sem guardar (tira do histórico o que foi guardado ao fechar)
 //        config { aberta: false }  — fechar a lista também guarda o retrato da compra atual no histórico
 import { rota, corpo, validarId, validarData, HttpError } from '../_lib/http.js';
-import { exigir } from '../_lib/sessao.js';
+import { exigir, exigirComLeitura } from '../_lib/sessao.js';
 import { db } from '../_lib/db.js';
 import { pode } from '../../shared/permissoes.js';
 import { chavePessoa, calcularPedidos, normalizarNome, resumoCompra } from '../../shared/ervas.js';
@@ -80,16 +80,17 @@ function evento(b) {
 export default rota({
   GET: async (req) => {
     if (req.query.lista === 'historico') {
-      await exigir(req, 'ervas:gerenciar');
-      return db.rpc('ervas_historico');
+      const [, dados] = await exigirComLeitura(req, 'ervas:gerenciar', () => [{ funcao: 'ervas_historico' }]);
+      return dados;
     }
     // Passo Cobrar a turma: as chaves de quem já pagou a compra atual.
     if (req.query.lista === 'pagos') {
-      await exigir(req, 'ervas:gerenciar');
-      return { pagos: await db.rpc('ervas_pagos') };
+      const [, pagos] = await exigirComLeitura(req, 'ervas:gerenciar', () => [{ funcao: 'ervas_pagos' }]);
+      return { pagos };
     }
-    const eu = await exigirAba(req);
-    return resposta(await db.rpc('ervas_estado'), eu);
+    const [eu, publicada, estado] = await exigirComLeitura(req, 'ervas:escolher', () => [{ funcao: 'ervas_publicada' }, { funcao: 'ervas_estado' }]);
+    if (!pode(eu, 'ervas:gerenciar') && !publicada) throw new HttpError(403, 'A aba Ervas não está disponível no momento.');
+    return resposta(estado, eu);
   },
 
   PUT: async (req) => {

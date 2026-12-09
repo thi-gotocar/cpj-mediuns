@@ -2,17 +2,13 @@
 
 import { estadoDoApp, logado, entrar, cadastrar, criarSenhaContato, verificarCpf, entrarCpf, criarSenhaCpf, instalar, sair, trocarSenha, criarSenhaCorrente } from './auth.js';
 import { quandoSessaoExpirar, definirVerComo } from './api.js';
-import { estado, prefs, salvarPrefs, pode, visaoAtiva, aoMudar, avisar, carregarTudo, atualizarDoServidor, atualizarOferendasAoAbrir, atualizarAoAbrir, atualizarUsuariosAoAbrir, registrarVisita, salvarPerfilAgora, mudarVisaoRoot, verComoPessoa, ehRootReal, veErvas, veOferendas, veGuias, veVideos, veGuiasCompras, veAmaci, veTransparencia, vePedidos, veDiario, veGaleria, veOraculo, veOraculoAdmin, vePessoas, temPendencia, ehConsulente } from './estado.js';
-import { esc, toast, hoje, mascaraTel, guardarRascunhos, devolverRascunhos, guardarTela, devolverTela } from './util.js';
+import { estado, prefs, salvarPrefs, pode, visaoAtiva, aoMudar, avisar, carregarTudo, atualizarDoServidor, atualizarOferendasAoAbrir, atualizarAoAbrir, atualizarUsuariosAoAbrir, registrarVisita, salvarPerfilAgora, mudarVisaoRoot, verComoPessoa, ehRootReal, veErvas, veOferendas, veGuias, veVideos, veGuiasCompras, veAmaci, veTransparencia, vePedidos, veDiario, veGaleria, veOraculo, veOraculoAdmin, vePessoas, veFila, temPendencia, ehConsulente } from './estado.js';
+import { esc, toast, hoje, mascaraTel, mascaraData, guardarRascunhos, devolverRascunhos, guardarTela, devolverTela } from './util.js';
 import { PIN_NOVO, PIN_NOVO_MSG } from '/shared/permissoes.js';
-import { cpfValido } from '/shared/perfil.js';
 import { definirConfig, moduloLigado, siglaOu } from '/shared/config.js';
 import { lembrarCasa, aplicarCasa } from './casa.js';
 import { FOTOS_ATIVA } from '/shared/fotos.js';
 import * as gira from './telas/gira.js';
-import * as fila from './telas/giraFila.js';
-import * as eventos from './telas/eventos.js';
-import * as curimba from './telas/curimba.js';
 import * as login from './telas/login.js';
 
 const main = document.getElementById('main');
@@ -21,9 +17,12 @@ const conta = document.getElementById('conta');
 const rodape = document.getElementById('rodape');
 const saudNome = document.getElementById('saud-nome');
 const saudExtra = document.getElementById('saud-extra');
-const TELAS = { gira, agenda: gira, fila, eventos, curimba };
+const TELAS = { gira, agenda: gira };
 // As outras abas só são baixadas quando alguém abre.
 const SOB_DEMANDA = {
+  fila: () => import('./telas/giraFila.js'),
+  eventos: () => import('./telas/eventos.js'),
+  curimba: () => import('./telas/curimba.js'),
   pessoas: () => import('./telas/pessoas.js'),
   hist: () => import('./telas/historico.js'),
   ervas: () => import('./telas/ervas.js'),
@@ -55,7 +54,7 @@ function telaDe(tab) {
 // Aba ainda não baixada: o aviso só aparece se demorar, para não piscar.
 function abrirTela(tab) {
   if (baixando[tab]) return;
-  const aviso = setTimeout(() => { if (prefs.tab === tab) main.innerHTML = '<div class="loading">Carregando…</div>'; }, 200);
+  const aviso = setTimeout(() => { if (prefs.tab === tab) { ultimoDesenho = ''; main.innerHTML = '<div class="loading">Carregando…</div>'; } }, 200);
   telaDe(tab).then(() => { clearTimeout(aviso); if (prefs.tab === tab) render(); }).catch(() => {
     clearTimeout(aviso);
     // O app pode ter atualizado com esta página aberta: a aba nova não encaixa no código antigo. Recarrega uma vez;
@@ -68,7 +67,7 @@ function abrirTela(tab) {
       location.reload();
       return;
     }
-    if (prefs.tab === tab) main.innerHTML = `<div class="card"><p class="erro">Não foi possível abrir esta aba.${repetiu ? ' Toque em <b>Atualizar app</b>, no fim da página.' : ' Verifique a internet.'}</p><button class="btn" data-conta="recarregar-pagina">Tentar de novo</button></div>`;
+    if (prefs.tab === tab) { ultimoDesenho = ''; main.innerHTML = `<div class="card"><p class="erro">Não foi possível abrir esta aba.${repetiu ? ' Toque em <b>Atualizar app</b>, no fim da página.' : ' Verifique a internet.'}</p><button class="btn" data-conta="recarregar-pagina">Tentar de novo</button></div>`; }
   });
 }
 let erroLogin = '';
@@ -91,7 +90,7 @@ function dadosDaFila() {
 }
 let cadastroCpf = null;       // Criar cadastro depois do CPF: { cpf, existe, temSenha, confirmar }
 let instalado = true;
-let ultimoDesenho = '';    // aba + HTML do último desenho (a aba Vídeos não redesenha se nada mudou)
+let ultimoDesenho = '';    // aba + HTML do último desenho (pula main.innerHTML se nada mudou na tela)
 let arrastoAnamnese = null;
 
 // Abas com sub-abas: o botão do topo é o da primeira; as outras viram sub-abas dentro dela. Por dentro continuam
@@ -165,7 +164,7 @@ function render() {
   const visao = visaoAtiva();
   // Abas que o perfil pode ver.
   let VE = { usuarios: pode('usuarios:gerenciar'), asaas: pode('asaas:ver'), financeiro: pode('asaas:ver'), pedidos: vePedidos(), transparencia: veTransparencia(), ervas: veErvas(), oferendas: veOferendas(), guias: veGuias(), amaci: veAmaci(),
-    hist: pode('historico:ver'), perfil: pode('perfil:ver') || vePessoas(), curimba: pode('curimba:ver'), videos: veVideos(), fotos: FOTOS_ATIVA && pode('fotos:ver'), diario: veDiario(), fila: fila.veFila(), oraculo: veOraculo(), oraculoAdm: veOraculoAdmin(), gira: true, agenda: true };
+    hist: pode('historico:ver'), perfil: pode('perfil:ver') || vePessoas(), curimba: pode('curimba:ver'), videos: veVideos(), fotos: FOTOS_ATIVA && pode('fotos:ver'), diario: veDiario(), fila: veFila(), oraculo: veOraculo(), oraculoAdm: veOraculoAdmin(), gira: true, agenda: true };
   if (visao === 'alunos') VE = { usuarios: false, asaas: false, financeiro: false, pedidos: false, transparencia: false, ervas: false, oferendas: veOferendas(), guias: veGuias(), amaci: veAmaci(), hist: false, perfil: true, curimba: false, videos: veVideos(), fotos: false, diario: veDiario(), oraculo: veOraculo(), gira: true, agenda: false };
   // Consulente: a Geral e as abas que o root marcou no perfil Consulentes (Perfil, Compras, Amaci, Vídeos).
   if (visao === 'alunos' && ehConsulente()) Object.assign(VE, { oferendas: false, perfil: pode('perfil:ver'), guias: veGuias(), amaci: veAmaci(), videos: veVideos() });
@@ -204,9 +203,9 @@ function render() {
   if (!tela) { abrirTela(prefs.tab); return; }
   // Sub-abas (Gira | Histórico, Compras | ASAAS): só as que a pessoa vê; com uma só, nem aparece a barra.
   const html = (grupoDa(prefs.tab) ? barraSubabas(grupoDa(prefs.tab), VE) : '') + tela.render() + popupEbook();
-  // Aba Vídeos: redesenhar recarrega o vídeo que está tocando; se nada mudou na tela, deixa como está.
+  // Se nada mudou na tela, pula o main.innerHTML (evita piscar, perder rolagem ou recarregar vídeo).
   const desenho = prefs.tab + '|' + html;
-  if (prefs.tab === 'videos' && desenho === ultimoDesenho) return;
+  if (desenho === ultimoDesenho) return;
   ultimoDesenho = desenho;
 
   // Preserva o foco e o cursor ao redesenhar.
@@ -263,6 +262,7 @@ async function iniciar() {
     render();
     return;
   }
+  ultimoDesenho = '';
   main.innerHTML = '<div class="loading">Carregando a corrente…</div>';
   // Ao abrir o app (ou entrar), começa em Geral; a visão root começa no perfil Root.
   prefs.tab = 'gira';
@@ -372,7 +372,7 @@ tabs.addEventListener('click', (e) => {
   if (b.dataset.tab === 'fotos') { estado.fotos = null; if (!estado.fotUi?.envio) estado.fotUi = null; }
   // Histórico: o bloco Giras salvas volta minimizado.
   // Fila de senhas: abre com o que já está no aparelho e busca de novo (outros celulares chamam também).
-  if (b.dataset.tab === 'fila') fila.atualizarAoAbrir();
+  if (b.dataset.tab === 'fila') telaDe('fila').then((m) => m.atualizarAoAbrir());
   if (b.dataset.tab === 'hist') { atualizarAoAbrir('stPerfis', '/pessoas?lista=perfis'); estado.salvasAberto = false; }
   if (b.dataset.tab === 'agenda') atualizarAoAbrir('stPerfis', '/pessoas?lista=perfis');   // orixá de cabeça do bloco do ano
   salvarPerfilAgora();
@@ -529,7 +529,10 @@ main.addEventListener('pointercancel', (e) => terminarArrastoAnamnese(e, true));
 
 main.addEventListener('input', (e) => {
   // Criar cadastro: com os 11 números de um CPF válido, já procura (sem precisar tocar em Continuar).
-  if (e.target.id === 'c-cpf' && e.target.form?.id === 'f-cadcpf' && cpfValido(e.target.value)) e.target.form.requestSubmit();
+  if (e.target.id === 'c-cpf' && e.target.form?.id === 'f-cadcpf' && e.target.value.replace(/\D/g, '').length === 11) {
+    const f = e.target.form, v = e.target.value;
+    import('/shared/perfil.js').then(({ cpfValido }) => { if (cpfValido(v)) f.requestSubmit(); });
+  }
   if (e.target.id === 'ent-busca') { estado.entradaBusca = e.target.value; render(); }
   if (e.target.id === 'sn-busca') { estado.senhaBusca = e.target.value; render(); }
   if (e.target.id === 'us-busca') { estado.usBusca = e.target.value; render(); }
@@ -538,7 +541,7 @@ main.addEventListener('input', (e) => {
   // Relato e resposta da Gestão de Conduta e Risco: até 10 linhas, guardados para um redesenho não apagar.
   if (gira.digitarConduta(e.target)) return;
   // Balcão da fila de senhas: guardado para a atualização automática do painel não apagar.
-  if (fila.digitarFila(e.target)) return;
+  if (TELAS.fila?.digitarFila(e.target)) return;
   // Pedido de oração: até 3 linhas (não deixa passar da 3ª) e guardado para um redesenho não apagar.
   if (e.target.id === 'or-texto') {
     const linhas = e.target.value.split('\n');
@@ -560,7 +563,7 @@ main.addEventListener('input', (e) => {
   }
   if (e.target.id === 'gira-titulo') estado.tituloTxt = { data: e.target.dataset.d, texto: e.target.value };
   // Texto colado da escala (Histórico): guardado já, para um redesenho não apagar antes de tocar em "Ler escala".
-  if (e.target.dataset.mascara === 'data') eventos.mascaraData(e.target, String(e.inputType || '').startsWith('delete'));
+  if (e.target.dataset.mascara === 'data') mascaraData(e.target, String(e.inputType || '').startsWith('delete'));
   if (e.target.dataset.mascara === 'tel' && !String(e.inputType || '').startsWith('delete')) mascaraTel(e.target);
   if (prefs.tab === 'fotos' && (e.target.id === 'ft-data' || e.target.id === 'ft-nome')) TELAS.fotos.digitando(e.target);
   if (prefs.tab === 'perfil' && (e.target.dataset.act === 'pfinfo' || e.target.dataset.act === 'pfcpf' || e.target.dataset.act === 'pfnome' || e.target.dataset.act === 'anaresp')) TELAS.perfil.digitando(e.target);
@@ -706,21 +709,21 @@ main.addEventListener('submit', async (e) => {
   } else if (id === 'f-uren') {
     await (await telaDe('usuarios')).renomear(e.target);
   } else if (id === 'f-evento' || id === 'f-evento-ed') {
-    await eventos.enviar(e.target);
+    await (await telaDe('eventos')).enviar(e.target);
   } else if (id === 'f-materia') {
     await (await telaDe('pedidos')).enviarMateria(e.target);
   } else if (id === 'f-evtipo') {
-    await eventos.enviarTipo(e.target);
+    await (await telaDe('eventos')).enviarTipo(e.target);
   } else if (id === 'f-cur-aluno') {
-    await curimba.enviarAluno(e.target);
+    await (await telaDe('curimba')).enviarAluno(e.target);
   } else if (id === 'f-cur-aula' || id === 'f-cur-aula-ed') {
-    await curimba.enviarAula(e.target);
+    await (await telaDe('curimba')).enviarAula(e.target);
   } else if (id === 'f-oracao') {
     await gira.enviarOracao(e.target);
   } else if (id === 'f-conduta') {
     await gira.enviarConduta(e.target);
   } else if (id === 'f-fila-balcao') {
-    await fila.enviarBalcaoFila(e.target);
+    await (await telaDe('fila')).enviarBalcaoFila(e.target);
   } else if (id === 'f-ft-album') {
     await (await telaDe('fotos')).enviarAlbum(e.target);
   } else if (id === 'f-video' || id === 'f-video-ed') {

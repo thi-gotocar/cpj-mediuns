@@ -4,9 +4,8 @@
 import { textoResumo, dadosResumo, linhaLicenca, limpezaResumo, historicoAtendimentos, historicoFrequencia, recorrencia, RECORRENCIA_GIRAS, LOCAL_PADRAO } from '/shared/resumoGira.js';
 import { giraEspecial } from '/shared/regras.js';
 import { config } from '/shared/config.js';
-import { compartilharImagem } from './imagemLista.js';
 import { estado, avisar, girasLista, historicoCompleto } from './estado.js';
-import { toast, baixar, dShort } from './util.js';
+import { toast, baixar, dShort, compartilharImagem } from './util.js';
 
 const giraDe = (data) => estado.giras[data];
 
