@@ -82,7 +82,7 @@ A abertura do app e a atualização ao voltar para ele usam um pedido só (`/api
 
 ## Entidades
 
-Só as relações. Colunas: `db/esquema.js`. O significado dos campos de negócio (`linhas`, `experiente`, `papeis`, status de presença) está em [regras.md](regras.md).
+Só as relações. Colunas: `db/esquema.js`. O significado dos campos de negócio (`linhas`, `experiente`, `papeis`, status de presença) está em [regras/pessoas.md](regras/pessoas.md).
 
 ```mermaid
 erDiagram

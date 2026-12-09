@@ -27,7 +27,7 @@ Processo, ambiente e convenções. O que o projeto **é** está em [visao.md](vi
 
 Os docs guardam só o que o código não mostra (o porquê, as regras da casa, as decisões). Contagens, listas de arquivos, colunas e números de versão ficam no código e no `git log`. No mesmo commit da mudança:
 
-- [regras.md](regras.md) se mudou regra de negócio;
+- o arquivo da área em [regras/](regras/) (índice em [regras.md](regras.md)) se mudou regra de negócio;
 - [arquitetura.md](arquitetura.md) se mudou uma decisão de arquitetura ou a relação entre tabelas;
 - [visao.md](visao.md) se fechou ou abriu uma pendência do roadmap.
 

@@ -1,4 +1,4 @@
-// PDFs à venda na aba Compras (antes, só o e-book "A Linha da Esquerda na Umbanda"; regras em docs/regras.md, seção PDFs).
+// PDFs à venda na aba Compras (antes, só o e-book "A Linha da Esquerda na Umbanda"; regras em docs/regras/compras.md, seção PDFs).
 // Título, descrição e valor de cada PDF ficam no banco (o root cadastra); o servidor cobra o valor de lá, nunca do navegador.
 
 // O PDF guardado no banco vai em pedaços (o pedido à Vercel tem limite de 4,5 MB e o base64 cresce um terço).

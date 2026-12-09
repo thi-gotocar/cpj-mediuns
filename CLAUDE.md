@@ -12,7 +12,7 @@ Leia o doc certo antes de mexer na área:
 |---|---|
 | [docs/como-trabalhamos.md](docs/como-trabalhamos.md) | Git, deploy, fluxo de entrega, testes, convenções de código e de migração |
 | [docs/arquitetura.md](docs/arquitetura.md) | Stack, as funções de `api/`, estrutura de pastas, fluxo de dados, modelo de dados |
-| [docs/regras.md](docs/regras.md) | Regras de negócio: pessoas, presença, sorteio, escala, Gira, Perfil; jornada e diagramas de estado |
+| [docs/regras.md](docs/regras.md) | Índice das regras de negócio; cada área tem o seu arquivo em `docs/regras/`. Leia só o da área, não todos |
 | [docs/casa-nova.md](docs/casa-nova.md) | Abrir o app para outro terreiro (banco e projeto novos) |
 | [docs/visao.md](docs/visao.md) | Para quem é, intenção, roadmap/pendências e histórico de versões |
 
@@ -32,5 +32,5 @@ Pasta de trabalho: `C:\Users\Thi\Documents\sort-mediuns` (Windows). **`npm test`
 
 ## Manter os docs vivos
 
-- No mesmo commit da mudança, atualizar o doc da área: regra de negócio → `regras.md`; decisão de arquitetura → `arquitetura.md`; pendência aberta/fechada → `visao.md`.
+- No mesmo commit da mudança, atualizar o doc da área: regra de negócio → o arquivo da área em `docs/regras/`; decisão de arquitetura → `arquitetura.md`; pendência aberta/fechada → `visao.md`.
 - Docs guardam só o que o código não mostra. Não escrever contagens, listas de arquivos, colunas ou números de versão — isso está no código e no `git log`.
