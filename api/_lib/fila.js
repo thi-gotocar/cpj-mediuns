@@ -1,9 +1,10 @@
 // Fila digital de senhas da gira. Rotas em api/giras/[data].
-// Pegar senha não exige login: vale só para a gira de hoje, com a fila aberta e o celular no terreiro (localização).
+// Pegar senha não exige login: vale só para a gira de hoje, com a fila aberta e o celular no terreiro, provado pela
+// localização ou pelo código do QR do dia, conforme o modo da gira (giras.fila_modo, v234).
 // O celular guarda um token próprio (cabeçalho X-Fila-Token) e o banco só o hash: é por ele que a pessoa vê a própria senha.
 // Quem está logado pega do mesmo jeito e a senha fica ligada ao cadastro também.
 // Controlam a fila (painel, balcão, chamar): quem edita a Gira, o root e a pessoa com a função Senha (no cadastro ou no dia).
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { HttpError, validarId, hojeBR } from './http.js';
 import { db } from './db.js';
 import { exigir, exigirComLeitura, autorDe } from './sessao.js';
@@ -11,10 +12,24 @@ import { limitarPorIp } from './senhas.js';
 import { pode } from '../../shared/permissoes.js';
 import { noTerreiro, MSG_SEM_LOCAL } from '../../shared/amaci.js';
 import { definirConfig, temLocal } from '../../shared/config.js';
-import { TIPO_KEYS, FILAS_CHAMADA, STATUS_MARCAR, LIMITE_MAX, CHAMAR_MAX } from '../../shared/fila.js';
+import { TIPO_KEYS, FILAS_CHAMADA, STATUS_MARCAR, LIMITE_MAX, CHAMAR_MAX, MODOS_FILA } from '../../shared/fila.js';
 
 export const ACOES_FILA_PUBLICAS = ['filaEntrar', 'filaDesistir'];
-export const ACOES_FILA_PAINEL = ['filaChamar', 'filaMarcar', 'filaConfig', 'filaBalcao'];
+export const ACOES_FILA_PAINEL = ['filaChamar', 'filaMarcar', 'filaConfig', 'filaBalcao', 'filaNovoQr'];
+
+// QR do dia (v234): o código vai no QR (/fila?c=…) e é um HMAC da data e da versão do QR com o segredo das sessões;
+// nada fica guardado. Gerar QR novo sobe a versão e o código que vazou para de valer. A chave da TV e do cartaz
+// (?lista=filaQr&k=…) é outro HMAC, só da data: sem ela não se lê o código do dia de casa.
+const hmac = async (txt, n) => createHmac('sha256', await db.segredo()).update(txt).digest('base64url').slice(0, n);
+const codigoQr = (data, versao) => hmac(`fila-qr:${data}:${versao}`, 10);
+const chaveTv = (data) => hmac(`fila-tv:${data}`, 24);
+function igual(a, b) {
+  const x = Buffer.from(String(a ?? ''));
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+// DDD + número (10 ou 11 dígitos; aceita +55), como fila_tel no banco.
+const temDdd = (tel) => [10, 11].includes((/^55\d{10,11}$/.test(tel) ? tel.slice(2) : tel).length);
 
 const TOKEN = /^[A-Za-z0-9-]{20,80}$/;
 function aparelhoDe(req) {
@@ -86,17 +101,46 @@ export async function acaoFilaPublica(req, data, b) {
   const tipo = validarTipo(b.tipo);
   const nome = validarNome(b.nome || eu?.nome);
   const telefone = validarTelefone(b.telefone);
+  // Com o código do QR, o telefone é obrigatório: é por ele que a senha se liga ao cadastro feito depois.
+  const via = b.codigo == null || b.codigo === '' ? 'local' : 'qr';
+  if (via === 'qr' && !temDdd(telefone)) throw new HttpError(400, 'Informe o seu telefone, com DDD.');
   // Pegar para outra pessoa: só quem é da corrente, e o telefone dela é obrigatório (é por ele que ela vê a senha ao
   // entrar no app).
   const outra = b.outra === true;
   if (outra && !autor?.startsWith('p:')) throw new HttpError(403, 'Só quem é da corrente pega senha para outra pessoa.');
   if (outra && telefone.length < 10) throw new HttpError(400, 'Informe o telefone da pessoa, com DDD.');
-  definirConfig(await db.rpc('config_casa'));
-  if (!temLocal()) throw new HttpError(409, MSG_SEM_LOCAL);
-  if (!noTerreiro(Number(b.lat), Number(b.lon), Number(b.prec))) throw new HttpError(403, 'Você precisa estar no terreiro para pegar a senha. Se não der, peça no balcão.');
+  // O modo é conferido de novo em fila_entrar, com a gira travada.
+  const [cfg, info] = await db.lote([{ funcao: 'config_casa' }, { funcao: 'fila_qr_info', p: { data } }]);
+  if (!info) throw new HttpError(404, 'Hoje não tem gira cadastrada.');
+  if (via === 'qr') {
+    if (info.modo === 'local') throw new HttpError(409, 'Hoje a senha não é pelo QR: permita a localização e tente de novo.');
+    if (!igual(b.codigo, await codigoQr(data, info.versao))) throw new HttpError(403, 'Este QR não vale mais. Leia o QR que está no terreiro ou peça a senha no balcão.');
+  } else {
+    if (info.modo === 'qr') throw new HttpError(409, 'Hoje a senha é pelo QR que está no terreiro. Leia o QR de novo.');
+    definirConfig(cfg);
+    if (!temLocal()) throw new HttpError(409, MSG_SEM_LOCAL);
+    if (!noTerreiro(Number(b.lat), Number(b.lon), Number(b.prec))) throw new HttpError(403, 'Você precisa estar no terreiro para pegar a senha. Se não der, peça no balcão.');
+  }
   // Todos no Wi-Fi da casa saem pelo mesmo IP: o limite é largo, só para segurar robô.
   await limitarPorIp(req, 'fila', 150, 60, 'Muitas senhas pedidas desta rede. Peça a sua no balcão.');
-  return db.rpc('fila_entrar', { data, tipo, nome, telefone, autor, aparelho, balcao: false, outra });
+  return db.rpc('fila_entrar', { data, tipo, nome, telefone, autor, aparelho, balcao: false, outra, via });
+}
+
+// GET ?lista=filaQr&k=… — o código do QR do dia para a TV e o cartaz abertos pelo painel (sem login; a chave do link
+// é que libera). No modo localização, sem código.
+export async function filaQr(req, res, data) {
+  res.setHeader('Cache-Control', 'private, no-store');
+  if (!igual(req.query.k, await chaveTv(data))) throw new HttpError(404, 'Link inválido. Abra a tela de TV ou o cartaz pelo painel da fila.');
+  const info = await db.rpc('fila_qr_info', { data });
+  return { modo: info?.modo || 'local', codigo: info && info.modo !== 'local' ? await codigoQr(data, info.versao) : null };
+}
+
+// Resposta do painel: troca a versão do QR pela chave da TV e, fora do modo localização, o código do dia.
+async function comQr(r, data) {
+  if (!r || typeof r !== 'object') return r;
+  const { qrVersao, ...resto } = r;
+  if (!resto.existe) return resto;
+  return { ...resto, qr: { chave: await chaveTv(data), codigo: resto.modo === 'local' ? null : await codigoQr(data, qrVersao ?? 0) } };
 }
 
 // Quem controla a fila. A função Senha vale pelo cadastro ou pela troca do dia (sen) nesta gira.
@@ -116,11 +160,16 @@ export async function exigirOperador(req, data) {
 
 export const filaPainel = async (req, data) => {
   await exigirOperador(req, data);
-  return db.rpc('fila_painel', { data });
+  return comQr(await db.rpc('fila_painel', { data }), data);
 };
 
 export async function acaoFilaPainel(req, data, b) {
   await exigirOperador(req, data);
+  return comQr(await acaoPainel(data, b), data);
+}
+
+async function acaoPainel(data, b) {
+  if (b.acao === 'filaNovoQr') return db.rpc('fila_qr_novo', { data });
   if (b.acao === 'filaChamar') {
     if (!FILAS_CHAMADA.includes(b.fila)) throw new HttpError(400, 'Fila inválida.');
     const quantidade = b.quantidade == null ? 1 : Number(b.quantidade);
@@ -143,6 +192,11 @@ export async function acaoFilaPainel(req, data, b) {
     if ('manual' in b) {
       if (typeof b.manual !== 'boolean') throw new HttpError(400, 'Opção inválida.');
       p.manual = b.manual;
+    }
+    // Como o celular prova que está no terreiro: localização, QR do dia ou os dois (v234).
+    if ('modo' in b) {
+      if (!MODOS_FILA.includes(b.modo)) throw new HttpError(400, 'Modo da fila inválido.');
+      p.modo = b.modo;
     }
     if ('limite' in b) {
       const n = b.limite === null || b.limite === '' ? null : Number(b.limite);

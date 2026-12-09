@@ -17,6 +17,9 @@ export const STATUS_MARCAR = ['chamada', 'ausente', 'aguardando', 'cancelada', '
 // P01, A12, PS03
 export const rotuloSenha = (tipo, numero) => `${tipoFila(tipo)?.prefixo || ''}${String(numero).padStart(2, '0')}`;
 
+// Como o celular prova que está no terreiro para pegar senha (v234): a localização, o QR do dia ou qualquer um dos dois.
+export const MODOS_FILA = ['local', 'qr', 'ambos'];
+
 export const LIMITE_MAX = 1000;
 // Chamar várias de uma vez (botão Chamar próximas 10): o servidor aceita até 20.
 export const CHAMAR_LOTE = 10;

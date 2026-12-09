@@ -8403,4 +8403,168 @@ export const MIGRACOES = [
      return ebook_admin() || jsonb_build_object('id', v_id);
    end;
    $$`,
+  // ================================================== v234: fila — senha pelo QR do dia, sem localização
+  // fila_modo diz como o celular prova que está no terreiro: 'local' (a localização, como antes), 'qr' (o código do QR
+  // do dia, conferido em api/_lib/fila.js, com telefone obrigatório) ou 'ambos'. O código é um HMAC da data e de
+  // fila_qr_versao: Gerar QR novo sobe a versão e o QR que vazou para de valer. fila_entrar recebe 'via' e confere o
+  // modo de novo (a rota leu o modo antes, fora da trava). Um telefone tem uma senha aguardando por vez (fora o balcão).
+  // A senha pega sem login (não a do balcão) passa a se ligar ao cadastro pelo telefone, como a de para_outra: quem
+  // pegou pelo QR e depois entra no app com o mesmo celular no cadastro vê a senha (minha.quem = 'peloTelefone').
+  // fila_json, fila_painel, fila_config, fila_entrar e fila_desistir redefinidas aqui; só a última vale.
+  `alter table giras add column if not exists fila_modo text not null default 'local'`,
+  `alter table giras drop constraint if exists giras_fila_modo_check`,
+  `alter table giras add constraint giras_fila_modo_check check (fila_modo in ('local', 'qr', 'ambos'))`,
+  `alter table giras add column if not exists fila_qr_versao integer not null default 0`,
+  `alter table fila_senhas add column if not exists via_qr boolean not null default false`,
+  // A senha que se liga a um cadastro pelo telefone: a pega para outra pessoa e a pega sem login (fora do balcão).
+  `create or replace function fila_liga_tel(v_tel text, v_telefone text, v_para_outra boolean, v_balcao boolean, v_autor text)
+   returns boolean language sql immutable as $$
+     select v_tel is not null and (v_para_outra or (not v_balcao and v_autor is null)) and fila_tel(v_telefone) = v_tel
+   $$`,
+  `create or replace function fila_json(v_data date, v_aparelho text, v_autor text)
+   returns jsonb language sql stable as $$
+     with g as (select data, fila_aberta, fila_limite, fila_manual, fila_modo, encerrada from giras where data = v_data),
+     s as (select * from fila_senhas where gira_data = v_data),
+     t as (select fila_tel_autor(v_autor) as tel),
+     minha as (
+       select s.*, ((v_aparelho is not null and s.aparelho = v_aparelho) or (v_autor is not null and s.autor = v_autor)) as meu
+         from s, t
+        where s.status <> 'cancelada'
+          and ((v_aparelho is not null and s.aparelho = v_aparelho) or (v_autor is not null and s.autor = v_autor)
+               or fila_liga_tel(t.tel, s.telefone, s.para_outra, s.balcao, s.autor))
+        order by s.criada_em desc limit 1
+     )
+     select case when not exists (select 1 from g) then jsonb_build_object('existe', false) else jsonb_build_object(
+       'existe', true,
+       'aberta', (select fila_aberta and not encerrada from g),
+       'encerrada', (select encerrada from g),
+       'limite', (select fila_limite from g),
+       'manual', (select fila_manual from g),
+       'modo', (select fila_modo from g),
+       'emitidas', jsonb_build_object(
+         'preferencial', (select count(*) from s where tipo = 'preferencial' and status <> 'cancelada'),
+         'atendimento', (select count(*) from s where tipo = 'atendimento' and status <> 'cancelada'),
+         'passe', (select count(*) from s where tipo = 'passe' and status <> 'cancelada')),
+       'aguardando', jsonb_build_object(
+         'preferencial', (select count(*) from s where tipo = 'preferencial' and status = 'aguardando'),
+         'atendimento', (select count(*) from s where tipo = 'atendimento' and status = 'aguardando'),
+         'passe', (select count(*) from s where tipo = 'passe' and status = 'aguardando')),
+       'atendimentoLotado', coalesce((select g.fila_limite is not null
+           and (select count(*) from s where tipo = 'atendimento' and status <> 'cancelada') >= g.fila_limite from g), false),
+       'chamadas', coalesce((select jsonb_agg(jsonb_build_object('tipo', c.tipo, 'numero', c.numero, 'nome', c.nome, 'chamadaEm', c.chamada_em) order by c.chamada_em desc)
+           from (select * from s where status = 'chamada' order by chamada_em desc limit 10) c), '[]'::jsonb),
+       'minha', (select jsonb_build_object('id', m.id, 'tipo', m.tipo, 'numero', m.numero, 'nome', m.nome, 'status', m.status,
+                   'chamadaEm', m.chamada_em,
+                   'quem', case when not m.meu and m.para_outra then 'porOutro' when not m.meu then 'peloTelefone'
+                                when m.para_outra then 'paraOutra' end,
+                   'aFrente', case when m.status <> 'aguardando' then null
+                                   when m.tipo = 'atendimento' then (select count(*) from s where status = 'aguardando'
+                                      and (tipo = 'preferencial' or (tipo = 'atendimento' and numero < m.numero)))
+                                   else (select count(*) from s where status = 'aguardando' and tipo = m.tipo and numero < m.numero) end)
+                   from minha m)
+     ) end
+   $$`,
+  // qrVersao vai só para quem controla a fila: a rota troca por { qr: { codigo, chave } } (api/_lib/fila.js).
+  `create or replace function fila_painel(p jsonb)
+   returns jsonb language sql stable as $$
+     select fila_json((p ->> 'data')::date, null, null)
+       || jsonb_build_object('qrVersao', (select fila_qr_versao from giras where data = (p ->> 'data')::date))
+       || jsonb_build_object('senhas', coalesce((
+       select jsonb_agg(jsonb_build_object('id', s.id, 'tipo', s.tipo, 'numero', s.numero, 'nome', s.nome, 'telefone', s.telefone,
+                                           'balcao', s.balcao, 'logado', s.autor is not null, 'qr', s.via_qr, 'status', s.status,
+                                           'criadaEm', s.criada_em, 'chamadaEm', s.chamada_em) order by s.criada_em)
+         from fila_senhas s where s.gira_data = (p ->> 'data')::date), '[]'::jsonb))
+   $$`,
+  `create or replace function fila_config(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_data date := (p ->> 'data')::date;
+   begin
+     update giras
+        set fila_aberta = case when p ? 'aberta' then (p ->> 'aberta')::boolean else fila_aberta end,
+            fila_limite = case when p ? 'limite' then (p ->> 'limite')::integer else fila_limite end,
+            fila_manual = case when p ? 'manual' then (p ->> 'manual')::boolean else fila_manual end,
+            fila_modo = case when p ? 'modo' then p ->> 'modo' else fila_modo end
+      where data = v_data;
+     if not found then raise exception using errcode = 'SM404', message = 'Esta gira ainda não foi criada.'; end if;
+     return fila_painel(jsonb_build_object('data', v_data));
+   end;
+   $$`,
+  // O que a rota precisa para conferir o código do QR (leitura, vai no lote com a config da casa).
+  `create or replace function fila_qr_info(p jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object('modo', fila_modo, 'versao', fila_qr_versao) from giras where data = (p ->> 'data')::date
+   $$`,
+  `create or replace function fila_qr_novo(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_data date := (p ->> 'data')::date;
+   begin
+     update giras set fila_qr_versao = fila_qr_versao + 1 where data = v_data;
+     if not found then raise exception using errcode = 'SM404', message = 'Esta gira ainda não foi criada.'; end if;
+     return fila_painel(jsonb_build_object('data', v_data));
+   end;
+   $$`,
+  `create or replace function fila_entrar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v_data date := (p ->> 'data')::date;
+     v_tipo text := p ->> 'tipo';
+     v_balcao boolean := coalesce((p ->> 'balcao')::boolean, false);
+     v_aparelho text := nullif(p ->> 'aparelho', '');
+     v_autor text := nullif(p ->> 'autor', '');
+     v_outra boolean := coalesce((p ->> 'outra')::boolean, false) and not coalesce((p ->> 'balcao')::boolean, false);
+     v_via text := coalesce(nullif(p ->> 'via', ''), 'local');
+     v_tel text := fila_tel_autor(nullif(p ->> 'autor', ''));
+     v_telnovo text := fila_tel(p ->> 'telefone');
+     g giras;
+   begin
+     select * into g from giras where data = v_data for update;
+     if not found then raise exception using errcode = 'SM404', message = 'Hoje não tem gira cadastrada.'; end if;
+     if g.encerrada then raise exception using errcode = 'SM409', message = 'A gira já foi encerrada.'; end if;
+     if not v_balcao then
+       if not g.fila_aberta then raise exception using errcode = 'SM409', message = 'A fila ainda não está aberta.'; end if;
+       if g.fila_manual then raise exception using errcode = 'SM409', message = 'Hoje as senhas são só no balcão. Peça a sua a quem está cuidando da fila.'; end if;
+       if g.fila_modo = 'local' and v_via = 'qr' then
+         raise exception using errcode = 'SM409', message = 'Hoje a senha não é pelo QR: permita a localização e tente de novo.';
+       end if;
+       if g.fila_modo = 'qr' and v_via <> 'qr' then
+         raise exception using errcode = 'SM409', message = 'Hoje a senha é pelo QR que está no terreiro. Leia o QR de novo.';
+       end if;
+       if exists (select 1 from fila_senhas where gira_data = v_data and status in ('aguardando', 'ausente')
+                    and ((v_aparelho is not null and aparelho = v_aparelho) or (v_autor is not null and autor = v_autor)
+                         or fila_liga_tel(v_tel, telefone, para_outra, balcao, autor))) then
+         return fila_json(v_data, v_aparelho, v_autor);
+       end if;
+       if v_telnovo is not null and exists (select 1 from fila_senhas where gira_data = v_data and status in ('aguardando', 'ausente')
+                                              and fila_tel(telefone) = v_telnovo) then
+         raise exception using errcode = 'SM409', message = 'Já tem uma senha aguardando com este telefone. Se for engano, procure quem está cuidando da fila.';
+       end if;
+     end if;
+     if v_tipo = 'atendimento' and g.fila_limite is not null
+        and (select count(*) from fila_senhas where gira_data = v_data and tipo = 'atendimento' and status <> 'cancelada') >= g.fila_limite then
+       raise exception using errcode = 'SM409', message = 'As senhas de atendimento acabaram. Pegue uma senha de passe.';
+     end if;
+     insert into fila_senhas (gira_data, tipo, numero, nome, telefone, autor, aparelho, balcao, para_outra, via_qr)
+     values (v_data, v_tipo,
+             coalesce((select max(numero) from fila_senhas where gira_data = v_data and tipo = v_tipo), 0) + 1,
+             btrim(p ->> 'nome'), btrim(coalesce(p ->> 'telefone', '')), v_autor, v_aparelho, v_balcao, v_outra,
+             v_via = 'qr' and not v_balcao);
+     if v_balcao then return fila_painel(jsonb_build_object('data', v_data)); end if;
+     return fila_json(v_data, v_aparelho, v_autor);
+   end;
+   $$`,
+  `create or replace function fila_desistir(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v_data date := (p ->> 'data')::date;
+     v_aparelho text := nullif(p ->> 'aparelho', '');
+     v_autor text := nullif(p ->> 'autor', '');
+     v_tel text := fila_tel_autor(nullif(p ->> 'autor', ''));
+   begin
+     update fila_senhas set status = 'cancelada', mudou_em = now()
+      where gira_data = v_data and status in ('aguardando', 'ausente')
+        and ((v_aparelho is not null and aparelho = v_aparelho) or (v_autor is not null and autor = v_autor)
+             or fila_liga_tel(v_tel, telefone, para_outra, balcao, autor));
+     return fila_json(v_data, v_aparelho, v_autor);
+   end;
+   $$`,
 ];

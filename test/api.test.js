@@ -3839,6 +3839,77 @@ test('v194: senha pega para outra pessoa: telefone obrigatório e a pessoa vê a
   await api('DELETE', '/api/pessoas/' + lurdes.id, ADMIN);
 });
 
+test('v234: senha pelo QR do dia — sem localização, telefone obrigatório, QR novo invalida o antigo e a senha se liga ao cadastro', async () => {
+  const { hojeBR } = await import('../api/_lib/http.js');
+  const g = '/api/giras/' + hojeBR();
+  const cel = async (aparelho, corpo, auth) => {
+    const r = await fetch(base + g + (corpo ? '' : '?lista=fila'), { method: corpo ? 'POST' : 'GET',
+      headers: { 'X-Fila-Token': aparelho, ...(auth ? { Authorization: 'Bearer ' + auth } : {}), ...(corpo ? { 'Content-Type': 'application/json' } : {}) },
+      body: corpo ? JSON.stringify(corpo) : undefined });
+    return { status: r.status, json: await r.json().catch(() => null) };
+  };
+  const [A1, A2, A3, A4] = ['aparelho-qr-um-0000000000001', 'aparelho-qr-dois-00000000002', 'aparelho-qr-tres-00000000003', 'aparelho-qr-quatro-000000004'];
+  await api('POST', '/api/pessoas', ADMIN, { nome: 'Fila Pelo QR', funcao: 'cambone' });
+  const p = (await api('GET', '/api/pessoas', ADMIN)).json.find((x) => x.nome === 'Fila Pelo QR');
+  await api('POST', '/api/auth/perfil', ADMIN, { pessoaId: p.id, info: { celular: '(21) 99876-5432' } });
+  await api('DELETE', g, ADMIN);
+  await api('PUT', g, ADMIN, { titulo: 'Gira do QR' });
+  await api('POST', g, ADMIN, { acao: 'filaConfig', aberta: true });
+
+  // Modo localização (o padrão): o painel dá a chave da TV, sem código; pedido com código é recusado.
+  let painel = (await api('GET', g + '?lista=filaPainel', ADMIN)).json;
+  assert.equal(painel.modo, 'local');
+  assert.equal(painel.qr.codigo, null);
+  assert.ok(painel.qr.chave);
+  assert.equal(painel.qrVersao, undefined, 'a versão do QR não sai do servidor');
+  const pedido = { acao: 'filaEntrar', tipo: 'atendimento', nome: 'Visitante QR', telefone: '(21) 99876-5432' };
+  assert.equal((await cel(A1, { ...pedido, codigo: 'qualquer12' })).status, 409);
+
+  // Modo QR.
+  assert.equal((await api('POST', g, ADMIN, { acao: 'filaConfig', modo: 'outro' })).status, 400);
+  painel = (await api('POST', g, ADMIN, { acao: 'filaConfig', modo: 'qr' })).json;
+  const codigo = painel.qr.codigo;
+  assert.match(codigo, /^[\w-]{10}$/);
+  // A TV e o cartaz leem o código só com a chave do painel.
+  assert.equal((await fetch(base + g + '?lista=filaQr&k=errada')).status, 404);
+  assert.equal((await (await fetch(base + g + '?lista=filaQr&k=' + painel.qr.chave)).json()).codigo, codigo);
+  assert.equal((await cel(A1, { ...pedido, lat: TERREIRO.lat, lon: TERREIRO.lon })).status, 409, 'no modo QR, a localização não basta');
+  assert.equal((await cel(A1, { ...pedido, codigo: 'errado1234' })).status, 403);
+  assert.equal((await cel(A1, { ...pedido, telefone: '', codigo })).status, 400, 'telefone obrigatório');
+  assert.equal((await cel(A1, { ...pedido, telefone: '998765432', codigo })).status, 400, 'telefone sem DDD');
+  const r = await cel(A1, { ...pedido, codigo });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.minha.nome, 'Visitante QR');
+  assert.equal(r.json.modo, 'qr');
+  // Uma senha aguardando por telefone: outro celular com o mesmo número é recusado.
+  assert.equal((await cel(A2, { ...pedido, nome: 'Outro Nome', telefone: '+55 21 99876-5432', codigo })).status, 409);
+  assert.equal((await api('GET', g + '?lista=filaPainel', ADMIN)).json.senhas[0].qr, true);
+
+  // A pessoa entra no app (outro aparelho) com esse celular no cadastro: vê a senha e pedir de novo devolve a mesma.
+  const tok = await tokenCorrente('Fila Pelo QR');
+  const v = (await cel(A3, null, tok)).json;
+  assert.equal(v.minha?.numero, r.json.minha.numero);
+  assert.equal(v.minha.quem, 'peloTelefone');
+  assert.equal((await cel(A3, { ...pedido, codigo }, tok)).json.minha.numero, r.json.minha.numero);
+
+  // Gerar QR novo (só quem controla a fila): o código antigo para de valer.
+  assert.equal((await api('POST', g, tok, { acao: 'filaNovoQr' })).status, 403);
+  const novo = (await api('POST', g, ADMIN, { acao: 'filaNovoQr' })).json.qr.codigo;
+  assert.notEqual(novo, codigo);
+  assert.equal((await cel(A4, { ...pedido, telefone: '21911112222', codigo })).status, 403);
+  assert.equal((await cel(A4, { ...pedido, telefone: '21911112222', codigo: novo })).status, 200);
+
+  // Os dois: vale o QR ou a localização.
+  await api('POST', g, ADMIN, { acao: 'filaConfig', modo: 'ambos' });
+  assert.equal((await cel(A2, { ...pedido, tipo: 'passe', telefone: '21933334444', lat: TERREIRO.lat, lon: TERREIRO.lon })).status, 200);
+
+  // Desistir pelo app libera a senha pega pelo QR.
+  assert.equal((await cel(A3, { acao: 'filaDesistir' }, tok)).json.minha, null);
+  assert.equal((await cel(A1)).json.minha, null);
+  await api('DELETE', g, ADMIN);
+  await api('DELETE', '/api/pessoas/' + p.id, ADMIN);
+});
+
 test('doação pelo bloco da fila: qualquer logado doa (sem senha, sem a aba Compras); o resto das Compras segue travado', async () => {
   const gu = (tok, b) => api('POST', '/api/oferendas', tok, { acao: 'guias', ...b });
   let G = (await gu(ADMIN, { op: 'grupo', descricao: 'Doações da fila' })).json;

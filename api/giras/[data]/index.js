@@ -17,9 +17,10 @@
 //                              numa gira que já existe, sem mexer na presença nem nos atendidos (sem gira na data, recusa) → { gira, mensagem }
 // GET    /api/giras/:data?lista=fila        resumo da fila de senhas e a própria senha (sem login; X-Fila-Token) — api/_lib/fila.js
 // GET    /api/giras/:data?lista=filaResumo  o mesmo resumo para todos (sem a própria senha), guardado 3 s pela Vercel
-// GET    /api/giras/:data?lista=filaPainel  painel de quem controla a fila (todas as senhas)
-// POST   { acao: 'filaEntrar', tipo, nome, telefone, lat, lon } | { acao: 'filaDesistir' }  (sem login)
-//        { acao: 'filaChamar', fila, quantidade?, tipo? } | { acao: 'filaMarcar', id, status } | { acao: 'filaConfig', aberta?, limite?, manual? } | { acao: 'filaBalcao', tipo, nome, telefone }
+// GET    /api/giras/:data?lista=filaPainel  painel de quem controla a fila (todas as senhas, a chave da TV e o código do QR)
+// GET    /api/giras/:data?lista=filaQr&k=   o código do QR do dia para a TV e o cartaz (sem login; k = chave do painel)
+// POST   { acao: 'filaEntrar', tipo, nome, telefone, lat, lon } ou { …, codigo } (QR do dia) | { acao: 'filaDesistir' }  (sem login)
+//        { acao: 'filaChamar', fila, quantidade?, tipo? } | { acao: 'filaMarcar', id, status } | { acao: 'filaConfig', aberta?, limite?, manual?, modo? } | { acao: 'filaBalcao', tipo, nome, telefone } | { acao: 'filaNovoQr' }
 // DELETE /api/giras/:data
 import { rota, corpo, validarData, validarId, HttpError, MSG_ENCERRADA, hojeBR } from '../../_lib/http.js';
 import { exigir, exigirComLeitura } from '../../_lib/sessao.js';
@@ -27,7 +28,7 @@ import { pode } from '../../../shared/permissoes.js';
 import { ocultarSorteio } from '../../_lib/escala.js';
 import { configCasa, definirConfig } from '../../../shared/config.js';
 import { db } from '../../_lib/db.js';
-import { ACOES_FILA_PUBLICAS, ACOES_FILA_PAINEL, filaPublica, filaResumo, acaoFilaPublica, filaPainel, acaoFilaPainel } from '../../_lib/fila.js';
+import { ACOES_FILA_PUBLICAS, ACOES_FILA_PAINEL, filaPublica, filaResumo, filaQr, acaoFilaPublica, filaPainel, acaoFilaPainel } from '../../_lib/fila.js';
 import { giraVazia, STATUS_KEYS, turmasLimpeza, ORIXAS, encerrar, reabrir, sortear, remanejar, pendentesDaGira, desfazerAuto, podeDeclararAusencia, podeEscolherEntidade, linhasParaEscolher, definirApelidosEntidade } from '../../../shared/regras.js';
 
 function validarDuplas(lista, nome) {
@@ -221,6 +222,7 @@ export default rota({
     if (req.query.lista === 'fila') return filaPublica(req, validarData(req.query.data));
     if (req.query.lista === 'filaResumo') return filaResumo(res, validarData(req.query.data));
     if (req.query.lista === 'filaPainel') return filaPainel(req, validarData(req.query.data));
+    if (req.query.lista === 'filaQr') return filaQr(req, res, validarData(req.query.data));
     // Sessão e gira numa ida só ao banco (a data é conferida depois do token, como antes: sem login, 401).
     let data;
     const [eu, gira] = await exigirComLeitura(req, 'giras:ler', () => [{ funcao: 'gira_obter', p: { data: (data = validarData(req.query.data)) } }]);
