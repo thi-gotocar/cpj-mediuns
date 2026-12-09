@@ -5,6 +5,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { MIGRACOES } from '../db/esquema.js';
+import { tirarComentariosJs } from './comentarios.js';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const IMPORT = /^\s*(?:import|export)\s+(?:[\w*{},\s$]+?\sfrom\s+)?['"]([^'"]+)['"]/gm;
@@ -67,10 +68,12 @@ export async function verificar(raiz = RAIZ) {
     erros.push(`api/ tem ${funcoesApi.length} funções (limite Vercel Hobby: ${MAX_FUNCOES_VERCEL}).`);
   }
 
+  const semComentarios = (txt) => { try { return tirarComentariosJs(txt); } catch { return txt; } };
+
   // 3. Pureza de shared/ (sem imports de api/, frontend/ ou node:*)
   const sharedFiles = await listarJs(path.join(raiz, 'shared'));
   for (const f of sharedFiles) {
-    const txt = await readFile(f, 'utf8');
+    const txt = semComentarios(await readFile(f, 'utf8'));
     for (const [, dep] of txt.matchAll(IMPORT)) {
       if (dep.startsWith('node:') || /(?:^|\/)(?:api|frontend)\//.test(dep)) {
         erros.push(`${path.relative(raiz, f)} importa "${dep}" (shared/ deve permanecer puro e isomórfico).`);
@@ -85,7 +88,7 @@ export async function verificar(raiz = RAIZ) {
       ? path.join(raiz, url.slice(1))
       : path.join(raiz, 'frontend', url.slice(1));
     let txt;
-    try { txt = await readFile(fsPath, 'utf8'); } catch { continue; }
+    try { txt = semComentarios(await readFile(fsPath, 'utf8')); } catch { continue; }
     for (const [, dep] of txt.matchAll(IMPORT)) {
       const alvo = new URL(dep, 'http://app' + url).pathname;
       if (PROIBIDOS_NO_BOOT.has(alvo)) {
