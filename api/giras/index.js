@@ -39,7 +39,7 @@
 // POST /api/giras  { acao: 'importar', pessoas, giras }  restaurar backup (dados:importar; api/_lib/importar.js) → { pessoasCriadas, pessoasNoArquivo, giras }
 //                  (o app anterior chama POST /api/importar: o vercel.json reescreve para ?acao=importar)
 import { rota, corpo, validarData, validarId, HttpError, hojeBR } from '../_lib/http.js';
-import { exigir } from '../_lib/sessao.js';
+import { exigir, exigirComLeitura } from '../_lib/sessao.js';
 import { db } from '../_lib/db.js';
 import { ocultarSorteios } from '../_lib/escala.js';
 import { acaoVideo } from '../_lib/videos.js';
@@ -84,8 +84,8 @@ function validarApelidos(lista) {
 export default rota({
   GET: async (req, res) => {
     if (req.query.lista === 'entidades') {
-      await exigir(req, 'giras:ler');
-      return db.rpc('entidades_apelidos_listar');
+      const [, dados] = await exigirComLeitura(req, 'giras:ler', () => [{ funcao: 'entidades_apelidos_listar' }]);
+      return dados;
     }
     if (req.query.lista === 'eventos') {
       const eu = await exigir(req);
@@ -95,17 +95,17 @@ export default rota({
     if (req.query.lista === 'eventos-ics') return eventosIcs(req, res);
     if (req.query.lista === 'eventoFoto') return fotoEvento(req, res);
     if (req.query.lista === 'eventosFotos') {
-      await exigir(req, 'usuarios:gerenciar');
-      return db.rpc('eventos_fotos_listar');
+      const [, dados] = await exigirComLeitura(req, 'usuarios:gerenciar', () => [{ funcao: 'eventos_fotos_listar' }]);
+      return dados;
     }
     if (req.query.lista === 'eventosTipos') {
-      await exigir(req, 'usuarios:gerenciar');
-      return db.rpc('eventos_tipos_estado');
+      const [, dados] = await exigirComLeitura(req, 'usuarios:gerenciar', () => [{ funcao: 'eventos_tipos_estado' }]);
+      return dados;
     }
     if (req.query.lista === 'videos') {
-      const eu = await exigir(req);
-      if (!pode(eu, 'videos:ver') && !(await db.rpc('videos_publicada'))) throw new HttpError(403, 'Seu perfil não tem permissão para isso.');
-      return db.rpc('videos_listar');
+      const [eu, publicada, lista] = await exigirComLeitura(req, undefined, () => [{ funcao: 'videos_publicada' }, { funcao: 'videos_listar' }]);
+      if (!pode(eu, 'videos:ver') && !publicada) throw new HttpError(403, 'Seu perfil não tem permissão para isso.');
+      return lista;
     }
     if (req.query.lista === 'oracoes') {
       return oracoes(await exigir(req));
@@ -123,22 +123,21 @@ export default rota({
     }
     // Bloco da fila na aba Geral: o interruptor "Visível para todos" (só o root lê e liga; o bloco lê pela rota da fila).
     if (req.query.lista === 'filaGeral') {
-      await exigir(req, 'usuarios:gerenciar');
-      return { ativa: await db.rpc('fila_bloco_geral') };
+      const [, ativa] = await exigirComLeitura(req, 'usuarios:gerenciar', () => [{ funcao: 'fila_bloco_geral' }]);
+      return { ativa };
     }
     if (req.query.lista === 'atrasos') return atrasos(await exigir(req), req.query.atualizar === '1');
     if (req.query.lista === 'transparencia') return transparencia(await exigir(req), req.query);
     if (req.query.lista === 'ausencias') {
-      await exigir(req, 'giras:editar');
-      return db.rpc('ausencias_previas_listar');
+      const [, dados] = await exigirComLeitura(req, 'giras:editar', () => [{ funcao: 'ausencias_previas_listar' }]);
+      return dados;
     }
     if (req.query.lista === 'fotos') {
       exigirFotosAtiva();
       return fotosEstado(await exigir(req, 'fotos:ver'));
     }
-    const eu = await exigir(req, 'giras:ler');
-    // Retrato das encerradas só com o que difere do cadastro (a lista inteira vai para o app).
-    const [pessoas, giras] = await Promise.all([db.rpc('pessoas_listar', { todas: true }), db.rpc('giras_listar')]);
+    // Sessão, pessoas e giras numa ida só ao banco; retrato das encerradas só com o que difere do cadastro.
+    const [eu, pessoas, giras] = await exigirComLeitura(req, 'giras:ler', () => [{ funcao: 'pessoas_listar', p: { todas: true } }, { funcao: 'giras_listar' }]);
     return ocultarSorteios(eu, compactarRetratos(pessoas, giras));
   },
   POST: async (req) => {

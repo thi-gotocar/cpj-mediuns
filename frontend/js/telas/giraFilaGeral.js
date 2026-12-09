@@ -10,8 +10,7 @@
 import { estado, avisar } from '../estado.js';
 import { api } from '../api.js';
 import { token, emDemo } from '../auth.js';
-import { esc, toast } from '../util.js';
-import { centavos, reais } from '/shared/ervas.js';
+import { esc, toast, centavos, reais } from '../util.js';
 import { moduloLigado } from '/shared/config.js';
 import { rotuloSenha, tipoFila, TIPOS_FILA, CHAMAR_LOTE, VALORES_DOACAO } from '/shared/fila.js';
 

@@ -84,6 +84,28 @@ export function mascaraTel(el) {
   el.value = d.length <= 2 ? `(${d}` : `(${d.slice(0, 2)}) ${resto.length > corte ? `${resto.slice(0, corte)}-${resto.slice(corte)}` : resto}`;
 }
 
+// Campo de data no celular (teclado só de números): a barra entra sozinha.
+// "3110" → "31/10" · "31102027" → "31/10/2027". Ao apagar, não põe a barra de volta.
+export function mascaraData(el, apagando) {
+  const d = el.value.replace(/\D/g, '').slice(0, 8);
+  let v = d.slice(0, 2);
+  if (d.length > 2 || (d.length === 2 && !apagando)) v += '/' + d.slice(2, 4);
+  if (d.length > 4 || (d.length === 4 && !apagando)) v += '/' + d.slice(4, 8);
+  el.value = v;
+}
+
+export const centavos = (v) => Math.round(Number(v || 0) * 100);
+export const reais = (c) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+export const corDaFaixa = (pct) => (pct >= 90 ? 'ok' : pct >= 50 ? 'medio' : 'baixo');
+
+const DESENHO_ORIXA = { oxossi: 'oxossi-2.png' };
+export const desenhoOrixa = (k) => `/img/amaci/${DESENHO_ORIXA[k] || k + '.png'}`;
+export function urlFotoEvento(ref, v) {
+  const id = encodeURIComponent(ref.slice(2));
+  return ref.startsWith('o:') ? desenhoOrixa(ref.slice(2))
+    : ref.startsWith('g:') ? `/api/oferendas?lista=guiaFoto&id=${id}&v=${v}` : `/api/giras?lista=eventoFoto&id=${id}`;
+}
+
 // Iniciais do nome (até duas), para o lugar da foto de quem ainda não tem.
 // Para busca: minúsculas e sem acento.
 export const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -96,13 +118,15 @@ const valorPadrao = (el) => (el.tagName === 'SELECT' ? ([...el.options].find((o)
 // Redesenhar troca o HTML inteiro: as imagens seriam recriadas (piscam e decodificam de novo) e os carrosséis voltariam
 // para o começo. Guarda as <img> já carregadas (pelo src) e a rolagem lateral dos carrosséis, e devolve depois.
 const CARROSSEIS = '.di-gal-l, .gi-car, .matrix';
+const ROLAGENS_V = ['.evs-lista', '[data-rolar]'];
 export function guardarTela(main) {
   const imgs = new Map();
   main.querySelectorAll('img[src]').forEach((i) => { if (i.complete) { const k = i.getAttribute('src'); imgs.set(k, [...(imgs.get(k) || []), i]); } });
   const rolagem = [...main.querySelectorAll(CARROSSEIS)].map((el) => el.scrollLeft);
-  return { imgs, rolagem };
+  const rolagemV = ROLAGENS_V.map((s) => [...main.querySelectorAll(s)].map((el) => el.scrollTop));
+  return { imgs, rolagem, rolagemV };
 }
-export function devolverTela(main, { imgs, rolagem }) {
+export function devolverTela(main, { imgs, rolagem, rolagemV }) {
   if (imgs.size) {
     main.querySelectorAll('img[src]').forEach((nova) => {
       const velha = imgs.get(nova.getAttribute('src'))?.shift();
@@ -114,6 +138,10 @@ export function devolverTela(main, { imgs, rolagem }) {
   }
   const els = main.querySelectorAll(CARROSSEIS);
   if (els.length === rolagem.length) els.forEach((el, i) => { if (rolagem[i]) el.scrollLeft = rolagem[i]; });
+  ROLAGENS_V.forEach((s, j) => {
+    const elsV = main.querySelectorAll(s);
+    if (elsV.length === rolagemV[j].length) elsV.forEach((el, i) => { if (rolagemV[j][i]) el.scrollTop = rolagemV[j][i]; });
+  });
 }
 
 export function guardarRascunhos(main) {

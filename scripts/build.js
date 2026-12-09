@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { tirarComentariosJs, tirarComentariosCss } from './comentarios.js';
+import { tirarComentariosJs, tirarComentariosCss, minificarCss } from './comentarios.js';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(RAIZ, 'dist');
@@ -18,9 +18,13 @@ const SCRIPT_MAIN = `<script type="module" src="${MAIN}"></script>`;
 // Só imports estáticos: as abas sob demanda usam import() e ficam de fora do pré-carregamento.
 const IMPORT = /^\s*(?:import|export)\s+(?:[\w*{},\s$]+?\sfrom\s+)?['"]([^'"]+)['"]/gm;
 
-// Imagens de uma aba só (pontos riscados do Amaci, fundos do Oráculo): o service worker não baixa na instalação, guarda
-// na primeira vez que a aba as mostra (quem nunca abre a aba não gasta dados com elas).
-const AO_USAR = /^\/img\/(amaci\/|oraculo-)/;
+// Arquivos essenciais da abertura (baixados na instalação do service worker); o resto (abas sob demanda, demo,
+// geradores de imagem, pontos riscados do Amaci, fundos do Oráculo, /fila) entra no cache na primeira vez que é usado.
+const ESSENCIAIS = new Set([
+  '/', '/manifest.webmanifest', '/css/fontes.css', '/css/estilo.css', '/js/atualizacao.js',
+  '/favicon.png', '/apple-touch-icon.png', '/icon-192.png', '/img/casa.svg', '/img/terreiro.png',
+]);
+const ehEssencial = (u, modulosSet) => ESSENCIAIS.has(u) || modulosSet.has(u) || u.startsWith('/fonts/');
 
 const arquivo = (url) => path.join(DIST, ...url.split('/'));
 
@@ -53,7 +57,7 @@ async function limpar(url) {
   const original = await readFile(arquivo(url), 'utf8');
   const js = url.endsWith('.js');
   try {
-    await writeFile(arquivo(url), js ? tirarComentariosJs(original) : tirarComentariosCss(original));
+    await writeFile(arquivo(url), js ? tirarComentariosJs(original) : minificarCss(tirarComentariosCss(original)));
     if (js) await promisify(execFile)(process.execPath, ['--check', arquivo(url)]);
   } catch (e) {
     await writeFile(arquivo(url), original);
@@ -93,7 +97,8 @@ for (const u of urls) {
   arquivos[u === '/index.html' ? '/' : u] = createHash('sha256').update(conteudo).digest('hex').slice(0, 16);
 }
 const modelo = await readFile(path.join(RAIZ, 'scripts', 'sw-modelo.js'), 'utf8');
-const aoUsar = Object.keys(arquivos).filter((u) => AO_USAR.test(u));
+const modulosSet = new Set(modulos);
+const aoUsar = Object.keys(arquivos).filter((u) => !ehEssencial(u, modulosSet));
 await writeFile(path.join(DIST, 'sw.js'), modelo.replace('__VERSAO__', hash.digest('hex').slice(0, 16)).replace('__ARQUIVOS__', JSON.stringify(arquivos))
   .replace('__AO_USAR__', JSON.stringify(aoUsar)));
 

@@ -17,7 +17,7 @@
 //                      { acao: 'modulos', senha, desligados: [chave] }  Módulos que a casa não usa (shared/permissoes.js MODULOS) → config completa
 //                      { acao: 'regras', regras }              Regras da casa (shared/config.js REGRAS_PADRAO) → config completa
 import { rota, corpo, validarId, HttpError } from '../_lib/http.js';
-import { exigir } from '../_lib/sessao.js';
+import { exigir, exigirComLeitura } from '../_lib/sessao.js';
 import { db } from '../_lib/db.js';
 import { gerarHash, iguaisSeguro, limitarPorIp, SENHA_MINIMA } from '../_lib/senhas.js';
 import { papelValido } from '../_lib/perfis.js';
@@ -98,16 +98,27 @@ async function acaoPerfil(b) {
 
 export default rota({
   GET: async (req) => {
-    const eu = await exigir(req, 'usuarios:gerenciar');
-    if (req.query.lista === 'whatsapp') return respostaWhatsapp(casaDe(eu));
+    if (req.query.lista === 'whatsapp') return respostaWhatsapp(casaDe(await exigir(req, 'usuarios:gerenciar')));
     if (req.query.lista === 'tudo') {
-      const [usuarios, perfis, senhas] = await Promise.all([db.rpc('usuarios_listar'), db.rpc('perfis_config'), db.rpc('senhas_listar')]);
+      const [, usuarios, perfis, senhas] = await exigirComLeitura(req, 'usuarios:gerenciar', () => [
+        { funcao: 'usuarios_listar' }, { funcao: 'perfis_config' }, { funcao: 'senhas_listar' },
+      ]);
       return { usuarios: semVersao(usuarios), perfis, senhas };
     }
-    if (req.query.lista === 'visitas') return db.rpc('visitas_listar');
-    if (req.query.lista === 'perfis') return db.rpc('perfis_config');
-    if (req.query.lista === 'senhas') return db.rpc('senhas_listar');
-    return semVersao(await db.rpc('usuarios_listar'));
+    if (req.query.lista === 'visitas') {
+      const [, dados] = await exigirComLeitura(req, 'usuarios:gerenciar', () => [{ funcao: 'visitas_listar' }]);
+      return dados;
+    }
+    if (req.query.lista === 'perfis') {
+      const [, dados] = await exigirComLeitura(req, 'usuarios:gerenciar', () => [{ funcao: 'perfis_config' }]);
+      return dados;
+    }
+    if (req.query.lista === 'senhas') {
+      const [, dados] = await exigirComLeitura(req, 'usuarios:gerenciar', () => [{ funcao: 'senhas_listar' }]);
+      return dados;
+    }
+    const [, usuarios] = await exigirComLeitura(req, 'usuarios:gerenciar', () => [{ funcao: 'usuarios_listar' }]);
+    return semVersao(usuarios);
   },
   POST: async (req) => {
     const eu = await exigir(req, 'usuarios:gerenciar');

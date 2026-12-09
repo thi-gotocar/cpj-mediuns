@@ -1,14 +1,19 @@
 // Cards pessoais e de informação das abas Geral e Gira.
 
 import { estado, pode, visaoAtiva, carregarOferendas, acaoOracoes, avisar, veGuiasCompras, carregarVitrine, carregarCvGeral } from '../estado.js';
-import { esc, dDM, dLong, toast, hoje, pd } from '../util.js';
+import { esc, dDM, dLong, toast, hoje, pd, corDaFaixa } from '../util.js';
 import { eventosDoTopo, proximosEventos, orixasDoDia, dataCurta, rotuloTipo, aniversariantesDoDia } from '/shared/eventos.js';
 import { moduloLigado } from '/shared/config.js';
-import { corDaFaixa } from './curimba.js';
 import { textoEntrega, dataBR, ROTULO_MEDIUM, compromissosDe, qtdTxt } from '/shared/oferendas.js';
 import { abertos, cabDobra, ICONE_WHATS } from './giraComum.js';
-import { blocosEventos, blocoTipos } from './eventos.js';
 import { amacisEmDestaque, caixaAmaci } from './giraAmaci.js';
+
+let evMod = null;
+function carregarEventosMod() {
+  if (evMod) return evMod;
+  import('./eventos.js').then((m) => { evMod = m; avisar(); }).catch(() => {});
+  return null;
+}
 
 // Aba Gira: gira dos próximos 30 dias; amaci, evento, aviso e os tipos novos, todos os futuros.
 // amaci: os amacis (até 3) viram uma caixa de destaque no lugar da linha, com ✓ ✕ (corrente) ou a presença (alunos).
@@ -46,7 +51,7 @@ export function cardSemana({ ocultarAvisos = false, amaci = false, gira = null }
   // 📲 no cabeçalho abre, no fim do card, o link para assinar os eventos no calendário do celular.
   const btCal = `<button class="btn small evs-cal-ico${estado.evsCal ? ' ativo' : ''}" data-act="evscal" aria-expanded="${!!estado.evsCal}" title="Pôr os eventos no calendário do celular" aria-label="Pôr os eventos no calendário do celular">📲</button>`;
   return `<div class="card ev-semana"><div class="grp-h"><h2 class="evs-tit"><span aria-hidden="true">📅</span> Eventos</h2><span class="or-cab-d">${niver}${btCad}${btCal}${evs.length ? `<span class="evs-qtd">${evs.length}</span>` : ''}</span></div>
-    ${cadAberto ? `<div class="evs-cadastro ev-grupo" data-tela="eventos">${blocosEventos(true)}${blocoTipos()}</div>` : ''}
+    ${cadAberto ? `<div class="evs-cadastro ev-grupo" data-tela="eventos">${evMod ? evMod.blocosEventos(true) + evMod.blocoTipos() : (carregarEventosMod(), '<p class="muted">Carregando…</p>')}</div>` : ''}
     ${lista.length ? `<div class="evs-lista">${lista.map((e) => { if (e === itemGira) return gira.html; if (destaque.has(e.id)) return caixaAmaci(e, hj); const [k, rot] = tipo(e); return `<div class="evs-l${e.data === hj ? ' hoje' : ''}">
         <span class="evs-data"><span class="evs-sem">${semana(e.data)}</span><b>${dataCurta(e.data)}</b></span>
         <span class="evs-nome">${e.niver ? '<span class="evs-niver" aria-hidden="true">🎈🎂</span> ' : ''}${esc(e.nome)}${verConvite(e)}</span>
