@@ -17,6 +17,10 @@ const EXCECOES_TAMANHO = new Set([
   'shared/diario.js',
 ]);
 const PROIBIDOS_NO_BOOT = new Set([
+  '/js/telas/giraAgenda.js',   // a sub-aba Gira: a Geral (gira.js) não pode puxá-la
+  '/js/telas/giraNova.js',
+  '/js/telas/giraJanelas.js',
+  '/js/telas/giraPresenca.js',
   '/js/demo.js',
   '/js/telas/oraculo.js',
   '/js/telas/ebook.js',
@@ -124,7 +128,16 @@ export async function verificar(raiz = RAIZ) {
     vistas.add(nome);
   }
 
-  // 6. Orçamento de tamanho para novos arquivos JS em api/, shared/ e frontend/js/
+  // 6. CSP (vercel.json: script-src 'self'): nada de script em linha nas páginas nem de onclick= e afins no HTML
+  // montado pelo JS. O navegador bloquearia em silêncio e o botão deixaria de funcionar.
+  for (const f of ['index.html', 'fila.html']) {
+    if (/<script(?![^>]*\ssrc=)[^>]*>/i.test(await readFile(path.join(raiz, 'frontend', f), 'utf8'))) erros.push(`frontend/${f}: script em linha (a CSP bloqueia).`);
+  }
+  for (const f of await listarJs(path.join(raiz, 'frontend', 'js'))) {
+    if (/\son[a-z]{4,}=["'\\$]/.test(await readFile(f, 'utf8'))) erros.push(`${path.relative(raiz, f).replace(/\\/g, '/')}: atributo on...= no HTML (a CSP bloqueia; use data-act).`);
+  }
+
+  // 7. Orçamento de tamanho para novos arquivos JS em api/, shared/ e frontend/js/
   const todosJs = [
     ...(await listarJs(path.join(raiz, 'api'))),
     ...sharedFiles,

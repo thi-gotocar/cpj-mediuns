@@ -17,9 +17,10 @@ const conta = document.getElementById('conta');
 const rodape = document.getElementById('rodape');
 const saudNome = document.getElementById('saud-nome');
 const saudExtra = document.getElementById('saud-extra');
-const TELAS = { gira, agenda: gira };
+const TELAS = { gira };
 // As outras abas só são baixadas quando alguém abre.
 const SOB_DEMANDA = {
+  agenda: () => import('./telas/giraAgenda.js'),   // sub-aba Gira (a aba Geral é o gira.js, que vai na abertura)
   fila: () => import('./telas/giraFila.js'),
   eventos: () => import('./telas/eventos.js'),
   curimba: () => import('./telas/curimba.js'),
@@ -63,6 +64,11 @@ function telaDe(tab) {
     .then(([m]) => { TELAS[tab] = m; return m; })
     .finally(() => { delete baixando[tab]; });
   return baixando[tab];
+}
+// Toque ou mudança da aba Geral que só a sub-aba Gira trata (a foto, as janelas de compartilhar, a presença do
+// bloco Você nesta gira): baixa a sub-aba e repassa.
+function naAgenda(tipo, a, ...args) {
+  telaDe('agenda').then((m) => { if (m[tipo]?.[a]) m[tipo][a](...args); else if (tipo === 'cliques') render(); }).catch(() => toast('Sem conexão para abrir isto agora.'));
 }
 // Aba ainda não baixada: o aviso só aparece se demorar, para não piscar.
 function abrirTela(tab) {
@@ -474,12 +480,13 @@ main.addEventListener('click', async (e) => {
   const embutida = el.closest('[data-tela]')?.dataset.tela;
   const tela = embutida ? await telaDe(embutida) : TELAS[prefs.tab];
   if (tela?.cliques && tela.cliques[a]) tela.cliques[a](el, e);
+  else if (!embutida && prefs.tab === 'gira') naAgenda('cliques', a, el, e);
   else render();
 });
 
 main.addEventListener('change', (e) => {
   const t = e.target;
-  if (t.id === 'f-ent') { gira.mudancas.entidade(t); return; }
+  if (t.id === 'f-ent') { TELAS.agenda?.mudancas.entidade(t); return; }
   if (t.classList?.contains('cd-resp-txt')) { gira.mudancas.cdresp(t); return; }
   // Transparência: troca de mês e o interruptor Visível para a corrente.
   if (prefs.tab === 'transparencia' && (t.id === 'tr-mes' || t.dataset.act === 'trpublicar')) { TELAS.transparencia?.mudou(t); return; }
@@ -490,6 +497,7 @@ main.addEventListener('change', (e) => {
   const tela = TELAS[prefs.tab];
   const fn = t.dataset.act && tela?.mudancas && tela.mudancas[t.dataset.act];
   if (fn) fn(t);
+  else if (t.dataset.act && prefs.tab === 'gira') naAgenda('mudancas', t.dataset.act, t);
 });
 
 main.addEventListener('pointerdown', (e) => {

@@ -9,7 +9,8 @@ import { textoWhats } from '../exportar.js';
 import { aniversariantesDoDia, mensagensAniversario } from '/shared/eventos.js';
 import { banhosDaGira } from '/shared/banhos.js';
 import { ICONE_WHATS } from './giraComum.js';
-import { chaveImg, podeCompartilhar, opcoesPapel, cliques } from './gira.js';
+import { chaveImg, podeCompartilhar, cliques } from './giraAgenda.js';
+import { opcoesPapel } from './giraPresenca.js';
 import { janelaCompartilhar, compartilharAberto, fecharCompartilhar } from './giraNova.js';
 
 // ---------- janela do WhatsApp das orações: prévia da imagem, Compartilhar e Salvar ----------
