@@ -8,6 +8,7 @@ import { esc, toast } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
 import { siglaOu } from '/shared/config.js';
 import { VALORES_DOACAO } from '/shared/fila.js';
+import { mesBR as mesDe } from '/shared/formato.js';
 import { abrirImagem, reduzirJpeg, base64 } from '../foto.js';
 
 const R = (v) => reais(centavos(v));
@@ -428,7 +429,6 @@ function itensDoPedido(chave, grupo, linhas) {
 }
 
 // Mês (AAAA-MM) da linha no horário de Brasília e o nome dele ("Novembro de 2026").
-const mesDe = (iso) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 7);
 const nomeMes = (m) => { const t = new Date(m + '-15T12:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
 function agrupar(lista, chave) {
   const m = new Map();

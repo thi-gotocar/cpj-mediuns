@@ -7,10 +7,9 @@ import { HttpError, validarId } from './http.js';
 import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
 import { cpfValido, cpfMascarado, emailValido } from '../../shared/perfil.js';
+import { soDigitos as soNumeros } from '../../shared/formato.js';
 import { cifrar, decifrar, hashCpf } from './cpf.js';
 import { randomUUID } from 'node:crypto';
-
-const soNumeros = (v) => String(v ?? '').replace(/\D/g, '');
 
 // Campos que vieram no pedido, já conferidos. cpf: '' apaga; ausente, não mexe.
 export function dadosAluno(b) {

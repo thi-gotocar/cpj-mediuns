@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "node --env-file=.env scripts/servidor.js",
     "build": "node scripts/build.js",
+    "check": "node scripts/verificar.js",
     "test": "node --test test/*.test.js"
   }
 }

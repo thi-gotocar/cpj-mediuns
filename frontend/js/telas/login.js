@@ -2,6 +2,7 @@
 
 import { esc } from '../util.js';
 import { config, logoCasa, LOGO_DO_APP } from '/shared/config.js';
+import { hojeBR } from '/shared/formato.js';
 
 // A logo que veio com o app é preta e transparente (o CSS inverte); a enviada pela casa aparece como é.
 const logo = () => `<div class="logo-terreiro${config().casa.logo === LOGO_DO_APP ? '' : ' propria'}"><img src="${logoCasa()}" width="200" height="200" alt="${esc(config().casa.nome)}"></div>`;
@@ -23,7 +24,6 @@ export function render(erro, email = '') {
 }
 
 // Sem gira hoje não há fila: o atalho fica desligado (pergunta ao resumo público da fila, uma vez por dia).
-const hojeBR = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 let semGira = null;
 function cartaoFila() {
   return semGira === hojeBR()
