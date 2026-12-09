@@ -11,6 +11,7 @@ import {
   linkWhats, mensagemPedirCancelamento, enderecoCasa, nomeOraculo, DURACAO_MIN,
 } from '/shared/oraculo.js';
 import { config } from '/shared/config.js';
+import { horaBR as horaDe } from '/shared/formato.js';
 
 // O visual da aba fica num CSS próprio, baixado só quando ela abre (o estilo.css vai para todo mundo na abertura).
 if (!document.querySelector('link[data-oraculo]')) {
@@ -27,7 +28,6 @@ export function limpar() {
 
 const pendente = (c) => c.cobrancas.find((b) => b.status === 'pendente' || b.status === 'criando');
 const ativa = (c) => c.status === 'reservada' && Date.parse(c.expiraEm) > Date.now();
-const horaDe = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
 const futura = (c, hoje) => c.data >= hoje;
 
 // ---------- conferência do pagamento (só com a aba à vista e por até 10 min; ritmo em conferirPagamentoAos) ----------

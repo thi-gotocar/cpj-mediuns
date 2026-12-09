@@ -188,7 +188,9 @@ export async function enviar(form) {
   // Na busca por link, só a data inicial conta: a final que sobrou da busca por valor sai.
   if (pagamento) dados.ate = '';
   if (dados.ate && dados.de > dados.ate) { toast('A data inicial é depois da final.'); bt.disabled = false; return; }
-  if (!(await acaoAsaas('grupo', dados))) return;
+  const ok = await acaoAsaas('grupo', dados);
+  bt.disabled = false;
+  if (!ok) return;
   if (soMensagem) { toast('Mensagem salva.'); return; }
   ui.editar = false;
   ui.por = null;

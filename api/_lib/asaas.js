@@ -23,6 +23,7 @@ import { HttpError, corpo, validarId, hojeBR } from './http.js';
 import { db } from './db.js';
 import { iguaisSeguro } from './senhas.js';
 import { pode } from '../../shared/permissoes.js';
+import { soDigitos } from '../../shared/formato.js';
 import { chavePessoa, normalizarNome } from '../../shared/ervas.js';
 import { candidatos } from './iemanja.js';
 import { cpfValido, cpfMascarado } from '../../shared/perfil.js';
@@ -66,7 +67,7 @@ export async function chamarAsaas(prefixo, metodo, caminho, dados, ms = 8000) {
 // O Pgto atrasado lê a cada 10 minutos e as Compras recebem o Pix na hora pelo webhook.
 export const HORA_LEITURA = 9;
 export function corteDiario(agora = new Date()) {
-  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(agora);
+  const hoje = hojeBR(agora);
   const corte = new Date(`${hoje}T${String(HORA_LEITURA).padStart(2, '0')}:00:00-03:00`);
   return agora >= corte ? corte : new Date(corte.getTime() - 24 * 60 * 60 * 1000);
 }
@@ -524,7 +525,7 @@ async function lerCobrancas(conta, filtro, aceita, limite) {
 
 // Mês atual (de/ate) em Brasília, para a busca por valor sem período.
 function mesAtualBR() {
-  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const hoje = hojeBR();
   const [a, m] = hoje.split('-').map(Number);
   return { de: `${hoje.slice(0, 7)}-01`, ate: new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10) };
 }
@@ -638,7 +639,6 @@ export async function buscaAsaas(eu, query) {
         emailDaPessoa ? pedirClientes(`email=${encodeURIComponent(emailDaPessoa)}`).catch(() => null) : null,
       ]);
       // O ASAAS pode ignorar o filtro e devolver clientes quaisquer: o CPF do cliente tem de ser o dela (com o CPF igual, o nome não importa).
-      const soDigitos = (v) => String(v || '').replace(/\D/g, '');
       const doCpf = clientesDe(porCpf).filter((c) => soDigitos(c.cpfCnpj) === cpfDaPessoa);
       // Pessoa escolhida: o cliente vale se o nome dele contém o do cadastro (ou o do ASAAS para o CPF dela), ou o contrário.
       // O e-mail, que pode ser de mais de uma pessoa, só vale junto com o nome.

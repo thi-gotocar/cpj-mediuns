@@ -112,6 +112,7 @@ export const cliquesAmaci = {
       guardar(id, await api('POST', '/giras', { acao: 'amaciVou', eventoId: id, vou }));
       toast(vou === null ? 'Resposta apagada.' : vou ? 'Marcado: você vai ao amaci.' : 'Marcado: você não vai.');
     } catch (e) { toast(e.message); }
+    el.disabled = false;
     avisar();
   },
   amacilista(el) { estado.amaciLista = { ...(estado.amaciLista || {}), [el.dataset.id]: !estado.amaciLista?.[el.dataset.id] }; avisar(); },

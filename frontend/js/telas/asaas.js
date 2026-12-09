@@ -11,6 +11,7 @@ import { gerarImagemLista, compartilharImagem } from '../imagemLista.js';
 import { ICONE_WHATS } from './giraComum.js';
 import { centavos, reais } from '/shared/ervas.js';
 import { config } from '/shared/config.js';
+import { mesBR as mesHoje, telSemDdi as soDigitos } from '/shared/formato.js';
 
 const R = (v) => reais(centavos(v));
 const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -21,7 +22,6 @@ const editar = () => pode('asaas:editar');
 
 // Todos os blocos e sub-blocos começam minimizados.
 // Mês atual (AAAA-MM, Brasília) e último dia de um mês: usados já no estado inicial da busca.
-const mesHoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 7);
 const ultimoDiaMes = (m) => { const [a, mm] = m.split('-').map(Number); return new Date(Date.UTC(a, mm, 0)).toISOString().slice(0, 10); };
 const buscaVazia = () => ({ modo: 'valor', chave: '', q: '', conta: 'ambas', periodo: 'mes', mes: mesHoje(), de: '', ate: '', buscando: false, gerando: false, resultado: null, feita: null });   // feita: a busca da lista mostrada
 const ui = { conexao: false, buscaAberta: false, credito: false, eventos: false, evValores: new Set(), contatos: '', busca: buscaVazia(), pessoas: null };   // contatos: andamento do Atualizar contatos; pessoas: os grupos da busca por nome ('…' = carregando)
@@ -64,7 +64,6 @@ const porNome = (B) => B.feita?.tipo === 'nome';
 const porDescricao = (L) => juntar(L, (r) => r.descricao || 'Sem descrição');
 const somaValores = (L) => L.reduce((s, r) => s + (Number(r.valor) || 0), 0);
 const CONTAS_TXT = { ambas: 'as duas contas', A: 'conta A', B: 'conta B' };
-const soDigitos = (t) => String(t || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
 const foneBR = (t) => { const d = soDigitos(t); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : d; };
 const vence = (r) => (r.vencimento ? new Date(r.vencimento + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '');
 const chaveRes = (r) => `${r.conta}:${r.id || `${r.nome}|${r.valor}|${r.vencimento}`}`;

@@ -10,8 +10,7 @@
 // grupo, e cada nome abre as cobranças (Pagar, lembrete no WhatsApp).
 
 import { estado, pode, carregarAtrasos, avisar } from '../estado.js';
-import { esc, dShort, hoje, pd } from '../util.js';
-import { centavos, reais } from '/shared/ervas.js';
+import { esc, dShort, hoje, pd, centavos, reais } from '../util.js';
 import { moduloLigado, siglaOu } from '/shared/config.js';
 import { ICONE_WHATS } from './giraComum.js';
 

@@ -13,6 +13,7 @@ import { pode } from '../../shared/permissoes.js';
 import { noTerreiro, MSG_SEM_LOCAL } from '../../shared/amaci.js';
 import { definirConfig, temLocal } from '../../shared/config.js';
 import { TIPO_KEYS, FILAS_CHAMADA, STATUS_MARCAR, LIMITE_MAX, CHAMAR_MAX, MODOS_FILA } from '../../shared/fila.js';
+import { soDigitos } from '../../shared/formato.js';
 
 export const ACOES_FILA_PUBLICAS = ['filaEntrar', 'filaDesistir'];
 export const ACOES_FILA_PAINEL = ['filaChamar', 'filaMarcar', 'filaConfig', 'filaBalcao', 'filaNovoQr'];
@@ -50,7 +51,7 @@ function validarNome(v) {
   return s;
 }
 function validarTelefone(v) {
-  const s = String(v ?? '').replace(/\D/g, '');
+  const s = soDigitos(v);
   if (s.length > 20) throw new HttpError(400, 'Telefone inválido.');
   return s;
 }

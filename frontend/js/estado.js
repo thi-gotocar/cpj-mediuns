@@ -108,6 +108,13 @@ export const visaoAtiva = () => estado.me?.papel === 'root' ? VISAO_COMO[estado.
 export const ehConsulente = () => !!estado.me?.consulente || (estado.me?.papel === 'root' && estado.visaoRoot === 'consulentes');
 // Sub-aba Iemanjá: na visão CPJ/Alunos/Curimba do root, vale o que a corrente vê.
 export const veIemanja = () => moduloLigado('oferendas') && !!(estado.me?.papel === 'root' && estado.visaoRoot !== 'root' ? estado.me.iemanjaPublica : estado.me?.iemanjaAba);
+export function veFila() {
+  if (pode('giras:editar')) return true;
+  const id = estado.me?.pessoaId;
+  if (!id) return false;
+  const g = estado.giras[hoje()] || {};
+  return estado.pessoas.find((p) => p.id === id)?.funcao === 'senha' || g.papeis?.[id] === 'sen';
+}
 export const pode = (perm) => {
   if (!estado.me || !moduloLigado(perm.split(':')[0])) return false;
   if (estado.me.papel === 'root') {

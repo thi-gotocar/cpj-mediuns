@@ -27,7 +27,7 @@
 // GET  /api/pessoas?lista=galeria  Galeria de fotos da aba Geral · POST { acao: 'galeria', op: 'foto…' }
 //      /api/pessoas?lista=diarioFoto&id=  uma foto da Galeria (sem sessão)  (veja api/_lib/galeria.js)
 import { rota, corpo, HttpError, validarData, validarId, hojeBR } from '../_lib/http.js';
-import { exigir } from '../_lib/sessao.js';
+import { exigir, exigirComLeitura } from '../_lib/sessao.js';
 import { db } from '../_lib/db.js';
 import { FUNCAO_KEYS } from '../../shared/regras.js';
 import { contagemPerfis, pessoasPorOrixaCabeca } from '../../shared/perfil.js';
@@ -123,8 +123,8 @@ export default rota({
     if (req.query.lista === 'diario') return diario(await exigir(req));
     if (req.query.lista === 'galeria') return galeria(await exigir(req));
     if (req.query.lista === 'curimba') {
-      await exigir(req, 'curimba:ver');
-      return db.rpc('curimba_estado');
+      const [, dados] = await exigirComLeitura(req, 'curimba:ver', () => [{ funcao: 'curimba_estado' }]);
+      return dados;
     }
     if (req.query.lista === 'minhaCurimba') {
       const eu = await exigir(req);
@@ -133,14 +133,13 @@ export default rota({
     }
     if (req.query.lista === 'perfis') {
       // Só contagens: quem vê o Histórico ou a aba Gira (bloco do ano).
-      const eu = await exigir(req);
+      const [eu, todos] = await exigirComLeitura(req, undefined, () => [{ funcao: 'perfis_listar' }]);
       if (!pode(eu, 'historico:ver') && !pode(eu, 'giras:ler')) throw new HttpError(403, 'Este acesso não tem permissão para isso.');
-      const todos = await db.rpc('perfis_listar');
       // Só quem administra o Perfil (já vê o orixá de cada um) recebe também os nomes por orixá de cabeça.
       return { ...contagemPerfis(todos), ...(pode(eu, 'perfil:corrente') ? { cabecaNomes: pessoasPorOrixaCabeca(todos) } : {}) };
     }
-    await exigir(req, 'pessoas:ler');
-    return db.rpc('pessoas_listar', { todas: true });
+    const [, pessoas] = await exigirComLeitura(req, 'pessoas:ler', () => [{ funcao: 'pessoas_listar', p: { todas: true } }]);
+    return pessoas;
   },
   POST: async (req) => {
     const b = corpo(req);

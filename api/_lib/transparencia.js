@@ -23,6 +23,7 @@ import { db } from './db.js';
 import { chamarAsaas, clientesAsaas, leituraDoDia } from './asaas.js';
 import { pessoasPorHashCpf } from './cpf.js';
 import { pode } from '../../shared/permissoes.js';
+import { mesBR as mesAtual } from '../../shared/formato.js';
 
 const CONTA = 'ASAAS2';
 const PAGO = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'];
@@ -44,7 +45,6 @@ const PADRAO = {
 
 const ligada = () => !!process.env[CONTA + '_API_KEY'];
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
-const mesAtual = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 7);
 const somarMes = (m, n) => {
   const [a, mm] = m.split('-').map(Number);
   return new Date(Date.UTC(a, mm - 1 + n, 1)).toISOString().slice(0, 7);
