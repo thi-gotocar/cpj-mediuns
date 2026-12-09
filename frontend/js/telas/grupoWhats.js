@@ -4,7 +4,8 @@
 // no app: o celular é o do cadastro ou o do cliente no ASAAS. Cada botão abre o WhatsApp deste aparelho com a mensagem
 // pronta (quem envia é o número que está nele) e marca a cobrança como enviada; o quadradinho marca ou desmarca à mão.
 // O link de pagamento ou o valor, o período, o link, a mensagem e os enviados ficam no banco (estado.asaas.grupo): valem em qualquer aparelho.
-// A lista busca sozinha ao entrar na aba (o bloco abre já com ela); a última fica na tela enquanto a nova chega.
+// A lista busca sozinha quando o bloco abre (cada busca é uma ida ao ASAAS: com ele fechado, entrar no Financeiro não busca);
+// a última fica na tela, e no título, enquanto a nova chega.
 // Na busca por link, o aparelho pode pedir aviso: quem pagar pelo link gera uma notificação (webhook do ASAAS).
 import { estado, ehRootReal, acaoAsaas, buscarAsaas, marcarConvite, avisar } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
@@ -134,10 +135,10 @@ function botaoAviso(G) {
 export function cardGrupo() {
   const G = estado.asaas?.grupo;
   if (!G || !ehRootReal() || estado.verComo) return '';
-  // Busca sozinha (fora do desenho): ao abrir, a lista já está pronta.
+  // Busca sozinha (fora do desenho) com o bloco aberto: ao abrir, ao voltar à aba e a cada pagamento avisado.
   // Lista de outra busca (o link mudou em outro aparelho) não aparece: busca de novo.
   const atual = ui.resultado && ui.resultado.busca === chaveBusca(G);
-  if (G.link && !ui.editar && !ui.buscando && (!atual || ui.velho)) setTimeout(buscar);
+  if (ui.aberto && G.link && !ui.editar && !ui.buscando && (!atual || ui.velho)) setTimeout(buscar);
   if (avisoLigado() && !ui.conferido) { ui.conferido = true; setTimeout(conferirAviso); }
   const L = G.link && atual ? pessoas(G) : null;
   const faltam = L && L.filter((p) => !p.env).length;
