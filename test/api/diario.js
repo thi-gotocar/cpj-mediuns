@@ -1,0 +1,120 @@
+// Testes de integração da API: Diário e Galeria.
+// Roda pelo test/api.test.js (ordem e banco compartilhados): veja test/api/contexto.js.
+
+import { caso, assert, sql, api, base, ADMIN, tokenCorrente, cadastroPorNome } from './contexto.js';
+
+caso(96, 'diário: só o root vê até ligar; cada um lê e grava só o seu, com os dados limpos', async () => {
+  const pub = (publicada, tok = ADMIN) => api('POST', '/api/pessoas', tok, { acao: 'diario', op: 'publicar', publicada });
+  const ler = (tok) => api('GET', '/api/pessoas?lista=diario', tok);
+  const salvar = (tok, data, dados) => api('POST', '/api/pessoas', tok, { acao: 'diario', op: 'salvar', data, dados });
+  const ana = await tokenCorrente('Ana');
+  assert.equal((await pub(true, ana)).status, 403, 'só o root liga');
+  assert.equal((await pub(false)).json.publicada, false);
+  assert.equal((await ler(ana)).status, 403);
+  assert.equal((await ler(ADMIN)).status, 200);
+  assert.equal((await pub(true)).json.publicada, true);
+  assert.equal((await api('GET', '/api/auth/me', ana)).json.diarioPublicada, true);
+  const r = await salvar(ana, '2024-03-02', { antes: { emo: 'ansioso', energia: 9 }, lixo: 1, banho: { ervas: ['arruda', ''] } });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual(r.json.dados, { antes: { emo: ['ansioso'] }, banho: { ervas: ['arruda'], feito: false, origem: 'guia' } });
+  assert.equal((await salvar(ana, '2999-01-01', { antes: { emo: 'paz' } })).status, 400, 'dia que ainda não chegou');
+  const vcDiario = await fetch(base + '/api/pessoas?lista=diario', { headers: { Authorization: 'Bearer ' + ADMIN, 'X-Ver-Como': 'p:' + cadastroPorNome('pessoas', 'Ana')[0] } });
+  const jv = await vcDiario.json();
+  assert.equal(vcDiario.status, 200, JSON.stringify(jv));
+  assert.equal(jv.privado, true);
+  assert.deepEqual(jv.dias, [], 'no Ver como o diário vem fechado, sem os dias');
+  // Ciclo: só com menstruada; fluxo e sintomas só os da lista.
+  const c = await salvar(ana, '2024-03-03', { ciclo: { menstruada: true, fluxo: 'forte', sintomas: ['colica', 'xx', 'colica'] } });
+  assert.deepEqual(c.json.dados, { ciclo: { menstruada: true, fluxo: 'forte', sintomas: ['colica'] } });
+  assert.deepEqual((await salvar(ana, '2024-03-03', { ciclo: { menstruada: false, fluxo: 'leve' } })).json.dados, {}, 'sem menstruada, o ciclo cai fora');
+  assert.deepEqual((await ler(ana)).json.dias.map((d) => d.data), ['2024-03-02']);
+  assert.equal((await ler(ADMIN)).json.dias.some((d) => d.data === '2024-03-02'), false, 'o root não vê o diário dos outros');
+  await salvar(ana, '2024-03-02', {});
+  assert.equal((await ler(ana)).json.dias.length, 0, 'dia vazio é apagado');
+  await pub(false);
+});
+
+caso(97, 'diário: cuidados do dia', async () => {
+  const pub = (publicada) => api('POST', '/api/pessoas', ADMIN, { acao: 'diario', op: 'publicar', publicada });
+  const op = (tok, b) => api('POST', '/api/pessoas', tok, { acao: 'diario', ...b });
+  const ana = await tokenCorrente('Ana');
+  await pub(true);
+  const r = await op(ana, { op: 'salvar', data: '2024-03-05', dados: { habitos: { preceito: true, agua: true, litros: '1,5', banho: true, ervas: ['arruda', 'inventada'] } } });
+  assert.deepEqual(r.json.dados, { habitos: { preceito: true, agua: true, litros: 1.5, banho: true, ervas: ['arruda'] } });
+  await op(ana, { op: 'salvar', data: '2024-03-05', dados: {} });
+  assert.equal('galeria' in (await api('GET', '/api/pessoas?lista=diario', ana)).json, false, 'a Galeria saiu do Diário');
+  await pub(false);
+});
+
+caso(98, 'diário: diabetes (glicemia, remédio, insulina, hipo, peso, HbA1c e configuração) só pelo normalizarDia', async () => {
+  const pub = (publicada) => api('POST', '/api/pessoas', ADMIN, { acao: 'diario', op: 'publicar', publicada });
+  const op = (tok, b) => api('POST', '/api/pessoas', tok, { acao: 'diario', ...b });
+  const ana = await tokenCorrente('Ana');
+  await pub(true);
+  const r = await op(ana, { op: 'salvar', data: '2024-03-06', dados: {
+    glicemia: [{ h: '12:40', v: '185', m: 'depoisAlmoco' }, { h: '07:10', v: 62 }, { h: '08:00', v: 900 }],
+    remedio: true, insulina: [{ tipo: 'basal', u: '10,5' }, { tipo: 'rapida', u: 500 }],
+    hipo: { sintomas: ['tremor', 'inventado'], fiz: ['suco'] }, peso: '82,46', hba1c: { v: '7,2', data: '2024-02-20' },
+    diabetes: { tipo: 'tipo2', insulina: true, alvo: { min: 70, max: 160 }, altura: 170, dose: 12 },
+  } });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual(r.json.dados, {
+    glicemia: [{ h: '07:10', v: 62, m: 'jejum' }, { h: '12:40', v: 185, m: 'depoisAlmoco' }],
+    remedio: true, insulina: [{ tipo: 'basal', u: 10.5 }], hipo: { sintomas: ['tremor'], fiz: ['suco'] }, peso: 82.5,
+    hba1c: { v: 7.2, data: '2024-02-20' }, diabetes: { tipo: 'tipo2', insulina: true, alvo: { min: 70, max: 160 }, altura: 170 },
+  });
+  const sem = await op(ana, { op: 'salvar', data: '2024-03-06', dados: { glicemia: [{ h: '08:00', v: 110 }], hipo: { sintomas: ['tremor'] } } });
+  assert.deepEqual(sem.json.dados, { glicemia: [{ h: '08:00', v: 110, m: 'jejum' }] }, 'sem medição abaixo de 70, a hipo cai fora');
+  await op(ana, { op: 'salvar', data: '2024-03-06', dados: {} });
+  await pub(false);
+});
+
+caso(99, 'Galeria de fotos da aba Geral (até 2 por pessoa, curtidas, exclusão), sem depender do Diário', async () => {
+  const ler = (tok) => api('GET', '/api/pessoas?lista=galeria', tok);
+  const op = (tok, b) => api('POST', '/api/pessoas', tok, { acao: 'galeria', ...b });
+  const ana = await tokenCorrente('Ana');
+  await api('POST', '/api/pessoas', ADMIN, { acao: 'diario', op: 'publicar', publicada: false });
+
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1)]).toString('base64');
+  assert.deepEqual((await ler(ana)).json, { root: false, fotos: [] });
+  assert.equal((await op(ana, { op: 'fotoEnviar', foto: Buffer.alloc(200, 1).toString('base64') })).status, 400, 'só JPEG');
+  const env = await op(ana, { op: 'fotoEnviar', foto: jpeg, descricao: '  Gira  linda ' });
+  assert.equal(env.status, 200, JSON.stringify(env.json));
+  const [f] = env.json.fotos;
+  assert.equal(f.descricao, 'Gira linda');
+  assert.equal(f.minha, true);
+  // Até 2 fotos por pessoa: a segunda entra, a terceira não; quem subiu exclui a sua.
+  const seg = await op(ana, { op: 'fotoEnviar', foto: jpeg });
+  assert.equal(seg.status, 200, JSON.stringify(seg.json));
+  assert.equal(seg.json.fotos.filter((x) => x.minha).length, 2);
+  assert.equal((await op(ana, { op: 'fotoEnviar', foto: jpeg })).status, 400, 'até 2 fotos por pessoa');
+  assert.equal((await op(ana, { op: 'fotoExcluir', id: seg.json.fotos[0].id })).json.fotos.length, 1);
+  const img = await fetch(`${base}/api/pessoas?lista=diarioFoto&id=${f.id}&v=${f.v}`);
+  assert.equal(img.headers.get('content-type'), 'image/jpeg');
+  assert.match(img.headers.get('cache-control'), /public.*s-maxage/, 'a Vercel guarda a foto da galeria');
+  assert.equal(Buffer.from(await img.arrayBuffer()).toString('base64'), jpeg);
+  assert.equal((await op(ADMIN, { op: 'fotoCurtir', id: f.id })).json.fotos[0].curtidas, 1);
+  const g = (await ler(ADMIN)).json;
+  assert.equal(g.root, true);
+  assert.equal(g.fotos[0].curti, true);
+  assert.equal(g.fotos[0].minha, false);
+  assert.equal((await op(ADMIN, { op: 'fotoCurtir', id: f.id })).json.fotos[0].curtidas, 0, 'tocar de novo descurte');
+  const anaId = cadastroPorNome('pessoas', 'Ana')[0];
+  await op(ana, { op: 'fotoCurtir', id: f.id });
+  const vc = await fetch(base + '/api/pessoas?lista=galeria', { headers: { Authorization: 'Bearer ' + ADMIN, 'X-Ver-Como': 'p:' + anaId } });
+  assert.equal(vc.status, 200, 'no Ver como a galeria aparece');
+  const fv = (await vc.json()).fotos.find((x) => x.id === f.id);
+  assert.equal(fv.curtidas, 1);
+  assert.equal(fv.curti, false, 'as curtidas de cada um não aparecem no Ver como');
+  await op(ana, { op: 'fotoCurtir', id: f.id });
+  // Vai junto com os outros blocos da Geral, igual à rota própria.
+  assert.deepEqual((await api('GET', '/api/oferendas?lista=geral&partes=galeria', ana)).json.galeria, (await ler(ana)).json);
+  // Cada foto fica 6 dias desde o envio: com 5 dias continua; passou de 6, some na próxima leitura.
+  sql(`update diario_fotos set criado_em = now() - interval '5 days 23 hours' where id = '${f.id}'`);
+  assert.equal((await ler(ana)).json.fotos.length, 1);
+  sql(`update diario_fotos set criado_em = now() - interval '6 days 1 minute' where id = '${f.id}'`);
+  assert.deepEqual((await ler(ana)).json.fotos, []);
+  const nova = (await op(ana, { op: 'fotoEnviar', foto: jpeg })).json.fotos[0];
+  assert.equal((await op(ADMIN, { op: 'fotoExcluir', id: nova.id })).status, 200, 'o root apaga qualquer uma');
+  assert.equal((await op(ADMIN, { op: 'outra' })).status, 400);
+});

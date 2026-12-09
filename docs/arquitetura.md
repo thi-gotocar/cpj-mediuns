@@ -31,7 +31,7 @@ Tudo isso para caber no plano gratuito (Vercel Hobby + Neon) e não ter dependê
 | `db/esquema.js` | lista `MIGRACOES`: todas as tabelas e funções SQL; o `VERSAO` fica em `db/versao.js`, para as funções conferirem a versão sem carregar as migrações |
 | `shared/` | Regras de negócio: `regras.js` (sorteio, remanejar, encerrar, trocas do dia, sugestões), `permissoes.js`, `perfil.js`, eventos, oferendas, ervas, resumos |
 | `scripts/` | Servidor local (`npm run dev`) e build |
-| `test/` | Testes com Postgres local |
+| `test/` | Testes com Postgres local; os da API ficam por área em `test/api/` |
 
 ## Fluxo de dados
 

@@ -55,6 +55,7 @@ timeout 115 npm test                  # regras, api, ervas, resumo
 node test/e2e-servidor.js             # servidor de teste na porta 4310 (banco sortm_teste)
 ```
 
+- Testes da API: um arquivo por área em `test/api/` (abra só o da área). Todos rodam pelo `test/api.test.js`, num processo e sobre o mesmo banco, na ordem do número de cada `caso(N, …)`: um teste usa o que o anterior criou. Teste novo leva número maior que o maior de todos; o preparo e os ajudantes (`api`, `tokenCorrente`…) ficam em `test/api/contexto.js`.
 - Não rodar `npm test` e o servidor e2e ao mesmo tempo (mesmo banco).
 - Parar o servidor: `pkill -f "e2e-servido[r]"` em comando separado.
 - Conferência visual: scripts Playwright (viewport 390 px) que instalam o app (`codigo-de-teste`), criam pessoas pela API e tiram screenshots. O passo a passo (entrar como root, corrente ou aluno, com senha, e o modelo de print) está na skill `.agents/skills/testar-no-navegador/`; o token de quem já está no banco de teste sai de `node test/e2e-token.mjs [--aluno] "Nome"`.
