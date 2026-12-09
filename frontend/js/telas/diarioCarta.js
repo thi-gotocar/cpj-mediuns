@@ -1,0 +1,70 @@
+// Diário: a Carta do dia (3 cartas viradas; a escolhida fica guardada no aparelho até o dia seguinte).
+
+import { avisar, publicarCartas } from '../estado.js';
+import { token } from '../auth.js';
+import { esc, toast, hoje } from '../util.js';
+import { cartaDe, tirarCarta, baralhoDe, TODAS_AS_CARTAS, CARTAS_POR_TIRAGEM } from '/shared/cartas.js';
+import { LINHA_LABEL } from '/shared/regras.js';
+import { arteDaCarta, versoDaCarta } from './cartasArte.js';
+import { ui, ehGira, linhaDoDia } from './diarioComum.js';
+
+// A carta tirada fica só neste aparelho e só vale no dia (não vai para o servidor). Guardada com o fim do token, para
+// não passar para quem entrar depois no mesmo aparelho.
+const CHAVE_CARTA = 'cpj.carta';
+
+let cartaMem = null;
+
+const fimToken = () => String(token() || '').slice(-16);
+
+function cartaDeHoje() {
+  let v = cartaMem;
+  try { v = JSON.parse(localStorage.getItem(CHAVE_CARTA) || 'null') || cartaMem; } catch { /* fica na memória */ }
+  return v && v.t === fimToken() && v.data === hoje() ? v.carta : null;
+}
+
+function guardarCarta(carta) {
+  cartaMem = { t: fimToken(), data: hoje(), carta };
+  try { localStorage.setItem(CHAVE_CARTA, JSON.stringify(cartaMem)); } catch { /* fica na memória */ }
+}
+
+// Baralho de hoje: na gira, o da linha; fora dela, todas as linhas misturadas.
+const baralhoDeHoje = () => (ehGira(hoje()) ? baralhoDe(linhaDoDia(hoje())) : TODAS_AS_CARTAS);
+
+// Carta do dia: só em hoje (os outros dias do calendário não mostram), com a Carta no ar (ou para o root). Sem carta, 3
+// viradas para a pessoa escolher; com carta, a mensagem.
+export function cartaDoDia(D) {
+  if (ui.dia !== hoje() || !(D.cartas || D.root)) return '';
+  const chave = D.root ? `<label class="of-sw"><input type="checkbox" role="switch" data-act="dicartas" ${D.cartas ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Carta do dia visível para todos</b></label>
+    ${D.cartas ? '' : '<p class="muted" style="margin:0;font-size:.85rem">Desligado: só o root vê a Carta do dia.</p>'}` : '';
+  const C = cartaDe(cartaDeHoje());
+  let corpo;
+  if (C) {
+    const titulo = C.linha === 'geral' ? 'Mensagem de fé' : `Mensagem da linha de ${LINHA_LABEL[C.linha] || C.linha}`;
+    corpo = `<div class="di-carta-aberta${ui.cartaVirou ? ' vira' : ''}">${arteDaCarta(C.linha)}<p class="di-carta-l">${esc(titulo)}</p>
+      <p class="di-carta-t">${esc(C.texto)}</p></div>`;
+  } else {
+    const b = baralhoDeHoje();
+    const de = LINHA_LABEL[b] ? ` da linha de ${esc(LINHA_LABEL[b])}` : '';
+    corpo = `<p class="muted di-carta-p">Concentre-se, faça uma prece e escolha uma carta${de}.</p>
+      <div class="di-cartas">${Array.from({ length: CARTAS_POR_TIRAGEM }, (_, i) => `<button type="button" class="di-carta" data-act="dicarta" aria-label="Escolher a carta ${i + 1}">${versoDaCarta()}</button>`).join('')}</div>`;
+  }
+  return `<div class="card di-carta-card"><p class="eyebrow">🃏 Carta do dia</p>${corpo}${chave}</div>`;
+}
+
+export const cliquesCarta = {
+  // Carta do dia: tira uma carta do baralho de hoje, uma vez por dia.
+  dicarta() {
+    if (cartaDe(cartaDeHoje())) return;
+    guardarCarta(tirarCarta(baralhoDeHoje()));
+    ui.cartaVirou = true;
+    avisar();
+    ui.cartaVirou = false;
+  },
+};
+
+export const mudancasCarta = {
+  async dicartas(t) {
+    if (await publicarCartas(t.checked)) toast(t.checked ? 'Carta do dia visível para todos.' : 'Carta do dia: só o root vê.');
+    else t.checked = !t.checked;
+  },
+};
