@@ -2,6 +2,8 @@
 // dia), quem edita a Gira e o root. O servidor confere tudo; aqui só se esconde o bloco.
 // Abre e fecha a entrada pelo QR, ajusta o limite do atendimento, chama de 10 em 10 por tipo (Preferencial, Atendimento,
 // Passe), emite senha no balcão e marca cada senha (Chamar, OK, Chamar de novo, Ausente). Atualiza sozinho de tempos em tempos (outros celulares no painel).
+// Nos Ajustes, o modo (como o celular prova que está no terreiro: localização, QR do dia ou os dois) e o Gerar QR novo;
+// a TV e o cartaz abrem com a chave do dia (f.qr.chave), com que leem o código do QR.
 
 import { estado, pode, prefs, carregarFila, acaoFila, avisar, pedirNaGeral } from '../estado.js';
 import { esc, hoje, toast } from '../util.js';
@@ -84,7 +86,7 @@ function acoes(s) {
 
 function linha(s) {
   const quando = s.status === 'chamada' || s.status === 'atendida' ? `Chamada às ${hora(s.chamadaEm)}` : `Pegou às ${hora(s.criadaEm)}`;
-  const extra = [s.balcao ? 'no balcão' : '', s.telefone ? `<a href="tel:${esc(s.telefone)}">${esc(s.telefone)}</a>` : ''].filter(Boolean).join(', ');
+  const extra = [s.balcao ? 'no balcão' : s.qr ? 'pelo QR' : '', s.telefone ? `<a href="tel:${esc(s.telefone)}">${esc(s.telefone)}</a>` : ''].filter(Boolean).join(', ');
   return `<li class="fila-l ${s.tipo}"><span class="fila-num">${esc(rot(s))}</span>
     <span class="fila-quem"><b>${esc(s.nome)}</b><small>${quando}${extra ? `, ${extra}` : ''}</small></span>
     ${acoes(s)}</li>`;
@@ -145,6 +147,29 @@ function chamadasAgora(L) {
     }).join('')}</ul>${proximas}</div>`;
 }
 
+const MODOS = [['local', 'Localização'], ['qr', 'QR do dia'], ['ambos', 'Os dois']];
+const NOTA_MODO = {
+  local: 'O celular pede a localização para pegar a senha. O cartaz sem data serve para toda gira.',
+  qr: 'Sem localização: o QR leva o código de hoje. Use a Tela de TV ou imprima o Cartaz de hoje pelos botões abaixo (o cartaz antigo não serve). O telefone é obrigatório.',
+  ambos: 'Vale o QR de hoje (TV ou cartaz de hoje) ou a localização.',
+};
+// TV e cartaz: com a chave do dia, leem o código do QR (a TV relê a cada minuto).
+const links = (f) => {
+  const k = f?.qr?.chave ? '&k=' + encodeURIComponent(f.qr.chave) : '';
+  return `<div class="fila-links"><a class="btn small" href="/fila?tv${k}" target="_blank" rel="noopener">📺 Tela de TV</a><a class="btn small" href="/fila?cartaz${k}" target="_blank" rel="noopener">🖨️ Cartaz${f?.modo && f.modo !== 'local' ? ' de hoje' : ''} com o QR</a></div>`;
+};
+function modo(f) {
+  const m = f.modo || 'local';
+  const novo = m === 'local' ? '' : estado.confirm === 'filaqrnovo'
+    ? `<div class="fila-lote-conf"><p><b>Gerar um QR novo?</b> O QR de hoje para de valer. A TV aberta pelo painel troca sozinha em até 1 minuto; o cartaz precisa ser impresso de novo. Quem já tem senha continua na fila.</p>
+      <div class="fila-acoes"><button type="button" class="btn small danger" data-act="filaqrnovo" ${trava('qrnovo')}>Gerar QR novo</button><button type="button" class="btn small" data-act="filavoltar">Voltar</button></div></div>`
+    : `<button type="button" class="btn small" data-act="askdel" data-k="filaqrnovo" ${ocupado ? 'disabled' : ''}>↻ Gerar QR novo</button>
+      <p class="muted fila-nota">Se o QR foi parar fora do terreiro (no WhatsApp, por exemplo).</p>`;
+  return `<div class="fila-modo" role="group" aria-label="Como o celular pega a senha"><b>Como o celular pega a senha</b>
+      <div class="seg">${MODOS.map(([k, t]) => `<button type="button" data-act="filamodo" data-v="${k}" aria-pressed="${m === k}" ${trava('modo:' + k)}>${t}</button>`).join('')}</div></div>
+    <p class="muted fila-nota">${NOTA_MODO[m]}</p>${novo}`;
+}
+
 // Desligar Aberta pelo QR com senhas no dia pede confirmação: quem já tem senha continua na fila e o balcão continua emitindo.
 function confirmarFechar() {
   return `<div class="fila-lote-conf"><p><b>Encerrar a entrada pelo QR?</b> Ninguém mais pega senha pelo celular. Quem já tem senha continua na fila, e o balcão continua emitindo.</p>
@@ -154,16 +179,17 @@ function confirmarFechar() {
 function ajustes(f) {
   const aberto = ajustesAberto ?? (!f.aberta && !(f.senhas || []).length);
   const usadas = f.emitidas?.atendimento || 0;
-  const resumo = `${!f.aberta ? 'Fechada.' : f.manual ? 'Aberta, só senha manual (balcão).' : 'Aberta pelo QR.'} ${f.limite != null ? `${usadas} de ${f.limite} senhas de atendimento` : `${usadas} ${usadas === 1 ? 'senha' : 'senhas'} de atendimento, sem limite`}.`;
+  const resumo = `${!f.aberta ? 'Fechada.' : f.manual ? 'Aberta, só senha manual (balcão).' : `Aberta pelo QR (${(MODOS.find(([k]) => k === f.modo) || MODOS[0])[1].toLowerCase()}).`} ${f.limite != null ? `${usadas} de ${f.limite} senhas de atendimento` : `${usadas} ${usadas === 1 ? 'senha' : 'senhas'} de atendimento, sem limite`}.`;
   return `<div class="fila-sec fila-ajustes"><button type="button" class="fila-ajustes-h" data-act="filaajustes" aria-expanded="${aberto}">
       <span><b>Ajustes da fila</b><small>${resumo}</small></span><span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></button>
     ${aberto ? `<label class="of-sw"><input type="checkbox" role="switch" data-act="filaaberta" ${f.aberta ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Aberta pelo QR</b></label>
       ${estado.confirm === 'filafechar' && f.aberta ? confirmarFechar() : `<p class="muted fila-nota">${f.aberta ? 'Quem está no terreiro pega a senha pelo celular.' : 'Pelo celular ninguém pega senha. O balcão continua emitindo.'}</p>`}
+      ${modo(f)}
       <label class="of-sw"><input type="checkbox" role="switch" data-act="filamanual" ${f.manual ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Só senha manual (balcão)</b></label>
       <p class="muted fila-nota">${f.manual ? 'Ligado: o celular não pega senha pelo QR; as senhas saem só pelo ＋ Senha no balcão. A página e a TV mostram as chamadas e avisam que as senhas são no balcão.' : 'Ligue para emitir as senhas só no balcão (o QR continua mostrando as chamadas).'}</p>
       <label class="fila-lim">Limite de senhas de atendimento<input type="number" id="fila-limite" data-act="filalimite" inputmode="numeric" min="0" max="1000" step="1" placeholder="sem limite" value="${f.limite ?? ''}"></label>
       <p class="muted fila-nota">Preferencial fica fora do limite e passe não tem limite.</p>
-      <div class="fila-links"><a class="btn small" href="/fila?tv" target="_blank" rel="noopener">📺 Tela de TV</a><a class="btn small" href="/fila?cartaz" target="_blank" rel="noopener">🖨️ Cartaz com o QR</a></div>
+      ${links(f)}
       <p class="muted fila-nota">A tela de TV mostra a senha chamada e o QR, sem nomes. Abra no navegador da TV ou de um computador ligado nela.</p>` : ''}</div>`;
 }
 
@@ -181,7 +207,7 @@ function semFila() {
   const motivo = !g ? 'Hoje não tem gira cadastrada.' : g.encerrada ? 'A gira de hoje já foi encerrada.' : 'Hoje é evento: não tem fila de senhas.';
   return `<section class="panel">${cardBlocoGeral()}<div class="fila-card"><div class="fila-h"><h2>Fila de senhas</h2><span class="fila-selo">Sem fila hoje</span></div>
     <div class="fila-vazia"><b>${motivo}</b><p class="muted">A fila funciona no dia da gira: abra aqui e ligue <b>Aberta pelo QR</b> nos Ajustes da fila.</p></div>
-    <div class="fila-links"><a class="btn small" href="/fila?tv" target="_blank" rel="noopener">📺 Tela de TV</a><a class="btn small" href="/fila?cartaz" target="_blank" rel="noopener">🖨️ Cartaz com o QR</a></div></div></section>`;
+    ${links(null)}</div></section>`;
 }
 
 // Só o root: o bloco da fila (e a doação) na aba Geral de alunos, consulentes e grupo Oferenda, visível ou não.
@@ -246,6 +272,8 @@ export const cliques = {
   filavoltar() { avisar(); },
   filabalcao() { balcaoAberto = !balcaoAberto; avisar(); if (balcaoAberto) document.getElementById('fb-nome')?.focus(); },
   filaentrada(el) { fazer('entrada', 'filaConfig', { aberta: el.dataset.v === '1' }); },
+  filamodo(el) { if (el.dataset.v !== estado.fila?.modo) fazer('modo:' + el.dataset.v, 'filaConfig', { modo: el.dataset.v }); },
+  async filaqrnovo() { if (await fazer('qrnovo', 'filaNovoQr')) toast('QR novo gerado. Imprima o cartaz de novo.'); },
   filaajustes(el) { ajustesAberto = el.getAttribute('aria-expanded') !== 'true'; avisar(); },
 };
 

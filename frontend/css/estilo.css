@@ -3016,6 +3016,8 @@ div.pf-of-total{cursor:default}
 .fila-nota{margin:0;font-size:.88rem}
 .fila-num,.fila-chamar small b,.fila-c b{font-variant-numeric:lining-nums tabular-nums}
 .fila-links{display:flex;flex-wrap:wrap;gap:8px}
+.fila-modo{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.fila-modo .seg{align-self:flex-start;max-width:100%}
 .fila-links .btn{text-decoration:none}
 .fila-vazia{display:grid;gap:4px;padding:16px;border:1px dashed var(--line);border-radius:12px}
 .fila-vazia p{margin:0;font-size:.92rem}

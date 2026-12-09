@@ -132,6 +132,7 @@ body.modo-cartaz{background:#fff;color:#111;color-scheme:light}
 .cartaz p{margin:0;font-size:1.2rem;max-width:30ch;color:#222}
 .cartaz-url{font-weight:700;font-size:1.3rem;letter-spacing:.01em}
 .cartaz-dica{color:#555;font-size:1.05rem}
+.cartaz-dia{font-weight:700;font-size:1.15rem}
 .cartaz-bt{margin-top:8px}
 @media print{
   @page{size:A4 portrait;margin:14mm}

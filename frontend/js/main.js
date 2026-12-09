@@ -80,7 +80,15 @@ if (new URLSearchParams(location.search).has('cadastro')) { telaLogin = 'cadastr
 let abrirAviso = new URLSearchParams(location.search).get('aviso') === 'pagamento';
 if (abrirAviso) history.replaceState(null, '', '/');
 let confirmarLogin = '';      // criar senha sem login: 'celular' ou 'email' (o outro contato do cadastro)
-let cadastroDigitado = null;  // o que a pessoa digitou no Criar cadastro (volta depois de um erro)
+// o que a pessoa digitou no Criar cadastro (volta depois de um erro). Vindo da senha da fila, o nome e o telefone que
+// ela pôs lá já vêm preenchidos (guardados no aparelho pela página /fila, nunca na URL).
+let cadastroDigitado = telaLogin === 'cadastro' ? dadosDaFila() : null;
+function dadosDaFila() {
+  try {
+    const d = JSON.parse(localStorage.getItem('sortmediuns:filaDados') || 'null');
+    return d?.nome || d?.telefone ? { 'c-nome': d.nome || '', 'c-celular': d.telefone || '' } : null;
+  } catch { return null; }
+}
 let cadastroCpf = null;       // Criar cadastro depois do CPF: { cpf, existe, temSenha, confirmar }
 let instalado = true;
 let ultimoDesenho = '';    // aba + HTML do último desenho (a aba Vídeos não redesenha se nada mudou)
