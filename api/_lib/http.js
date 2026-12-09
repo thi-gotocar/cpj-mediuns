@@ -73,7 +73,7 @@ export function validarData(s) {
 }
 
 // Data de hoje no horário de Brasília (AAAA-MM-DD).
-export const hojeBR = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+export { hojeBR } from '../../shared/formato.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function validarId(s, oque = 'Identificador') {

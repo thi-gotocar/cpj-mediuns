@@ -15,6 +15,7 @@
 import { TIPOS_FILA, tipoFila, rotuloSenha } from '/shared/fila.js';
 import { qrSvg } from '/shared/qr.js';
 import { config, definirConfig, logoCasa } from '/shared/config.js';
+import { hojeBR as hoje, horaBR as relogio, diaMesBR } from '/shared/formato.js';
 import { lembrarCasa, aplicarCasa } from './casa.js';
 
 const el = document.getElementById('fp-conteudo');
@@ -47,8 +48,6 @@ function tokenFila() {
 }
 const TOKEN = tokenFila();
 const login = () => { const t = ler(CHAVE_LOGIN); return t && !t.startsWith('demo:') ? t : null; };
-// A data da gira é a do Brasil, como no servidor.
-const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 // QR do dia: o código (?c=) vale só na gira de hoje. Fica guardado no aparelho com a data, para a página reaberta no
 // mesmo dia continuar valendo, e sai do endereço (não vai junto se a pessoa compartilhar o link).
 const CHAVE_QR = 'sortmediuns:filaQr';
@@ -234,7 +233,6 @@ function formulario() {
 }
 
 // ---------- tela de TV ----------
-const relogio = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
 // O código do QR do dia, lido com a chave do painel (TV e cartaz). A TV relê a cada minuto: Gerar QR novo chega sozinho.
 let qrDia = null;        // { modo, codigo }
 let qrLidoEm = 0;
@@ -309,7 +307,7 @@ function desenharTv() {
 // Aberto pelo painel com o QR do dia, o cartaz leva o código de hoje e diz que só vale hoje (reimprimir a cada gira).
 function desenharCartaz() {
   const doDia = !!qrDia?.codigo;
-  const dia = new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
+  const dia = diaMesBR();
   const qr = qrSemCodigo(qrDia?.modo) ? '<p class="cartaz-dia">Hoje a senha é pelo QR do dia: abra o cartaz pelo botão do painel da fila para imprimir.</p>'
     : `<div class="cartaz-qr">${qrSvg(enderecoQr(), { titulo: 'QR para pegar a senha' })}</div>`;
   el.innerHTML = `<div class="cartaz">

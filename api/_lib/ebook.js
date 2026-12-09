@@ -14,6 +14,7 @@ import { pode } from '../../shared/permissoes.js';
 import { chavePessoa } from '../../shared/ervas.js';
 import { EBOOK_PARTE, EBOOK_MAX, PDF_TITULO_MAX, PDF_DESCRICAO_MAX, PDF_VALOR_MAX, PDF_CAPA_MAX, emailValidoEbook, textosMarca, arquivoPdf } from '../../shared/ebook.js';
 import { dadosCasa } from '../../shared/config.js';
+import { dataBR } from '../../shared/formato.js';
 import { configurado as asaasConfigurado, cobrarAvulso, conferirPagamento, cancelarNoAsaas, conferirReservas, chamarAsaas } from './asaas.js';
 import { semSenha } from './guias.js';
 import { marcarPdf, paginasPdf, ErroPdf } from './ebookPdf.js';
@@ -75,7 +76,6 @@ async function pdfOriginal(meta) {
   if (partes.some((x) => typeof x !== 'string')) throw new HttpError(503, 'O arquivo deste PDF está incompleto. Fale com a casa.');
   return Buffer.concat(partes.map((x) => Buffer.from(x, 'base64')));
 }
-const dataBR = (iso) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(iso ? new Date(iso) : new Date());
 
 // Monta o PDF com a marca antes de contar o download: se algo falhar aqui, a pessoa não perde a vez.
 async function baixar(eu, b, res) {

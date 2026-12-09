@@ -65,8 +65,9 @@ node test/e2e-servidor.js             # servidor de teste na porta 4310 (banco s
 A cada `push` ou `pull_request` para `main`, o CI:
 
 1. **Cria banco Postgres** temporário (container) no Ubuntu
-2. **Roda `npm run build`** — valida que o bundle fica funcional
-3. **Roda `npm test`** — testa backend com Postgres real + testes de regras/ervas/resumo
+2. **Roda `npm run check`** — verificação estática zero-deps (limite de funções da Vercel, pureza de `shared/`, boot do frontend e integridade de `db/esquema.js`)
+3. **Roda `npm run build`** — valida que o bundle fica funcional
+4. **Roda `npm test`** — testa backend com Postgres real + testes de regras/ervas/resumo
 
 **Status**: O workflow está ativo. Se algum PR quebrar a build ou testes, o status fica 🔴 e não deixa fazer merge (configurável no GitHub).
 
