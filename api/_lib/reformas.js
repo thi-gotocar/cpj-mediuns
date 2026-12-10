@@ -25,6 +25,7 @@ const ehRoot = (eu) => pode(eu, 'usuarios:gerenciar');
 const ehEditor = (eu, E) => ehRoot(eu) || (!!eu.pessoaId && (E.config?.admins || []).includes(eu.pessoaId));
 
 function montar(eu, E) {
+  const root = ehRoot(eu);
   const editor = ehEditor(eu, E);
   const totalAportes = reais(E.aportes.reduce((s, a) => s + centavos(a.valor), 0));
   const totalItens = reais(E.itens.reduce((s, i) => s + centavos(i.valor), 0));
@@ -32,9 +33,9 @@ function montar(eu, E) {
     publicada: !!E.config?.publicada,
     mensagem: E.config?.mensagem || '',
     podeEditar: editor,
-    ehRoot: ehRoot(eu),
+    ehRoot: root,
     admins: E.admins,
-    aportes: E.aportes,
+    ...(root ? { aportes: E.aportes } : {}),
     itens: E.itens,
     totalAportes,
     totalItens,

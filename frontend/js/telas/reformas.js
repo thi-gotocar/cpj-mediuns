@@ -13,9 +13,9 @@ const GRUPOS = [['andamento', '🔨', 'Em andamento'], ['backlog', '📋', 'Back
 
 // Estado só desta tela (volta ao padrão ao abrir a aba).
 // editaMsg: textarea da mensagem aberto · admAberto/saldoAberto: blocos abertos · form: 'aporte' | 'item' | null
-// fechado: grupos de pendências minimizados
-const ui = { editaMsg: false, admAberto: false, saldoAberto: false, form: null, fechado: {}, salvando: false };
-export function limpar() { Object.assign(ui, { editaMsg: false, admAberto: false, saldoAberto: false, form: null, fechado: {}, salvando: false }); }
+// fechado: grupos de pendências minimizados · itemAberto: itens de backlog expandidos
+const ui = { editaMsg: false, admAberto: false, saldoAberto: false, form: null, fechado: {}, itemAberto: {}, salvando: false };
+export function limpar() { Object.assign(ui, { editaMsg: false, admAberto: false, saldoAberto: false, form: null, fechado: {}, itemAberto: {}, salvando: false }); }
 
 // ---------- peças ----------
 function topo(F) {
@@ -51,11 +51,12 @@ function admins(F) {
 }
 
 function saldo(F) {
-  const ab = ui.saldoAberto;
+  const ab = F.ehRoot && ui.saldoAberto;
   const cls = F.saldo < 0 ? 'tr-neg' : 'tr-pos';
-  const lista = !ab ? '' : F.aportes.length
-    ? `<ul class="rf-aportes">${F.aportes.map((a) => `<li><div><b>${R(a.valor)}</b><span>${esc(a.nome)}</span></div><small class="muted">${esc(dShort(a.data))}</small>
-        ${F.ehRoot ? `<button type="button" class="btn small pp-ico pp-del" data-act="rfaporterem" data-id="${esc(a.id)}" aria-label="Tirar aporte de ${esc(a.nome)}">−</button>` : ''}</li>`).join('')}</ul>`
+  const aportes = F.aportes || [];
+  const lista = !ab ? '' : aportes.length
+    ? `<ul class="rf-aportes">${aportes.map((a) => `<li><div><b>${R(a.valor)}</b><span>${esc(a.nome)}</span></div><small class="muted">${esc(dShort(a.data))}</small>
+        <button type="button" class="btn small pp-ico pp-del" data-act="rfaporterem" data-id="${esc(a.id)}" aria-label="Tirar aporte de ${esc(a.nome)}">−</button></li>`).join('')}</ul>`
     : '<p class="muted" style="margin:0">Nenhum aporte ainda.</p>';
   const form = F.ehRoot && ui.form === 'aporte' ? `<form id="f-rf-aporte" class="rf-form" data-rascunho data-id="aporte" autocomplete="off">
       <label class="field">Valor (R$)<input type="text" id="rf-ap-valor" inputmode="decimal" placeholder="0,00" required></label>
@@ -63,12 +64,13 @@ function saldo(F) {
       <label class="field">Data<input type="date" id="rf-ap-data" value="${hoje()}" required></label>
       <div class="pp-bts"><button type="button" class="btn small" data-act="rfformfechar">Cancelar</button><button class="btn small primary" type="submit">Salvar aporte</button></div></form>` : '';
   const bt = F.ehRoot && ui.form !== 'aporte' ? '<button type="button" class="btn small" data-act="rfaporteform">＋ Aporte</button>' : '';
-  return `<div class="card rf-saldo">
-    <button type="button" class="rf-saldo-bt" data-act="rfsaldo" aria-expanded="${ab}" aria-label="Saldo: ver os aportes">
-      <span class="eyebrow">Saldo ${'<span class="seta" aria-hidden="true">' + (ab ? '▾' : '▸') + '</span>'}</span>
-      <b class="rf-saldo-v ${cls}">${R(F.saldo)}</b>
-      <small class="muted">Aportes ${R(F.totalAportes)} − Itens ${R(F.totalItens)}</small></button>
-    ${lista}${bt}${form}</div>`;
+  const corpo = `<span class="eyebrow">Saldo${F.ehRoot ? ` <span class="seta" aria-hidden="true">${ab ? '▾' : '▸'}</span>` : ''}</span>
+    <b class="rf-saldo-v ${cls}">${R(F.saldo)}</b>
+    <small class="muted">Aportes ${R(F.totalAportes)} − Itens ${R(F.totalItens)}</small>`;
+  const cab = F.ehRoot
+    ? `<button type="button" class="rf-saldo-bt" data-act="rfsaldo" aria-expanded="${ab}" aria-label="Saldo: ver os aportes">${corpo}</button>`
+    : `<div class="rf-saldo-bt estatico">${corpo}</div>`;
+  return `<div class="card rf-saldo">${cab}${lista}${bt}${form}</div>`;
 }
 
 function opcoesResp(F, atual) {
@@ -77,14 +79,41 @@ function opcoesResp(F, atual) {
   return `<option value="">Sem responsável</option>${[...falta, ...ps].map((p) => `<option value="${esc(p.id)}"${String(p.id) === String(atual?.id) ? ' selected' : ''}>${esc(p.nome)}</option>`).join('')}`;
 }
 
-function cartao(F, it) {
+function cartao(F, it, { compacto = false, semResp = false } = {}) {
+  if (compacto && !ui.itemAberto[it.id]) {
+    return `<button type="button" class="rf-item rf-item-mini" data-act="rfitem" data-id="${esc(it.id)}" aria-expanded="false">
+      <b class="rf-item-mini-n">${esc(it.nome)}</b>
+      <span class="rf-item-mini-v">${R(it.valor)}</span>
+      <span class="seta" aria-hidden="true">▸</span></button>`;
+  }
   const ed = F.podeEditar;
   const resp = it.responsavelId ? { id: it.responsavelId, nome: it.responsavelNome } : null;
-  const meta = `<div class="rf-meta"><span>${R(it.valor)}</span><span>${esc(dShort(it.data))}</span>${!ed ? `<span>${resp ? '👤 ' + esc(resp.nome) : 'Sem responsável'}</span>` : ''}</div>`;
+  const titulo = compacto
+    ? `<button type="button" class="rf-item-tog" data-act="rfitem" data-id="${esc(it.id)}" aria-expanded="true"><b>${esc(it.nome)}</b><span class="seta" aria-hidden="true">▾</span></button>`
+    : `<b>${esc(it.nome)}</b>`;
+  const meta = `<div class="rf-meta"><span>${R(it.valor)}</span><span>${esc(dShort(it.data))}</span>${!ed && !semResp ? `<span>${resp ? '👤 ' + esc(resp.nome) : 'Sem responsável'}</span>` : ''}</div>`;
   const ctl = !ed ? '' : `<div class="rf-ctl">
     <select data-act="rfstatus" data-id="${esc(it.id)}" aria-label="Status de ${esc(it.nome)}">${GRUPOS.map(([k, , n]) => `<option value="${k}"${k === it.status ? ' selected' : ''}>${n}</option>`).join('')}</select>
     <select data-act="rfresp" data-id="${esc(it.id)}" aria-label="Responsável por ${esc(it.nome)}">${opcoesResp(F, resp)}</select></div>`;
-  return `<div class="rf-item"><div class="rf-item-h"><b>${esc(it.nome)}</b>${ed ? `<button type="button" class="btn small pp-ico pp-del" data-act="rfitemrem" data-id="${esc(it.id)}" aria-label="Remover ${esc(it.nome)}">−</button>` : ''}</div>${meta}${ctl}</div>`;
+  return `<div class="rf-item"><div class="rf-item-h">${titulo}${ed ? `<button type="button" class="btn small pp-ico pp-del" data-act="rfitemrem" data-id="${esc(it.id)}" aria-label="Remover ${esc(it.nome)}">−</button>` : ''}</div>${meta}${ctl}</div>`;
+}
+
+function porPessoa(F, lista) {
+  const mapa = new Map();
+  for (const it of lista) {
+    const k = it.responsavelId || '';
+    if (!mapa.has(k)) mapa.set(k, { id: k, nome: it.responsavelNome || 'Sem responsável', itens: [] });
+    mapa.get(k).itens.push(it);
+  }
+  const grupos = [...mapa.values()].sort((a, b) => {
+    if (!a.id && b.id) return 1;
+    if (a.id && !b.id) return -1;
+    return a.nome.localeCompare(b.nome, 'pt-BR');
+  });
+  return grupos.map((g) => `<div class="rf-pessoa">
+    <div class="rf-pessoa-h"><span>${g.id ? '👤 ' : ''}${esc(g.nome)}</span><span class="count">${g.itens.length}</span></div>
+    ${g.itens.map((i) => cartao(F, i, { semResp: true })).join('')}
+  </div>`).join('');
 }
 
 function formItem(F) {
@@ -102,9 +131,13 @@ function pendencias(F) {
   const grupos = GRUPOS.map(([k, ico, nome]) => {
     const lista = F.itens.filter((i) => i.status === k);
     const ab = !ui.fechado[k];
+    const corpo = !ab ? ''
+      : !lista.length ? '<p class="muted" style="margin:0">Nada aqui.</p>'
+      : k === 'andamento' ? porPessoa(F, lista)
+      : lista.map((i) => cartao(F, i, { compacto: k === 'backlog' })).join('');
     return `<div class="card rf-grupo rf-g-${k}"><button class="grp-h dobra" data-act="rfgrupo" data-k="${k}" aria-expanded="${ab}" aria-label="${ab ? 'Minimizar' : 'Expandir'} ${nome}"><h3>${ico} ${nome}</h3>
       <span class="count">${lista.length} <span class="seta" aria-hidden="true">${ab ? '▾' : '▸'}</span></span></button>
-      ${!ab ? '' : lista.length ? lista.map((i) => cartao(F, i)).join('') : '<p class="muted" style="margin:0">Nada aqui.</p>'}</div>`;
+      ${corpo}</div>`;
   }).join('');
   return `<h3 class="rf-sec">Pendências</h3>${F.podeEditar ? `<div class="card rf-novo">${formItem(F)}</div>` : ''}${grupos}`;
 }
@@ -132,8 +165,9 @@ export const cliques = {
   rfmsgeditar() { ui.editaMsg = true; avisar(); },
   rfmsgcancelar() { ui.editaMsg = false; avisar(); },
   rfadm() { ui.admAberto = !ui.admAberto; avisar(); },
-  rfsaldo() { ui.saldoAberto = !ui.saldoAberto; avisar(); },
+  rfsaldo() { if (!estado.reformas?.ehRoot) return; ui.saldoAberto = !ui.saldoAberto; avisar(); },
   rfgrupo(el) { ui.fechado[el.dataset.k] = !ui.fechado[el.dataset.k]; avisar(); },
+  rfitem(el) { ui.itemAberto[el.dataset.id] = !ui.itemAberto[el.dataset.id]; avisar(); },
   rfaporteform() { ui.form = 'aporte'; ui.saldoAberto = true; avisar(); },
   rfitemform() { ui.form = 'item'; avisar(); },
   rfformfechar() { ui.form = null; avisar(); },

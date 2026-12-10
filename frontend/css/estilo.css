@@ -2363,6 +2363,7 @@ nav.tabs.mais{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 40px)
 .rf-add select{flex:1 1 auto;min-width:0}
 .rf-saldo{text-align:center;justify-items:stretch}
 .rf-saldo-bt{display:grid;gap:4px;justify-items:center;background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:4px 0;width:100%}
+.rf-saldo-bt.estatico{cursor:default}
 .rf-saldo-bt .seta{color:var(--accent);margin-left:4px}
 .rf-saldo-v{font:700 2.6rem/1.1 var(--f-display);font-variant-numeric:tabular-nums}
 .rf-aportes{list-style:none;margin:0;padding:0;display:grid;gap:6px;text-align:left}
@@ -2388,3 +2389,11 @@ nav.tabs.mais{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 40px)
 .rf-meta span:first-child{color:var(--ink);font-weight:700}
 .rf-ctl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .rf-ctl select{font-size:.88rem;padding:7px 8px}
+.rf-item-mini{display:flex;align-items:center;gap:8px;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;padding:8px 10px 8px 12px;white-space:nowrap}
+.rf-item-mini-n{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.94rem}
+.rf-item-mini-v{flex:0 0 auto;white-space:nowrap;font-size:.86rem;font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted)}
+.rf-item-mini .seta,.rf-item-tog .seta{flex:0 0 auto;color:var(--faixa)}
+.rf-item-tog{display:flex;align-items:flex-start;gap:6px;flex:1 1 auto;min-width:0;background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.rf-pessoa{display:grid;gap:8px;min-width:0}
+.rf-pessoa + .rf-pessoa{padding-top:6px;border-top:1px solid var(--line)}
+.rf-pessoa-h{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.92rem;font-weight:700;color:var(--ink)}

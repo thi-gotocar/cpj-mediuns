@@ -26,7 +26,7 @@ caso(128, 'reformas: visibilidade, root x administrador da aba, itens, aportes e
     assert.equal((await op(ADMIN, { op: 'publicar', publicada: true })).json.publicada, true);
     r = await ler(ana);
     assert.equal(r.status, 200, JSON.stringify(r.json));
-    assert.deepEqual([r.json.podeEditar, r.json.ehRoot, 'pessoas' in r.json], [false, false, false]);
+    assert.deepEqual([r.json.podeEditar, r.json.ehRoot, 'pessoas' in r.json, 'aportes' in r.json], [false, false, false, false]);
     const me = (await api('GET', '/api/auth/me', ana)).json;
     assert.deepEqual([me.reformasPublicada, me.reformasAdmin], [true, false]);
     assert.equal((await op(ana, { op: 'mensagem', texto: 'oi' })).status, 403);
@@ -37,6 +37,7 @@ caso(128, 'reformas: visibilidade, root x administrador da aba, itens, aportes e
     r = await op(ADMIN, { op: 'aporteAdd', valor: '1000,50', nome: 'Zé', data: '2026-01-05' });
     assert.equal(r.status, 200, JSON.stringify(r.json));
     assert.deepEqual([r.json.totalAportes, r.json.aportes.length, r.json.aportes[0].nome], [1000.5, 1, 'Zé']);
+    const aporteId = r.json.aportes[0].id;
     await op(ADMIN, { op: 'aporteAdd', valor: 200, nome: 'Maria', data: '2026-02-01' });
 
     // Administrador da aba (Ana): só o root adiciona; ela edita itens, mas não cadastra aporte nem mexe em admins.
@@ -68,11 +69,12 @@ caso(128, 'reformas: visibilidade, root x administrador da aba, itens, aportes e
     r = await op(ana, { op: 'itemRem', id: tel });
     assert.deepEqual([r.json.itens.length, r.json.saldo], [1, 200.5]);
 
-    // O root remove aporte; a corrente (sem ser admin) continua sem editar.
+    // O root remove aporte; a corrente e o admin da aba (sem ser root) não recebem a lista de aportes nem excluem.
+    assert.equal('aportes' in r.json, false, 'admin da aba (não root) não recebe a lista de aportes');
     assert.equal((await op(dona, { op: 'itemRem', id: r.json.itens[0].id })).status, 403);
-    assert.equal((await op(ana, { op: 'aporteRem', id: r.json.aportes[0].id })).status, 403);
-    r = await op(ADMIN, { op: 'aporteRem', id: r.json.aportes[0].id });
-    assert.deepEqual([r.json.aportes.length, r.json.saldo], [1, -799.5]);
+    assert.equal((await op(ana, { op: 'aporteRem', id: aporteId })).status, 403);
+    r = await op(ADMIN, { op: 'aporteRem', id: aporteId });
+    assert.deepEqual([r.json.aportes.length, r.json.saldo], [1, -800]);
     assert.equal((await op(ADMIN, { op: 'nada' })).status, 400);
 
     // Desligada de novo: volta a ser só dos editores.
