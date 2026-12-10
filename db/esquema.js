@@ -30,8 +30,9 @@ import diario from './esquema/diario.js';
 import fila from './esquema/fila.js';
 import oraculo from './esquema/oraculo.js';
 import midia from './esquema/midia.js';
+import reformas from './esquema/reformas.js';
 
-const ITENS = [sistema, acessos, pessoas, gira, perfil, oferendas, eventos, iemanja, ervas, compras, financeiro, amaci, diario, fila, oraculo, midia].flat().sort((a, b) => a[0] - b[0]);
+const ITENS = [sistema, acessos, pessoas, gira, perfil, oferendas, eventos, iemanja, ervas, compras, financeiro, amaci, diario, fila, oraculo, midia, reformas].flat().sort((a, b) => a[0] - b[0]);
 // Número repetido deixaria a ordem ao acaso. Buraco pode (comando antigo apagado).
 ITENS.forEach(([n], i) => {
   if (!Number.isInteger(n) || n < 1) throw new Error(`db/esquema: número de migração inválido: ${n}.`);

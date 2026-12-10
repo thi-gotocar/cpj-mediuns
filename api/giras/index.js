@@ -30,6 +30,7 @@
 // GET  /api/giras?lista=atrasos[&atualizar=1] — pagamentos em atraso da conta B do ASAAS: cada um os seus, o root todos (api/_lib/atrasos.js)
 //                  → { ativa, relatos }
 // GET  /api/giras?lista=transparencia&mes=AAAA-MM[&atualizar=1] · POST { acao: 'transparencia', op, ... } — Painel da Transparência (api/_lib/transparencia.js)
+// GET  /api/giras?lista=reformas · POST { acao: 'reformas', op, ... } — aba Reformas: pendências, aportes e saldo (api/_lib/reformas.js)
 // GET  /api/giras?lista=fotos — álbuns e fotos (aba Fotos), com links assinados do R2  → { albuns, fotos, usado, limite, configurado }
 // POST /api/giras  { acao: 'fotoAlbum', id?, data, nome }  → { ...fotos, albumId } (com id = editar: só admin)
 //                  { acao: 'fotoEnviar', albumId, foto, miniatura (JPEG em base64), largura, altura }  → { ok }
@@ -47,6 +48,7 @@ import { ACOES_ORACOES, oracoes, acaoOracao } from '../_lib/oracoes.js';
 import { ACOES_CONDUTA, condutas, acaoConduta } from '../_lib/conduta.js';
 import { atrasos } from '../_lib/atrasos.js';
 import { transparencia, acaoTransparencia } from '../_lib/transparencia.js';
+import { reformas, acaoReformas } from '../_lib/reformas.js';
 import { eventosDe, linkEventos, eventosIcs } from '../_lib/eventos.js';
 import { fotoEvento, fotoDoPedido } from '../_lib/eventosFotos.js';
 import { ACOES_FOTOS, exigirFotosAtiva, fotosEstado, acaoFoto } from '../_lib/fotos.js';
@@ -128,6 +130,7 @@ export default rota({
     }
     if (req.query.lista === 'atrasos') return atrasos(await exigir(req), req.query.atualizar === '1');
     if (req.query.lista === 'transparencia') return transparencia(await exigir(req), req.query);
+    if (req.query.lista === 'reformas') return reformas(await exigir(req));
     if (req.query.lista === 'ausencias') {
       const [, dados] = await exigirComLeitura(req, 'giras:editar', () => [{ funcao: 'ausencias_previas_listar' }]);
       return dados;
@@ -176,6 +179,7 @@ export default rota({
       return { ativa: await db.rpc('fila_bloco_geral_ativar', { ativa: b.ativa }) };
     }
     if (b.acao === 'transparencia') return acaoTransparencia(await exigir(req), b, req.query);
+    if (b.acao === 'reformas') return acaoReformas(await exigir(req), b);
     if (b.acao === 'video' || b.acao === 'excluirVideo') {
       await exigir(req, 'videos:editar');
       return acaoVideo(b);

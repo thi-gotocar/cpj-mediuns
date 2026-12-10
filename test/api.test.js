@@ -21,6 +21,7 @@ import './api/amaci.js';
 import './api/diario.js';
 import './api/fila.js';
 import './api/oraculo.js';
+import './api/reformas.js';
 
 const vistos = new Set();
 for (const { ordem, nome } of casos) {

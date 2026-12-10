@@ -2,7 +2,7 @@
 
 import { estadoDoApp, logado, entrar, cadastrar, criarSenhaContato, verificarCpf, entrarCpf, criarSenhaCpf, instalar, sair, trocarSenha, criarSenhaCorrente } from './auth.js';
 import { quandoSessaoExpirar, definirVerComo } from './api.js';
-import { estado, prefs, salvarPrefs, pode, visaoAtiva, aoMudar, avisar, carregarTudo, atualizarDoServidor, atualizarOferendasAoAbrir, atualizarAoAbrir, atualizarUsuariosAoAbrir, registrarVisita, salvarPerfilAgora, mudarVisaoRoot, verComoPessoa, ehRootReal, veErvas, veOferendas, veGuias, veVideos, veGuiasCompras, veAmaci, veTransparencia, vePedidos, veDiario, veGaleria, veOraculo, veOraculoAdmin, vePessoas, veFila, temPendencia, ehConsulente } from './estado.js';
+import { estado, prefs, salvarPrefs, pode, visaoAtiva, aoMudar, avisar, carregarTudo, atualizarDoServidor, atualizarOferendasAoAbrir, atualizarAoAbrir, atualizarUsuariosAoAbrir, registrarVisita, salvarPerfilAgora, mudarVisaoRoot, verComoPessoa, ehRootReal, veErvas, veOferendas, veGuias, veVideos, veGuiasCompras, veAmaci, veTransparencia, veReformas, vePedidos, veDiario, veGaleria, veOraculo, veOraculoAdmin, vePessoas, veFila, temPendencia, ehConsulente } from './estado.js';
 import { esc, toast, hoje, mascaraTel, mascaraData, guardarRascunhos, devolverRascunhos, guardarTela, devolverTela } from './util.js';
 import { PIN_NOVO, PIN_NOVO_MSG } from '/shared/permissoes.js';
 import { definirConfig, moduloLigado, siglaOu } from '/shared/config.js';
@@ -38,6 +38,7 @@ const SOB_DEMANDA = {
   oraculo: () => import('./telas/oraculo.js'),
   oraculoAdm: () => import('./telas/oraculoAdmin.js'),
   transparencia: () => import('./telas/transparencia.js'),
+  reformas: () => import('./telas/reformas.js'),
   perfil: () => import('./telas/perfil.js'),
   videos: () => import('./telas/videos.js'),
   fotos: () => import('./telas/fotos.js'),
@@ -184,15 +185,15 @@ function render() {
   }
   const visao = visaoAtiva();
   // Abas que o perfil pode ver.
-  let VE = { usuarios: pode('usuarios:gerenciar'), asaas: pode('asaas:ver'), financeiro: pode('asaas:ver'), pedidos: vePedidos(), transparencia: veTransparencia(), ervas: veErvas(), oferendas: veOferendas(), guias: veGuias(), amaci: veAmaci(),
+  let VE = { usuarios: pode('usuarios:gerenciar'), asaas: pode('asaas:ver'), financeiro: pode('asaas:ver'), pedidos: vePedidos(), transparencia: veTransparencia(), reformas: veReformas(), ervas: veErvas(), oferendas: veOferendas(), guias: veGuias(), amaci: veAmaci(),
     hist: pode('historico:ver'), perfil: pode('perfil:ver') || vePessoas(), curimba: pode('curimba:ver'), videos: veVideos(), fotos: FOTOS_ATIVA && pode('fotos:ver'), diario: veDiario(), fila: veFila(), oraculo: veOraculo(), oraculoAdm: veOraculoAdmin(), gira: true, agenda: true };
-  if (visao === 'alunos') VE = { usuarios: false, asaas: false, financeiro: false, pedidos: false, transparencia: false, ervas: false, oferendas: veOferendas(), guias: veGuias(), amaci: veAmaci(), hist: false, perfil: true, curimba: false, videos: veVideos(), fotos: false, diario: veDiario(), oraculo: veOraculo(), gira: true, agenda: false };
+  if (visao === 'alunos') VE = { usuarios: false, asaas: false, financeiro: false, pedidos: false, transparencia: false, reformas: veReformas(), ervas: false, oferendas: veOferendas(), guias: veGuias(), amaci: veAmaci(), hist: false, perfil: true, curimba: false, videos: veVideos(), fotos: false, diario: veDiario(), oraculo: veOraculo(), gira: true, agenda: false };
   // Consulente: a Geral e as abas que o root marcou no perfil Consulentes (Perfil, Compras, Amaci, Vídeos).
   if (visao === 'alunos' && ehConsulente()) Object.assign(VE, { oferendas: false, perfil: pode('perfil:ver'), guias: veGuias(), amaci: veAmaci(), videos: veVideos() });
   // Grupo Oferenda: só a Geral e a aba Oferendas.
-  if (visao === 'alunos' && estado.me.grupoOferenda) VE = { usuarios: false, asaas: false, financeiro: false, pedidos: false, transparencia: false, ervas: false, oferendas: veOferendas(), guias: false, amaci: false, hist: false, perfil: false, curimba: false, videos: false, fotos: false, diario: false, oraculo: veOraculo(), gira: true, agenda: false };
+  if (visao === 'alunos' && estado.me.grupoOferenda) VE = { usuarios: false, asaas: false, financeiro: false, pedidos: false, transparencia: false, reformas: false, ervas: false, oferendas: veOferendas(), guias: false, amaci: false, hist: false, perfil: false, curimba: false, videos: false, fotos: false, diario: false, oraculo: veOraculo(), gira: true, agenda: false };
   // Aluno sem turma (cadastro novo pelo login): só a Geral, até a administração colocá-lo numa turma.
-  if (visao === 'alunos' && estado.me.aguardando) VE = { usuarios: false, asaas: false, financeiro: false, pedidos: false, transparencia: false, ervas: false, oferendas: false, guias: false, amaci: false, hist: false, perfil: false, curimba: false, videos: false, fotos: false, diario: false, oraculo: veOraculo(), gira: true, agenda: false };
+  if (visao === 'alunos' && estado.me.aguardando) VE = { usuarios: false, asaas: false, financeiro: false, pedidos: false, transparencia: false, reformas: false, ervas: false, oferendas: false, guias: false, amaci: false, hist: false, perfil: false, curimba: false, videos: false, fotos: false, diario: false, oraculo: veOraculo(), gira: true, agenda: false };
   // Sub-aba Gratidão 21 dias: quem vê o Diário, se o root pôs no ar (o aviso vem com o diário; enquanto ele carrega,
   // quem já estava nela continua nela).
   VE.gratidao = VE.diario && (pode('usuarios:gerenciar') || !!estado.diario?.gratidao || (prefs.tab === 'gratidao' && !estado.diario?.dias));
@@ -328,6 +329,7 @@ quandoSessaoExpirar(() => {
   estado.amaci = null;
   estado.asaas = null;
   estado.transparencia = null;
+  estado.reformas = null;
   estado.diario = null;
   estado.oraculo = null;
   estado.ebook = null;
@@ -383,6 +385,8 @@ tabs.addEventListener('click', (e) => {
     else estado.transparencia = null;
     TELAS.transparencia?.limpar();
   }
+  // Reformas: sempre busca de novo; os blocos voltam ao padrão.
+  if (b.dataset.tab === 'reformas') { estado.reformas = null; TELAS.reformas?.limpar(); }
   // Perfil: o bloco Pessoas volta aberto, mostrando até o "Ver mais" (o resto recolhido).
   if (b.dataset.tab === 'perfil') { if (pode('perfil:ver')) atualizarAoAbrir('perfil', '/auth/perfil'); estado.pessoasMais = false; if (estado.pfUi) delete estado.pfUi.abertos.pessoas; }
   // Curimba: fecha as janelas abertas.
@@ -409,7 +413,7 @@ async function cliqueConta(e) {
     sair();
     definirVerComo('');
     Object.assign(estado, { verComo: '', meRoot: null, vcLista: { pessoas: [], alunos: [], consulentes: [] } });
-    Object.assign(estado, { me: null, pessoas: [], giras: {}, oferendas: null, infoPessoa: null, pfUi: { abertos: {}, infoBuscaVisivel: false, infoBusca: '' }, recadoTxt: null, tituloTxt: null, usuarios: null, ervas: null, guias: null, amaci: null, asaas: null, transparencia: null, diario: null, oraculo: null, ebook: null, ebookAdmin: null, iemanja: null, ervasPara: null, ervasCompra: null, perfil: null, alunos: null, curimba: null, minhaCurimba: null, curUi: null, videos: null, vidUi: null, fotos: null, fotUi: null, fotosPessoa: {}, visaoRoot: 'root', perfisCfg: null, senhas: null, pronto: false, img: null, evsCal: false, evsLink: null, cvGeral: null, galeria: null });
+    Object.assign(estado, { me: null, pessoas: [], giras: {}, oferendas: null, infoPessoa: null, pfUi: { abertos: {}, infoBuscaVisivel: false, infoBusca: '' }, recadoTxt: null, tituloTxt: null, usuarios: null, ervas: null, guias: null, amaci: null, asaas: null, transparencia: null, reformas: null, diario: null, oraculo: null, ebook: null, ebookAdmin: null, iemanja: null, ervasPara: null, ervasCompra: null, perfil: null, alunos: null, curimba: null, minhaCurimba: null, curUi: null, videos: null, vidUi: null, fotos: null, fotUi: null, fotosPessoa: {}, visaoRoot: 'root', perfisCfg: null, senhas: null, pronto: false, img: null, evsCal: false, evsLink: null, cvGeral: null, galeria: null });
     erroLogin = '';
     render();
   } else if (b.dataset.conta === 'senha') {
@@ -783,6 +787,8 @@ main.addEventListener('submit', async (e) => {
     await (await telaDe('diario')).addErva(e.target);
   } else if (id.startsWith('f-di-glic')) {
     await (await telaDe('diario')).enviar(e.target);
+  } else if (id.startsWith('f-rf-')) {
+    await (await telaDe('reformas')).enviar(e.target);
   } else if (id === 'f-tr-val' || id === 'f-tr-busca') {
     await (await telaDe('transparencia')).enviar(e.target);
   } else if (e.target.dataset.form === 'grupowhats') {

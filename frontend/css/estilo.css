@@ -2343,3 +2343,48 @@ button.am-vou-tg{text-decoration:underline dotted;text-underline-offset:3px}
 .geral .evs-mais{justify-content:center}
 /* Barra de abas: degradê na direita enquanto há mais abas para rolar (classe .mais posta pelo main.js). */
 nav.tabs.mais{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent)}
+
+/* ---------- Aba Reformas ---------- */
+.rf-tela{display:grid;gap:14px;min-width:0}
+.rf-topo{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.rf-topo h2{font-size:1.5rem}
+.rf-msg{--faixa:var(--gold);position:relative;padding:18px 18px 16px 18px;border-left:4px solid var(--gold)}
+.rf-msg p{margin:0;font:italic 500 1.15rem/1.45 var(--f-display);white-space:pre-line;overflow-wrap:anywhere;padding-left:22px}
+.rf-aspas{position:absolute;left:12px;top:2px;font:700 3rem/1 var(--f-display);color:var(--gold);opacity:.7}
+.rf-msg .rf-ed{position:absolute;right:8px;top:8px}
+.rf-msg.vazio{text-align:left;cursor:pointer;color:var(--ink);border-style:dashed;font:700 1rem var(--f-body);gap:4px}
+.rf-msg.editando textarea{font-family:var(--f-body);font-size:1rem;min-height:110px}
+.rf-tela .btn.pp-ico{min-width:0;width:34px;height:34px;padding:0;display:inline-grid;place-items:center;font-size:1.05rem;line-height:1}
+.rf-tela .btn.pp-del{border-color:color-mix(in srgb,var(--off) 40%,var(--line));color:var(--off)}
+.rf-chips{display:flex;flex-wrap:wrap;gap:6px}
+.rf-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:20px;padding:4px 6px 4px 12px;background:var(--bg);font-size:.92rem}
+.rf-chip-x{width:24px;height:24px;border-radius:50%;border:1px solid color-mix(in srgb,var(--off) 40%,var(--line));background:none;color:var(--off);font:700 1rem/1 var(--f-body);cursor:pointer;padding:0}
+.rf-add{display:flex;gap:8px;align-items:center}
+.rf-add select{flex:1 1 auto;min-width:0}
+.rf-saldo{text-align:center;justify-items:stretch}
+.rf-saldo-bt{display:grid;gap:4px;justify-items:center;background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:4px 0;width:100%}
+.rf-saldo-bt .seta{color:var(--accent);margin-left:4px}
+.rf-saldo-v{font:700 2.6rem/1.1 var(--f-display);font-variant-numeric:tabular-nums}
+.rf-aportes{list-style:none;margin:0;padding:0;display:grid;gap:6px;text-align:left}
+.rf-aportes li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 8px 8px 12px}
+.rf-aportes li > div{display:grid;min-width:0}
+.rf-aportes li b{color:var(--ok)}
+.rf-aportes li span{overflow-wrap:anywhere;font-size:.9rem;color:var(--muted)}
+.rf-form{display:grid;gap:10px;text-align:left}
+.rf-dupla{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.rf-form input[type=date]{min-width:0}
+.rf-sec{font-family:var(--f-display);font-size:1.2rem;margin:4px 0 -4px}
+.rf-novo{gap:10px}
+.rf-grupo{--faixa:var(--accent);gap:10px}
+.rf-g-andamento{--faixa:var(--warn)}
+.rf-g-backlog{--faixa:var(--accent)}
+.rf-g-concluido{--faixa:var(--ok)}
+.rf-grupo .grp-h h3{color:var(--faixa)}
+.rf-grupo .grp-h .count{color:var(--faixa);font-weight:700}
+.rf-item{display:grid;gap:6px;border:1px solid var(--line);border-left:4px solid var(--faixa);border-radius:10px;background:var(--bg);padding:10px 10px 10px 12px;min-width:0}
+.rf-item-h{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.rf-item-h b{overflow-wrap:anywhere}
+.rf-meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.88rem;color:var(--muted)}
+.rf-meta span:first-child{color:var(--ink);font-weight:700}
+.rf-ctl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.rf-ctl select{font-size:.88rem;padding:7px 8px}

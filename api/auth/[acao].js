@@ -161,8 +161,11 @@ async function sessaoDe(c, versao) {
 }
 
 // extras: o que decide as abas, quando já veio junto na abertura (inicio_dados); sem ele, busca aqui (/auth/me).
-async function dadosDoMe(u, extras = null) {
-  const [iemanja, abasOferendas, videosPublicada, ervasPublicada, guiasPublicada, amaciPublicada, transparenciaPublicada, diarioPublicada, oraculoPublicado, ebook] = await Promise.all([
+// reformasLido: { publicada, admin } de reformas_me, quando já veio na mesma ida do /auth/inicio.
+async function dadosDoMe(u, extras = null, reformasLido = undefined) {
+  const [reformas, iemanja, abasOferendas, videosPublicada, ervasPublicada, guiasPublicada, amaciPublicada, transparenciaPublicada, diarioPublicada, oraculoPublicado, ebook] = await Promise.all([
+    // Aba Reformas: visível para todos quando ligada; reformasAdmin = administradora da aba (o root vem pelas permissões).
+    reformasLido !== undefined ? reformasLido : db.rpc('reformas_me', { pessoaId: u.pessoaId || '' }).catch(() => null),
     // Falha na aba Iemanjá só esconde a aba: não pode impedir o app de abrir.
     abaIemanja(u, extras?.iemanja).catch((e) => {
       console.error('[auth/me] aba Iemanjá', e);
@@ -185,7 +188,7 @@ async function dadosDoMe(u, extras = null) {
   // Sem nenhuma sub-aba visível, a aba Oferendas some para quem não administra.
   // Aba Vídeos publicada: aparece também para quem não tem a aba no perfil.
   return { ...publico(u), corrente: u.papel === 'corrente', ...(u.papel === 'corrente' || u.grupo === 'alunos' ? { temSenha: !!u.temSenha } : {}),
-    videosPublicada: !!videosPublicada, ervasPublicada: !!ervasPublicada, guiasPublicada: !!guiasPublicada, amaciPublicada: !!amaciPublicada, transparenciaPublicada: !!transparenciaPublicada, diarioPublicada: !!diarioPublicada, oraculoPublicado: !!oraculoPublicado, oferendasPublica: temAbaPublica(abasOferendas), ...iemanja,
+    videosPublicada: !!videosPublicada, ervasPublicada: !!ervasPublicada, guiasPublicada: !!guiasPublicada, amaciPublicada: !!amaciPublicada, transparenciaPublicada: !!transparenciaPublicada, reformasPublicada: !!reformas?.publicada, reformasAdmin: !!reformas?.admin, diarioPublicada: !!diarioPublicada, oraculoPublicado: !!oraculoPublicado, oferendasPublica: temAbaPublica(abasOferendas), ...iemanja,
     ebook: { destaque: ebook?.destaque || null, comprou: !!ebook?.comprou } };
 }
 
@@ -257,15 +260,16 @@ const acoes = {
     // Aluno: a sessão e a versão dos dados dele (aluno_versao) nessa ida; as listas vêm depois (listasDoGrupo), só se mudou.
     // Na abertura, os blocos da Geral (relatos da Conduta e a leitura guardada dos atrasos) também vão nessa ida.
     const [u, d, ...mais] = await exigirComLeitura(req, null, ({ pessoaId, usuarioId, alunoId }) => (alunoId
-      ? [{ funcao: 'aluno_versao' }, ...(atualizar ? [] : [{ funcao: 'atrasos_ler' }])]
+      ? [{ funcao: 'aluno_versao' }, ...(atualizar ? [] : [{ funcao: 'atrasos_ler' }, { funcao: 'reformas_me', p: { pessoaId: '' } }])]
       : [
         { funcao: 'inicio_dados', p: { versao: atualizar ? String(req.query.versao || '') : '', me: !atualizar, parcial: !!req.query.parcial,
           pessoaId: pessoaId || '', usuarioId: usuarioId || '' } },
         ...(atualizar ? [] : [{ funcao: 'transparencia_publicada' }, { funcao: 'diario_publicada' }, { funcao: 'oraculo_publicado' },
           { funcao: 'ebook_me', p: { chave: pessoaId ? 'p:' + pessoaId : 'u:' + usuarioId } },
-          { funcao: 'conduta_ativa' }, { funcao: 'condutas_listar' }, { funcao: 'atrasos_ler' }]),
+          { funcao: 'conduta_ativa' }, { funcao: 'condutas_listar' }, { funcao: 'atrasos_ler' },
+          { funcao: 'reformas_me', p: { pessoaId: pessoaId || '' } }]),
       ]), { soLeitura: false });
-    const [transparencia, diarioPub, oraculoPub, ebook, condutaAtiva, condutasLidas, atrasosLidos] = u.grupo ? [] : mais;
+    const [transparencia, diarioPub, oraculoPub, ebook, condutaAtiva, condutasLidas, atrasosLidos, reformasMe] = u.grupo ? [] : mais;
     const lidos = u.grupo ? { atrasos: mais[0] } : { condutaAtiva, condutas: condutasLidas, atrasos: atrasosLidos };
     // ?visitas=gira,ervas: abas abertas desde o último pedido, que pegam carona aqui em vez de um pedido só para isso
     // (cada pedido avulso acordava o banco). Falha não atrapalha a abertura; vai junto com o resto.
@@ -278,7 +282,7 @@ const acoes = {
         if (versao && String(req.query.versao || '') === versao) { await visitas; return { versao, semMudanca: true }; }
         return { versao, ...(await Promise.all([listasDoGrupo(u), visitas]))[0] };
       }
-      const [listas, me, [, atrasosAluno]] = await Promise.all([listasDoGrupo(u), dadosDoMe(u), blocosGeral(u, lidos), visitas]);
+      const [listas, me, [, atrasosAluno]] = await Promise.all([listasDoGrupo(u), dadosDoMe(u, null, mais[1]), blocosGeral(u, lidos), visitas]);
       return { me, versao, ...listas, atrasos: atrasosAluno };
     }
     const { listas, extras } = await listasIniciais(u, d);
@@ -287,7 +291,7 @@ const acoes = {
       return listas;
     }
     const [[conduta, atrasosEu]] = await Promise.all([blocosGeral(u, lidos), visitas]);
-    return { me: await dadosDoMe(u, extras && { ...extras, transparenciaPublicada: !!transparencia, diarioPublicada: !!diarioPub, oraculoPublicado: !!oraculoPub, ebook }), ...listas,
+    return { me: await dadosDoMe(u, extras && { ...extras, transparenciaPublicada: !!transparencia, diarioPublicada: !!diarioPub, oraculoPublicado: !!oraculoPub, ebook }, reformasMe), ...listas,
       conduta, atrasos: atrasosEu };
   },
 

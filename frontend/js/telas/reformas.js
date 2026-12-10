@@ -1,0 +1,204 @@
+// Tela "Reformas": recado da direção, administradores da aba, saldo (aportes − itens) e as pendências da reforma em três
+// grupos (Em andamento, Backlog, Concluído). Editor = root ou administrador da aba: muda a mensagem, o Visível para todos
+// e os itens; só o root mexe nos administradores e nos aportes. Toda ação pede confirmação antes de enviar.
+
+import { estado, carregarReformas, acaoReformas, avisar } from '../estado.js';
+import { esc, toast, hoje, dShort } from '../util.js';
+import { centavos, reais } from '/shared/ervas.js';
+
+const R = (v) => reais(centavos(v));
+// "1.250,50", "1250,50" ou "1250.50" → número.
+const numero = (s) => { const t = String(s ?? '').trim().replace(/\s|R\$/g, ''); return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); };
+const GRUPOS = [['andamento', '🔨', 'Em andamento'], ['backlog', '📋', 'Backlog'], ['concluido', '✅', 'Concluído']];
+
+// Estado só desta tela (volta ao padrão ao abrir a aba).
+// editaMsg: textarea da mensagem aberto · admAberto/saldoAberto: blocos abertos · form: 'aporte' | 'item' | null
+// fechado: grupos de pendências minimizados
+const ui = { editaMsg: false, admAberto: false, saldoAberto: false, form: null, fechado: {}, salvando: false };
+export function limpar() { Object.assign(ui, { editaMsg: false, admAberto: false, saldoAberto: false, form: null, fechado: {}, salvando: false }); }
+
+// ---------- peças ----------
+function topo(F) {
+  const sw = F.podeEditar ? `<label class="of-sw rf-vis"><input type="checkbox" role="switch" data-act="rfpublicar" ${F.publicada ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><span>Visível para todos</span></label>` : '';
+  return `<div class="rf-topo"><h2>🏗️ Reformas</h2>${sw}</div>`;
+}
+
+function mensagem(F) {
+  if (ui.editaMsg) {
+    return `<div class="card rf-msg editando"><form id="f-rf-msg" data-rascunho data-id="msg" autocomplete="off">
+      <label class="field">Mensagem<textarea id="rf-msg" rows="4" maxlength="1000" placeholder="Escreva um recado">${esc(F.mensagem || '')}</textarea></label>
+      <div class="pp-bts"><button type="button" class="btn small" data-act="rfmsgcancelar">Cancelar</button><button class="btn small primary" type="submit">Salvar</button></div></form></div>`;
+  }
+  if (!F.mensagem) {
+    return F.podeEditar ? '<button type="button" class="card rf-msg vazio" data-act="rfmsgeditar"><span>✎ Escreva um recado</span><small class="muted">Aparece em destaque no topo para quem vê a aba.</small></button>' : '';
+  }
+  return `<div class="card rf-msg"><span class="rf-aspas" aria-hidden="true">“</span><p>${esc(F.mensagem)}</p>
+    ${F.podeEditar ? '<button type="button" class="btn small pp-ico rf-ed" data-act="rfmsgeditar" aria-label="Editar a mensagem">✎</button>' : ''}</div>`;
+}
+
+function admins(F) {
+  const ab = ui.admAberto;
+  const cab = `<button class="grp-h dobra" data-act="rfadm" aria-expanded="${ab}" aria-label="${ab ? 'Minimizar' : 'Expandir'} Administradores"><h3>👥 Administradores</h3>
+    <span class="count">${F.admins.length} <span class="seta" aria-hidden="true">${ab ? '▾' : '▸'}</span></span></button>`;
+  if (!ab) return `<div class="card adm rf-adm">${cab}</div>`;
+  const chips = F.admins.length
+    ? `<div class="rf-chips">${F.admins.map((a) => `<span class="rf-chip">${esc(a.nome)}${F.ehRoot ? `<button type="button" class="rf-chip-x" data-act="rfadmrem" data-id="${esc(a.id)}" aria-label="Tirar ${esc(a.nome)}">−</button>` : ''}</span>`).join('')}</div>`
+    : '<p class="muted" style="margin:0">Só o root edita por enquanto.</p>';
+  const livres = (F.pessoas || []).filter((p) => !F.admins.some((a) => String(a.id) === String(p.id)));
+  const add = F.ehRoot ? `<div class="rf-add"><select id="rf-adm-sel" aria-label="Pessoa para administrar"><option value="">Escolher pessoa…</option>${livres.map((p) => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join('')}</select>
+    <button type="button" class="btn small primary pp-ico" data-act="rfadmadd" aria-label="Adicionar administrador">＋</button></div>` : '';
+  return `<div class="card adm rf-adm">${cab}${chips}${add}</div>`;
+}
+
+function saldo(F) {
+  const ab = ui.saldoAberto;
+  const cls = F.saldo < 0 ? 'tr-neg' : 'tr-pos';
+  const lista = !ab ? '' : F.aportes.length
+    ? `<ul class="rf-aportes">${F.aportes.map((a) => `<li><div><b>${R(a.valor)}</b><span>${esc(a.nome)}</span></div><small class="muted">${esc(dShort(a.data))}</small>
+        ${F.ehRoot ? `<button type="button" class="btn small pp-ico pp-del" data-act="rfaporterem" data-id="${esc(a.id)}" aria-label="Tirar aporte de ${esc(a.nome)}">−</button>` : ''}</li>`).join('')}</ul>`
+    : '<p class="muted" style="margin:0">Nenhum aporte ainda.</p>';
+  const form = F.ehRoot && ui.form === 'aporte' ? `<form id="f-rf-aporte" class="rf-form" data-rascunho data-id="aporte" autocomplete="off">
+      <label class="field">Valor (R$)<input type="text" id="rf-ap-valor" inputmode="decimal" placeholder="0,00" required></label>
+      <label class="field">Nome<input type="text" id="rf-ap-nome" maxlength="80" required></label>
+      <label class="field">Data<input type="date" id="rf-ap-data" value="${hoje()}" required></label>
+      <div class="pp-bts"><button type="button" class="btn small" data-act="rfformfechar">Cancelar</button><button class="btn small primary" type="submit">Salvar aporte</button></div></form>` : '';
+  const bt = F.ehRoot && ui.form !== 'aporte' ? '<button type="button" class="btn small" data-act="rfaporteform">＋ Aporte</button>' : '';
+  return `<div class="card rf-saldo">
+    <button type="button" class="rf-saldo-bt" data-act="rfsaldo" aria-expanded="${ab}" aria-label="Saldo: ver os aportes">
+      <span class="eyebrow">Saldo ${'<span class="seta" aria-hidden="true">' + (ab ? '▾' : '▸') + '</span>'}</span>
+      <b class="rf-saldo-v ${cls}">${R(F.saldo)}</b>
+      <small class="muted">Aportes ${R(F.totalAportes)} − Itens ${R(F.totalItens)}</small></button>
+    ${lista}${bt}${form}</div>`;
+}
+
+function opcoesResp(F, atual) {
+  const ps = F.pessoas || [];
+  const falta = atual && !ps.some((p) => String(p.id) === String(atual.id)) ? [atual] : [];
+  return `<option value="">Sem responsável</option>${[...falta, ...ps].map((p) => `<option value="${esc(p.id)}"${String(p.id) === String(atual?.id) ? ' selected' : ''}>${esc(p.nome)}</option>`).join('')}`;
+}
+
+function cartao(F, it) {
+  const ed = F.podeEditar;
+  const resp = it.responsavelId ? { id: it.responsavelId, nome: it.responsavelNome } : null;
+  const meta = `<div class="rf-meta"><span>${R(it.valor)}</span><span>${esc(dShort(it.data))}</span>${!ed ? `<span>${resp ? '👤 ' + esc(resp.nome) : 'Sem responsável'}</span>` : ''}</div>`;
+  const ctl = !ed ? '' : `<div class="rf-ctl">
+    <select data-act="rfstatus" data-id="${esc(it.id)}" aria-label="Status de ${esc(it.nome)}">${GRUPOS.map(([k, , n]) => `<option value="${k}"${k === it.status ? ' selected' : ''}>${n}</option>`).join('')}</select>
+    <select data-act="rfresp" data-id="${esc(it.id)}" aria-label="Responsável por ${esc(it.nome)}">${opcoesResp(F, resp)}</select></div>`;
+  return `<div class="rf-item"><div class="rf-item-h"><b>${esc(it.nome)}</b>${ed ? `<button type="button" class="btn small pp-ico pp-del" data-act="rfitemrem" data-id="${esc(it.id)}" aria-label="Remover ${esc(it.nome)}">−</button>` : ''}</div>${meta}${ctl}</div>`;
+}
+
+function formItem(F) {
+  if (ui.form !== 'item') return '<button type="button" class="btn small" data-act="rfitemform">＋ Item</button>';
+  return `<form id="f-rf-item" class="rf-form" data-rascunho data-id="item" autocomplete="off">
+    <label class="field">Nome<input type="text" id="rf-it-nome" maxlength="120" required></label>
+    <div class="rf-dupla"><label class="field">Valor estimado (R$)<input type="text" id="rf-it-valor" inputmode="decimal" placeholder="0,00" required></label>
+      <label class="field">Data<input type="date" id="rf-it-data" value="${hoje()}" required></label></div>
+    <div class="rf-dupla"><label class="field">Status<select id="rf-it-status">${GRUPOS.map(([k, , n]) => `<option value="${k}"${k === 'backlog' ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label class="field">Responsável<select id="rf-it-resp">${opcoesResp(F, null)}</select></label></div>
+    <div class="pp-bts"><button type="button" class="btn small" data-act="rfformfechar">Cancelar</button><button class="btn small primary" type="submit">Salvar item</button></div></form>`;
+}
+
+function pendencias(F) {
+  const grupos = GRUPOS.map(([k, ico, nome]) => {
+    const lista = F.itens.filter((i) => i.status === k);
+    const ab = !ui.fechado[k];
+    return `<div class="card rf-grupo rf-g-${k}"><button class="grp-h dobra" data-act="rfgrupo" data-k="${k}" aria-expanded="${ab}" aria-label="${ab ? 'Minimizar' : 'Expandir'} ${nome}"><h3>${ico} ${nome}</h3>
+      <span class="count">${lista.length} <span class="seta" aria-hidden="true">${ab ? '▾' : '▸'}</span></span></button>
+      ${!ab ? '' : lista.length ? lista.map((i) => cartao(F, i)).join('') : '<p class="muted" style="margin:0">Nada aqui.</p>'}</div>`;
+  }).join('');
+  return `<h3 class="rf-sec">Pendências</h3>${F.podeEditar ? `<div class="card rf-novo">${formItem(F)}</div>` : ''}${grupos}`;
+}
+
+export function render() {
+  const F = estado.reformas;
+  if (F === null) { carregarReformas(); return '<div class="loading">Carregando as reformas…</div>'; }
+  if (F.erro) return `<div class="card"><p class="erro">${esc(F.erro)}</p><button class="btn" data-act="rfrecarregar">Tentar de novo</button></div>`;
+  return `<section class="panel rf-tela">${topo(F)}${mensagem(F)}${F.podeEditar ? admins(F) : ''}${saldo(F)}${pendencias(F)}</section>`;
+}
+
+// ---------- ações (todas pedem confirmação) ----------
+async function enviarAcao(op, dados, aviso) {
+  if (ui.salvando) return false;
+  ui.salvando = true;
+  const ok = await acaoReformas(op, dados);
+  ui.salvando = false;
+  if (ok && aviso) toast(aviso);
+  return ok;
+}
+const nomeDe = (F, id) => F.itens.find((i) => i.id === id)?.nome || 'este item';
+
+export const cliques = {
+  rfrecarregar() { estado.reformas = null; avisar(); },
+  rfmsgeditar() { ui.editaMsg = true; avisar(); },
+  rfmsgcancelar() { ui.editaMsg = false; avisar(); },
+  rfadm() { ui.admAberto = !ui.admAberto; avisar(); },
+  rfsaldo() { ui.saldoAberto = !ui.saldoAberto; avisar(); },
+  rfgrupo(el) { ui.fechado[el.dataset.k] = !ui.fechado[el.dataset.k]; avisar(); },
+  rfaporteform() { ui.form = 'aporte'; ui.saldoAberto = true; avisar(); },
+  rfitemform() { ui.form = 'item'; avisar(); },
+  rfformfechar() { ui.form = null; avisar(); },
+  async rfadmadd() {
+    const sel = document.getElementById('rf-adm-sel');
+    if (!sel?.value) { toast('Escolha uma pessoa.'); return; }
+    const nome = sel.selectedOptions[0].textContent;
+    if (!confirm(`Tornar ${nome} administrador(a) da aba Reformas?`)) return;
+    await enviarAcao('adminAdd', { pessoaId: sel.value }, 'Administrador adicionado.');
+  },
+  async rfadmrem(el) {
+    const a = estado.reformas.admins.find((x) => String(x.id) === el.dataset.id);
+    if (!confirm(`Tirar ${a?.nome || 'esta pessoa'} dos administradores da aba Reformas?`)) return;
+    await enviarAcao('adminRem', { pessoaId: el.dataset.id }, 'Administrador removido.');
+  },
+  async rfaporterem(el) {
+    const a = estado.reformas.aportes.find((x) => x.id === el.dataset.id);
+    if (!confirm(`Excluir o aporte de ${a ? R(a.valor) + ' (' + a.nome + ')' : 'esta pessoa'}? O saldo é recalculado.`)) return;
+    await enviarAcao('aporteRem', { id: el.dataset.id }, 'Aporte excluído.');
+  },
+  async rfitemrem(el) {
+    if (!confirm(`Remover "${nomeDe(estado.reformas, el.dataset.id)}" das pendências? O saldo é recalculado.`)) return;
+    await enviarAcao('itemRem', { id: el.dataset.id }, 'Item removido.');
+  },
+};
+
+// Interruptor e combos dos cartões (change).
+async function editarItem(t, campo, valor, rotulo) {
+  const F = estado.reformas;
+  const it = F.itens.find((i) => i.id === t.dataset.id);
+  if (!it) return;
+  if (!confirm(`Mudar ${rotulo} de "${it.nome}"?`)) { avisar(); t.value = campo === 'status' ? it.status : (it.responsavelId ?? ''); return; }
+  await enviarAcao('itemEditar', { id: it.id, [campo]: valor }, 'Item atualizado.');
+}
+export const mudancas = {
+  async rfpublicar(t) {
+    const on = t.checked;
+    if (!confirm(on ? 'Deixar a aba Reformas visível para todos?' : 'Deixar a aba Reformas visível só para quem administra?')) { t.checked = !on; return; }
+    await enviarAcao('publicar', { publicada: on }, on ? 'Reformas visível para todos.' : 'Reformas visível só para quem administra.');
+  },
+  rfstatus(t) { return editarItem(t, 'status', t.value, 'o status'); },
+  rfresp(t) { return editarItem(t, 'responsavelId', t.value || null, 'o responsável'); },
+};
+
+// ---------- formulários (Enter ou Salvar) ----------
+export async function enviar(form) {
+  const v = (id) => document.getElementById(id)?.value ?? '';
+  if (form.id === 'f-rf-msg') {
+    const texto = v('rf-msg').trim();
+    if (!confirm(texto ? 'Salvar a mensagem?' : 'Apagar a mensagem?')) return;
+    if (await enviarAcao('mensagem', { texto }, 'Mensagem salva.')) ui.editaMsg = false;
+  } else if (form.id === 'f-rf-aporte') {
+    const valor = numero(v('rf-ap-valor'));
+    const nome = v('rf-ap-nome').replace(/\s+/g, ' ').trim();
+    if (!(valor > 0) || !nome) { toast('Informe um valor maior que zero e o nome.'); return; }
+    if (!confirm(`Registrar o aporte de ${R(valor)} (${nome})? O saldo é recalculado.`)) return;
+    if (await enviarAcao('aporteAdd', { valor, nome, data: v('rf-ap-data') }, 'Aporte registrado.')) ui.form = null;
+  } else if (form.id === 'f-rf-item') {
+    const valor = numero(v('rf-it-valor'));
+    const nome = v('rf-it-nome').replace(/\s+/g, ' ').trim();
+    if (!(valor >= 0) || !nome) { toast('Informe o nome e o valor estimado.'); return; }
+    if (!confirm(`Adicionar "${nome}" (${R(valor)}) às pendências? O saldo é recalculado.`)) return;
+    const dados = { nome, valor, data: v('rf-it-data'), status: v('rf-it-status') };
+    if (v('rf-it-resp')) dados.responsavelId = v('rf-it-resp');
+    if (await enviarAcao('itemAdd', dados, 'Item adicionado.')) ui.form = null;
+  }
+  avisar();
+}

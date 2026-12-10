@@ -20,6 +20,7 @@ As regras ficam em um arquivo por área, em [regras/](regras/). **Leia só o da 
 | [fila.md](regras/fila.md) | Fila de senhas |
 | [oraculo.md](regras/oraculo.md) | Oráculo de Maria Mulambo |
 | [midia.md](regras/midia.md) | Curimba, Fotos e Vídeos |
+| [reformas.md](regras/reformas.md) | Reformas: mensagem, administradores, aportes, saldo e pendências |
 | [jornada.md](regras/jornada.md) | Jornada de uso e diagramas de estado (gira, presença, função do dia, oferenda) |
 
 Regra nova sem área clara: ponha no arquivo da aba onde a pessoa a percebe e, se for de todas as abas, em `acessos.md`.

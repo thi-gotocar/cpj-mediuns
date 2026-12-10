@@ -22,6 +22,7 @@ export { carregarAusPrevias, acaoAusPrevia, acaoOracoes, carregarConduta, carreg
 export { carregarCurimba, acaoCurimba, carregarStPerfis, carregarAlunos, revelarCpfAluno, acaoAlunos, criarUsuario, atualizarUsuario, excluirUsuario, veAmaci, carregarAmaci, confirmarPresencaAmaci, acaoAmaci } from './estadoAlunos.js';
 export { carregarVideos, publicarVideos, acaoVideos, carregarFotos, acaoFotos } from './estadoMidia.js';
 export { carregarHistoricoErvas, carregarErvas, escolherErva, veErvas, publicarErvas, salvarPedidoDe, acaoErvas, veGuiasCompras, veGuias, veVideos, carregarCvGeral, esquecerVitrine, carregarVitrine, carregarGuias, vePedidos, carregarPedidos, acaoMateria, mudarAndamento, acaoGuias, carregarEbook, acaoEbook, baixarEbook, carregarEbookAdmin, acaoEbookAdmin } from './estadoCompras.js';
+export { veReformas, carregarReformas, acaoReformas } from './estadoReformas.js';
 export { vePessoas, veDiario, carregarDiario, salvarDiaDiario, veGaleria, carregarGaleria, acaoGaleria, publicarDiario, orientadorDiario, publicarCartas, publicarGratidao, veTransparencia, carregarTransparencia, acaoTransparencia, veOraculo, veOraculoAdmin, carregarOraculo, acaoOraculo } from './estadoDiario.js';
 
 export const estado = {
@@ -42,6 +43,7 @@ export const estado = {
   amaci: null,         // aba Amaci (GET /api/pessoas?lista=amaci)
   amaciExtra: null,    // sub-aba Ex-alunos (GET /api/pessoas?lista=amaciExtra)
   transparencia: null, // aba Transparência (GET /api/giras?lista=transparencia)
+  reformas: null,      // aba Reformas (GET /api/giras?lista=reformas)
   asaas: null,         // aba ASAAS: root e quem tem a aba no perfil (GET /api/oferendas?lista=asaas)
   festa: null,         // aba Financeiro, bloco Festa de Iemanjá (GET /api/oferendas?lista=festaIemanja)
   pedidos: null,       // sub-aba Pedidos (Compras, só quem administra): { pedidos, pendencias } (GET /api/oferendas?lista=pedidos)
@@ -216,7 +218,7 @@ export async function carregarTudo() {
 
 // Listas das abas que dependem de quem está logado: trocar de pessoa busca de novo.
 function limparListasDaPessoa() {
-  Object.assign(estado, { oferendas: null, oferendasAnteriores: false, iemanja: null, ervas: null, guias: null, amaci: null, amaciExtra: null, amaciPres: undefined, amaciVou: null, asaas: null, festa: null, pedidos: null, transparencia: null, perfil: null,
+  Object.assign(estado, { oferendas: null, oferendasAnteriores: false, iemanja: null, ervas: null, guias: null, amaci: null, amaciExtra: null, amaciPres: undefined, amaciVou: null, asaas: null, festa: null, pedidos: null, transparencia: null, reformas: null, perfil: null,
     anamnese: null, fotosPessoa: {}, curimba: null, minhaCurimba: null, videos: null, fotos: null, conduta: null, atrasos: null, usuarios: null,
     perfisCfg: null, senhas: null, eventosTipos: null, stPerfis: null, ervasHist: null, img: null, confirm: null,
     cvGeral: null, galeria: null, diario: null, ebook: null });

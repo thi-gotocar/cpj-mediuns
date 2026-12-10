@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 237;  // v237: Compras reconferem no ASAAS (contas A e B) os links em aberto, se o webhook se perder
+export const VERSAO = 238;  // v238: aba Reformas (pendências de obra, aportes e saldo)
