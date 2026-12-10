@@ -318,9 +318,11 @@ export async function cobrarAvulso(eu, chave, reserva, descricao, b) {
 
 // Pergunta ao ASAAS se a cobrança já foi paga (a tela do Oráculo, enquanto espera). Paga: processa como o webhook
 // (o evento tem id próprio; o aviso do webhook que chegar depois vira "já estava paga"). Devolve se está paga.
-export async function conferirPagamento(asaasId) {
-  if (!process.env.ASAAS_API_KEY) return false;
-  const real = await chamarAsaas('ASAAS', 'GET', `/payments/${encodeURIComponent(asaasId)}`, null, 5000);
+// conta 'B': a doação das Compras.
+export async function conferirPagamento(asaasId, conta = 'A') {
+  const pref = PREFIXO[conta];
+  if (!pref || !process.env[pref + '_API_KEY']) return false;
+  const real = await chamarAsaas(pref, 'GET', `/payments/${encodeURIComponent(asaasId)}`, null, 5000);
   if (!PAGO.includes(real.status)) return false;
   await db.rpc('asaas_evento_processar', {
     id: 'conferido:' + asaasId, evento: 'PAYMENT_RECEIVED', paymentId: asaasId, referencia: real.externalReference || null,

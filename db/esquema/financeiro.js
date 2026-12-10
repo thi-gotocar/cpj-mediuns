@@ -855,4 +855,21 @@ export default [
   [944, `create index if not exists asaas_cobrancas_oraculo_idx on asaas_cobrancas (oraculo_id) where oraculo_id is not null`],
   [945, `create index if not exists asaas_cobrancas_ebook_idx on asaas_cobrancas (ebook_id) where ebook_id is not null`],
   [946, `create index if not exists asaas_cobrancas_amaci_idx on asaas_cobrancas (amaci_id) where amaci_id is not null`],
+  // Compras: se o aviso do webhook (conta A ou B) se perder, a abertura da aba pergunta ao ASAAS pelas cobranças em
+  // aberto da pessoa. Cada uma no máximo a cada 2 minutos, as 5 mais recentes dos últimos 30 dias.
+  [964, `alter table asaas_cobrancas add column if not exists conferido_em timestamptz`],
+  // p = { chave } → [{ asaasId, conta }] (e já marca como conferidas agora)
+  [965, `create or replace function guias_conferir_pendentes(p jsonb)
+   returns jsonb language sql as $$
+     with u as (
+       update asaas_cobrancas set conferido_em = now()
+        where id in (select c.id from asaas_cobrancas c
+                      where c.chave = p ->> 'chave' and c.status in ('pendente', 'vencida') and c.asaas_id is not null
+                        and c.oraculo_id is null and c.ebook_id is null and c.amaci_id is null
+                        and c.criado_em > now() - interval '30 days'
+                        and (c.conferido_em is null or c.conferido_em < now() - interval '2 minutes')
+                      order by c.criado_em desc limit 5)
+       returning asaas_id, conta)
+     select coalesce(jsonb_agg(jsonb_build_object('asaasId', asaas_id, 'conta', conta)), '[]'::jsonb) from u
+   $$`],
 ];

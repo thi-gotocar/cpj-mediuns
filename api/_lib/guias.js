@@ -20,7 +20,7 @@ import { db } from './db.js';
 import { HttpError, validarId } from './http.js';
 import { pode } from '../../shared/permissoes.js';
 import { chavePessoa } from '../../shared/ervas.js';
-import { pixDaPessoa, pixDe, gerarPix, pixAntesDePedir, configurado, conferirReservas } from './asaas.js';
+import { pixDaPessoa, pixDe, gerarPix, pixAntesDePedir, configurado, conferirReservas, conferirPagamento } from './asaas.js';
 
 const ehAdmin = (eu) => pode(eu, 'guias:gerenciar');
 // Cadastrada na corrente: a sessão está ligada a uma pessoa (acesso cpj, e-mail ou curimba ligados à pessoa).
@@ -80,7 +80,25 @@ export async function respostaGuias(eu) {
       t = await db.rpc('guias_tela', p);
     } catch (e) { console.error('[asaas] conferir ao abrir', e?.message || e); }
   }
+  if (t.ativo && !eu.verComo && (t.minhas?.cobrancas || []).some((c) => c.status === 'pendente' || c.status === 'vencida')
+      && await conferirPendentes(chave)) t = await db.rpc('guias_tela', p);
   return { ...paraTela(t.estado, eu), ...pixDe(t.ativo, t.minhas) };
+}
+
+// Link em aberto que o ASAAS já recebeu e cujo aviso (webhook da conta A ou B) não chegou: pergunta ao ASAAS e dá a
+// baixa. Falha do ASAAS só fica no log. → se alguma foi paga.
+async function conferirPendentes(chave) {
+  try {
+    const lista = await db.rpc('guias_conferir_pendentes', { chave });
+    const pagas = await Promise.all(lista.map((c) => conferirPagamento(c.asaasId, c.conta).catch((e) => {
+      console.error('[asaas] conferir pendente', c.asaasId, e?.message || e);
+      return false;
+    })));
+    return pagas.some(Boolean);
+  } catch (e) {
+    console.error('[asaas] conferir pendentes', e?.message || e);
+    return false;
+  }
 }
 
 // Foto de um item: o JPEG puro, com cache longo (o endereço muda quando a foto muda: ?v=). Sem sessão, porque a

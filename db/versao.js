@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 236;  // v236: limpeza de redefinições redundantes em esquema.js e índices nas FKs mais consultadas
+export const VERSAO = 237;  // v237: Compras reconferem no ASAAS (contas A e B) os links em aberto, se o webhook se perder
