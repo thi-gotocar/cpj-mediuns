@@ -2396,4 +2396,5 @@ nav.tabs.mais{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 40px)
 .rf-item-tog{display:flex;align-items:flex-start;gap:6px;flex:1 1 auto;min-width:0;background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .rf-pessoa{display:grid;gap:8px;min-width:0}
 .rf-pessoa + .rf-pessoa{padding-top:6px;border-top:1px solid var(--line)}
-.rf-pessoa-h{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.92rem;font-weight:700;color:var(--ink)}
+.rf-pessoa-h{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:36px;background:none;border:0;padding:0;font:inherit;font-size:.92rem;font-weight:700;color:var(--ink);text-align:left;cursor:pointer}
+.rf-pessoa-h .seta{color:var(--faixa)}

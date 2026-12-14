@@ -14,8 +14,9 @@ const GRUPOS = [['andamento', '🔨', 'Em andamento'], ['backlog', '📋', 'Back
 // Estado só desta tela (volta ao padrão ao abrir a aba).
 // editaMsg: textarea da mensagem aberto · admAberto/saldoAberto: blocos abertos · form: 'aporte' | 'item' | null
 // fechado: grupos de pendências minimizados · itemAberto: itens de backlog expandidos
-const ui = { editaMsg: false, admAberto: false, saldoAberto: false, form: null, fechado: {}, itemAberto: {}, salvando: false };
-export function limpar() { Object.assign(ui, { editaMsg: false, admAberto: false, saldoAberto: false, form: null, fechado: {}, itemAberto: {}, salvando: false }); }
+// pessoaFechada: responsáveis minimizados em Em andamento ('' = sem responsável)
+const ui = { editaMsg: false, admAberto: false, saldoAberto: false, form: null, fechado: {}, itemAberto: {}, pessoaFechada: {}, salvando: false };
+export function limpar() { Object.assign(ui, { editaMsg: false, admAberto: false, saldoAberto: false, form: null, fechado: {}, itemAberto: {}, pessoaFechada: {}, salvando: false }); }
 
 // ---------- peças ----------
 function topo(F) {
@@ -110,10 +111,14 @@ function porPessoa(F, lista) {
     if (a.id && !b.id) return -1;
     return a.nome.localeCompare(b.nome, 'pt-BR');
   });
-  return grupos.map((g) => `<div class="rf-pessoa">
-    <div class="rf-pessoa-h"><span>${g.id ? '👤 ' : ''}${esc(g.nome)}</span><span class="count">${g.itens.length}</span></div>
-    ${g.itens.map((i) => cartao(F, i, { semResp: true })).join('')}
-  </div>`).join('');
+  return grupos.map((g) => {
+    const ab = !ui.pessoaFechada[g.id];
+    return `<div class="rf-pessoa">
+    <button type="button" class="rf-pessoa-h" data-act="rfpessoa" data-id="${esc(g.id)}" aria-expanded="${ab}" aria-label="${ab ? 'Minimizar' : 'Expandir'} ${esc(g.nome)}"><span>${g.id ? '👤 ' : ''}${esc(g.nome)}</span>
+      <span class="count">${g.itens.length} <span class="seta" aria-hidden="true">${ab ? '▾' : '▸'}</span></span></button>
+    ${ab ? g.itens.map((i) => cartao(F, i, { semResp: true })).join('') : ''}
+  </div>`;
+  }).join('');
 }
 
 function formItem(F) {
@@ -167,6 +172,7 @@ export const cliques = {
   rfadm() { ui.admAberto = !ui.admAberto; avisar(); },
   rfsaldo() { if (!estado.reformas?.ehRoot) return; ui.saldoAberto = !ui.saldoAberto; avisar(); },
   rfgrupo(el) { ui.fechado[el.dataset.k] = !ui.fechado[el.dataset.k]; avisar(); },
+  rfpessoa(el) { ui.pessoaFechada[el.dataset.id] = !ui.pessoaFechada[el.dataset.id]; avisar(); },
   rfitem(el) { ui.itemAberto[el.dataset.id] = !ui.itemAberto[el.dataset.id]; avisar(); },
   rfaporteform() { ui.form = 'aporte'; ui.saldoAberto = true; avisar(); },
   rfitemform() { ui.form = 'item'; avisar(); },
