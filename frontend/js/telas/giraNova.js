@@ -192,9 +192,10 @@ function passo(n, num, titulo, resumo, feito, aberto, corpo) {
     ${aberto ? `<div class="gn-passo-c">${corpo}</div>` : ''}</div>`;
 }
 
-// Gira de hoje em diante, ainda aberta (criada por engano): Excluir, com confirmação. As passadas saem pelo Histórico.
+// Gira ainda aberta (criada por engano): Excluir, com confirmação. Data passada só o root vê aqui (os outros, pelo Histórico).
 function excluir(g) {
-  if (!pode('giras:excluir') || g.encerrada || g.data < hoje() || !estado.giras[g.data]) return '';
+  const passadaOk = g.data >= hoje() || pode('usuarios:gerenciar');
+  if (!pode('giras:excluir') || g.encerrada || !passadaOk || !estado.giras[g.data]) return '';
   if (estado.confirm !== 'gn:' + g.data) return `<button type="button" class="btn link small danger gn-excluir" data-act="askdel" data-k="gn:${esc(g.data)}"><span aria-hidden="true">🗑️</span> Excluir esta gira</button>`;
   return `<div class="gn-excluir-c"><p class="gn-aviso">Excluir a gira de ${esc(dDM(g.data))}? Saem a presença, a escala e o resto desta data, para todos. Não dá para desfazer.</p>
     <div class="row" style="gap:8px"><button type="button" class="btn" data-act="gnexcnao">Cancelar</button><button type="button" class="btn danger" data-act="gnexcluir" data-d="${esc(g.data)}">Excluir gira</button></div></div>`;
