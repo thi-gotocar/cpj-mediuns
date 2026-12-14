@@ -320,4 +320,42 @@ export default [
    end;
    $$`],
   [956, `create index if not exists anamnese_respostas_pergunta_idx on anamnese_respostas (pergunta_id)`],
+  // ================================================== v239: Gestão de Conduta: comissão cadastrada pelo root (lista de pessoas)
+  // Antes a comissão era o root e todo perfil Admin perfil; quem já tinha esse perfil (e pessoa ligada) entra na lista.
+  [976, `insert into sistema (chave, valor)
+     select 'conduta_comissao', coalesce(jsonb_agg(distinct u.pessoa_id::text), '[]'::jsonb)::text
+       from usuarios u where u.papel = 'admin_perfil' and u.pessoa_id is not null
+     on conflict (chave) do nothing`],
+  // { ativa, comissao: [pessoaId] } numa leitura só (a abertura e cada ação leem os dois juntos).
+  [977, `create or replace function conduta_config(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'ativa', coalesce((select valor = 'true' from sistema where chave = 'conduta_ativa'), false),
+       'comissao', coalesce((select valor::jsonb from sistema where chave = 'conduta_comissao'), '[]'::jsonb))
+   $$`],
+  [978, `create or replace function conduta_ativar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     insert into sistema (chave, valor) values ('conduta_ativa', case when (p ->> 'ativa')::boolean then 'true' else 'false' end)
+     on conflict (chave) do update set valor = excluded.valor;
+     return conduta_config();
+   end;
+   $$`],
+  // p = { pessoaId, incluir } — o root põe ou tira alguém da comissão; só entra pessoa cadastrada.
+  [979, `create or replace function conduta_comissao_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     pid text := p ->> 'pessoaId';
+   begin
+     if coalesce((p ->> 'incluir')::boolean, false) and not exists (select 1 from pessoas where id = pid::uuid) then
+       raise exception 'Pessoa não encontrada.';
+     end if;
+     insert into sistema (chave, valor) values ('conduta_comissao', '[]') on conflict (chave) do nothing;
+     update sistema set valor = (case when coalesce((p ->> 'incluir')::boolean, false)
+         then (valor::jsonb - pid) || jsonb_build_array(pid)
+         else valor::jsonb - pid end)::text
+       where chave = 'conduta_comissao';
+     return conduta_config();
+   end;
+   $$`],
 ];

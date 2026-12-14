@@ -150,7 +150,7 @@ caso(64, 'anamnese: o admin do perfil cadastra perguntas; cada pessoa responde a
   await pq(ADMIN, { acao: 'excluirPergunta', id: q2.id });
 });
 
-caso(72, 'gestão de conduta e risco: interruptor do root; só a comissão (root e Admin perfil) lê; quem abriu edita até ser lido e vê só a resposta publicada', async () => {
+caso(72, 'gestão de conduta e risco: interruptor do root; só a comissão (root e quem ele cadastra) lê; quem abriu edita até ser lido e vê só a resposta publicada', async () => {
   const ana = await entrarComSenha('Ana');
   const lista = async (t) => (await api('GET', '/api/giras?lista=conduta', t)).json.relatos;
   const relato = (t, dados) => api('POST', '/api/giras', t, { acao: 'conduta', ...dados });
@@ -179,14 +179,27 @@ caso(72, 'gestão de conduta e risco: interruptor do root; só a comissão (root
   assert.ok(doRoot.find((c) => c.id === id).autorNome, 'root vê o nome');
   assert.equal((await api('POST', '/api/giras', USER, { acao: 'condutaLer', id })).status, 403);
   assert.equal((await api('POST', '/api/giras', USER, { acao: 'condutaResponder', id, resposta: 'x' })).status, 403);
-  // O perfil Admin perfil também é da comissão: lê todos com o nome e responde; não liga o bloco nem exclui.
+  // Comissão: o root cadastra quem entra (o perfil Admin perfil sozinho não basta). Quem entra lê todos com o nome e
+  // responde; não liga o bloco, não exclui nem mexe na comissão.
   await api('POST', '/api/pessoas', ADMIN, { nome: 'Cd Comissao', funcao: 'senha' });
   const comPessoa = (await api('GET', '/api/pessoas', ADMIN)).json.find((p) => p.nome === 'Cd Comissao');
   assert.equal((await api('POST', '/api/usuarios', ADMIN, { pessoaId: comPessoa.id, email: 'cdcomissao@corrente.org', senha: 'senha-forte-7', papel: 'admin_perfil' })).status, 200);
   const COM = (await api('POST', '/api/auth/entrar', null, { email: 'cdcomissao@corrente.org', senha: 'senha-forte-7' })).json.token;
-  const doCom = await lista(COM);
+  const comissao = (t, pessoaId, incluir) => api('POST', '/api/giras', t, { acao: 'condutaComissao', pessoaId, incluir });
+  assert.deepEqual((await api('GET', '/api/giras?lista=conduta', COM)).json, { ativa: true, relatos: [] }, 'fora da comissão: só os próprios');
+  assert.equal((await comissao(USER, comPessoa.id, true)).status, 403);
+  assert.equal((await comissao(ADMIN, comPessoa.id, 'sim')).status, 400);
+  assert.equal((await comissao(ADMIN, 'nao-e-id', true)).status, 400);
+  const posta = (await comissao(ADMIN, comPessoa.id, true)).json;
+  assert.ok(posta.membros.includes(comPessoa.id), 'o root vê quem está na comissão');
+  assert.equal((await comissao(ADMIN, comPessoa.id, true)).json.membros.filter((x) => x === comPessoa.id).length, 1, 'sem repetir');
+  const doComTudo = (await api('GET', '/api/giras?lista=conduta', COM)).json;
+  assert.equal(doComTudo.comissao, true);
+  assert.equal(doComTudo.membros, undefined, 'só o root recebe a lista da comissão');
+  const doCom = doComTudo.relatos;
   assert.equal(doCom.length, 2);
-  assert.ok(doCom.find((c) => c.id === id).autorNome, 'Admin perfil vê o nome');
+  assert.ok(doCom.find((c) => c.id === id).autorNome, 'a comissão vê o nome');
+  assert.equal((await comissao(COM, comPessoa.id, false)).status, 403, 'só o root mexe na comissão');
   assert.equal((await ativar(COM, false)).status, 403, 'só o root liga e desliga');
   assert.equal((await api('POST', '/api/giras', COM, { acao: 'condutaExcluir', id })).status, 403, 'só o root exclui');
   assert.equal((await api('POST', '/api/giras', COM, { acao: 'condutaResponder', id, resposta: 'antes de ler' })).status, 400, 'responder só depois de lido');
@@ -223,6 +236,9 @@ caso(72, 'gestão de conduta e risco: interruptor do root; só a comissão (root
   assert.equal((await ativar(ADMIN, false)).json.relatos.length, 3);
   assert.deepEqual((await api('GET', '/api/giras?lista=conduta', USER)).json, { ativa: false, relatos: [] });
   assert.equal((await lista(COM)).length, 3, 'desligado, a comissão continua vendo');
+  // Fora da comissão: com o bloco desligado, não vê mais nada.
+  assert.ok(!(await comissao(ADMIN, comPessoa.id, false)).json.membros.includes(comPessoa.id));
+  assert.deepEqual((await api('GET', '/api/giras?lista=conduta', COM)).json, { ativa: false, relatos: [] });
 });
 
 caso(85, 'CPF do Perfil: cifrado, só a própria pessoa e o root', async () => {

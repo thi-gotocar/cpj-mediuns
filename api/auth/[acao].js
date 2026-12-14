@@ -209,10 +209,10 @@ async function listasDoGrupo(eu) {
 
 // Blocos da aba Geral (relatos e atrasos) que vinham em pedidos à parte logo depois da abertura: vão juntos nela.
 // undefined = não veio (sem acesso, falhou ou a leitura do ASAAS venceu) e o app busca pela rota própria.
-// lidos: conduta_ativa, condutas_listar e atrasos_ler já vieram no lote da sessão (antes eram até 3 idas ao banco em fila).
+// lidos: conduta_config, condutas_listar e atrasos_ler já vieram no lote da sessão (antes eram até 3 idas ao banco em fila).
 function blocosGeral(u, lidos = {}) {
   return Promise.all([
-    u.grupo ? undefined : opcional(condutas(u, lidos.condutas ?? undefined, lidos.condutaAtiva ?? undefined)),
+    u.grupo ? undefined : opcional(condutas(u, lidos.condutas ?? undefined, lidos.condutaCfg ?? undefined)),
     u.grupo && u.grupo !== 'alunos' ? undefined
       : opcional(atrasos(u, false, { soCache: true, lido: lidos.atrasos || null })).then((a) => a ?? undefined),
   ]);
@@ -266,11 +266,11 @@ const acoes = {
           pessoaId: pessoaId || '', usuarioId: usuarioId || '' } },
         ...(atualizar ? [] : [{ funcao: 'transparencia_publicada' }, { funcao: 'diario_publicada' }, { funcao: 'oraculo_publicado' },
           { funcao: 'ebook_me', p: { chave: pessoaId ? 'p:' + pessoaId : 'u:' + usuarioId } },
-          { funcao: 'conduta_ativa' }, { funcao: 'condutas_listar' }, { funcao: 'atrasos_ler' },
+          { funcao: 'conduta_config' }, { funcao: 'condutas_listar' }, { funcao: 'atrasos_ler' },
           { funcao: 'reformas_me', p: { pessoaId: pessoaId || '' } }]),
       ]), { soLeitura: false });
-    const [transparencia, diarioPub, oraculoPub, ebook, condutaAtiva, condutasLidas, atrasosLidos, reformasMe] = u.grupo ? [] : mais;
-    const lidos = u.grupo ? { atrasos: mais[0] } : { condutaAtiva, condutas: condutasLidas, atrasos: atrasosLidos };
+    const [transparencia, diarioPub, oraculoPub, ebook, condutaCfg, condutasLidas, atrasosLidos, reformasMe] = u.grupo ? [] : mais;
+    const lidos = u.grupo ? { atrasos: mais[0] } : { condutaCfg, condutas: condutasLidas, atrasos: atrasosLidos };
     // ?visitas=gira,ervas: abas abertas desde o último pedido, que pegam carona aqui em vez de um pedido só para isso
     // (cada pedido avulso acordava o banco). Falha não atrapalha a abertura; vai junto com o resto.
     const visitas = registrarVisitas(u, req.query.visitas);

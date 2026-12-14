@@ -1,4 +1,4 @@
-// Aba "Admin root" (só o admin root): Acessos e perfis (um bloco só, por perfil), Quem entrou nas abas, Versão do app e, do Histórico,
+// Aba "Admin root" (só o admin root): Acessos e perfis (um bloco só, por perfil), Comissão de Conduta, Quem entrou nas abas, Versão do app e, do Histórico,
 // Cadastrar gira antiga e Cadastrar escala e as Regras da casa. Os eventos da casa saíram daqui: o root cadastra no ＋ Evento
 // do card 📅 Eventos da aba Geral.
 
@@ -9,7 +9,7 @@ import { renderAjustesPerfil } from './perfil.js';
 import { corpoBackup, cliquesBackup } from './historico.js';
 import { LINHA_LABEL, LINHAS_ESCOLHA } from '/shared/regras.js';
 import { secao, abertosRoot, cabRoot } from './usuariosComum.js';
-import { nomeDe, semCadastro, cardAcessos, cliquesAcessos, mudancasAcessos } from './usuariosAcessos.js';
+import { nomeDe, semCadastro, cardAcessos, cardComissaoConduta, cliquesAcessos, cliquesComissao, mudancasAcessos } from './usuariosAcessos.js';
 export { criarPerfil, renomearPerfil } from './usuariosAcessos.js';
 import { cardWhatsapp, cardVisitas, cliquesWhatsapp, mudancasWhatsapp } from './usuariosWhatsapp.js';
 export { salvarWhatsapp } from './usuariosWhatsapp.js';
@@ -19,7 +19,7 @@ export { salvarIdentidade, abrirModulos, salvarModulos, salvarConfig, salvarRegr
 export function render() {
   if (estado.usuarios === null) { carregarUsuarios(); return `<div class="loading">Carregando usuários…</div>`; }
   if (abertosRoot.has('ajperfil') && estado.perfil === null) { estado.perfil = undefined; carregarPerfil(); }
-  let h = `<section class="panel">${cardAcessos()}${cardVisitas()}
+  let h = `<section class="panel">${cardAcessos()}${cardComissaoConduta()}${cardVisitas()}
     ${secao('Configurações da casa')}${cardCasa()}${cardModulos()}${cardConfig()}${cardRegras()}${cardEntidades()}
     ${secao('Pessoas e histórico')}${cardAjustesPerfil()}${cardBackup()}
     ${secao('Integrações')}${cardWhatsapp()}</section>`;
@@ -83,6 +83,7 @@ function rascunhoEntidade(form) {
 
 export const cliques = {
   ...cliquesAcessos,
+  ...cliquesComissao,
   ...cliquesWhatsapp,
   ...cliquesCasa,
   ...cliquesBackup,

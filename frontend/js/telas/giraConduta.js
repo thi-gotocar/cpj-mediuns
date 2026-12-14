@@ -1,7 +1,7 @@
 // Gestão de Conduta e Risco (aba Geral, último bloco).
 // Corrente: abre relatos e vê os próprios (edita enquanto não foi lido) e a resposta publicada.
 // Relato novo pode ir sem identificação: o servidor grava sem autor, e ele não volta para a lista de quem mandou.
-// Comissão (admin root e perfil Admin perfil): vê todos com o nome, marca como lido, responde (rascunho até publicar)
+// Comissão (admin root e quem ele cadastra no Admin root; o servidor diz em conduta.comissao): vê todos com o nome, marca como lido, responde (rascunho até publicar)
 // e compartilha. Só o root liga o bloco e exclui. O servidor confere tudo.
 // Quem abriu cancela o envio enquanto não foi lido.
 // Borda amarela = não lido, verde = lido. Na lista da comissão, "Não lidos" vem aberto e "Lidos" minimizado.
@@ -11,7 +11,7 @@ import { esc, toast } from '../util.js';
 import { ICONE_WHATS } from './giraComum.js';
 
 const ehRoot = () => pode('usuarios:gerenciar');
-const ehComissao = () => ehRoot() || estado.me?.papel === 'admin_perfil';
+const ehComissao = () => ehRoot() || !!estado.conduta?.comissao;
 const relatos = () => estado.conduta?.relatos || [];
 const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(', ', ' às ');
 const limitar = (txt) => txt.split('\n').slice(0, 10).join('\n');
@@ -105,7 +105,7 @@ export function cardConduta() {
         <span class="muted">${ativa ? 'Ligado: a corrente vê o bloco e abre relatos.' : 'Desligado: só você vê este bloco.'}</span></div>`;
     return `<div class="card cd-card">${TITULO}${novos ? `<span class="cd-st aguarda">${novos} não lido${novos > 1 ? 's' : ''}</span>` : ''}</div>
       ${sw}
-      <p class="muted cd-intro">Relatos da corrente, com o nome de quem abriu (ou “Sem identificação”, quando a pessoa preferiu; esses não têm resposta). Só a comissão (admin root e Admin perfil) vê.${ehRoot() || ativa ? '' : ' O bloco ainda não está visível para a corrente.'} Ao marcar como lido, a pessoa não edita mais; a resposta publicada aparece só para ela.</p>
+      <p class="muted cd-intro">Relatos da corrente, com o nome de quem abriu (ou “Sem identificação”, quando a pessoa preferiu; esses não têm resposta). Só a comissão vê (o root escolhe quem faz parte no Admin root).${ehRoot() || ativa ? '' : ' O bloco ainda não está visível para a corrente.'} Ao marcar como lido, a pessoa não edita mais; a resposta publicada aparece só para ela.</p>
       ${estado.cdForm === 'novo' ? formulario(null) : '<button class="btn cd-novo" data-act="cdnovo">＋ Abrir relato</button>'}
       ${estado.conduta === null ? '<div class="loading">Carregando…</div>' : L.length ? grupo('nao', 'Não lidos', L.filter((c) => !c.lidoEm)) + grupo('lido', 'Lidos', L.filter((c) => c.lidoEm)) : '<p class="muted" style="margin:0;font-size:.88rem">Nenhum relato.</p>'}</div>`;
   }

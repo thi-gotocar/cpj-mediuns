@@ -1,7 +1,8 @@
-// Admin root: Acessos e perfis — quem entra com cada perfil, o que cada perfil pode fazer, criar e renomear perfil.
+// Admin root: Acessos e perfis — quem entra com cada perfil, o que cada perfil pode fazer, criar e renomear perfil —
+// e a comissão da Gestão de Conduta e Risco.
 
 import { SEM_CADASTRO, ABAS, ABAS_CONSULENTE, ABAS_ALUNO, PERFIS_SISTEMA, normalizarAbas } from '/shared/permissoes.js';
-import { estado, pessoasOrd, carregarAlunos, atualizarUsuario, excluirUsuario, acaoUsuarios, avisar } from '../estado.js';
+import { estado, pessoasOrd, carregarAlunos, atualizarUsuario, excluirUsuario, acaoUsuarios, carregarConduta, acaoConduta, avisar } from '../estado.js';
 import { esc, toast } from '../util.js';
 import { formSenha } from './perfil.js';
 import { paraBusca, abertosRoot, cabRoot } from './usuariosComum.js';
@@ -188,6 +189,25 @@ export function cardAcessos() {
   return h + `<div class="pf-grupos">${grupos.map(([f, us]) => grupoPerfil(f, us, !!termo)).join('')}</div></div>`;
 }
 
+// Comissão da Gestão de Conduta e Risco: quem, além do root, vê os relatos (com o nome de quem abriu), responde e
+// encaminha pelo WhatsApp. Lista de pessoas da corrente; o servidor guarda e confere (acao condutaComissao).
+export function cardComissaoConduta() {
+  const membros = estado.conduta?.membros || [];
+  const aberto = abertosRoot.has('cdcomissao');
+  const h = `<div class="card adm root">${cabRoot('cdcomissao', '<span aria-hidden="true">🔍</span> Comissão de Conduta', estado.conduta ? membros.length : '')}`;
+  if (!aberto) return h + '</div>';
+  if (!estado.conduta) { carregarConduta(); return h + '<div class="loading">Carregando…</div></div>'; }
+  const nomeP = (id) => estado.pessoas.find((p) => p.id === id)?.nome || '(pessoa removida)';
+  const chips = membros.length
+    ? `<div class="rf-chips">${membros.map((id) => `<span class="rf-chip">${esc(nomeP(id))}<button type="button" class="rf-chip-x" data-act="cdcomrem" data-id="${esc(id)}" aria-label="Tirar ${esc(nomeP(id))} da comissão">−</button></span>`).join('')}</div>`
+    : '<p class="muted" style="margin:0">Ninguém além de você por enquanto.</p>';
+  const livres = pessoasOrd().filter((p) => !membros.includes(p.id));
+  return h + `<p class="muted" style="margin:0;font-size:.85rem">Quem está aqui vê os relatos do bloco 🔍 Gestão de Conduta e Risco (aba Geral) com o nome de quem abriu, marca como lido, responde e encaminha pelo WhatsApp. Ligar o bloco e excluir relato continuam só com você.</p>
+    ${chips}
+    <div class="rf-add"><select id="cd-com-sel" aria-label="Pessoa para a comissão"><option value="">Escolher pessoa…</option>${livres.map((p) => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join('')}</select>
+      <button type="button" class="btn small primary pp-ico" data-act="cdcomadd" aria-label="Adicionar à comissão">＋</button></div></div>`;
+}
+
 // Cria um perfil novo (sem nenhuma aba marcada) e já deixa selecionado.
 export async function criarPerfil() {
   const nome = document.getElementById('pn-nome').value.replace(/\s+/g, ' ').trim();
@@ -229,6 +249,21 @@ export const cliquesAcessos = {
   async delperfil(el) {
     estado.confirm = null;
     if (await acaoUsuarios('excluirPerfil', { chave: el.dataset.chave })) { estado.perfilCfgAberto = null; toast('Perfil excluído.'); }
+  },
+};
+
+// Comissão de Conduta: confirmação nativa, como nos administradores da aba Reformas.
+export const cliquesComissao = {
+  async cdcomadd() {
+    const sel = document.getElementById('cd-com-sel');
+    if (!sel?.value) { toast('Escolha uma pessoa.'); return; }
+    if (!confirm(`Pôr ${sel.selectedOptions[0].textContent} na comissão? Passa a ler todos os relatos, com o nome de quem abriu.`)) return;
+    if (await acaoConduta('condutaComissao', { pessoaId: sel.value, incluir: true })) toast('Pessoa adicionada à comissão.');
+  },
+  async cdcomrem(el) {
+    const nomeP = estado.pessoas.find((p) => p.id === el.dataset.id)?.nome || 'esta pessoa';
+    if (!confirm(`Tirar ${nomeP} da comissão? Deixa de ver os relatos dos outros.`)) return;
+    if (await acaoConduta('condutaComissao', { pessoaId: el.dataset.id, incluir: false })) toast('Pessoa tirada da comissão.');
   },
 };
 
