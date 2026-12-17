@@ -11,7 +11,8 @@ import { LINHAS_DIARIO } from '/shared/diario.js';
 // txtAberto: textos opcionais abertos ('data|campo'; vazios, ficam recolhidos num botão).
 // acomp: card Seu acompanhamento aberto; periodo: dias olhados para trás (PERIODOS).
 // cartaVirou: a carta acabou de ser tirada (a animação de virar só roda nessa hora).
-export const ui = { dia: hoje(), mes: hoje().slice(0, 7), rasc: {}, ouvindo: null, mesAberto: false, passo: {}, emoEd: new Set(), txtAberto: new Set(), cuid: null, acomp: false, periodo: 90, cartaVirou: false };
+// sinoTocou: o sino acabou de tocar (a animação da carta só roda nessa hora).
+export const ui = { dia: hoje(), mes: hoje().slice(0, 7), rasc: {}, ouvindo: null, mesAberto: false, passo: {}, emoEd: new Set(), txtAberto: new Set(), cuid: null, acomp: false, periodo: 90, cartaVirou: false, sinoTocou: false };
 
 const LINHAS_OK = new Set(LINHAS_DIARIO.map(([k]) => k));
 
