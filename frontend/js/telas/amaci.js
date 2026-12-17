@@ -151,7 +151,7 @@ function blocoPontos(o) {
 
 function lightboxPonto() {
   if (!ui.ponto) return '';
-  return `<div class="am-lb" role="dialog" aria-modal="true" aria-label="Ponto riscado ampliado" data-act="ampontofechar"><div class="am-lb-box" data-act="ampontoparar"><button type="button" class="btn small am-lb-x" data-act="ampontofechar" aria-label="Fechar">✕ Fechar</button><img src="${esc(ui.ponto.src)}" alt="${esc(ui.ponto.leg)}">${ui.ponto.leg ? `<p class="am-lb-leg">${esc(ui.ponto.leg)}</p>` : ''}</div></div>`;
+  return `<dialog id="am-lb" class="am-lb" aria-label="Ponto riscado ampliado" data-act="ampontofechar"><div class="am-lb-box" data-act="ampontoparar"><button type="button" class="btn small am-lb-x" data-act="ampontofechar" aria-label="Fechar">✕ Fechar</button><img src="${esc(ui.ponto.src)}" alt="${esc(ui.ponto.leg)}">${ui.ponto.leg ? `<p class="am-lb-leg">${esc(ui.ponto.leg)}</p>` : ''}</div></dialog>`;
 }
 
 // Fatores: o nome do fator em negrito (o que vem antes de ":" ou " – "), o resto como está na apostila.
@@ -241,8 +241,28 @@ export const cliques = {
   ...cliquesPresenca,
   amsel(el) { if (!el.dataset.k) return; ui.sel = el.dataset.k; ui.editando = null; ui.ponto = null; avisar(); },
   amaba(el) { ui.aba = el.dataset.v; ui.editando = null; ui.ponto = null; avisar(); },
-  amponto(el) { ui.ponto = { src: el.dataset.src, leg: el.dataset.leg || '' }; avisar(); },
-  ampontofechar() { ui.ponto = null; avisar(); },
+  amponto(el) {
+    const src = el.dataset.src;
+    ui.ponto = { src, leg: el.dataset.leg || '' };
+    avisar();
+    const dlg = document.getElementById('am-lb');
+    if (dlg && !dlg.open) {
+      dlg.addEventListener('close', () => {
+        if (!ui.ponto) return;
+        ui.ponto = null;
+        avisar();
+        document.querySelector(`.am-ponto-bt[data-src="${CSS.escape(src)}"]`)?.focus();
+      }, { once: true });
+      dlg.showModal();
+    }
+  },
+  ampontofechar() {
+    const src = ui.ponto?.src;
+    ui.ponto = null;
+    document.getElementById('am-lb')?.close();
+    avisar();
+    if (src) document.querySelector(`.am-ponto-bt[data-src="${CSS.escape(src)}"]`)?.focus();
+  },
   ampontoparar() {},
   async amliberar(el) {
     const turma = (estado.amaci.turmas || []).find((x) => x.id === el.dataset.id);

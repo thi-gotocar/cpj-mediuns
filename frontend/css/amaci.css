@@ -67,8 +67,9 @@
 .am-ponto img{display:block;width:100%;aspect-ratio:1;object-fit:contain;background:#f4efe6;border-radius:10px;padding:10px;box-sizing:border-box}
 .am-ponto-zoom{position:absolute;right:6px;bottom:6px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:rgba(17,21,28,.72);color:#fff;font-size:.82rem;line-height:1}
 .am-ponto figcaption{font-size:.82rem;color:var(--muted);text-align:center}
-.am-lb{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:rgba(10,13,18,.88);backdrop-filter:blur(4px)}
-.am-lb-box{display:grid;gap:10px;width:min(520px,100%);max-height:90dvh;padding:14px;border-radius:16px;background:var(--surface);border:1px solid var(--line);box-sizing:border-box}
+.am-lb{margin:auto;padding:0;border:0;background:transparent;max-width:min(520px,calc(100vw - 32px));width:100%;max-height:90dvh;overflow:visible}
+.am-lb::backdrop{background:rgba(10,13,18,.88);backdrop-filter:blur(4px)}
+.am-lb-box{display:grid;gap:10px;width:100%;max-height:90dvh;padding:14px;border-radius:16px;background:var(--surface);border:1px solid var(--line);box-sizing:border-box}
 .am-lb-x{justify-self:end}
 .am-lb-box img{width:100%;max-height:70dvh;object-fit:contain;background:#f4efe6;border-radius:10px;padding:12px;box-sizing:border-box}
 .am-lb-leg{margin:0;font-size:.9rem;color:var(--ink);text-align:center}
