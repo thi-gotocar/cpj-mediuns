@@ -84,9 +84,10 @@ export function sortearConselhoSino(evitar = -1) {
 }
 
 // Detector puro de chacoalho (DeviceMotionEvent.accelerationIncludingGravity).
-// Exige 2 picos fortes dentro de 700 ms (evita falso disparo ao apoiar o celular na mesa)
-// e respeita intervalo mínimo de 1200 ms entre disparos.
+// Exige 2 picos fortes separados por pelo menos 120 ms (evita que amostras seguidas do mesmo
+// impacto ao apoiar o celular na mesa contem como dois picos) dentro de 700 ms, com pausa de 1200 ms.
 export const CHACOALHO_LIMIAR = 21;
+export const CHACOALHO_MIN_ENTRE_PICOS_MS = 120;
 export const CHACOALHO_JANELA_MS = 700;
 export const CHACOALHO_PAUSA_MS = 1200;
 
@@ -98,6 +99,7 @@ export function detectarChacoalho(acc, est, agora = Date.now()) {
   const mag = Math.hypot(x, y, z);
   if (mag < CHACOALHO_LIMIAR) return false;
   if (est.ultimoDisparo && agora - est.ultimoDisparo < CHACOALHO_PAUSA_MS) return false;
+  if (est.ultimoPico && agora - est.ultimoPico < CHACOALHO_MIN_ENTRE_PICOS_MS) return false;
   if (est.ultimoPico && agora - est.ultimoPico <= CHACOALHO_JANELA_MS) {
     est.picos = (est.picos || 1) + 1;
   } else {

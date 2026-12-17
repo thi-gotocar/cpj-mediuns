@@ -6,6 +6,7 @@ import {
   sortearConselhoSino,
   detectarChacoalho,
   CHACOALHO_LIMIAR,
+  CHACOALHO_MIN_ENTRE_PICOS_MS,
   CHACOALHO_JANELA_MS,
   CHACOALHO_PAUSA_MS,
 } from '../shared/sino.js';
@@ -49,10 +50,12 @@ test('detectarChacoalho exige 2 picos fortes na janela e respeita pausa', () => 
   const est = { picos: 0, ultimoPico: 0, ultimoDisparo: 0 };
   // Repouso (gravidade ~9,8 m/s²) não dispara
   assert.equal(detectarChacoalho({ x: 0, y: 0, z: 9.8 }, est, 1000), false);
-  // Um único pico não dispara (evita falso positivo ao apoiar na mesa)
+  // Um único pico (mesmo com amostras seguidas do mesmo impacto a 16–50 ms) não dispara
   assert.equal(detectarChacoalho({ x: CHACOALHO_LIMIAR, y: 0, z: 0 }, est, 1100), false);
-  // Segundo pico dentro da janela dispara
-  assert.equal(detectarChacoalho({ x: -CHACOALHO_LIMIAR, y: 0, z: 0 }, est, 1100 + CHACOALHO_JANELA_MS - 100), true);
+  assert.equal(detectarChacoalho({ x: CHACOALHO_LIMIAR, y: 4, z: 0 }, est, 1116), false);
+  assert.equal(detectarChacoalho({ x: CHACOALHO_LIMIAR, y: 2, z: 0 }, est, 1100 + CHACOALHO_MIN_ENTRE_PICOS_MS - 1), false);
+  // Segundo pico separado (>= MIN_ENTRE_PICOS) dentro da janela dispara
+  assert.equal(detectarChacoalho({ x: -CHACOALHO_LIMIAR, y: 0, z: 0 }, est, 1100 + CHACOALHO_MIN_ENTRE_PICOS_MS + 80), true);
   // Durante a pausa (cooldown), não dispara de novo
   assert.equal(detectarChacoalho({ x: CHACOALHO_LIMIAR, y: 5, z: 0 }, est, 1700), false);
   assert.equal(detectarChacoalho({ x: CHACOALHO_LIMIAR, y: 5, z: 0 }, est, 1800), false);
