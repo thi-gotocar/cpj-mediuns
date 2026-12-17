@@ -29,6 +29,7 @@ export const ui = {
   editSalvando: false,
   geo: null,            // teste de localização do root: { pegando } ou { ok, dist, prec } ou { erro }
   geoAberto: false,     // parte Testar localização da Configuração aberta
+  ponto: null,          // ponto riscado ampliado (lightbox): { src, leg }
 };
 
 export const admin = () => pode('amaci:editar') && !!estado.amaci?.admin;
