@@ -23,7 +23,7 @@ export { carregarCurimba, acaoCurimba, carregarStPerfis, carregarAlunos, revelar
 export { carregarVideos, publicarVideos, acaoVideos, carregarFotos, acaoFotos } from './estadoMidia.js';
 export { carregarHistoricoErvas, carregarErvas, escolherErva, veErvas, publicarErvas, salvarPedidoDe, acaoErvas, veGuiasCompras, veGuias, veVideos, carregarCvGeral, esquecerVitrine, carregarVitrine, carregarGuias, vePedidos, carregarPedidos, acaoMateria, mudarAndamento, acaoGuias, carregarEbook, acaoEbook, baixarEbook, carregarEbookAdmin, acaoEbookAdmin } from './estadoCompras.js';
 export { veReformas, carregarReformas, acaoReformas } from './estadoReformas.js';
-export { vePessoas, veDiario, carregarDiario, salvarDiaDiario, veGaleria, carregarGaleria, acaoGaleria, publicarDiario, orientadorDiario, publicarCartas, publicarGratidao, veTransparencia, carregarTransparencia, acaoTransparencia, veOraculo, veOraculoAdmin, carregarOraculo, acaoOraculo } from './estadoDiario.js';
+export { vePessoas, veDiario, carregarDiario, salvarDiaDiario, veGaleria, carregarGaleria, acaoGaleria, publicarDiario, orientadorDiario, publicarCartas, publicarSino, publicarGratidao, veTransparencia, carregarTransparencia, acaoTransparencia, veOraculo, veOraculoAdmin, carregarOraculo, acaoOraculo } from './estadoDiario.js';
 
 export const estado = {
   me: null,            // { id, nome, email, papel, permissoes }

@@ -110,6 +110,15 @@ export async function publicarCartas(publicada) {
   } catch (e) { toast(e.message); avisar(); return false; }
 }
 
+// Sino de Exu e Pomba Gira (Diário, hoje): o root liga e desliga para todos.
+export async function publicarSino(publicada) {
+  try {
+    estado.diario = await api('POST', '/pessoas', { acao: 'diario', op: 'sino', publicada });
+    avisar();
+    return true;
+  } catch (e) { toast(e.message); avisar(); return false; }
+}
+
 // Gratidão 21 dias (sub-aba do Diário): o root liga e desliga para todos.
 export async function publicarGratidao(publicada) {
   try {

@@ -9,10 +9,12 @@
 //                     { acao: 'diario', op: 'orientador', visivel }    (só o root) → o mesmo do GET
 //                     { acao: 'diario', op: 'gratidao', publicada }    (só o root) → o mesmo do GET
 //                     { acao: 'diario', op: 'cartas', publicada }      (só o root) → o mesmo do GET
+//                     { acao: 'diario', op: 'sino', publicada }        (só o root) → o mesmo do GET
 // orientador: o Orientador (sugestão de banho no card Banho) aparece para todos; desligado, só o root vê.
 // gratidao: a sub-aba Gratidão 21 dias está no ar; desligada, só o root vê, e o salvar de quem não é root mantém as
 // gratidões que já estavam gravadas no dia (não dá para escrever nem apagar por fora da tela).
 // cartas: a Carta do dia está no ar; desligada, só o root vê. A carta tirada fica só no aparelho da pessoa.
+// sino: o Sino de Exu e Pomba Gira está no ar; desligado, só o root vê. A carta fica só no aparelho da pessoa.
 import { HttpError, validarData, validarId, hojeBR } from './http.js';
 import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
@@ -31,9 +33,9 @@ async function exigirDiario(eu) {
 }
 
 export async function diario(eu) {
-  const [publicada, orientador, gratidao, cartas, dias] = await Promise.all([exigirDiario(eu), db.rpc('diario_orientador'), db.rpc('gratidao_publicada'),
-    db.rpc('cartas_publicada'), eu.verComo ? [] : db.rpc('diario_listar', { chave: chavePessoa(eu) })]);
-  return { publicada, orientador: orientador !== false, gratidao: !!gratidao, cartas: !!cartas, root: ehRoot(eu), dias, ...(eu.verComo ? { privado: true } : {}) };
+  const [publicada, orientador, gratidao, cartas, sino, dias] = await Promise.all([exigirDiario(eu), db.rpc('diario_orientador'), db.rpc('gratidao_publicada'),
+    db.rpc('cartas_publicada'), db.rpc('sino_publicada'), eu.verComo ? [] : db.rpc('diario_listar', { chave: chavePessoa(eu) })]);
+  return { publicada, orientador: orientador !== false, gratidao: !!gratidao, cartas: !!cartas, sino: !!sino, root: ehRoot(eu), dias, ...(eu.verComo ? { privado: true } : {}) };
 }
 
 export async function acaoDiario(eu, b) {
@@ -59,6 +61,12 @@ export async function acaoDiario(eu, b) {
     if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root muda a visibilidade da Carta do dia.');
     if (typeof b.publicada !== 'boolean') throw new HttpError(400, 'Informe se a Carta do dia fica visível para todos.');
     await db.rpc('cartas_publicar', { publicada: b.publicada });
+    return diario(eu);
+  }
+  if (b.op === 'sino') {
+    if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root muda a visibilidade do Recado sincero.');
+    if (typeof b.publicada !== 'boolean') throw new HttpError(400, 'Informe se o Recado sincero fica visível para todos.');
+    await db.rpc('sino_publicar', { publicada: b.publicada });
     return diario(eu);
   }
   if (b.op !== 'salvar') throw new HttpError(400, 'Ação inválida.');
