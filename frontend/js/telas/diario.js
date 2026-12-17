@@ -22,7 +22,7 @@ import { calendarioMes, mesMais } from '../calendario.js';
 import { telaGlicemia } from './diarioGlicemia.js';
 import { ui, copia, dadosDe, giraDaAgenda, amaciNaAgenda, agendaTemGira, ehGira, completo, linhaDoDia, salvar, corEnergia } from './diarioComum.js';
 import { cartaDoDia, cliquesCarta, mudancasCarta } from './diarioCarta.js';
-import { sinoExuPombaGira, cliquesSino } from './diarioSino.js';
+import { sinoExuPombaGira, cliquesSino, mudancasSino } from './diarioSino.js';
 import { sintomasCiclo, usaCiclo, painelCiclo, num, cardCiclo, cardAcompanhamento, cliquesAcompanhamento, mudancasAcompanhamento } from './diarioAcompanhamento.js';
 
 let reconhecimento = null;
@@ -346,7 +346,7 @@ export function render() {
   if (D.privado) return quadroPrivado(estado.me?.nome);
   if (ui.dia > hoje()) limpar();
   // O Registro vem logo depois do Como você está hoje? (é o que a pessoa veio fazer).
-  return `<section class="panel di-tela">${cabecalho(D)}${dia()}${cartaDoDia(D)}${sinoExuPombaGira()}${paraHoje(D)}${cardCiclo(D)}${glic.card()}${cardAcompanhamento(D)}${cardRoot(D)}</section>`;
+  return `<section class="panel di-tela">${cabecalho(D)}${dia()}${cartaDoDia(D)}${sinoExuPombaGira(D)}${paraHoje(D)}${cardCiclo(D)}${glic.card()}${cardAcompanhamento(D)}${cardRoot(D)}</section>`;
 }
 
 // ---------- ações ----------
@@ -524,6 +524,7 @@ export const cliques = {
 
 export const mudancas = {
   ...mudancasCarta,
+  ...mudancasSino,
   ...mudancasAcompanhamento,
   ...glic.mudancas,
   async dipub(t) {

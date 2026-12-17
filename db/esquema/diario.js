@@ -172,4 +172,18 @@ export default [
      return gratidao_publicada();
    end;
    $$`],
+  // ================================================== v240: Sino de Exu e Pomba Gira (aba Diário)
+  // A carta fica só no aparelho da pessoa. Aqui só o interruptor do root: começa desligado.
+  [980, `create or replace function sino_publicada(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select to_jsonb(coalesce((select valor = 'true' from sistema where chave = 'sino_publicada'), false))
+   $$`],
+  [981, `create or replace function sino_publicar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     insert into sistema (chave, valor) values ('sino_publicada', case when (p ->> 'publicada')::boolean then 'true' else 'false' end)
+     on conflict (chave) do update set valor = excluded.valor;
+     return sino_publicada();
+   end;
+   $$`],
 ];

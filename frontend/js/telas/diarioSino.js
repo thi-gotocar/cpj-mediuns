@@ -1,6 +1,6 @@
 // Diário: Sino de Exu e Pomba Gira (balançar o celular ou tocar o sino abre uma carta de choque de realidade do dia).
 
-import { avisar } from '../estado.js';
+import { avisar, publicarSino } from '../estado.js';
 import { token } from '../auth.js';
 import { esc, toast, hoje } from '../util.js';
 import { conselhoSinoDe, sortearConselhoSino, detectarChacoalho } from '/shared/sino.js';
@@ -100,12 +100,14 @@ function svgTridenteLinha(linha) {
   </svg>`;
 }
 
-// Sino de Exu e Pomba Gira: só no dia de hoje, abaixo da Carta do dia.
-export function sinoExuPombaGira() {
-  if (ui.dia !== hoje()) {
+// Sino de Exu e Pomba Gira: só no dia de hoje, abaixo da Carta do dia, com o Sino no ar (ou para o root).
+export function sinoExuPombaGira(D) {
+  if (ui.dia !== hoje() || !(D.sino || D.root)) {
     pararSensor();
     return '';
   }
+  const chave = D.root ? `<label class="of-sw"><input type="checkbox" role="switch" data-act="disinopub" ${D.sino ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Sino visível para todos</b></label>
+    ${D.sino ? '' : '<p class="muted" style="margin:0;font-size:.85rem">Desligado: só o root vê o Sino.</p>'}` : '';
   const C = conselhoDeHoje();
   if (C) {
     pararSensor();
@@ -118,6 +120,7 @@ export function sinoExuPombaGira() {
         <p class="di-sino-t">${esc(C.texto)}</p>
         <p class="muted di-sino-nota">Volte amanhã para tocar o sino novamente.</p>
       </div>
+      ${chave}
     </div>`;
   }
 
@@ -145,6 +148,7 @@ export function sinoExuPombaGira() {
       <button type="button" class="btn small primary" data-act="disino">🔔 Tocar o sino</button>
       ${btSensor}
     </div>
+    ${chave}
   </div>`;
 }
 
@@ -169,5 +173,12 @@ export const cliquesSino = {
       toast('Não foi possível ativar o sensor. Toque no sino para abrir.');
     }
     avisar();
+  },
+};
+
+export const mudancasSino = {
+  async disinopub(t) {
+    if (await publicarSino(t.checked)) toast(t.checked ? 'Sino visível para todos.' : 'Sino: só o root vê.');
+    else t.checked = !t.checked;
   },
 };
