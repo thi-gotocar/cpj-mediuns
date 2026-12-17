@@ -106,14 +106,14 @@ export function sinoExuPombaGira(D) {
     pararSensor();
     return '';
   }
-  const chave = D.root ? `<label class="of-sw"><input type="checkbox" role="switch" data-act="disinopub" ${D.sino ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Sino visível para todos</b></label>
-    ${D.sino ? '' : '<p class="muted" style="margin:0;font-size:.85rem">Desligado: só o root vê o Sino.</p>'}` : '';
+  const chave = D.root ? `<label class="of-sw"><input type="checkbox" role="switch" data-act="disinopub" ${D.sino ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Recado sincero visível para todos</b></label>
+    ${D.sino ? '' : '<p class="muted" style="margin:0;font-size:.85rem">Desligado: só o root vê o Recado sincero.</p>'}` : '';
   const C = conselhoDeHoje();
   if (C) {
     pararSensor();
     const titulo = C.linha === 'pomba-gira' ? 'Conselho de Pomba Gira' : 'Conselho de Exu';
     return `<div class="card di-sino-card">
-      <p class="eyebrow">🔔 Sino de Exu e Pomba Gira</p>
+      <p class="eyebrow">🔔 Recado sincero</p>
       <div class="di-sino-carta${ui.sinoTocou ? ' badala' : ''}">
         ${svgTridenteLinha(C.linha)}
         <p class="di-sino-l">${titulo}</p>
@@ -133,15 +133,15 @@ export function sinoExuPombaGira(D) {
     ? `<button type="button" class="btn small" data-act="disinosensor">📱 Ativar balançar</button>`
     : '';
   const dica = precisaPermissaoSensor() && sensorEstado === 'ok'
-    ? 'Balançar ativado — chacoalhe o celular ou toque no sino para receber o conselho de hoje.'
+    ? 'Balançar ativado — chacoalhe o celular ou toque no sino para receber o recado sincero de hoje.'
     : precisaPermissaoSensor() && sensorEstado === 'negado'
-      ? 'Toque no sino abaixo para receber o choque de realidade de hoje.'
-      : 'Balance o celular ou toque no sino para receber o choque de realidade de hoje.';
+      ? 'Toque no sino abaixo para receber o recado sincero de hoje.'
+      : 'Balance o celular ou toque no sino para receber o recado sincero de hoje.';
 
   return `<div id="di-sino-fechado" class="card di-sino-card">
-    <p class="eyebrow">🔔 Sino de Exu e Pomba Gira</p>
+    <p class="eyebrow">🔔 Recado sincero</p>
     <p class="muted di-sino-p">${dica}</p>
-    <button type="button" class="di-sino-bt" data-act="disino" aria-label="Tocar o sino de Exu e Pomba Gira">
+    <button type="button" class="di-sino-bt" data-act="disino" aria-label="Tocar o sino do Recado sincero">
       ${svgSinoTridentes()}
     </button>
     <div class="di-sino-acoes">
@@ -178,7 +178,7 @@ export const cliquesSino = {
 
 export const mudancasSino = {
   async disinopub(t) {
-    if (await publicarSino(t.checked)) toast(t.checked ? 'Sino visível para todos.' : 'Sino: só o root vê.');
+    if (await publicarSino(t.checked)) toast(t.checked ? 'Recado sincero visível para todos.' : 'Recado sincero: só o root vê.');
     else t.checked = !t.checked;
   },
 };

@@ -64,8 +64,8 @@ export async function acaoDiario(eu, b) {
     return diario(eu);
   }
   if (b.op === 'sino') {
-    if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root muda a visibilidade do Sino.');
-    if (typeof b.publicada !== 'boolean') throw new HttpError(400, 'Informe se o Sino fica visível para todos.');
+    if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root muda a visibilidade do Recado sincero.');
+    if (typeof b.publicada !== 'boolean') throw new HttpError(400, 'Informe se o Recado sincero fica visível para todos.');
     await db.rpc('sino_publicar', { publicada: b.publicada });
     return diario(eu);
   }
