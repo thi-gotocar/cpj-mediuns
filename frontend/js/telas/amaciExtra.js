@@ -3,7 +3,7 @@
 // marca a presença. O bloco 🎟️ Ex-alunos da Configuração (root) também mora aqui.
 import { estado, avisar } from '../estado.js';
 import { api } from '../api.js';
-import { esc, toast, dLong, dDM, dShort } from '../util.js';
+import { esc, toast, pd, wd, dDM, dShort } from '../util.js';
 
 const moeda = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const campo = (v) => (v ? Number(v).toFixed(2).replace('.', ',') : '');
@@ -65,14 +65,40 @@ function calendario(E, meus) {
     const cls = ['ax-dia', tem ? 'tem' : '', meus.has(data) ? 'meu' : '', data === E.hoje ? 'hoje' : '', data === ui.dia ? 'sel' : '', data < E.hoje ? 'passou' : ''].filter(Boolean).join(' ');
     casas += `<button type="button" class="${cls}" data-act="axdia" data-d="${data}" ${tem ? '' : 'disabled'} aria-pressed="${data === ui.dia}" aria-label="${d}${tem ? ', tem amaci' : ''}${meus.has(data) ? ', você vai' : ''}">${d}</button>`;
   }
+  const proxChips = proximosAtalhos(E);
   return `<div class="card ax-cal">
     <div class="ax-cal-h"><button type="button" class="btn small" data-act="axmes" data-n="-1" aria-label="Mês anterior">‹</button><b>${esc(titulo)}</b><button type="button" class="btn small" data-act="axmes" data-n="1" aria-label="Próximo mês">›</button></div>
     <div class="ax-grade">${SEMANA.map((s) => `<span class="ax-sem" aria-hidden="true">${s}</span>`).join('')}${casas}</div>
     <p class="ax-leg muted"><span class="ax-p tem"></span> amaci <span class="ax-p meu"></span> ${E.admin ? 'tem gente inscrita' : 'você vai'}</p>
+    ${proxChips}
   </div>`;
 }
 
-const folha = (data) => `<span class="ax-folha"><b>${data.slice(8)}</b><small>${esc(dLong(data).split(',')[0].replace('-feira', ''))}</small></span>`;
+function proximosAtalhos(E) {
+  const vistos = new Set();
+  const prox = [];
+  for (const e of E.eventos) {
+    if (e.data < E.hoje || vistos.has(e.data)) continue;
+    vistos.add(e.data);
+    prox.push(e);
+    if (prox.length === 3) break;
+  }
+  if (!prox.length) return '';
+  return `<div class="ax-prox"><span class="ax-prox-t">Próximos amacis</span><div class="ax-prox-l">${prox.map((e) => `<button type="button" class="ax-prox-bt${e.data === ui.dia ? ' sel' : ''}" data-act="axirdia" data-d="${e.data}"><b>${dDM(e.data)}</b><span>${esc(e.nome)}</span></button>`).join('')}</div></div>`;
+}
+
+const mesCurto = (data) => pd(data).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
+const folha = (data) => `<span class="ax-folha"><b>${data.slice(8)}</b><span class="ax-folha-m">${esc(mesCurto(data))}</span><small>${esc(wd(data))}</small></span>`;
+
+function vagasPill(ev, ehAdmin) {
+  if (ehAdmin) {
+    const cls = ev.limite > 0 && ev.ocupadas >= ev.limite ? 'esg' : 'neu';
+    return `<span class="ax-vagas-pill ${cls}">${ev.ocupadas}/${ev.limite} vagas</span>`;
+  }
+  const cls = !ev.livres ? 'esg' : ev.livres <= 3 ? 'poucas' : 'ok';
+  const txt = !ev.livres ? 'Esgotado' : ev.livres === 1 ? '1 vaga' : `${ev.livres} vagas`;
+  return `<span class="ax-vagas-pill ${cls}">${txt}</span>`;
+}
 
 // ---------- aluno ----------
 function pix(c) {
@@ -119,7 +145,7 @@ function eventoAluno(E, ev) {
           : ev.repoe ? `<p class="muted ax-nota">No lugar de ${esc(ev.repoe)}, que você perdeu.</p>` : ''}`;
     }
   }
-  return `<div class="card ax-ev">${folha(ev.data)}<div class="ax-ev-c"><div class="ax-ev-h"><b>${esc(ev.nome)}</b>${c ? situacao(c) : futuro ? `<small class="muted">${ev.livres === 1 ? '1 vaga' : `${ev.livres} vagas`}</small>` : ''}</div>${corpo}</div></div>`;
+  return `<div class="card ax-ev">${folha(ev.data)}<div class="ax-ev-c"><div class="ax-ev-h"><b>${esc(ev.nome)}</b>${c ? situacao(c) : futuro ? vagasPill(ev, false) : ''}</div>${corpo}</div></div>`;
 }
 
 function plano(E) {
@@ -152,7 +178,7 @@ function eventoAdmin(E, ev) {
     else bts = '<span class="badge pleno">Confirmado</span>';
     return `<li><span class="ax-n"><b>${esc(c.alunoNome)}</b><small class="muted">${[c.turma, TIPO[c.tipo], c.origem ? `faltou em ${c.origem}` : ''].filter(Boolean).map(esc).join(' · ')}</small></span><span class="ax-a">${bts}</span></li>`;
   };
-  return `<div class="card ax-ev">${folha(ev.data)}<div class="ax-ev-c"><div class="ax-ev-h"><b>${esc(ev.nome)}</b><small class="muted">${ev.ocupadas} de ${ev.limite} vagas</small></div>
+  return `<div class="card ax-ev">${folha(ev.data)}<div class="ax-ev-c"><div class="ax-ev-h"><b>${esc(ev.nome)}</b>${vagasPill(ev, true)}</div>
     ${lista.length ? `<ul class="ax-lista">${lista.map(linha).join('')}</ul>` : '<p class="muted ax-nota">Ninguém inscrito neste amaci.</p>'}</div></div>`;
 }
 
@@ -170,8 +196,9 @@ export function render() {
     ? E.compras.map((c) => E.eventos.find((e) => e.id === c.eventoId)?.data)
     : E.compras.map((c) => (c.tipo === 'plano' ? null : c.data));
   const doDia = E.eventos.filter((e) => e.data === ui.dia);
+  const proxEv = E.eventos.find((e) => e.data >= E.hoje) || E.eventos.at(-1);
   const eventos = doDia.length ? doDia.map((e) => (E.admin ? eventoAdmin(E, e) : eventoAluno(E, e))).join('')
-    : `<p class="muted ax-vazio">${E.eventos.length ? 'Toque num dia marcado para ver o amaci.' : 'Nenhum amaci no calendário ainda.'}</p>`;
+    : `<div class="ax-vazio-box"><p class="muted ax-vazio">${E.eventos.length ? 'Nenhum amaci neste mês. Toque num dia marcado ou vá direto ao próximo.' : 'Nenhum amaci no calendário ainda.'}</p>${proxEv ? `<button type="button" class="btn small" data-act="axirdia" data-d="${proxEv.data}">Ir para ${dDM(proxEv.data)} · ${esc(proxEv.nome)}</button>` : ''}</div>`;
   return `<div class="ax">${E.admin ? '' : plano(E)}${calendario(E, new Set(datasMinhas))}${eventos}${E.admin ? planosAdmin(E) : meusAmacis(E)}</div>`;
 }
 
@@ -183,7 +210,7 @@ export function blocoConfig() {
   if (!E?.config) return '';
   const R = rascunho(E.config);
   const resumo = `${E.config.valor ? moeda(E.config.valor) : 'Sem valor'} · ${E.config.vagas} vagas`;
-  const topo = `<button class="grp-h dobra am-cfg-h" data-act="axcfg" aria-expanded="${ui.cfg}"><h3><span aria-hidden="true">🎟️</span> Ex-alunos</h3><span class="am-turma-x">${ui.cfg ? '' : `<small>${esc(resumo)}</small>`}<span class="seta" aria-hidden="true">${ui.cfg ? '▴' : '▾'}</span></span></button>`;
+  const topo = `<button class="grp-h dobra am-cfg-h" data-act="axcfg" aria-expanded="${ui.cfg}"><span class="am-cfg-t"><h3><span aria-hidden="true">🎟️</span> Ex-alunos</h3>${ui.cfg ? '' : `<small class="am-cfg-sub">${esc(resumo)}</small>`}</span><span class="seta" aria-hidden="true">${ui.cfg ? '▴' : '▾'}</span></button>`;
   if (!ui.cfg) return `<div class="card am-adm-sec">${topo}</div>`;
   const entrada = (k, rotulo, modo, dica) => `<label class="field">${rotulo}<input type="text" inputmode="${modo}" data-act="axrasc" data-k="${k}" value="${esc(R[k])}" placeholder="${dica}"></label>`;
   const futuros = E.eventos.filter((e) => e.data >= E.hoje);
@@ -239,6 +266,7 @@ export const cliques = {
     avisar();
   },
   axdia(el) { ui.dia = el.dataset.d; ui.quero = ''; avisar(); },
+  axirdia(el) { ui.dia = el.dataset.d; ui.mes = el.dataset.d.slice(0, 7); ui.quero = ''; avisar(); },
   axquero(el) { ui.quero = el.dataset.id; avisar(); },
   axpagar(el) { return acao('pagar', { eventoId: el.dataset.id, cpf: cpf() }, 'Pix gerado.'); },
   axplano() { return acao('plano', { cpf: cpf() }, 'Pix do plano gerado.'); },

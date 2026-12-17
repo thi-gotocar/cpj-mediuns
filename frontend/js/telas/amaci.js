@@ -13,7 +13,7 @@ import * as extra from './amaciExtra.js';
 import { ui, admin, ehAluno, plural, lista, linhas } from './amaciComum.js';
 import { cliquesEditar } from './amaciEditar.js';
 export { enviarEdicao, enviarNovoAmaci } from './amaciEditar.js';
-import { cardHoje, testeLocalizacao, cardPresenca, cardPresencaAdmin, cliquesPresenca, mudancasPresenca } from './amaciPresenca.js';
+import { cardHoje, ehDiaDeAmaci, testeLocalizacao, cardPresenca, cardPresencaAdmin, cliquesPresenca, mudancasPresenca } from './amaciPresenca.js';
 
 const NOME = Object.fromEntries(ORIXAS.map((o) => [o.k, o]));
 
@@ -37,6 +37,7 @@ export function limpar() {
   ui.editar = null;
   ui.geo = null;
   ui.geoAberto = false;
+  ui.ponto = null;
   extra.limpar();
 }
 
@@ -74,7 +75,7 @@ function cardTurmas(A) {
     const ate = lib.length ? ` · até ${esc(NOME[lib.at(-1)].curto)}` : '';
     return `<div class="am-turma">
       <button class="am-turma-h" data-act="amturma" data-id="${t.id}" aria-expanded="${aberta}">
-        <b>${esc(t.nome)}${t.concluida ? ' <span class="badge">concluída</span>' : ''}</b><span class="am-turma-x">${lib.length} de ${ORIXAS.length}${ate}<span class="seta" aria-hidden="true">${aberta ? '▴' : '▾'}</span></span>
+        <b>${esc(t.nome)}${t.concluida ? ' <span class="badge neu">concluída</span>' : ''}</b><span class="am-turma-x">${lib.length} de ${ORIXAS.length}${ate}<span class="seta" aria-hidden="true">${aberta ? '▴' : '▾'}</span></span>
       </button>
       ${aberta ? `<div class="am-chips">${ORIXAS.map((o) => `<label class="chip"><input type="checkbox" data-act="amlib" data-id="${t.id}" value="${o.k}" ${lib.includes(o.k) ? 'checked' : ''}> ${esc(o.curto)}</label>`).join('')}</div>
       <div class="am-ocultar"><button type="button" class="btn small link" data-act="amconcluir" data-id="${t.id}">${t.concluida ? 'Reabrir turma' : 'Marcar como concluída'}</button><button type="button" class="btn small link" data-act="amocultar" data-id="${t.id}">Ocultar turma desta lista</button></div>` : ''}
@@ -86,7 +87,7 @@ function cardTurmas(A) {
     ${ui.ocultas ? ocultas.map((t) => `<div class="am-turma am-oculta"><b>${esc(t.nome)}</b><button type="button" class="btn small" data-act="amocultar" data-id="${t.id}">Mostrar</button></div>`).join('') : ''}`;
   const lib = turmas.filter((t) => t.orixas.length).length;
   const resumo = `${A.publicada ? 'Visível para todos' : 'Escondida'} · ${lib} de ${turmas.length} ${turmas.length === 1 ? 'turma' : 'turmas'} com orixás`;
-  const topo = `<button class="grp-h dobra am-cfg-h" data-act="amconfig" aria-expanded="${ui.config}"><h3><span aria-hidden="true">🌿</span> Orixás e visibilidade</h3><span class="am-turma-x">${ui.config ? '' : `<small>${resumo}</small>`}<span class="seta" aria-hidden="true">${ui.config ? '▴' : '▾'}</span></span></button>`;
+  const topo = `<button class="grp-h dobra am-cfg-h" data-act="amconfig" aria-expanded="${ui.config}"><span class="am-cfg-t"><h3><span aria-hidden="true">🌿</span> Orixás e visibilidade</h3>${ui.config ? '' : `<small class="am-cfg-sub">${resumo}</small>`}</span><span class="seta" aria-hidden="true">${ui.config ? '▴' : '▾'}</span></button>`;
   const aviso = lembrete(A, turmas);
   if (!ui.config) return `<div class="card am-adm-sec">${topo}${aviso}</div>`;
   return `<div class="card am-adm-sec">${topo}${aviso}
@@ -98,8 +99,7 @@ function cardTurmas(A) {
 
 // Sub-aba Configuração (só o root): três blocos, cada um dobrável.
 function abaConfig(A) {
-  const geo = `<div class="card am-adm-sec"><button class="grp-h dobra am-cfg-h" data-act="amgeoabrir" aria-expanded="${ui.geoAberto}"><h3><span aria-hidden="true">📍</span> Testar localização</h3>
-    <span class="am-turma-x">${ui.geoAberto ? '' : '<small>Se daqui o aluno conseguiria confirmar</small>'}<span class="seta" aria-hidden="true">${ui.geoAberto ? '▴' : '▾'}</span></span></button>${ui.geoAberto ? testeLocalizacao() : ''}</div>`;
+  const geo = `<div class="card am-adm-sec"><button class="grp-h dobra am-cfg-h" data-act="amgeoabrir" aria-expanded="${ui.geoAberto}"><span class="am-cfg-t"><h3><span aria-hidden="true">📍</span> Testar localização</h3>${ui.geoAberto ? '' : '<small class="am-cfg-sub">Se daqui o aluno conseguiria confirmar</small>'}</span><span class="seta" aria-hidden="true">${ui.geoAberto ? '▴' : '▾'}</span></button>${ui.geoAberto ? testeLocalizacao() : ''}</div>`;
   return (A.admin ? cardTurmas(A) : '') + cardPresencaAdmin(A) + extra.blocoConfig() + geo;
 }
 
@@ -130,10 +130,11 @@ function cabecalho(A, sel) {
     return `<button type="button" class="am-passo${cls}" data-act="amsel" data-k="${ok ? o.k : ''}" ${ok ? '' : 'disabled'} aria-pressed="${o.k === sel}" aria-label="${i + 1}º ${esc(o.curto)}${ok ? '' : ' (ainda não liberado)'}">
       <span class="am-passo-n">${i + 1}</span><span class="am-passo-t">${esc(o.curto)}</span></button>`;
   }).join('');
+  const barra = aluno ? `<div class="am-trilha-bar" aria-hidden="true"><span style="width:${Math.round((libs.size / ORIXAS.length) * 100)}%"></span></div>` : '';
   return `<div class="am-topo">
     <span class="am-trono">${info ? esc(info.trono) : esc(config().casa.nome)}</span>
     <h1 class="am-titulo">${info ? esc(info.nome) : 'Amaci'}</h1>
-    <div class="am-trilha"><div class="am-trilha-h"><span>${titulo}</span>${aluno ? `<b>${libs.size} de ${ORIXAS.length}</b>` : ''}</div>
+    <div class="am-trilha"><div class="am-trilha-h"><span>${titulo}</span>${aluno ? `<b>${libs.size} de ${ORIXAS.length}</b>` : ''}</div>${barra}
       <div class="am-passos">${passos}</div></div></div>`;
 }
 
@@ -142,7 +143,15 @@ const bloco = (id, titulo, corpo) => `<section class="am-sec" id="am-s-${id}"><h
 
 function blocoPontos(o) {
   if (!o.pontos.length) return '';
-  return bloco('ponto', 'Ponto Riscado', `<div class="am-pontos${o.pontos.length > 1 ? ' varios' : ''}">${o.pontos.map((p) => `<figure class="am-ponto"><img src="/img/amaci/${esc(p.img)}" alt="${esc(p.legenda || 'Ponto riscado')}" loading="lazy">${p.legenda ? `<figcaption>${esc(p.legenda)}</figcaption>` : ''}</figure>`).join('')}</div>`);
+  return bloco('ponto', 'Ponto Riscado', `<div class="am-pontos${o.pontos.length > 1 ? ' varios' : ''}">${o.pontos.map((p) => {
+    const leg = p.legenda || 'Ponto riscado';
+    return `<figure class="am-ponto"><button type="button" class="am-ponto-bt" data-act="amponto" data-src="/img/amaci/${esc(p.img)}" data-leg="${esc(leg)}" aria-label="Ampliar ${esc(leg)}"><img src="/img/amaci/${esc(p.img)}" alt="${esc(leg)}" loading="lazy"><span class="am-ponto-zoom" aria-hidden="true">⤢</span></button>${p.legenda ? `<figcaption>${esc(p.legenda)}</figcaption>` : ''}</figure>`;
+  }).join('')}</div>`);
+}
+
+function lightboxPonto() {
+  if (!ui.ponto) return '';
+  return `<div class="am-lb" role="dialog" aria-modal="true" aria-label="Ponto riscado ampliado" data-act="ampontofechar"><div class="am-lb-box" data-act="ampontoparar"><button type="button" class="btn small am-lb-x" data-act="ampontofechar" aria-label="Fechar">✕ Fechar</button><img src="${esc(ui.ponto.src)}" alt="${esc(ui.ponto.leg)}">${ui.ponto.leg ? `<p class="am-lb-leg">${esc(ui.ponto.leg)}</p>` : ''}</div></div>`;
 }
 
 // Fatores: o nome do fator em negrito (o que vem antes de ":" ou " – "), o resto como está na apostila.
@@ -185,14 +194,16 @@ export function render() {
   h += barraAbas(abas);
   if (aba === 'config') return h + abaConfig(A) + '</section>';
   if (aba === 'extra') return h + extra.render() + '</section>';
+  const diaHoje = ehDiaDeAmaci(A);
   if (!A.orixas.length) {
     const turma = A.turmaNome ? `da ${esc(A.turmaNome)}` : 'da sua turma';
-    return h + cabecalho(A, '') + cardHoje(A) + cardPresenca(A) + `<p class="muted am-vazio">Nenhum orixá liberado ainda para os alunos ${turma}.</p></section>`;
+    const topo = diaHoje ? cardHoje(A) + cabecalho(A, '') : cabecalho(A, '') + cardHoje(A);
+    return h + topo + cardPresenca(A) + `<p class="muted am-vazio">Nenhum orixá liberado ainda para os alunos ${turma}.</p></section>`;
   }
   const libs = A.orixas.map((o) => o.k);
   const sel = libs.includes(ui.sel) ? ui.sel : ultimoLiberado(libs);
   const o = A.orixas.find((x) => x.k === sel);
-  h += cabecalho(A, sel) + cardHoje(A) + cardPresenca(A);
+  h += (diaHoje ? cardHoje(A) + cabecalho(A, sel) : cabecalho(A, sel) + cardHoje(A)) + cardPresenca(A);
   // Atalhos para as seções que este orixá tem.
   const secs = [[o.ervas.length, 'ervas', 'Ervas'], [o.velas.length, 'velas', 'Velas'], [o.pontos.length, 'ponto', 'Ponto Riscado'], [o.fatores?.length, 'fatores', 'Fatores']].filter(([n]) => n);
   h += `<div class="am-apostila">${blocoOrientacao(o)}`;
@@ -201,7 +212,7 @@ export function render() {
   if (o.velas.length) h += bloco('velas', 'Velas', lista(o.velas));
   h += blocoPontos(o);
   h += blocoFatores(o);
-  h += '<p class="muted am-fonte">Fonte: Apostila Orixás da Casa do Pai João.</p></div>';
+  h += '<p class="muted am-fonte">Fonte: Apostila Orixás da Casa do Pai João.</p></div>' + lightboxPonto();
   return h + '</section>';
 }
 
@@ -228,8 +239,11 @@ export async function enviar(form) {
 export const cliques = {
   ...cliquesEditar,
   ...cliquesPresenca,
-  amsel(el) { if (!el.dataset.k) return; ui.sel = el.dataset.k; ui.editando = null; avisar(); },
-  amaba(el) { ui.aba = el.dataset.v; ui.editando = null; avisar(); },
+  amsel(el) { if (!el.dataset.k) return; ui.sel = el.dataset.k; ui.editando = null; ui.ponto = null; avisar(); },
+  amaba(el) { ui.aba = el.dataset.v; ui.editando = null; ui.ponto = null; avisar(); },
+  amponto(el) { ui.ponto = { src: el.dataset.src, leg: el.dataset.leg || '' }; avisar(); },
+  ampontofechar() { ui.ponto = null; avisar(); },
+  ampontoparar() {},
   async amliberar(el) {
     const turma = (estado.amaci.turmas || []).find((x) => x.id === el.dataset.id);
     if (!turma) return;

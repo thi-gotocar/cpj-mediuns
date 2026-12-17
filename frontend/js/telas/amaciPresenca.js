@@ -10,7 +10,9 @@ import { formEditar, blocoNovoAmaci } from './amaciEditar.js';
 
 const SITUACAO = { p: ['Presente', 'pleno'], f: ['Falta', 're'] };
 
-const selo = (st) => { const [t, c] = SITUACAO[st] || ['Ausente', '']; return `<span class="badge ${c}">${t}</span>`; };
+const selo = (st) => { const [t, c] = SITUACAO[st] || ['Ausente', 'neu']; return `<span class="badge ${c}">${t}</span>`; };
+
+export const ehDiaDeAmaci = (A) => ehAluno() && !!A.presenca?.amacis?.some((a) => a.data === A.presenca.hoje);
 
 // Aluno: o cartão Hoje (só no dia de amaci da turma) com o botão de confirmar no terreiro; sem amaci hoje, a linha do
 // próximo.
@@ -62,7 +64,7 @@ export function cardPresenca(A) {
   const barra = pct === null ? '' : `<div class="am-pres-barra" role="img" aria-label="${pct}% de presença"><span style="width:${pct}%"></span></div>`;
   const linha = (a) => {
     const marca = a.status !== 'p' && a.retroativo && a.data < P.hoje;
-    return `<li><span class="am-pres-n"><b>${esc(a.nome)}</b><small class="muted">${a.data === P.hoje ? 'Hoje · ' : ''}${dDM(a.data)}</small></span>${selo(a.status)}
+    return `<li><div class="am-mp-row"><span class="am-pres-n"><b>${esc(a.nome)}</b><small class="muted">${a.data === P.hoje ? 'Hoje · ' : ''}${dDM(a.data)}</small></span>${selo(a.status)}</div>
       ${marca ? `<button class="btn small am-mp-marcar" data-act="amconfirmarja" data-id="${a.id}"${ui.confirmando ? ' disabled' : ''}>Marcar presente</button>` : ''}</li>`;
   };
   const lista = feitos.length ? `<ul class="am-mp-l">${feitos.map(linha).join('')}</ul>` : '<p class="muted" style="margin:0">Nenhum amaci realizado ainda.</p>';
@@ -76,21 +78,22 @@ export function cardPresencaAdmin(A) {
   const P = A.presencaAdmin;
   if (!P) return '';
   const turma = P.turmas.find((t) => t.id === ui.presTurma) || P.turmas[0];
-  const sel = P.turmas.length ? `<select class="am-padm-t" data-act="ampresturma" aria-label="Turma">${P.turmas.map((t) => `<option value="${t.id}"${t.id === turma.id ? ' selected' : ''}>${esc(t.nome)}</option>`).join('')}</select>` : '';
-  const cab = `<div class="am-padm-h"><button class="grp-h dobra am-cfg-h" data-act="ampresadm" aria-expanded="${ui.presAdm}"><h3><span aria-hidden="true">📋</span> Presenças</h3>
-    <span class="am-turma-x"><span class="seta" aria-hidden="true">${ui.presAdm ? '▴' : '▾'}</span></span></button>${sel}</div>`;
+  const amacis = turma ? P.amacis.filter((ev) => !ev.turmas || ev.turmas.includes(turma.id)) : [];
+  const sub = turma ? `${esc(turma.nome)} · ${plural(amacis.length, 'amaci', 'amacis')}` : 'Nenhum tipo de amaci com evento ainda';
+  const cab = `<button class="grp-h dobra am-cfg-h" data-act="ampresadm" aria-expanded="${ui.presAdm}"><span class="am-cfg-t"><h3><span aria-hidden="true">📋</span> Presenças</h3>${ui.presAdm ? '' : `<small class="am-cfg-sub">${sub}</small>`}</span><span class="seta" aria-hidden="true">${ui.presAdm ? '▴' : '▾'}</span></button>`;
   if (!ui.presAdm) return `<div class="card am-adm-sec">${cab}</div>`;
   if (!turma) return `<div class="card am-adm-sec">${cab}<p class="muted" style="margin:0">Cadastre um tipo de evento com Amaci no nome (ex.: T09 - Amaci), marque a turma nele (Geral → ＋ Evento → Tipos de evento) e os alunos aparecem aqui.</p></div>`;
-  const amacis = P.amacis.filter((ev) => !ev.turmas || ev.turmas.includes(turma.id));
   if (ui.abrirNovo) {
     const n = amacis.find((ev) => ev.data === ui.abrirNovo.data && ev.nome === ui.abrirNovo.nome);
     if (n) ui.presEv = n.id;
     ui.abrirNovo = null;
   }
-  const novo = blocoNovoAmaci(turma);
-  if (!amacis.length) return `<div class="card am-adm-sec">${cab}${novo}<p class="muted" style="margin:0">Nenhum amaci da ${esc(turma.nome)} realizado ainda.</p></div>`;
   const alunos = P.alunos.filter((a) => a.turmaId === turma.id);
-  if (!alunos.length) return `<div class="card am-adm-sec">${cab}<p class="muted" style="margin:0">Nenhum aluno cadastrado na ${esc(turma.nome)}.</p></div>`;
+  const sel = `<select class="am-padm-t" data-act="ampresturma" aria-label="Turma">${P.turmas.map((t) => `<option value="${t.id}"${t.id === turma.id ? ' selected' : ''}>${esc(t.nome)}</option>`).join('')}</select>`;
+  const barra = `<div class="am-padm-bar">${sel}<span class="muted am-pres-nota">${plural(alunos.length, 'aluno', 'alunos')} · ${plural(amacis.length, 'amaci', 'amacis')}</span></div>`;
+  const novo = blocoNovoAmaci(turma);
+  if (!amacis.length) return `<div class="card am-adm-sec">${cab}${barra}${novo}<p class="muted" style="margin:0">Nenhum amaci da ${esc(turma.nome)} realizado ainda.</p></div>`;
+  if (!alunos.length) return `<div class="card am-adm-sec">${cab}${barra}<p class="muted" style="margin:0">Nenhum aluno cadastrado na ${esc(turma.nome)}.</p></div>`;
   const corpo = amacis.map((ev) => {
     const m = P.marcas[ev.id] || {};
     const grupos = { p: alunos.filter((a) => m[a.id] === 'p'), a: alunos.filter((a) => m[a.id] !== 'p') };
@@ -102,23 +105,19 @@ export function cardPresencaAdmin(A) {
     const lista = !aberto ? '' : `<div class="am-pres-t">${aberto.map((a) => `<label class="am-pres-a"><span>${esc(a.nome)}</span>
       <select data-act="ampresmarcar" data-ev="${ev.id}" data-aluno="${a.id}" aria-label="Presença de ${esc(a.nome)} em ${esc(ev.nome)}">
         <option value=""${!m[a.id] ? ' selected' : ''}>Ausente</option><option value="p"${m[a.id] === 'p' ? ' selected' : ''}>Presente</option><option value="f"${m[a.id] === 'f' ? ' selected' : ''}>Falta</option></select></label>`).join('')}</div>`;
-    // Minimizado: uma linha com o nome, a data e presentes/total; aberto, os quadradinhos e a lista.
+    // Minimizado: uma linha limpa com o nome, a data e presentes/total; aberto: quadradinhos, lista e ações de editar/excluir.
     const ab = ui.presEv === ev.id;
     const linha = `<button class="am-turma-h" data-act="ampresev" data-id="${ev.id}" aria-expanded="${ab}">
       <span class="am-padm-ev-n">${esc(ev.nome)}</span>
       <span class="am-turma-x"><small>${ev.data === P.hoje ? 'Hoje' : dShort(ev.data)}</small><span class="am-padm-cont" aria-label="${grupos.p.length} de ${alunos.length} presentes"><b>${grupos.p.length}</b>/${alunos.length}</span><span class="seta" aria-hidden="true">${ab ? '▴' : '▾'}</span></span></button>`;
-    // Amaci criado pelo root (Cadastrar amaci que já passou): ✕ à direita; tocar pede Confirmar / Cancelar.
-    const x = ev.retroativo ? `<button type="button" class="btn small link am-padm-x" data-act="amexcluir" data-id="${ev.id}" aria-label="Excluir ${esc(ev.nome)}" title="Excluir">✕</button>` : '';
+    if (!ab) return `<div class="am-turma">${linha}</div>`;
     const conf = ui.excluir === ev.id ? `<div class="am-padm-conf" role="alert"><span>Excluir <b>${esc(ev.nome)}</b> e as presenças marcadas nele?</span>
       <span class="am-padm-conf-b"><button type="button" class="btn small" data-act="amexcluircancel"${ui.excluindo ? ' disabled' : ''}>Cancelar</button><button type="button" class="btn small danger" data-act="amexcluirok" data-id="${ev.id}"${ui.excluindo ? ' disabled' : ''}>${ui.excluindo ? 'Excluindo…' : 'Confirmar'}</button></span></div>` : '';
-    // ✎ (todo amaci da lista): abre embaixo o nome e a data para corrigir.
-    const lapis = `<button type="button" class="btn small link am-padm-ed" data-act="ameditar" data-id="${ev.id}" aria-label="Editar ${esc(ev.nome)}" title="Editar nome e data">✎</button>`;
-    const topo = `<div class="am-padm-row">${linha}${lapis}${x}</div>${conf}${ui.editar?.id === ev.id ? formEditar(ev) : ''}`;
-    if (!ab) return `<div class="am-turma">${topo}</div>`;
-    return `<div class="am-turma">${topo}<div class="am-padm-ev">
-      <div class="pf-of-totais am-padm-q">${quad('p', 'Presentes', 'am-q-p')}${quad('a', 'Ausentes', 'am-q-a')}</div>${lista}</div></div>`;
+    const acoes = `<div class="am-padm-acts"><button type="button" class="btn small link" data-act="ameditar" data-id="${ev.id}">✎ Editar nome e data</button>${ev.retroativo ? `<button type="button" class="btn small link am-padm-x" data-act="amexcluir" data-id="${ev.id}">✕ Excluir</button>` : ''}</div>`;
+    return `<div class="am-turma">${linha}<div class="am-padm-ev">
+      <div class="pf-of-totais am-padm-q">${quad('p', 'Presentes', 'am-q-p')}${quad('a', 'Ausentes', 'am-q-a')}</div>${lista}${acoes}${conf}${ui.editar?.id === ev.id ? formEditar(ev) : ''}</div></div>`;
   }).join('');
-  return `<div class="card am-adm-sec">${cab}${novo}<p class="muted am-pres-nota">${esc(turma.nome)} · ${plural(alunos.length, 'aluno', 'alunos')} · ${plural(amacis.length, 'amaci', 'amacis')}</p><div class="am-padm-lista">${corpo}</div></div>`;
+  return `<div class="card am-adm-sec">${cab}${barra}${novo}<div class="am-padm-lista">${corpo}</div></div>`;
 }
 
 export const cliquesPresenca = {
@@ -145,7 +144,7 @@ export const cliquesPresenca = {
     avisar();
   },
   ampresq(el) { ui.presQ = ui.presQ === el.dataset.q ? null : el.dataset.q; avisar(); },
-  ampresev(el) { ui.presEv = ui.presEv === el.dataset.id ? null : el.dataset.id; ui.presQ = null; avisar(); },
+  ampresev(el) { ui.presEv = ui.presEv === el.dataset.id ? null : el.dataset.id; ui.presQ = null; ui.editar = null; ui.excluir = null; avisar(); },
   async amconfirmar(el) {
     const id = el.dataset.id;
     if ((ui.escolha[id] || 'a') !== 'p') { toast('Escolha Presente para confirmar.'); return; }
