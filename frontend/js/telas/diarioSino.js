@@ -121,8 +121,8 @@ export function sinoExuPombaGira() {
     </div>`;
   }
 
-  // Em Android/navegadores sem requestPermission, liga o detector automaticamente.
-  if (temSensor() && !precisaPermissaoSensor()) {
+  // Em Android/navegadores sem requestPermission (ou no iOS após permissão concedida), religa o detector.
+  if (temSensor() && (!precisaPermissaoSensor() || sensorEstado === 'ok')) {
     iniciarSensor();
   }
 
