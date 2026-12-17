@@ -8,12 +8,13 @@ import { ui } from './amaciComum.js';
 export function formEditar(ev) {
   const E = ui.editar;
   const carregando = estado.eventosTipos === null;   // os eventos (com o tipo de cada um) chegam pelo ameditar
+  const dis = carregando ? ' disabled' : '';
   return `<form id="f-amaci-ed" class="am-novo am-padm-edf" data-id="${ev.id}" autocomplete="off">
     <div class="am-novo-l">
-      <label class="field">Data<input type="text" name="data" inputmode="numeric" maxlength="10" data-mascara="data" placeholder="31/10/2026" required value="${esc(E.data)}"></label>
+      <label class="field">Data<input type="text" name="data" inputmode="numeric" maxlength="10" data-mascara="data" placeholder="31/10/2026" required value="${esc(E.data)}"${dis}></label>
     </div>
-    <label class="field">Nome<input type="text" name="nome" maxlength="120" required value="${esc(E.nome)}"></label>
-    <div class="row" style="justify-content:flex-end;gap:8px"><button type="button" class="btn small" data-act="ameditarcancel">Cancelar</button><button class="btn small primary" type="submit"${ui.editSalvando || carregando ? ' disabled' : ''}>${ui.editSalvando ? 'Salvando…' : 'Salvar'}</button></div>
+    <label class="field">Nome<input type="text" name="nome" maxlength="120" required value="${esc(E.nome)}"${dis}></label>
+    <div class="row" style="justify-content:flex-end;gap:8px"><button type="button" class="btn small" data-act="ameditarcancel">Cancelar</button><button class="btn small primary" type="submit"${ui.editSalvando || carregando ? ' disabled' : ''}>${ui.editSalvando ? 'Salvando…' : carregando ? 'Carregando…' : 'Salvar'}</button></div>
   </form>`;
 }
 
