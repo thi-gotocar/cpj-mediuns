@@ -148,7 +148,8 @@ test('gratidão: guarda a posição dos campos e tira os vazios do fim', () => {
   assert.deepEqual(normalizarDia({ gratidao: ['', ''] }), {});
 });
 
-import { tirarCarta, TODAS_AS_CARTAS, cartaDe, cartaValida } from '../shared/cartas.js';
+import { tirarCarta, TODAS_AS_CARTAS, cartaDe, cartaValida, CARTAS, CARTAS_ORIXA, CARTAS_TITULO } from '../shared/cartas.js';
+import { ORIXA_KEYS } from '../shared/amaci.js';
 import { normalizarDia as normalizarDiaCarta } from '../shared/diario.js';
 
 test('carta do dia: baralho da linha, Geral sem linha e todas fora da gira', () => {
@@ -157,6 +158,22 @@ test('carta do dia: baralho da linha, Geral sem linha e todas fora da gira', () 
   assert.match(tirarCarta('exus-pombagira', 0.5), /^geral:/);   // linha sem baralho próprio
   assert.match(tirarCarta(TODAS_AS_CARTAS, 0), /^preto-velho:/);
   assert.match(tirarCarta(TODAS_AS_CARTAS, 1), /^geral:/);
+});
+
+test('carta do dia: os 14 orixás têm cartas próprias, títulos e entram no baralho misturado', () => {
+  const textos = new Set();
+  for (const k of ORIXA_KEYS) {
+    assert.ok(CARTAS[k]?.length >= 4, `faltam cartas para ${k}`);
+    assert.ok(CARTAS_ORIXA[k]?.titulo && CARTAS_ORIXA[k]?.trono, `falta título/trono para ${k}`);
+    assert.equal(CARTAS_TITULO[k], CARTAS_ORIXA[k].titulo);
+    for (const [n, t] of CARTAS[k]) {
+      assert.equal(cartaDe(`${k}:${n}`)?.texto, t);
+      assert.ok(!textos.has(t), `texto repetido em ${k}:${n}`);
+      textos.add(t);
+    }
+  }
+  const sorteadas = new Set(Array.from({ length: 400 }, (_, i) => tirarCarta(TODAS_AS_CARTAS, i / 400).split(':')[0]));
+  for (const k of ORIXA_KEYS) assert.ok(sorteadas.has(k), `${k} deve entrar em TODAS_AS_CARTAS`);
 });
 
 test('carta do dia: só ids do baralho valem, e nada fica no diário', () => {

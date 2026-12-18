@@ -113,6 +113,90 @@ export const CARTAS = {
     [7, 'Cuida das suas coisas pequenas, que as grandes se arrumam.'],
     [8, 'Riso sincero desfaz muita demanda.'],
   ],
+  oxala: [
+    [1, 'A luz de Pai Oxalá congrega o que se dispersou dentro de você. Respire fundo: onde há fé serena, o coração volta a encontrar paz.'],
+    [2, 'Que o manto branco de Oxalá acalme a pressa do pensamento e pacifique as suas águas internas. Na calma, a alma escuta a voz de Deus.'],
+    [3, 'Onde você leva harmonia e palavra mansa, Oxalá faz morada. Seja hoje ponto de encontro, acolhimento e tranquilidade.'],
+    [4, 'A fé não grita: ela sustenta, cura e ilumina. Entregue suas inquietações a Pai Oxalá e siga leve, porque você é amparado.'],
+  ],
+  loguna: [
+    [1, 'O tempo de Mãe Logunã regula tudo o que parece fora do lugar. O que hoje parece demora está apenas amadurecendo na medida certa.'],
+    [2, 'Confie na força viradora de Mãe Logunã: nenhum ciclo difícil é eterno. O vento do tempo gira e abre um novo horizonte diante de você.'],
+    [3, 'Mãe Logunã absorve o excesso e devolve o equilíbrio à sua fé. Deixe o tempo decantar o que não te pertence mais.'],
+    [4, 'Todo bem que você semeia retorna no tempo divino. Firme o propósito, porque Mãe Logunã reverte o que pesa em aprendizado e luz.'],
+  ],
+  oxum: [
+    [1, 'Que as águas doces de Mãe Oxum abrandem o que endureceu no seu peito. A doçura verdadeira não é fraqueza: é a força que cura sem ferir.'],
+    [2, 'O amor de Oxum agrega, harmoniza e multiplica. Quando você se trata com carinho, a prosperidade encontra morada na sua vida.'],
+    [3, 'Permita-se sentir com profundidade e beleza. Mãe Oxum encanta os caminhos de quem abre o coração para amar com verdade.'],
+    [4, 'Assim como a cachoeira concebe vida por onde passa, que o axé de Mãe Oxum faça florescer afeto, brilho e abundância no seu dia.'],
+  ],
+  oxumare: [
+    [1, 'Sob o arco-íris de Pai Oxumaré, a vida se renova a cada instante. Deixe ir o que já cumpriu seu papel e receba o novo com leveza.'],
+    [2, 'Pai Oxumaré dilui a tristeza que pesa e regenera a sua esperança. Depois de toda chuva, o céu volta a se encher de cores.'],
+    [3, 'Que a força alegradora e coloridora de Oxumaré desperte beleza nos seus pequenos gestos hoje. A alegria sincera é um hino de gratidão.'],
+    [4, 'O movimento contínuo da vida te regenera por inteiro. Confie nas curvas do caminho: Pai Oxumaré transforma o cinza em arco-íris.'],
+  ],
+  oxossi: [
+    [1, 'Pai Oxóssi expande a sua visão para além das árvores próximas. Quando a mente se abre para aprender, o caminho inteiro se ilumina.'],
+    [2, 'A flecha de Oxóssi une clareza e propósito. Use a razão com sabedoria e mire no que realmente alimenta a sua evolução.'],
+    [3, 'Na mata de Pai Oxóssi nada falta a quem caminha com retidão. Que o axé provedor e prosperador alcance o seu trabalho e a sua casa.'],
+    [4, 'Cada folha guarda um remédio, cada experiência guarda uma lição. Que Oxóssi cure o cansaço e renove a sua sede de crescer.'],
+  ],
+  oba: [
+    [1, 'Mãe Obá enraíza o que você aprende para que nenhum vento leve embora. Crie raízes fundas na verdade e na constância.'],
+    [2, 'Quando o pensamento se espalha, chame a força concentradora de Mãe Obá. Foco sereno transforma intenção em realização sólida.'],
+    [3, 'A sabedoria de Mãe Obá fixa os bons passos e traz lucidez nas escolhas. Pés firmes na terra, mente clara, coração inteiro.'],
+    [4, 'Não tenha pressa de parecer grande: condense a sua força no essencial. O que Mãe Obá firma em você permanece de pé.'],
+  ],
+  ogum: [
+    [1, 'Pai Ogum ordena o que estava confuso e abre estrada onde parecia haver muro. Dê o primeiro passo com retidão e a Lei caminha com você.'],
+    [2, 'Que o ferro de Pai Ogum fortaleça a sua coragem e potencialize tudo o que há de nobre no seu propósito hoje.'],
+    [3, 'Verdadeira força é saber se governar. Com o domínio sereno de Ogum, você atravessa qualquer batalha sem perder a honra.'],
+    [4, 'Levante a cabeça e siga adiante: Pai Ogum não deixa desamparado quem trabalha no bem, cumpre a palavra e não recua da própria verdade.'],
+  ],
+  iansa: [
+    [1, 'Os ventos de Mãe Iansã chegam para movimentar o que estagnou e levar para longe o que já não faz sentido. Respire o ar novo!'],
+    [2, 'Quando o caminho parecer nublado, peça a luz do raio de Iansã: ela direciona seus passos com clareza, ânimo e coragem.'],
+    [3, 'Não tema a ventania que limpa o céu. Mãe Iansã sopra para abrir espaço ao que é vivo, verdadeiro e digno da sua caminhada.'],
+    [4, 'Que a vibração viva de Mãe Iansã acenda o entusiasmo no seu peito e conduza a sua energia na direção certa hoje.'],
+  ],
+  xango: [
+    [1, 'A balança de Pai Xangô equilibra o que pendeu demais. Aja com consciência limpa, porque a justiça divina nunca falha.'],
+    [2, 'Que o fogo sagrado de Xangô energize o seu espírito, anime o seu dia e purifique todo peso que tentou tirar a sua firmeza.'],
+    [3, 'Firme como a pedreira, justo como o machado de dois gumes: Pai Xangô fortalece quem escolhe a verdade mesmo quando ela exige coragem.'],
+    [4, 'Quando a dúvida apertar, busque o ponto de equilíbrio. Onde há retidão e respeito, Pai Xangô derrama ânimo, proteção e vitória.'],
+  ],
+  oroina: [
+    [1, 'A chama sagrada de Mãe Oroiná consome o cansaço da alma e purifica o coração. Renasça hoje mais leve, limpo e inteiro.'],
+    [2, 'O fogo de Mãe Oroiná não destrói o que é verdadeiro: ele apenas derrete o que impedia a sua luz de brilhar.'],
+    [3, 'Deixe o calor purificador de Oroiná recompor as suas forças. Depois de atravessar a prova, você sai mais sereno e energizado.'],
+    [4, 'Que a fogueira divina de Mãe Oroiná queime ressentimentos e devolva vigor, clareza e calor humano ao seu caminho.'],
+  ],
+  obaluaye: [
+    [1, 'Pai Obaluayê transmuta dor em sabedoria e cansaço em cura. Nada do que você viveu foi em vão: tudo serve à sua evolução.'],
+    [2, 'Como o milho que estoura em flor branca, permita que a força transformadora de Obaluayê revele a beleza que já mora dentro de você.'],
+    [3, 'Acolha as mudanças do caminho com confiança. Sob a proteção curadora de Pai Obaluayê, cada passo te eleva a um novo degrau.'],
+    [4, 'Silêncio, respeito e renovação profunda: Pai Obaluayê cuida do seu corpo e do seu espírito para que você siga evoluindo em paz.'],
+  ],
+  nana: [
+    [1, 'Com a paciência das águas calmas, Mãe Nanã decanta as mágoas e assenta a poeira da alma até que tudo volte a ficar transparente.'],
+    [2, 'Não force o que precisa de tempo para amadurecer. No colo sábio de Mãe Nanã, o passado se transforma em paz e ensinamento.'],
+    [3, 'Deixe que a serenidade de Mãe Nanã decante o que atrasa a sua caminhada. Leve consigo apenas a sabedoria que ilumina o futuro.'],
+    [4, 'A transformação mais profunda acontece sem barulho. Confie na ternura ancestral de Mãe Nanã para renovar o seu coração.'],
+  ],
+  iemanja: [
+    [1, 'Mãe Iemanjá abençoa tudo o que você deseja gerar no bem. Acolha as suas ideias com carinho: algo novo e bonito está nascendo.'],
+    [2, 'Como o oceano infinito de criatividade, o axé de Mãe Iemanjá inspira soluções novas onde antes você só via repetição.'],
+    [3, 'O abraço de Mãe Iemanjá é casa, abrigo e amparo. Descanse na certeza de que a vida cuida de você com amor de mãe.'],
+    [4, 'Gere hoje palavras gentis, pensamentos limpos e gestos de afeto. O mar de Iemanjá devolve em bênçãos tudo o que nasce do amor.'],
+  ],
+  omolu: [
+    [1, 'Pai Omolu paralisa o que te fere e ceifa o que já não traz vida. Cortar o que faz mal também é um ato profundo de cura e proteção.'],
+    [2, 'O que precisava se esgotar chegou ao fim para que o novo possa respirar. Agradeça o encerramento e caminhe sob o manto curador de Omolu.'],
+    [3, 'Na terra firme de Pai Omolu, toda ferida encontra repouso e regeneração. Tenha respeito pelo seu ritmo: a cura verdadeira é profunda.'],
+    [4, 'Não carregue ciclos que já se fecharam. Pai Omolu guarda os seus limites e renova a sua saúde física, mental e espiritual.'],
+  ],
   geral: [
     [1, 'A fé não tira as pedras do caminho: te dá força para atravessá-las.'],
     [2, 'Você não está sozinho. A espiritualidade caminha com quem caminha no bem.'],
@@ -124,7 +208,26 @@ export const CARTAS = {
     [8, 'A luz que você leva para a Casa volta multiplicada para a sua vida.'],
   ],
 };
-export const CARTAS_TITULO = { geral: 'Mensagem de fé' };
+export const CARTAS_ORIXA = {
+  oxala: { titulo: 'Mensagem de Pai Oxalá', trono: 'Trono da Fé · Paz e Congregação' },
+  loguna: { titulo: 'Mensagem de Mãe Logunã', trono: 'Trono da Fé · Tempo e Renovação' },
+  oxum: { titulo: 'Mensagem de Mãe Oxum', trono: 'Trono do Amor · Doçura e Harmonia' },
+  oxumare: { titulo: 'Mensagem de Pai Oxumaré', trono: 'Trono do Amor · Renovação e Alegria' },
+  oxossi: { titulo: 'Mensagem de Pai Oxóssi', trono: 'Trono do Conhecimento · Expansão e Fartura' },
+  oba: { titulo: 'Mensagem de Mãe Obá', trono: 'Trono do Conhecimento · Foco e Raiz' },
+  ogum: { titulo: 'Mensagem de Pai Ogum', trono: 'Trono da Lei · Ordem e Coragem' },
+  iansa: { titulo: 'Mensagem de Mãe Iansã', trono: 'Trono da Lei · Movimento e Direção' },
+  xango: { titulo: 'Mensagem de Pai Xangô', trono: 'Trono da Justiça · Equilíbrio e Firmeza' },
+  oroina: { titulo: 'Mensagem de Mãe Oroiná', trono: 'Trono da Justiça · Purificação e Vigor' },
+  obaluaye: { titulo: 'Mensagem de Pai Obaluayê', trono: 'Trono da Evolução · Transmutação e Cura' },
+  nana: { titulo: 'Mensagem de Mãe Nanã', trono: 'Trono da Evolução · Decantação e Sabedoria' },
+  iemanja: { titulo: 'Mensagem de Mãe Iemanjá', trono: 'Trono da Geração · Vida e Criatividade' },
+  omolu: { titulo: 'Mensagem de Pai Omolu', trono: 'Trono da Geração · Corte e Cura' },
+};
+export const CARTAS_TITULO = {
+  geral: 'Mensagem de fé',
+  ...Object.fromEntries(Object.entries(CARTAS_ORIXA).map(([k, v]) => [k, v.titulo])),
+};
 export const CARTAS_POR_TIRAGEM = 3;
 
 const idsValidos = new Set(Object.entries(CARTAS).flatMap(([l, L]) => L.map(([n]) => `${l}:${n}`)));

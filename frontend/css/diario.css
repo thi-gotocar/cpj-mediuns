@@ -283,7 +283,28 @@
   background:color-mix(in srgb,var(--gold) 8%,var(--surface))}
 .di-arte{width:132px;height:132px;margin:0 auto;color:var(--gold)}
 .di-carta-l{margin:0;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--gold)}
+.di-carta-sub{margin:-2px 0 2px;font-size:.74rem;letter-spacing:.04em;color:var(--muted)}
 .di-carta-t{margin:0;font-family:var(--f-display);font-size:1.15rem;font-style:italic;line-height:1.5}
+.di-carta-orixa{--orixa-cor:var(--gold);border-color:color-mix(in srgb,var(--orixa-cor) 60%,var(--line));
+  box-shadow:inset 0 0 0 6px var(--surface),inset 0 0 0 7px color-mix(in srgb,var(--orixa-cor) 42%,transparent),0 8px 24px color-mix(in srgb,var(--orixa-cor) 14%,transparent);
+  background:radial-gradient(circle at 50% 24%,color-mix(in srgb,var(--orixa-cor) 22%,transparent) 0%,transparent 62%),color-mix(in srgb,var(--orixa-cor) 8%,var(--surface))}
+.di-carta-orixa .di-arte{width:142px;height:142px;color:var(--orixa-cor);filter:drop-shadow(0 0 10px color-mix(in srgb,var(--orixa-cor) 32%,transparent))}
+.di-carta-orixa .di-carta-l{color:var(--orixa-cor);font-weight:700}
+.di-carta-orixa .di-carta-sub{color:color-mix(in srgb,var(--orixa-cor) 72%,var(--text))}
+.di-carta-orixa[data-orixa="oxala"]{--orixa-cor:#e5c67a}
+.di-carta-orixa[data-orixa="loguna"]{--orixa-cor:#5da9d6}
+.di-carta-orixa[data-orixa="oxum"]{--orixa-cor:#e8b349}
+.di-carta-orixa[data-orixa="oxumare"]{--orixa-cor:#5cc8b4}
+.di-carta-orixa[data-orixa="oxossi"]{--orixa-cor:#52b788}
+.di-carta-orixa[data-orixa="oba"]{--orixa-cor:#d6688e}
+.di-carta-orixa[data-orixa="ogum"]{--orixa-cor:#5b8ff9}
+.di-carta-orixa[data-orixa="iansa"]{--orixa-cor:#f08c3a}
+.di-carta-orixa[data-orixa="xango"]{--orixa-cor:#e06652}
+.di-carta-orixa[data-orixa="oroina"]{--orixa-cor:#f2994a}
+.di-carta-orixa[data-orixa="obaluaye"]{--orixa-cor:#a77ce6}
+.di-carta-orixa[data-orixa="nana"]{--orixa-cor:#b98ee8}
+.di-carta-orixa[data-orixa="iemanja"]{--orixa-cor:#64b5f6}
+.di-carta-orixa[data-orixa="omolu"]{--orixa-cor:#9b72cf}
 @media (prefers-reduced-motion:no-preference){.di-carta{transition:transform .15s,border-color .15s}.di-carta:hover{transform:translateY(-3px);border-color:var(--gold)}.di-carta-aberta.vira{animation:di-vira .6s ease-out}}
 
 /* Diário: Sino de Exu e Pomba Gira (balançar o celular ou tocar para abrir a carta de choque de realidade de hoje) */
