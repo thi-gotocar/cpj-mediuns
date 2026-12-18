@@ -3,7 +3,7 @@
 import { avisar, publicarCartas } from '../estado.js';
 import { token } from '../auth.js';
 import { esc, toast, hoje } from '../util.js';
-import { cartaDe, tirarCarta, baralhoDe, TODAS_AS_CARTAS, CARTAS_POR_TIRAGEM } from '/shared/cartas.js';
+import { cartaDe, tirarCarta, baralhoDe, TODAS_AS_CARTAS, CARTAS_POR_TIRAGEM, CARTAS_TITULO, CARTAS_ORIXA } from '/shared/cartas.js';
 import { LINHA_LABEL } from '/shared/regras.js';
 import { arteDaCarta, versoDaCarta } from './cartasArte.js';
 import { ui, ehGira, linhaDoDia } from './diarioComum.js';
@@ -39,8 +39,12 @@ export function cartaDoDia(D) {
   const C = cartaDe(cartaDeHoje());
   let corpo;
   if (C) {
-    const titulo = C.linha === 'geral' ? 'Mensagem de fé' : `Mensagem da linha de ${LINHA_LABEL[C.linha] || C.linha}`;
-    corpo = `<div class="di-carta-aberta${ui.cartaVirou ? ' vira' : ''}">${arteDaCarta(C.linha)}<p class="di-carta-l">${esc(titulo)}</p>
+    const orixa = CARTAS_ORIXA[C.linha];
+    const titulo = CARTAS_TITULO[C.linha] || `Mensagem da linha de ${LINHA_LABEL[C.linha] || C.linha}`;
+    const sub = orixa ? `<p class="di-carta-sub">${esc(orixa.trono)}</p>` : '';
+    const cls = `di-carta-aberta${orixa ? ' di-carta-orixa' : ''}${ui.cartaVirou ? ' vira' : ''}`;
+    const attr = orixa ? ` data-orixa="${esc(C.linha)}"` : '';
+    corpo = `<div class="${cls}"${attr}>${arteDaCarta(C.linha)}<p class="di-carta-l">${esc(titulo)}</p>${sub}
       <p class="di-carta-t">${esc(C.texto)}</p></div>`;
   } else {
     const b = baralhoDeHoje();
