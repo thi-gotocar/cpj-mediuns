@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { telefoneMeta, corpoModelo, normalizarConfig, assinaturaValida, casaValida } from '../api/_lib/whatsapp.js';
+import { telefoneMeta, corpoModelo, normalizarConfig, assinaturaValida, casaValida, urlMensagens } from '../api/_lib/whatsapp.js';
 import { variaveisCobranca, somarDias } from '../api/_lib/avisosCobranca.js';
 import { cifrarSegredos, decifrarSegredos } from '../api/_lib/segredos.js';
 
@@ -72,4 +72,11 @@ test('segredos: cifra e decifra só na mesma casa', () => {
     assert.throws(() => decifrarSegredos(c, 'outra:whatsapp'));
     assert.deepEqual(decifrarSegredos('', 'cpj:whatsapp'), {});
   } finally { if (antes === undefined) delete process.env.SEGREDOS_CHAVE; else process.env.SEGREDOS_CHAVE = antes; }
+});
+
+test('URL da Meta: com App Secret leva o appsecret_proof do token', () => {
+  const cfg = { versao: 'v21.0', phoneNumberId: '123' };
+  assert.equal(urlMensagens(cfg, { token: 't' }), 'https://graph.facebook.com/v21.0/123/messages');
+  const prova = createHmac('sha256', 's').update('t').digest('hex');
+  assert.equal(urlMensagens(cfg, { token: 't', appSecret: 's' }), 'https://graph.facebook.com/v21.0/123/messages?appsecret_proof=' + prova);
 });

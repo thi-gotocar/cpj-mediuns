@@ -116,12 +116,18 @@ export function corpoModelo({ telefone, modelo, idioma, params }) {
   return { messaging_product: 'whatsapp', recipient_type: 'individual', to: telefone, type: 'template', template };
 }
 
+// Com "Exigir chave secreta do app" ligado na Meta, toda chamada leva o token assinado com o App Secret.
+export function urlMensagens(cfg, seg) {
+  const url = `https://graph.facebook.com/${cfg.versao}/${cfg.phoneNumberId}/messages`;
+  return seg?.appSecret ? url + '?appsecret_proof=' + createHmac('sha256', seg.appSecret).update(seg.token).digest('hex') : url;
+}
+
 // Uma mensagem para a Meta. → { ok, wamid?, erro? }; nunca lança.
 async function chamarMeta(cfg, seg, dados, ms = 5000) {
   if (!seg?.token || !cfg.phoneNumberId || !cfg.versao) return { ok: false, erro: 'WhatsApp não configurado (token, Phone number ID e versão).' };
   let r;
   try {
-    r = await fetch(`https://graph.facebook.com/${cfg.versao}/${cfg.phoneNumberId}/messages`, {
+    r = await fetch(urlMensagens(cfg, seg), {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + seg.token, 'Content-Type': 'application/json' },
       body: JSON.stringify(dados),
