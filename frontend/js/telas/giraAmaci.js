@@ -1,12 +1,13 @@
-// Amaci no card 📅 Eventos da Geral (caixa de destaque, até 3 de hoje em diante) e o controle embaixo do amaci da agenda (aba Gira).
-// Corrente: ✓ (vou) / ✕ (não vou) até o dia e os totais, que abrem a lista de quem vai (começa fechada). Lido do
-// servidor quando aparece. Alunos: os amacis da turma, com a presença por localização no dia (a mesma da aba Amaci).
+// Amaci e evento com presença no card 📅 Eventos da Geral (caixa de destaque, até 3 de cada de hoje em diante) e o controle
+// embaixo deles na agenda (aba Gira). Corrente: ✓ / ✕ até o dia (amaci: vou / não vou; evento: presença / falta) e os
+// totais, que abrem a lista (começa fechada). Lido do servidor quando aparece. Alunos: só os amacis da turma, com a
+// presença por localização no dia (a mesma da aba Amaci); o evento com presença fica como linha comum.
 
 import { estado, avisar, visaoAtiva, pedirNaGeral } from '../estado.js';
 import { esc, hoje, pd, toast } from '../util.js';
 import { api } from '../api.js';
 import { emDemo } from '../auth.js';
-import { ehAmaci, dataCurta } from '/shared/eventos.js';
+import { ehAmaci, marcaPresenca, dataCurta, rotuloTipo } from '/shared/eventos.js';
 import { config, temLocal } from '/shared/config.js';
 import { terreiro, MSG_SEM_LOCAL, noTerreiro, distanciaM } from '/shared/amaci.js';
 
@@ -21,25 +22,33 @@ function ler(id) {
     .finally(() => { lendo.delete(id); avisar(); });
 }
 
+// As palavras de cada um: amaci (vou / não vou) ou evento com presença (presença / falta).
+const PALAVRAS = {
+  amaci: { sim: 'Vou', nao: 'Não vou', pergunta: (n) => `Você vai ao ${n}?`, total: (a, b) => `<b>${a}</b> ${a === 1 ? 'vai' : 'vão'}${b ? ` · ${b} não` : ''}`, naoVao: 'Não vão', okToast: 'Marcado: você vai ao amaci.', naoToast: 'Marcado: você não vai.' },
+  evento: { sim: 'Presença', nao: 'Falta', pergunta: (n) => `Presença ou falta em ${n}`, total: (a, b) => `<b>${a}</b> ${a === 1 ? 'presença' : 'presenças'}${b ? ` · ${b} ${b === 1 ? 'falta' : 'faltas'}` : ''}`, naoVao: 'Faltas', okToast: 'Marcado: presença.', naoToast: 'Marcado: falta.' },
+};
+const pal = (e) => PALAVRAS[ehAmaci(e) ? 'amaci' : 'evento'];
+
 const respostas = (e, v) => {
   if (!v.podeMarcar || e.data < hoje()) return '';
+  const P = pal(e);
   const bt = (val, rot, ic) => `<button type="button" class="am-ck-${val}" data-act="amacivou" data-id="${esc(e.id)}" data-v="${val}" aria-pressed="${v.resposta === val}" aria-label="${rot}" title="${rot}">${ic}</button>`;
-  return `<div class="am-ck" role="group" aria-label="Você vai ao ${esc(e.nome)}?">${bt('vou', 'Vou', '✓')}${bt('nao', 'Não vou', '✕')}</div>`;
+  return `<div class="am-ck" role="group" aria-label="${esc(P.pergunta(e.nome))}">${bt('vou', P.sim, '✓')}${bt('nao', P.nao, '✕')}</div>`;
 };
 const totais = (e, v) => {
   const nv = v.pessoas.length, nn = v.nao?.length || 0;
   if (!nv && !nn) return '<span class="muted am-vou-tg">Ninguém respondeu</span>';
-  return `<button type="button" class="am-vou-tg" data-act="amacilista" data-id="${esc(e.id)}" aria-expanded="${!!estado.amaciLista?.[e.id]}"><b>${nv}</b> ${nv === 1 ? 'vai' : 'vão'}${nn ? ` · ${nn} não` : ''}<span class="am-vou-seta" aria-hidden="true">▾</span></button>`;
+  return `<button type="button" class="am-vou-tg" data-act="amacilista" data-id="${esc(e.id)}" aria-expanded="${!!estado.amaciLista?.[e.id]}">${pal(e).total(nv, nn)}<span class="am-vou-seta" aria-hidden="true">▾</span></button>`;
 };
 const lista = (e, v) => {
   if (!estado.amaciLista?.[e.id] || (!v.pessoas.length && !v.nao?.length)) return '';
-  const vao = v.pessoas.length ? `<div class="gn-amaci-lista" aria-label="Quem vai ao amaci: ${v.pessoas.length}">${v.pessoas.map((p) => `<span class="gn-nome pres"><span class="gn-ok" aria-hidden="true">✓</span>${esc(p.nome)}</span>`).join('')}</div>` : '';
-  const nao = v.nao?.length ? `<p class="muted am-vou-nao">Não vão: ${v.nao.map((p) => esc(p.nome)).join(', ')}</p>` : '';
+  const vao = v.pessoas.length ? `<div class="gn-amaci-lista" aria-label="${pal(e).sim}: ${v.pessoas.length}">${v.pessoas.map((p) => `<span class="gn-nome pres"><span class="gn-ok" aria-hidden="true">✓</span>${esc(p.nome)}</span>`).join('')}</div>` : '';
+  const nao = v.nao?.length ? `<p class="muted am-vou-nao">${pal(e).naoVao}: ${v.nao.map((p) => esc(p.nome)).join(', ')}</p>` : '';
   return `<div class="am-vou-lista">${vao}${nao}</div>`;
 };
 const dadosVou = (e) => { const v = estado.amaciVou?.[e.id]; if (!v) ler(e.id); return v; };
 
-// Aba Gira, embaixo do amaci da agenda: ✓ ✕ e os totais numa linha.
+// Aba Gira, embaixo do amaci (ou do evento com presença) da agenda: ✓ ✕ e os totais numa linha.
 export function amaciVou(e) {
   const v = dadosVou(e);
   if (!v) return '<div class="am-vou"><span class="muted">Carregando quem vai…</span></div>';
@@ -66,17 +75,18 @@ const quando = (d, hj) => {
 const sem = (d) => pd(d).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '').replace(/^./, (c) => c.toUpperCase());
 const topo = (e, hj, extra = '', dir = '') => `<div class="am-d-top"><span class="evs-data"><span class="evs-sem">${e.data === hj ? 'Hoje' : sem(e.data)}</span><b>${dataCurta(e.data)}</b></span>
     <span class="am-d-nome"><b>${esc(e.nome)}</b>${e.data === hj ? '' : `<small class="muted">${quando(e.data, hj)}</small>`}${extra}</span>${dir}</div>`;
-const caixa = (e, hj, corpo) => `<div class="am-dest${e.data === hj ? ' hoje' : ''}"><span class="am-d-rot"><span aria-hidden="true">🕊️</span> Amaci</span>${corpo}</div>`;
+const caixa = (e, hj, corpo) => `<div class="am-dest${e.data === hj ? ' hoje' : ''}"><span class="am-d-rot">${ehAmaci(e) ? '<span aria-hidden="true">🕊️</span> Amaci' : `<span aria-hidden="true">🙋</span> ${esc(rotuloTipo(e))} · presença`}</span>${corpo}</div>`;
 
-// Card 📅 Eventos da Geral: os amacis que viram caixa de destaque (até 3, de hoje em diante), na ordem das datas.
-// Corrente: os amacis da agenda. Alunos: só os da turma (os que vêm na presença); sem a presença, nenhum.
+// Card 📅 Eventos da Geral: os que viram caixa de destaque (de hoje em diante, na ordem das datas).
+// Corrente: até 3 amacis e até 3 eventos com presença. Alunos: só os amacis da turma (os que vêm na presença); sem a presença, nenhum.
 export function amacisEmDestaque(eventos, hj) {
-  const futuros = eventos.filter((e) => ehAmaci(e) && e.data >= hj);
+  const futuros = eventos.filter((e) => marcaPresenca(e) && e.data >= hj);
+  const amacis = futuros.filter(ehAmaci);
   if (visaoAtiva() === 'alunos') {
     const daTurma = new Set((presenca()?.amacis || []).map((a) => a.id));
-    return new Set(futuros.filter((e) => daTurma.has(e.id)).slice(0, MAX).map((e) => e.id));
+    return new Set(amacis.filter((e) => daTurma.has(e.id)).slice(0, MAX).map((e) => e.id));
   }
-  return new Set(futuros.slice(0, MAX).map((e) => e.id));
+  return new Set([...amacis.slice(0, MAX), ...futuros.filter((e) => !ehAmaci(e)).slice(0, MAX)].map((e) => e.id));
 }
 
 function caixaAluno(e, hj) {
@@ -88,9 +98,9 @@ function caixaAluno(e, hj) {
       <button class="btn primary am-pres-bt" data-act="amacipres" data-id="${esc(a.id)}"${ind ? ' disabled' : ''}>${ind ? 'Conferindo a localização…' : '📍 Estou no terreiro: confirmar presença'}</button>`);
 }
 
-// A caixa de um amaci dentro da lista de eventos: corrente com ✓ ✕, os totais e a lista; alunos com a presença.
+// A caixa de um amaci (ou evento com presença) dentro da lista de eventos: corrente com ✓ ✕, os totais e a lista; alunos com a presença.
 export function caixaAmaci(e, hj) {
-  if (visaoAtiva() === 'alunos') return caixaAluno(e, hj);
+  if (visaoAtiva() === 'alunos' && ehAmaci(e)) return caixaAluno(e, hj);
   const v = dadosVou(e);
   if (!v) return caixa(e, hj, topo(e, hj, '<small class="muted">Carregando…</small>'));
   if (v.erro) return caixa(e, hj, topo(e, hj));
@@ -105,12 +115,13 @@ const localizacao = () => new Promise((ok, erro) => {
 export const cliquesAmaci = {
   async amacivou(el) {
     const id = el.dataset.id;
+    const P = pal((estado.eventos || []).find((x) => x.id === id) || {});
     const atual = estado.amaciVou?.[id]?.resposta || null;
     const vou = el.dataset.v === atual ? null : el.dataset.v === 'vou';
     el.disabled = true;
     try {
       guardar(id, await api('POST', '/giras', { acao: 'amaciVou', eventoId: id, vou }));
-      toast(vou === null ? 'Resposta apagada.' : vou ? 'Marcado: você vai ao amaci.' : 'Marcado: você não vai.');
+      toast(vou === null ? 'Resposta apagada.' : vou ? P.okToast : P.naoToast);
     } catch (e) { toast(e.message); }
     el.disabled = false;
     avisar();

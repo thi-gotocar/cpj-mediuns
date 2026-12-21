@@ -1,5 +1,5 @@
 // GET  /api/giras — todas as giras (com presença e duplas), da mais recente para a mais antiga.
-// GET  /api/giras?lista=amaciVou&evento=id · POST { acao: 'amaciVou', eventoId, vou: true | false | null } — quem da corrente vai ao amaci → { pessoas, nao, eu, resposta, podeMarcar }
+// GET  /api/giras?lista=amaciVou&evento=id · POST { acao: 'amaciVou', eventoId, vou: true | false | null } — quem da corrente vai ao amaci ou ao evento com presença → { pessoas, nao, eu, resposta, podeMarcar }
 // GET  /api/giras?lista=tarefas&data=AAAA-MM-DD · POST { acao: 'tarefas', op, data, ... } — Tarefas da corrente (api/_lib/tarefas.js)
 //      → [{ id, nome, tarefas: [{ id, descricao, responsavelId, responsavel, feito, por }] }]
 // GET  /api/giras?lista=filaGeral · POST { acao: 'filaGeral', ativa } — bloco da fila na aba Geral visível para todos (só o root) → { ativa }
@@ -9,7 +9,7 @@
 // GET  /api/giras?lista=eventos-ics&p=…&chave=… — os mesmos eventos em iCalendar, sem sessão (api/_lib/eventos.js)
 // GET  /api/giras?lista=eventoFoto&id=<foto> — a foto do evento (JPEG, sem sessão, com cache longo)
 // GET  /api/giras?lista=eventosFotos — fotos do app para reaproveitar (só o root)  → { eventos: [{ ref, nome }], compras: [{ ref, v, nome }] }
-// POST /api/giras  { acao: 'evento', id?, data: 'AAAA-MM-DD', nome, tipo: chave do tipo, retroativo?, fotoNova? (JPEG em base64) | foto?: '' | 'f:id' | 'g:id' | 'o:orixá' } · { acao: 'excluirEvento', id }  → eventos (só o admin root)
+// POST /api/giras  { acao: 'evento', id?, data: 'AAAA-MM-DD', nome, tipo: chave do tipo, retroativo?, presenca? (a corrente marca presença ou falta), fotoNova? (JPEG em base64) | foto?: '' | 'f:id' | 'g:id' | 'o:orixá' } · { acao: 'excluirEvento', id }  → eventos (só o admin root)
 //                  retroativo (só ao criar, data até hoje): amaci que já passou cadastrado na aba Amaci — o aluno marca a presença sem localização
 // GET  /api/giras?lista=eventosTipos — tipos de evento (só o root)  → { tipos: [{ chave, nome, turmas }], turmas: [{ id, nome }], eventos }
 // POST /api/giras  { acao: 'eventoTipo', chave?, nome, turmas: [id..] } (só o root; sem chave cria)  → o mesmo de ?lista=eventosTipos
@@ -153,7 +153,7 @@ export default rota({
     }
     if (b.acao === 'amaciVou') {
       const eu = await exigir(req, 'giras:ler');
-      if (!eu.pessoaId) throw new HttpError(403, 'Só quem é da corrente marca que vai ao amaci.');
+      if (!eu.pessoaId) throw new HttpError(403, 'Só quem é da corrente marca presença ou falta.');
       if (typeof b.vou !== 'boolean' && b.vou !== null) throw new HttpError(400, 'Informe se você vai.');
       return respostasAmaci(await db.rpc('amaci_vou_marcar', { eventoId: validarId(b.eventoId, 'Amaci'), pessoaId: eu.pessoaId, vou: b.vou }), eu.pessoaId);
     }
@@ -230,6 +230,7 @@ export default rota({
     // retroativo: amaci que já passou cadastrado na aba Amaci (só ao criar; nele o aluno marca a presença sem localização).
     const retroativo = !b.id && b.retroativo === true;
     if (retroativo && data > hojeBR()) throw new HttpError(400, 'Amaci que já passou: a data não pode ser futura.');
-    return db.rpc('evento_salvar', { id: b.id ? validarId(b.id, 'Evento') : '', data, nome, tipo: b.tipo, retroativo, ...fotoDoPedido(b) });
+    if (b.presenca !== undefined && typeof b.presenca !== 'boolean') throw new HttpError(400, 'Presença inválida.');
+    return db.rpc('evento_salvar', { id: b.id ? validarId(b.id, 'Evento') : '', data, nome, tipo: b.tipo, retroativo, ...fotoDoPedido(b), ...(b.presenca === undefined ? {} : { presenca: b.presenca }) });
   },
 });

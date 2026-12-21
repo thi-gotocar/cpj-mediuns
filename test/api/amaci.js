@@ -165,6 +165,25 @@ caso(112, 'v169: Vou ao amaci — só a corrente marca, até o dia; todos da cor
   }
 });
 
+caso(129, 'evento com presença: a corrente marca presença ou falta no evento marcado; desligado, não', async () => {
+  const salvar = (x) => api('POST', '/api/giras', ADMIN, { acao: 'evento', data: '2035-04-10', nome: 'Mutirão com presença', tipo: 'evento', ...x });
+  assert.equal((await salvar({ presenca: 'sim' })).status, 400);
+  const ev = (await salvar({ presenca: true })).json.find((e) => e.nome === 'Mutirão com presença');
+  assert.equal(ev.presenca, true);
+  await api('POST', '/api/pessoas', ADMIN, { nome: 'Marca Presenca', funcao: 'cambone' });
+  const EU = await tokenCorrente('Marca Presenca');
+  const marcar = (vou) => api('POST', '/api/giras', EU, { acao: 'amaciVou', eventoId: ev.id, vou });
+  const m = await marcar(false);
+  assert.equal(m.status, 200, JSON.stringify(m.json));
+  assert.equal(m.json.resposta, 'nao');
+  assert.equal((await salvar({ id: ev.id })).json.find((e) => e.id === ev.id).presenca, true, 'sem mandar, fica como está');
+  assert.equal((await salvar({ id: ev.id, presenca: false })).json.find((e) => e.id === ev.id).presenca, undefined);
+  assert.equal((await marcar(true)).status, 404, 'desligado, não marca');
+  await api('POST', '/api/giras', ADMIN, { acao: 'excluirEvento', id: ev.id });
+  const p = (await api('GET', '/api/pessoas', ADMIN)).json.find((x) => x.nome === 'Marca Presenca');
+  if (p) await api('DELETE', '/api/pessoas/' + p.id, ADMIN);
+});
+
 caso(126, 'amaci extra: turma concluída, vagas, reposição confirmada pelo admin e plano', async () => {
   const post = (t, b) => api('POST', '/api/pessoas', t, b);
   const cfg = (b) => post(ADMIN, { acao: 'amaciExtra', ...b });

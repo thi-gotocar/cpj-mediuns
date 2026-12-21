@@ -3,7 +3,7 @@
 // Presença → Encerrar) e, embaixo, o mesmo que a corrente vê.
 
 import { tituloGira, orixaDaGira, nomeEntidadeGira, status, presencaDe, licencaEm, temLimpeza, limpezaDaGira, linhaDaEntidade, giraEspecial, entidadeNova, proximaTurma } from '/shared/regras.js';
-import { aniversariantesDoDia, mensagensAniversario, orixasDoDia, rotuloTipo, ehAmaci } from '/shared/eventos.js';
+import { aniversariantesDoDia, mensagensAniversario, orixasDoDia, rotuloTipo, ehAmaci, marcaPresenca } from '/shared/eventos.js';
 import { orixasDoNome } from '/shared/amaci.js';
 import { estado, prefs, salvarPrefs, pode, girasLista, giraAtual, excluirGira, carregarFoto, avisar } from '../estado.js';
 import { esc, dLong, dDM, hoje, iniciais, pd, toast, desenhoOrixa, urlFotoEvento } from '../util.js';
@@ -73,9 +73,9 @@ function cabecalho(ctx) {
 
 // Dia com gira: os outros eventos da agenda na data (fora o que já é o título) e quem faz aniversário.
 function extrasDoDia(data, titulo) {
-  // Cada evento numa linha, com o ícone de calendário; o amaci tem embaixo o Vou ao amaci da corrente.
+  // Cada evento numa linha, com o ícone de calendário; o amaci e o evento com presença têm embaixo o ✓ ✕ da corrente.
   const agenda = (estado.eventos || []).filter((e) => e.data === data && e.nome !== titulo)
-    .map((e) => `<p class="gn-extra gn-evento"><span aria-hidden="true">📅</span> ${esc(e.nome)} <span class="muted">(${esc(rotuloTipo(e))})</span></p>${ehAmaci(e) ? amaciVou(e) : ''}`);
+    .map((e) => `<p class="gn-extra gn-evento"><span aria-hidden="true">📅</span> ${esc(e.nome)} <span class="muted">(${esc(rotuloTipo(e))})</span></p>${marcaPresenca(e) ? amaciVou(e) : ''}`);
   const niver = aniversariantesDoDia(estado.pessoas, data);
   return `${agenda.join('')}
     ${niver.length ? `<p class="gn-extra"><span aria-hidden="true">🎈</span> Aniversário: ${niver.map((p) => esc(p.nome)).join(', ')}</p>` : ''}`;
@@ -96,7 +96,7 @@ function cartaoEvento(e) {
   const foto = e.foto && !e.foto.startsWith('o:');
   const img = e.foto ? urlFotoEvento(e.foto) : k === 'orixa' || k === 'amaci' ? desenhoDoOrixa(e.nome) : '';
   return `<div class="card gn-dc gn-dc-${k}"><div class="gn-dc-capa${foto ? ' foto' : ''}" aria-hidden="true">${img ? `<img src="${img}" alt="">` : `<span>${ICONE_TIPO[k]}</span>`}</div>
-    <div class="gn-dc-c"><span class="gn-dc-rot">${e.orixa ? 'Orixá' : esc(rotuloTipo(e))}</span><h2>${esc(e.nome)}</h2>${k === 'amaci' ? amaciVou(e) : ''}</div></div>`;
+    <div class="gn-dc-c"><span class="gn-dc-rot">${e.orixa ? 'Orixá' : esc(rotuloTipo(e))}</span><h2>${esc(e.nome)}</h2>${marcaPresenca(e) ? amaciVou(e) : ''}</div></div>`;
 }
 
 function cartaoNiver(p, msg, data) {

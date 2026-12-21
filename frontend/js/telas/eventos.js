@@ -1,4 +1,4 @@
-// Tela "Eventos": o admin cadastra os eventos da casa (data "31/10" e nome).
+// Tela "Eventos": o admin cadastra os eventos da casa (data "31/10", tipo, nome, presença e foto).
 // Todos veem os dos próximos 7 dias no topo da aba Gira.
 
 import { lerDataCurta, dataCurta, TIPOS_EVENTO, TIPOS_TODOS_ALUNOS, rotuloTipo } from '/shared/eventos.js';
@@ -12,7 +12,7 @@ const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julh
 const U = () => (estado.evUi ||= { novo: null, editar: null, passados: false });
 // Tipos cadastrados (carregados ao abrir o cadastro de eventos); antes de chegarem, os quatro de sempre.
 const listaTipos = () => estado.eventosTipos?.tipos?.map((t) => [t.chave, t.nome]) || TIPOS_EVENTO;
-const seletorTipo = (atual = 'evento', id = 'ev-tipo') => `<label class="field ev-tipo">Tipo<select id="${id}" name="tipo">${listaTipos().map(([k, l]) => `<option value="${k}" ${k === atual ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
+const seletorTipo = (atual = 'evento', id) => `<label class="field ev-tipo">Tipo<select id="${id}" name="tipo">${listaTipos().map(([k, l]) => `<option value="${k}" ${k === atual ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
 const dia = (d) => `${wd(d).replace(/^./, (c) => c.toUpperCase())} ${dataCurta(d)}`;
 
 // ---------- Foto do evento: 'f:' enviada, 'g:' item das Compras, 'o:' ponto riscado ----------
@@ -55,19 +55,35 @@ async function enviarFoto(id, arquivo) {
   avisar();
 }
 
+// "Pedir presença ou falta": a escolha ainda não salva fica em U().pres (o rascunho do formulário não guarda caixinha).
+const presDe = (id) => { const p = U().pres?.[id]; return p === undefined ? !!(id && (estado.eventos || []).find((e) => e.id === id)?.presenca) : p; };
+const campoPresenca = (id) => `<label class="ev-pres"><input type="checkbox" name="presenca" data-act="evpres" data-id="${id}" ${presDe(id) ? 'checked' : ''}>
+    <span><b>Pedir presença ou falta</b><small class="muted">A corrente marca ✓ presença ou ✕ falta no card 📅 Eventos, até o dia do evento. No amaci isso já vem sempre (Vou / Não vou).</small></span></label>`;
+
+// Os campos do cadastro e da edição (iguais nos dois): cada um com o rótulo em cima e, quando ajuda, uma dica embaixo.
+function campos(e, p) {
+  return `<label class="field ev-data">Data<input type="text" id="${p}-data" name="data" inputmode="numeric" maxlength="10" data-mascara="data" required ${e ? `value="${dataCurta(e.data)}/${e.data.slice(0, 4)}"` : ''} placeholder="31/10"><small class="ev-campo-dica">Dia e mês: 3110 vira 31/10</small></label>
+    ${seletorTipo(e ? e.tipo : estado.evUi?.ultimoTipo, `${p}-tipo`)}
+    <label class="field ev-nome-campo">Nome<input type="text" id="${p}-nome" name="nome" maxlength="120" required ${e ? `value="${esc(e.nome)}"` : ''} placeholder="Ex.: Festa de Iemanjá"></label>
+    ${campoPresenca(e ? e.id : '')}
+    ${campoFoto(e ? e.id : '')}`;
+}
+
+// Editar: o formulário entra no lugar da linha, numa caixa com moldura e título, para ficar claro qual evento está
+// sendo alterado; todos os campos podem mudar.
 function linha(e, editar) {
   const u = U();
   if (editar && u.editar === e.id) {
-    return `<form id="f-evento-ed" class="ev-form" data-rascunho data-id="${e.id}" autocomplete="off">
-      <label class="field ev-data">Data<input type="text" id="eved-data" name="data" inputmode="numeric" maxlength="10" data-mascara="data" required value="${dataCurta(e.data)}/${e.data.slice(0, 4)}" placeholder="31/10"></label>
-      ${seletorTipo(e.tipo, 'eved-tipo')}
-      <label class="field grow">Nome<input type="text" id="eved-nome" name="nome" maxlength="120" required value="${esc(e.nome)}"></label>
-      ${campoFoto(e.id)}
-      <span class="row ev-bts"><button class="btn small primary" type="submit">Salvar</button><button class="btn small" type="button" data-act="evcancelar">Cancelar</button></span></form>`;
+    return `<form id="f-evento-ed" class="ev-form ev-caixa ev-editando" data-rascunho data-id="${e.id}" autocomplete="off">
+      <div class="ev-caixa-cab"><h4 class="ev-caixa-tit"><span aria-hidden="true">✏️</span> Editando evento</h4><span class="muted ev-caixa-orig">${dia(e.data)} · ${esc(e.nome)}</span></div>
+      <p class="muted ev-caixa-nota">Você pode mudar a data, o tipo, o nome, a presença e a foto.</p>
+      ${campos(e, 'eved')}
+      <span class="row ev-bts"><button class="btn primary" type="submit">Salvar alterações</button><button class="btn" type="button" data-act="evcancelar">Cancelar</button></span></form>`;
   }
   const conf = estado.confirm === 'ev:' + e.id;
-  return `<div class="ev-l${e.data === hoje() ? ' hoje' : ''}"><span class="ev-dia">${dia(e.data)}</span><span class="ev-nome">${esc(e.nome)} <span class="evs-tipo ${e.tipo || 'evento'}">${esc(rotuloTipo(e))}</span></span>
-    ${editar ? `<span class="ev-acts"><button class="btn small" data-act="eveditar" data-id="${e.id}">Editar</button>
+  const marcas = `${e.presenca ? '<span class="ev-marca" title="Pede presença ou falta"><span aria-hidden="true">🙋</span> Presença</span>' : ''}${e.foto ? '<span class="ev-marca" title="Tem foto"><span aria-hidden="true">📷</span> Foto</span>' : ''}`;
+  return `<div class="ev-l${e.data === hoje() ? ' hoje' : ''}${u.editar && u.editar !== e.id ? ' ev-outro' : ''}"><span class="ev-dia">${dia(e.data)}</span><span class="ev-nome">${esc(e.nome)} <span class="evs-tipo ${e.tipo || 'evento'}">${esc(rotuloTipo(e))}</span>${marcas}</span>
+    ${editar ? `<span class="ev-acts"><button class="btn small" data-act="eveditar" data-id="${e.id}"><span aria-hidden="true">✏️</span> Editar</button>
       ${conf ? `<button class="btn small danger" data-act="evexcluir" data-id="${e.id}">Confirmar</button>` : `<button class="btn small" data-act="askdel" data-k="ev:${e.id}">Excluir</button>`}</span>` : ''}</div>`;
 }
 
@@ -92,13 +108,11 @@ export function blocosEventos(embutido = false) {
   if (editar) {
     const aberto = embutido || !!u.novo;
     h += `${embutido ? '' : `<div class="card adm"><button class="grp-h dobra" data-act="evnovo" aria-expanded="${aberto}"><h2>＋ Cadastrar evento</h2><span class="count"><span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>`}
-      ${aberto ? `<form id="f-evento" class="ev-form" data-rascunho autocomplete="off">
-        <label class="field ev-data">Data<input type="text" id="ev-data" name="data" inputmode="numeric" maxlength="10" data-mascara="data" required placeholder="31/10"></label>
-        ${seletorTipo(estado.evUi?.ultimoTipo)}
-        <label class="field grow">Nome<input type="text" id="ev-nome" name="nome" maxlength="120" required placeholder="Ex.: Festa de Iemanjá"></label>
-        ${campoFoto('')}
-        <span class="row ev-bts"><button class="btn primary" type="submit">Cadastrar</button></span></form>
-        <p class="muted ev-dica">Digite só dia e mês (3110 vira 31/10). Se a data deste ano já passou há mais de 2 meses, fica para o ano que vem; para outro ano, continue digitando o ano (31/10/2027).</p>` : ''}${fim}`;
+      ${aberto ? `<form id="f-evento" class="ev-form ev-caixa ev-novo" data-rascunho autocomplete="off">
+        <h4 class="ev-caixa-tit"><span aria-hidden="true">＋</span> Novo evento</h4>
+        ${campos(null, 'ev')}
+        <span class="row ev-bts"><button class="btn primary" type="submit">Cadastrar evento</button></span>
+        <p class="muted ev-dica">Sem o ano, vale o deste ano (se a data já passou há mais de 2 meses, fica para o ano que vem); para outro ano, continue digitando (31/10/2027).</p></form>` : ''}${fim}`;
   }
   const aberto = embutido || !!u.lista;
   h += embutido ? `<div class="ev-sec-h"><h3 class="root-sub">📅 Eventos cadastrados</h3><span class="count">${evs.length}</span></div>` : `<div class="card"><button class="grp-h dobra" data-act="evlista" aria-expanded="${aberto}"><h2>📅 Eventos cadastrados</h2><span class="count">${evs.length} <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>`;
@@ -191,8 +205,8 @@ export const cliques = {
     setTimeout(ajustarRolagem, 0);
   },
   evlista(el) { U().lista = el.getAttribute('aria-expanded') !== 'true'; avisar(); },
-  eveditar(el) { delete escolhas()[el.dataset.id]; U().editar = el.dataset.id; avisar(); },
-  evcancelar() { delete escolhas()[U().editar]; U().editar = null; avisar(); },
+  eveditar(el) { const u = U(); delete escolhas()[el.dataset.id]; delete (u.pres ||= {})[el.dataset.id]; u.editar = el.dataset.id; avisar(); document.getElementById('eved-nome')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); },
+  evcancelar() { const u = U(); delete escolhas()[u.editar]; delete (u.pres ||= {})[u.editar]; u.editar = null; avisar(); },
   // A lista é buscada a cada vez que abre (as fotos das Compras e dos eventos mudam).
   async evfotosapp(el) {
     const u = U();
@@ -214,6 +228,7 @@ export const cliques = {
 
 export const mudancas = {
   evfoto(t) { const f = t.files?.[0], id = t.dataset.id; t.value = ''; if (f) enviarFoto(id, f); },
+  evpres(t) { (U().pres ||= {})[t.dataset.id] = t.checked; },
 };
 
 // Cadastrar (f-evento) ou salvar a edição (f-evento-ed).
@@ -226,8 +241,10 @@ export async function enviar(form) {
   const tipo = form.elements.tipo.value;
   if (!id) U().ultimoTipo = tipo;
   const f = escolhas()[id];
-  if (await acaoEventos('evento', { id, data, nome, tipo, ...(!f ? {} : f.nova ? { fotoNova: f.nova } : { foto: f.ref }) })) {
+  const presenca = !!form.elements.presenca?.checked;
+  if (await acaoEventos('evento', { id, data, nome, tipo, presenca, ...(!f ? {} : f.nova ? { fotoNova: f.nova } : { foto: f.ref }) })) {
     delete escolhas()[id];
+    delete (U().pres ||= {})[id];
     U().fotosApp = null;
     if (id) { U().editar = null; toast('Evento alterado.'); avisar(); return; }
     toast(`Evento cadastrado para ${dataCurta(data)}/${data.slice(0, 4)}.`);

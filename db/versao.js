@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 240;  // v240: Diário: interruptor visível para todos do Sino de Exu e Pomba Gira
+export const VERSAO = 241;  // v241: evento com presença (a corrente marca presença ou falta)

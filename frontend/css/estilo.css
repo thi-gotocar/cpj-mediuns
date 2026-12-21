@@ -745,6 +745,25 @@ body.deslogado .rodape{display:none}
 .ev-form{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
 .ev-data{flex:0 1 120px}
 .ev-form .grow{flex:1 1 200px}
+/* Cadastrar e editar evento: caixa com título; na edição, moldura azul para ficar claro qual evento muda */
+.ev-caixa{align-items:flex-start;gap:12px 10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.ev-caixa-tit{flex:1 1 100%;margin:0;font-size:1rem;color:var(--ink)}
+.ev-caixa-cab{flex:1 1 100%;display:grid;gap:2px;min-width:0}
+.ev-caixa-orig{font-size:.85rem;overflow-wrap:anywhere}
+.ev-caixa-nota{flex:1 1 100%;margin:0;font-size:.82rem}
+.ev-caixa .ev-dica{flex:1 1 100%}
+.ev-editando{margin:8px 0;border:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--bg))}
+.ev-caixa .ev-data{flex:0 1 130px}
+.ev-caixa .ev-tipo{flex:1 1 130px}
+.ev-nome-campo{flex:1 1 100%}
+.ev-campo-dica{font-weight:400;font-size:.75rem}
+.ev-pres{flex:1 1 100%;display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer}
+.ev-pres input{flex:none;width:20px;height:20px;margin:2px 0 0;accent-color:var(--ok)}
+.ev-pres>span{display:grid;gap:2px;min-width:0}
+.ev-pres small{font-size:.78rem}
+.ev-pres:has(input:checked){border-color:color-mix(in srgb,var(--ok) 55%,var(--line));background:var(--ok-soft)}
+.ev-marca{display:inline-flex;gap:3px;margin-left:6px;font-size:.72rem;color:var(--muted);vertical-align:middle;white-space:nowrap}
+.ev-l.ev-outro{opacity:.55}
 .ev-foto{flex:1 1 100%;min-width:0;display:grid;gap:8px}
 .ev-foto-rot{font-size:.9rem;color:var(--muted)}
 .ev-foto-prev{width:100%;max-width:360px;aspect-ratio:16/9;object-fit:cover;border-radius:10px}

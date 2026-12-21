@@ -34,6 +34,8 @@ export const TIPOS_TODOS_ALUNOS = ['gira', 'evento'];
 export const rotuloTipo = (e) => e.tipoNome || TIPO_EVENTO_LABEL[e.tipo] || 'Evento';
 // Amaci: o tipo fixo Amaci ou um tipo com "Amaci" no nome (T09 - Amaci…), como no servidor.
 export const ehAmaci = (e) => e.tipo === 'amaci' || /amaci/i.test(e.tipoNome || '');
+// A corrente marca ✓ / ✕ no amaci (Vou / Não vou) e no evento cadastrado com presença (presença / falta); o servidor confere.
+export const marcaPresenca = (e) => !!e.presenca || ehAmaci(e);
 
 const porData = (a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
 // Eventos de hoje até daqui a 7 dias.

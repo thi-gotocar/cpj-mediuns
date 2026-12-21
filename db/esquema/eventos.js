@@ -301,4 +301,69 @@ export default [
                   from guias_itens i where i.foto_v is not null), '[]'::jsonb))
    $$`],
   [955, `create index if not exists eventos_tipo_idx on eventos (tipo)`],
+  // ---------- v241: evento com presença — a corrente marca ✓ presença / ✕ falta (como o Vou ao amaci) ----------
+  [982, `alter table eventos add column if not exists presenca boolean not null default false`],
+  [983, `create or replace function eventos_listar(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'data', e.data, 'nome', e.nome, 'tipo', e.tipo, 'tipoNome', t.nome)
+                     || case when e.foto = '' then '{}'::jsonb else jsonb_build_object('foto', e.foto) end
+                     || case when e.presenca then jsonb_build_object('presenca', true) else '{}'::jsonb end
+                     order by e.data, lower(e.nome)), '[]'::jsonb)
+       from eventos e join eventos_tipos t on t.chave = e.tipo
+      where not coalesce((p ->> 'aluno')::boolean, false)
+         or e.tipo in ('gira', 'evento')
+         or nullif(p ->> 'turmaId', '')::uuid = any(t.turmas)
+   $$`],
+  // p.presenca: true/false liga ou desliga; sem ela, fica como está (como a foto).
+  [984, `create or replace function evento_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_foto text := p ->> 'foto'; v_img text := p ->> 'fotoNova';
+   begin
+     if not exists (select 1 from eventos_tipos where chave = p ->> 'tipo') then raise exception 'Escolha o tipo do evento.'; end if;
+     if v_img is null and v_foto like 'g:%' then
+       select foto into v_img from guias_itens where id = substr(v_foto, 3)::uuid;
+       if v_img is null then raise exception 'Foto não encontrada.'; end if;
+     end if;
+     if v_img is not null then
+       insert into eventos_fotos (id, foto) values (md5(v_img)::uuid, v_img) on conflict do nothing;
+       v_foto := 'f:' || md5(v_img)::uuid;
+     elsif v_foto like 'f:%' and not exists (select 1 from eventos_fotos where id = substr(v_foto, 3)::uuid) then
+       raise exception 'Foto não encontrada.';
+     end if;
+     if coalesce(p ->> 'id', '') = '' then
+       insert into eventos (data, nome, tipo, retroativo, foto, presenca)
+       values ((p ->> 'data')::date, btrim(p ->> 'nome'), p ->> 'tipo', coalesce((p ->> 'retroativo')::boolean, false), coalesce(v_foto, ''),
+               coalesce((p ->> 'presenca')::boolean, false));
+     else
+       update eventos set data = (p ->> 'data')::date, nome = btrim(p ->> 'nome'), tipo = p ->> 'tipo', foto = coalesce(v_foto, foto),
+              presenca = coalesce((p ->> 'presenca')::boolean, presenca)
+        where id = (p ->> 'id')::uuid;
+       if not found then raise exception 'Evento não encontrado.'; end if;
+     end if;
+     delete from eventos_fotos f where not exists (select 1 from eventos e where e.foto = 'f:' || f.id);
+     return eventos_listar();
+   end;
+   $$`],
+  // O Vou ao amaci (amaci_vou) vale também para o evento com presença: ✓ presença, ✕ falta, até o dia.
+  [985, `create or replace function amaci_vou_marcar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v_ev uuid := (p ->> 'eventoId')::uuid;
+     v_data date;
+   begin
+     select e.data into v_data from eventos e join eventos_tipos t on t.chave = e.tipo
+      where e.id = v_ev and (e.presenca or t.chave = 'amaci' or t.nome ilike '%amaci%');
+     if not found then raise exception using errcode = 'SM404', message = 'Evento sem marcação de presença.'; end if;
+     if v_data < (now() at time zone 'America/Sao_Paulo')::date then
+       raise exception using errcode = 'SM409', message = 'Este evento já passou.';
+     end if;
+     if p ->> 'vou' is null then
+       delete from amaci_vou where evento_id = v_ev and pessoa_id = (p ->> 'pessoaId')::uuid;
+     else
+       insert into amaci_vou (evento_id, pessoa_id, vou) values (v_ev, (p ->> 'pessoaId')::uuid, (p ->> 'vou')::boolean)
+       on conflict (evento_id, pessoa_id) do update set vou = excluded.vou;
+     end if;
+     return amaci_vou_listar(p);
+   end;
+   $$`],
 ];
