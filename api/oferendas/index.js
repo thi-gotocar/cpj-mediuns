@@ -119,7 +119,8 @@ async function respostaGeral(req) {
     if (r.status >= 500) console.error('[oferendas/geral]', nome, e);
     return r;
   }) : undefined);
-  const amacis = [...partes].filter((n) => /^amaci:[\w-]+$/.test(n)).slice(0, 5);
+  // Até 6: as caixas de destaque do card 📅 Eventos (3 amacis + 3 eventos com presença).
+  const amacis = [...partes].filter((n) => /^amaci:[\w-]+$/.test(n)).slice(0, 6);
   const [oferendas, ...outras] = await Promise.all([
     parte('oferendas', () => respostaOferendas(eu, ...leitura, false)),
     ...Object.entries(PARTES_GERAL).map(([nome, fn]) => parte(nome, () => fn(eu))),
