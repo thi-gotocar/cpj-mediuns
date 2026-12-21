@@ -2,8 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { telefoneMeta, corpoModelo, normalizarConfig, assinaturaValida, casaValida, urlMensagens } from '../api/_lib/whatsapp.js';
+import { telefoneMeta, corpoModelo, normalizarConfig, assinaturaValida, casaValida, urlMensagens, validarOraculoWhats } from '../api/_lib/whatsapp.js';
 import { variaveisCobranca, somarDias } from '../api/_lib/avisosCobranca.js';
+import { definirConfig } from '../shared/config.js';
+import { variaveisConsulta, textoModelo } from '../shared/oraculoWhats.js';
 import { cifrarSegredos, decifrarSegredos } from '../api/_lib/segredos.js';
 
 test('celular no formato da Meta: põe o 55 no número brasileiro e recusa o inválido', () => {
@@ -79,4 +81,24 @@ test('URL da Meta: com App Secret leva o appsecret_proof do token', () => {
   assert.equal(urlMensagens(cfg, { token: 't' }), 'https://graph.facebook.com/v21.0/123/messages');
   const prova = createHmac('sha256', 's').update('t').digest('hex');
   assert.equal(urlMensagens(cfg, { token: 't', appSecret: 's' }), 'https://graph.facebook.com/v21.0/123/messages?appsecret_proof=' + prova);
+});
+
+test('avisos do Oráculo: nascem desligados, com 1 dia de antecedência; ligar exige o modelo', () => {
+  const o = normalizarConfig({}).oraculo;
+  assert.deepEqual([o.dias, o.marcada.ativo, o.lembrete.ativo, o.marcada.variaveis, o.marcada.idioma], [1, false, false, 4, 'pt_BR']);
+  assert.throws(() => validarOraculoWhats({ marcada: { ativo: true } }), /nome do modelo/);
+  assert.throws(() => validarOraculoWhats({ lembrete: { modelo: 'Com Espaço' } }), /letras minúsculas/);
+  assert.equal(validarOraculoWhats({ dias: 3, marcada: { ativo: true, modelo: 'oraculo_marcada' } }).dias, 3);
+});
+
+test('avisos do Oráculo: variáveis na ordem do texto do modelo', () => {
+  definirConfig({ casa: { nome: 'Casa Teste', endereco: 'Rua A, 1' } });
+  const v = variaveisConsulta({ data: '2030-01-04', hora: '14:00', presencial: '' });
+  assert.deepEqual([v[0], v[2], v[3]], ['{{nome}}', '14:00', 'a distância']);
+  assert.match(v[1], /^sexta-feira, 4 de janeiro/);
+  assert.equal(variaveisConsulta({ data: '2030-01-04', hora: '14:00', presencial: 'pago' })[3], 'presencial, Rua A, 1');
+  for (const k of ['marcada', 'lembrete']) {
+    assert.deepEqual(textoModelo(k).match(/\{\{\d\}\}/g), ['{{1}}', '{{2}}', '{{3}}', '{{4}}']);
+    assert.doesNotMatch(textoModelo(k), /^\{\{|\}\}$/);
+  }
 });

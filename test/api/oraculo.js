@@ -201,3 +201,79 @@ caso(118, 'v181: Oráculo — agenda, reserva travada, pagamento conferido no AS
     sql(`update sistema set valor = 'false' where chave = 'oraculo_publicado'`);
   }
 });
+
+caso(130, 'v242: Oráculo — aviso da consulta marcada e lembrete pelo WhatsApp, só o root configura', async () => {
+  const { somarDias, agoraBR } = await import('../../shared/oraculo.js');
+  const fetchReal = globalThis.fetch;
+  const enviadas = [];
+  globalThis.fetch = async (url, op = {}) => {
+    if (!String(url).startsWith('https://graph.facebook.com/')) return fetchReal(url, op);
+    enviadas.push(JSON.parse(op.body));
+    return new Response(JSON.stringify({ messages: [{ id: 'wamid.' + enviadas.length }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  const nomes = ['SEGREDOS_CHAVE', 'CRON_SECRET'];
+  const env = Object.fromEntries(nomes.map((k) => [k, process.env[k]]));
+  Object.assign(process.env, { SEGREDOS_CHAVE: 's'.repeat(40), CRON_SECRET: 'cron-teste' });
+  const wa = (tok, b) => api('POST', '/api/usuarios', tok, { acao: 'whatsapp', origem: 'oraculo', ...b });
+  const cron = (chave) => fetchReal(base + '/api/oferendas?cron=oraculo', { headers: { Authorization: 'Bearer ' + chave } }).then(async (r) => ({ status: r.status, json: await r.json() }));
+  const textos = (m) => m.template.components[0].parameters.map((p) => p.text);
+  const amanha = somarDias(agoraBR().data, 1), depois = somarDias(agoraBR().data, 2);
+  const nova = (data, hora) => sql(`insert into oraculo_consultas (chave, data, hora, nome, whatsapp, expira_em)
+    values ('p:teste-wa', '${data}', '${hora}', 'Bia Teste', '11955554444', now() + interval '15 minutes') returning id`).split('\n')[0];
+  try {
+    const { avisarMarcadas } = await import('../../api/_lib/oraculoWhats.js');
+    assert.equal((await api('GET', '/api/usuarios?lista=whatsapp&origem=oraculo', USER)).status, 403);
+    assert.equal((await wa(USER, { op: 'oraculo', oraculo: {} })).status, 403);
+    const marcada = { ativo: true, modelo: 'oraculo_marcada', idioma: 'pt_BR', variaveis: 4 };
+    const lembrete = { ativo: true, modelo: 'oraculo_lembrete', idioma: 'pt_BR', variaveis: 3 };
+    let r = await wa(ADMIN, { op: 'oraculo', oraculo: { dias: 1, marcada, lembrete } });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    // Salvar a conta no Admin root não apaga os avisos do Oráculo.
+    r = await wa(ADMIN, { op: 'salvar', config: { phoneNumberId: '123', versao: 'v22.0' }, token: 'token-teste' });
+    assert.deepEqual([r.json.config.oraculo.marcada.modelo, r.json.config.ativo], ['oraculo_marcada', false], JSON.stringify(r.json));
+
+    // Conta desligada: nada sai. Ligada: a consulta que acabou de ser marcada recebe uma vez só.
+    const id = nova(amanha, '14:00');
+    sql(`update oraculo_consultas set status = 'confirmada' where id = '${id}'`);
+    await avisarMarcadas();
+    assert.equal(enviadas.length, 0);
+    assert.equal((await wa(ADMIN, { op: 'ativar', ativo: true })).json.config.ativo, true);
+    await avisarMarcadas(); await avisarMarcadas();
+    assert.equal(enviadas.length, 1);
+    assert.deepEqual([enviadas[0].to, enviadas[0].template.name], ['5511955554444', 'oraculo_marcada']);
+    assert.deepEqual([textos(enviadas[0])[0], ...textos(enviadas[0]).slice(2)], ['Bia', '14:00', 'a distância']);
+    // Reagendou: sai de novo. Marcada há mais de 2 horas (antes de ligar o aviso): não sai.
+    sql(`update oraculo_consultas set hora = '15:30' where id = '${id}'`);
+    await avisarMarcadas();
+    assert.deepEqual([enviadas.length, textos(enviadas[1])[2]], [2, '15:30']);
+    const velha = nova(depois, '14:00');
+    sql(`update oraculo_consultas set status = 'confirmada' where id = '${velha}'`);
+    sql(`update oraculo_consultas set marcada_em = now() - interval '3 hours' where id = '${velha}'`);
+    await avisarMarcadas();
+    assert.equal(enviadas.length, 2);
+
+    // Lembrete: só com o segredo do cron, só as de amanhã, uma vez.
+    assert.equal((await cron('errado')).status, 401);
+    const c = await cron('cron-teste');
+    assert.equal(c.status, 200, JSON.stringify(c.json));
+    assert.deepEqual([enviadas.length, enviadas[2].template.name, textos(enviadas[2]).length], [3, 'oraculo_lembrete', 3]);
+    assert.equal((await cron('cron-teste')).json.enviados, 0);
+    assert.equal(enviadas.length, 3);
+
+    // Teste pela tela e o painel só com as mensagens do Oráculo.
+    r = await wa(ADMIN, { op: 'oraculoTeste', telefone: '(11) 94444-3333', aviso: 'marcada' });
+    assert.equal(r.json.teste.ok, true, JSON.stringify(r.json));
+    r = await wa(ADMIN, { op: 'teste', telefone: '11944443333' });
+    assert.deepEqual([r.json.teste.ok, enviadas.at(-1).template.name], [true, 'hello_world']);
+    sql(`insert into notificacoes (ref, origem, evento, modelo, idioma) values ('asaas:x', 'asaas', 'paga', 'm', 'pt_BR')`);
+    r = await api('GET', '/api/usuarios?lista=whatsapp&origem=oraculo', ADMIN);
+    assert.equal(r.json.painel.ultimas.length, 5);
+    assert.equal((await api('GET', '/api/usuarios?lista=whatsapp', ADMIN)).json.painel.ultimas.length, 6);
+  } finally {
+    globalThis.fetch = fetchReal;
+    await wa(ADMIN, { op: 'ativar', ativo: false });
+    for (const k of nomes) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
+    sql(`delete from oraculo_consultas where chave = 'p:teste-wa'`);
+    sql('delete from notificacoes'); sql('delete from integracoes');
+  }
+});

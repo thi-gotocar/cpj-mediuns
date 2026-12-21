@@ -264,3 +264,10 @@
 /* Editar meus dados (depois de reservar) */
 .oc-editar{display:flex; flex-direction:column; gap:12px; text-align:left; padding:12px; border:1px solid var(--oc-fio); border-radius:12px}
 .oc-editar .oc-acoes{flex-direction:column-reverse; align-items:stretch}
+
+/* Sub-aba WhatsApp (root) */
+.oc-wa h3{margin:0 0 8px}
+.oc-wa-p{margin:0;font-size:.85rem}
+.oc-wa-conta{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:4px;font-size:.9rem;overflow-wrap:anywhere}
+.oc-wa summary{cursor:pointer;min-height:32px;font-size:.88rem}
+.oc-wa details .oc-msg{margin:8px 0}

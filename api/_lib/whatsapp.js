@@ -10,7 +10,8 @@
 //
 // Rotas (sem função nova):
 //   GET  /api/usuarios?lista=whatsapp                      — bloco do Admin root (root)
-//   POST /api/usuarios { acao: 'whatsapp', op: 'ativar' | 'salvar' | 'teste' | 'reenviar', ... }
+//        &origem=oraculo: só as mensagens do Oráculo (sub-aba Oráculo → WhatsApp)
+//   POST /api/usuarios { acao: 'whatsapp', op: 'ativar' | 'salvar' | 'oraculo' | 'oraculoTeste' | 'teste' | 'reenviar', origem?, ... }
 // Desligado (o padrão), não há pedido nenhum: o webhook do ASAAS sabe disso na mesma ida ao banco que já fazia
 // (asaas_evento_webhook) e o cron dos lembretes não está no vercel.json.
 //   GET  /api/oferendas?webhook=meta[&casa=]               — verificação do webhook pela Meta (hub.verify_token)
@@ -20,6 +21,9 @@ import { HttpError, corpo } from './http.js';
 import { db } from './db.js';
 import { iguaisSeguro } from './senhas.js';
 import { segredosConfigurado, cifrarSegredos, decifrarSegredos } from './segredos.js';
+import { definirConfig } from '../../shared/config.js';
+import { somarDias, agoraBR } from '../../shared/oraculo.js';
+import { AVISOS_ORACULO, normalizarOraculoWhats, variaveisConsulta } from '../../shared/oraculoWhats.js';
 
 export const CASA_PADRAO = 'cpj';
 // A casa de quem está logado. Quando o app tiver outras casas, a sessão diz qual.
@@ -61,20 +65,35 @@ export function normalizarConfig(c = {}) {
     verifyToken: String(c.verifyToken || ''),
     lembreteDias: inteiro(c.lembreteDias, 1, 10, 2),
     eventos,
+    oraculo: normalizarOraculoWhats(c.oraculo),
   };
+}
+
+// Nome e idioma do modelo como a Meta aceita.
+function validarModelo(rotulo, e) {
+  if (e.modelo && !/^[a-z0-9_]{1,100}$/.test(e.modelo)) throw new HttpError(400, `${rotulo}: o nome do modelo usa só letras minúsculas, números e _.`);
+  if (!/^[a-z]{2,3}(_[A-Z]{2})?$/.test(e.idioma)) throw new HttpError(400, `${rotulo}: idioma no formato pt_BR.`);
+}
+// Avisos do Oráculo (a sub-aba WhatsApp dele): o que a tela manda → config válida.
+export function validarOraculoWhats(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) throw new HttpError(400, 'Configuração inválida.');
+  const r = normalizarOraculoWhats(o);
+  for (const [k, rotulo] of AVISOS_ORACULO) {
+    validarModelo(rotulo, r[k]);
+    if (r[k].ativo && !r[k].modelo) throw new HttpError(400, `${rotulo}: para ligar, informe o nome do modelo aprovado na Meta.`);
+  }
+  return r;
 }
 
 // O que a tela manda → config válida (erro claro no que estiver errado).
 function validarConfig(c, atual) {
   if (!c || typeof c !== 'object' || Array.isArray(c)) throw new HttpError(400, 'Configuração inválida.');
   // Ligar e desligar é só pelo interruptor (op 'ativar'): o Salvar mantém como está.
-  const cfg = normalizarConfig({ ...c, ativo: atual.ativo, verifyToken: atual.verifyToken });
+  const cfg = normalizarConfig({ ...c, ativo: atual.ativo, verifyToken: atual.verifyToken, oraculo: atual.oraculo });
   if (cfg.versao && !/^v\d{1,2}\.\d$/.test(cfg.versao)) throw new HttpError(400, 'Versão da API: no formato v22.0.');
   if (cfg.phoneNumberId.length > 30 || cfg.wabaId.length > 30) throw new HttpError(400, 'Identificador grande demais.');
   for (const [k, rotulo] of EVENTOS) {
-    const e = cfg.eventos[k];
-    if (e.modelo && !/^[a-z0-9_]{1,100}$/.test(e.modelo)) throw new HttpError(400, `${rotulo}: o nome do modelo usa só letras minúsculas, números e _.`);
-    if (!/^[a-z]{2,3}(_[A-Z]{2})?$/.test(e.idioma)) throw new HttpError(400, `${rotulo}: idioma no formato pt_BR.`);
+    validarModelo(rotulo, cfg.eventos[k]);
   }
   cfg.verifyToken ||= randomBytes(18).toString('base64url');
   return cfg;
@@ -166,10 +185,10 @@ async function enviarNotificacao(casa, integ, p) {
 }
 
 // Tenta de novo as que falharam (até 3 vezes, das últimas 48 h), 5 por vez, até a hora "ate" (Date.now()).
-export async function reenviarFalhas(casa, ate = Date.now() + 8000) {
+export async function reenviarFalhas(casa, ate = Date.now() + 8000, origem = null) {
   const integ = await integracao(casa);
   if (!integ.config.ativo) return 0;
-  const fila = await db.rpc('notificacoes_reenviar', { casa });
+  const fila = await db.rpc('notificacoes_reenviar', { casa, origem });
   let n = 0;
   for (let i = 0; i < fila.length && Date.now() < ate; i += 5) {
     await Promise.all(fila.slice(i, i + 5).map(async (x) => {
@@ -238,10 +257,12 @@ export async function webhookMeta(req, res) {
 
 // ---------- bloco do Admin root ----------
 // Os segredos nunca saem: só se estão guardados e o fim do token (para conferir qual é).
-export async function respostaWhatsapp(casa) {
+// origem: só as mensagens dela no painel (a sub-aba do Oráculo).
+export async function respostaWhatsapp(casa, pedida = null) {
+  const origem = pedida === 'oraculo' ? pedida : null;
   const [linha, painel] = await db.lote([
     { funcao: 'integracao_ler', p: { casa, tipo: TIPO } },
-    { funcao: 'notificacoes_painel', p: { casa } },
+    { funcao: 'notificacoes_painel', p: { casa, origem } },
   ]);
   const integ = deLinha(casa, linha);
   let seg = {}, erroSegredos = '';
@@ -258,10 +279,13 @@ export async function respostaWhatsapp(casa) {
 
 //   op 'ativar'   { ativo }                       liga/desliga os envios (ligar exige Phone number ID, versão e token)
 //   op 'salvar'   { config, token?, appSecret? }  token/appSecret em branco mantêm o guardado; não muda o ligado
+//   op 'oraculo'  { oraculo }                     avisos das consultas do Oráculo (o resto da configuração fica como está)
+//   op 'oraculoTeste' { telefone, aviso }         manda o modelo salvo desse aviso, com dados de exemplo
 //   op 'teste'    { telefone, modelo?, idioma? }  manda um modelo sem variáveis (padrão hello_world / en_US, que toda conta nova tem)
 //   op 'reenviar'                                  tenta de novo as que falharam
 export async function acaoWhatsapp(casa, b) {
   if (b.op === 'salvar') {
+    guardadas.delete(casa);   // o que está no banco agora: a sub-aba do Oráculo também grava aqui
     const atual = await integracao(casa);
     const config = validarConfig(b.config, atual.config);
     const novos = {};
@@ -296,7 +320,29 @@ export async function acaoWhatsapp(casa, b) {
     }
     await db.rpc('integracao_salvar', { casa, tipo: TIPO, config });
     guardadas.delete(casa);
-    return respostaWhatsapp(casa);
+    return respostaWhatsapp(casa, b.origem);
+  }
+  if (b.op === 'oraculo') {
+    guardadas.delete(casa);
+    const atual = await integracao(casa);
+    await db.rpc('integracao_salvar', { casa, tipo: TIPO, config: { ...atual.config, oraculo: validarOraculoWhats(b.oraculo) } });
+    guardadas.delete(casa);
+    return respostaWhatsapp(casa, b.origem);
+  }
+  if (b.op === 'oraculoTeste') {
+    const telefone = telefoneMeta(b.telefone);
+    if (!telefone) throw new HttpError(400, 'Celular inválido (com DDD).');
+    guardadas.delete(casa);
+    const integ = await integracao(casa);
+    const a = AVISOS_ORACULO.some(([k]) => k === b.aviso) ? integ.config.oraculo[b.aviso] : null;
+    if (!a?.modelo) throw new HttpError(400, 'Salve antes o nome do modelo deste aviso.');
+    definirConfig(await db.rpc('config_casa'));
+    const exemplo = { data: somarDias(agoraBR().data, 1), hora: '14:00', presencial: '' };
+    const r = await enviarNotificacao(casa, integ, {
+      ref: 'teste:' + Date.now() + ':' + randomBytes(4).toString('hex'), origem: 'oraculo', evento: 'teste', modelo: a.modelo, idioma: a.idioma,
+      params: variaveisConsulta(exemplo).slice(0, a.variaveis), nome: 'Teste', telefoneReserva: telefone,
+    });
+    return { teste: { ok: !!r.ok, erro: r.erro || '' }, ...(await respostaWhatsapp(casa, b.origem)) };
   }
   if (b.op === 'teste') {
     const telefone = telefoneMeta(b.telefone);
@@ -306,12 +352,12 @@ export async function acaoWhatsapp(casa, b) {
     if (!/^[a-z0-9_]{1,100}$/.test(modelo) || !/^[a-z]{2,3}(_[A-Z]{2})?$/.test(idioma)) throw new HttpError(400, 'Modelo ou idioma inválido.');
     guardadas.delete(casa);
     const integ = await integracao(casa);
-    const r = await enviarNotificacao(casa, integ, { ref: 'teste:' + Date.now() + ':' + randomBytes(4).toString('hex'), origem: 'teste', evento: 'teste', modelo, idioma, params: [], telefoneReserva: telefone });
-    return { teste: { ok: !!r.ok, erro: r.erro || '' }, ...(await respostaWhatsapp(casa)) };
+    const r = await enviarNotificacao(casa, integ, { ref: 'teste:' + Date.now() + ':' + randomBytes(4).toString('hex'), origem: b.origem === 'oraculo' ? 'oraculo' : 'teste', evento: 'teste', modelo, idioma, params: [], telefoneReserva: telefone });
+    return { teste: { ok: !!r.ok, erro: r.erro || '' }, ...(await respostaWhatsapp(casa, b.origem)) };
   }
   if (b.op === 'reenviar') {
-    const n = await reenviarFalhas(casa);
-    return { reenviadas: n, ...(await respostaWhatsapp(casa)) };
+    const n = await reenviarFalhas(casa, undefined, b.origem === 'oraculo' ? 'oraculo' : null);
+    return { reenviadas: n, ...(await respostaWhatsapp(casa, b.origem)) };
   }
   throw new HttpError(400, 'Ação inválida.');
 }

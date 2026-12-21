@@ -157,6 +157,9 @@ export const veOraculo = () => moduloLigado('oraculo') && estado.me?.grupo !== '
 // Sub-aba Admin do Oráculo: quem tem o Oráculo no perfil (Ver ou Editar; o root sempre).
 export const veOraculoAdmin = () => estado.me?.grupo !== 'curimba' && (pode('oraculo:ver') || pode('oraculo:gerenciar'));
 
+// Sub-aba WhatsApp do Oráculo: só o admin root.
+export const veOraculoWhats = () => moduloLigado('oraculo') && pode('usuarios:gerenciar');
+
 // conferir: a tela esperando o pagamento pergunta ao ASAAS se o link já foi pago.
 export async function carregarOraculo(conferir = false) {
   try { estado.oraculo = await api('GET', '/oferendas?lista=oraculo' + (conferir ? '&conferir=1' : '')); } catch (e) {

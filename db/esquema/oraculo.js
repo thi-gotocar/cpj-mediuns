@@ -472,4 +472,30 @@ export default [
      return new;
    end;
    $$`],
+  // ================================================== v242: aviso da consulta marcada pelo WhatsApp
+  // marcada_em: quando a consulta ficou marcada neste dia e horário (pagou ou reagendou). Consulta de antes fica sem.
+  [986, `alter table oraculo_consultas add column if not exists marcada_em timestamptz`],
+  [987, `create or replace function oraculo_marcada()
+   returns trigger language plpgsql as $$
+   begin
+     if new.status = 'confirmada' and (old.status <> 'confirmada' or new.data <> old.data or new.hora <> old.hora) then
+       new.marcada_em := now();
+     end if;
+     return new;
+   end;
+   $$`],
+  [988, `create or replace trigger oraculo_marcada_tg before update on oraculo_consultas for each row execute function oraculo_marcada()`],
+  // p = { casa, dia? } — consultas marcadas ainda sem o aviso. Sem dia: as marcadas nas últimas 2 horas (ligar o aviso não
+  // manda para as antigas). Com dia: o lembrete das consultas daquele dia. ref: a do aviso em notificacoes (não repete).
+  [989, `create or replace function oraculo_whats_pendentes(p jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(jsonb_build_object('ref', x.ref, 'nome', x.nome, 'whatsapp', x.whatsapp,
+              'data', to_char(x.data, 'YYYY-MM-DD'), 'hora', x.hora, 'presencial', x.presencial) order by x.hora), '[]'::jsonb)
+       from (select c.*, 'oraculo:' || c.id || case when p ->> 'dia' is null then ':marcada:' || floor(extract(epoch from c.marcada_em))::bigint
+                           else ':lembrete:' || c.data || ':' || c.hora end as ref
+               from oraculo_consultas c
+              where c.status = 'confirmada' and c.data >= oraculo_hoje()
+                and case when p ->> 'dia' is null then c.marcada_em > now() - interval '2 hours' else c.data = (p ->> 'dia')::date end) x
+      where not exists (select 1 from notificacoes n where n.casa = p ->> 'casa' and n.ref = x.ref)
+   $$`],
 ];

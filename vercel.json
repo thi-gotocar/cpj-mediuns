@@ -8,6 +8,7 @@
   "functions": {
     "api/**/*.js": { "maxDuration": 15 }
   },
+  "crons": [{ "path": "/api/oferendas?cron=oraculo", "schedule": "0 12 * * *" }],
   "rewrites": [
     { "source": "/api/giras/:data/:acao(sortear|remanejar)", "destination": "/api/giras/:data?acao=:acao" },
     { "source": "/api/importar", "destination": "/api/giras?acao=importar" }

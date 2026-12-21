@@ -17,13 +17,13 @@ export { pedirNaGeral, atualizarAoAbrir, registrarVisita, carregarVisitas, atual
 import { rotaOferendas, juntarOferendas, timersDoacao } from './estadoOferendas.js';
 export { abrirOferendasAnteriores, carregarOferendas, carregarIemanja, acaoIemanja, acaoOferendas, doarItem } from './estadoOferendas.js';
 // As chamadas de cada área ficam em estado<Área>.js; as telas continuam importando tudo daqui.
-export { carregarUsuarios, acaoUsuarios, salvarRecadoCorrente, salvarDiaGira, salvarConfigCasa, salvarCasa, salvarRegrasCasa, montarBackup, importarBackup, carregarAsaas, carregarFesta, salvarFesta, buscarAsaas, pessoasAsaas, marcarConvite, acaoAsaas, carregarWhatsapp, acaoWhatsapp } from './estadoAdmin.js';
+export { carregarUsuarios, acaoUsuarios, salvarRecadoCorrente, salvarDiaGira, salvarConfigCasa, salvarCasa, salvarRegrasCasa, montarBackup, importarBackup, carregarAsaas, carregarFesta, salvarFesta, buscarAsaas, pessoasAsaas, marcarConvite, acaoAsaas, carregarWhatsapp, acaoWhatsapp, carregarOraculoWhats, acaoOraculoWhats } from './estadoAdmin.js';
 export { carregarAusPrevias, acaoAusPrevia, acaoOracoes, carregarConduta, carregarFila, acaoFila, carregarAtrasos, acaoConduta, carregarEventosTipos, salvarEventoTipo, cadastrarAmaciPassado, acaoEventos, salvarApelidosEntidade } from './estadoCasa.js';
 export { carregarCurimba, acaoCurimba, carregarStPerfis, carregarAlunos, revelarCpfAluno, acaoAlunos, criarUsuario, atualizarUsuario, excluirUsuario, veAmaci, carregarAmaci, confirmarPresencaAmaci, acaoAmaci } from './estadoAlunos.js';
 export { carregarVideos, publicarVideos, acaoVideos, carregarFotos, acaoFotos } from './estadoMidia.js';
 export { carregarHistoricoErvas, carregarErvas, escolherErva, veErvas, publicarErvas, salvarPedidoDe, acaoErvas, veGuiasCompras, veGuias, veVideos, carregarCvGeral, esquecerVitrine, carregarVitrine, carregarGuias, vePedidos, carregarPedidos, acaoMateria, mudarAndamento, acaoGuias, carregarEbook, acaoEbook, baixarEbook, carregarEbookAdmin, acaoEbookAdmin } from './estadoCompras.js';
 export { veReformas, carregarReformas, acaoReformas } from './estadoReformas.js';
-export { vePessoas, veDiario, carregarDiario, salvarDiaDiario, veGaleria, carregarGaleria, acaoGaleria, publicarDiario, orientadorDiario, publicarCartas, publicarSino, publicarGratidao, veTransparencia, carregarTransparencia, acaoTransparencia, veOraculo, veOraculoAdmin, carregarOraculo, acaoOraculo } from './estadoDiario.js';
+export { vePessoas, veDiario, carregarDiario, salvarDiaDiario, veGaleria, carregarGaleria, acaoGaleria, publicarDiario, orientadorDiario, publicarCartas, publicarSino, publicarGratidao, veTransparencia, carregarTransparencia, acaoTransparencia, veOraculo, veOraculoAdmin, veOraculoWhats, carregarOraculo, acaoOraculo } from './estadoDiario.js';
 
 export const estado = {
   me: null,            // { id, nome, email, papel, permissoes }
