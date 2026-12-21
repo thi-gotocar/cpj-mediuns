@@ -21,6 +21,7 @@ import { randomBytes } from 'node:crypto';
 import { configOraculo, validarConfig, validarEvento, horariosDoDia, agoraBR, nascimentoValido, telefoneValido, mensagemCancelamento, icsAgenda, descricaoCobranca } from '../../shared/oraculo.js';
 import { definirConfig } from '../../shared/config.js';
 import { configurado as asaasConfigurado, cobrarAvulso, conferirPagamento, cancelarNoAsaas, conferirReservas } from './asaas.js';
+import { avisarMarcadas } from './oraculoWhats.js';
 import { enviarPush, enviarUm, pushConfigurado, chavePublicaPush, endpointValido } from './push.js';
 
 const ehAdmin = (eu) => pode(eu, 'oraculo:gerenciar');
@@ -31,11 +32,11 @@ async function tela(eu, extra = {}) {
   return { ...t, config: configOraculo(t.config), pagamento: asaasConfigurado(), push: ehAdmin(eu) ? chavePublicaPush() : '', admin: ehAdmin(eu), veTodas: veTodas(eu), ...extra };
 }
 
-// Consultas pagas que ainda não foram avisadas: notificação nos aparelhos de quem administra.
+// Consultas pagas que ainda não foram avisadas: notificação nos aparelhos de quem administra e o WhatsApp do cliente.
 export async function avisarPagos() {
   try {
     const r = await db.rpc('oraculo_avisos');
-    if (r.pagos) await enviarPush(r.inscricoes);
+    if (r.pagos) await Promise.all([enviarPush(r.inscricoes), avisarMarcadas()]);
   } catch (e) { console.error('[oraculo] avisar', e?.message || e); }
 }
 
@@ -93,6 +94,7 @@ async function reservar(eu, b) {
   if (!livre) throw new HttpError(400, 'Este dia não está aberto para consultas.');
   if (!livre.livre) throw new HttpError(409, livre.motivo === 'passou' ? 'Este horário já passou.' : 'Este horário não está disponível. Escolha outro.');
   await db.rpc('oraculo_reservar', { chave, data, hora: h, consultaId, nome: t.contato.nome || eu.nome, whatsapp: t.contato.celular || '' });
+  if (consultaId) await avisarMarcadas();
   return tela(eu);
 }
 

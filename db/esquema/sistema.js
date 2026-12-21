@@ -481,25 +481,6 @@ export default [
      return '{}'::jsonb;
    end;
    $$`],
-  // Falhas para tentar de novo: até 3 tentativas, só das últimas 48 h (aviso velho não serve mais).
-  [888, `create or replace function notificacoes_reenviar(p jsonb)
-   returns jsonb language sql stable as $$
-     select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'telefone', n.telefone, 'modelo', n.modelo, 'idioma', n.idioma, 'params', n.params)), '[]'::jsonb)
-       from (select * from notificacoes where casa = p ->> 'casa' and status = 'falhou' and tentativas < 3
-               and telefone <> '' and criado_em > now() - interval '48 hours' order by criado_em limit coalesce((p ->> 'limite')::int, 30)) n
-   $$`],
-  // Bloco do Admin root: as últimas 50 e quantas de cada situação nos últimos 30 dias.
-  [889, `create or replace function notificacoes_painel(p jsonb)
-   returns jsonb language sql stable as $$
-     select jsonb_build_object(
-       'ultimas', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'evento', n.evento, 'origem', n.origem, 'nome', n.nome,
-                    'telefone', n.telefone, 'modelo', n.modelo, 'status', n.status, 'erro', n.erro, 'tentativas', n.tentativas,
-                    'criadoEm', n.criado_em, 'atualizadoEm', n.atualizado_em) order by n.criado_em desc)
-                  from (select * from notificacoes where casa = p ->> 'casa' order by criado_em desc limit 50) n), '[]'::jsonb),
-       'contagem', coalesce((select jsonb_object_agg(s.status, s.n) from (select status, count(*) as n from notificacoes
-                    where casa = p ->> 'casa' and criado_em > now() - interval '30 days' group by status) s), '{}'::jsonb),
-       'bloqueados', (select count(*) from notificacoes_bloqueio where casa = p ->> 'casa'))
-   $$`],
   // ================================================== v224: identidade da casa (Admin root), para o app servir a outros terreiros
   // Nome, sigla, endereço, localização e logo em sistema.casa (vai junto com a config). Roda uma vez: o banco que já tem
   // usuários é o da CPJ e recebe o que antes era fixo no código; banco novo começa vazio (padrão neutro em shared/config.js).
@@ -609,5 +590,28 @@ export default [
      end if;
      return jsonb_build_object('ok', true);
    end;
+   $$`],
+  // ================================================== v242: avisos do Oráculo pelo WhatsApp
+  // Falhas para tentar de novo: até 3 tentativas, só das últimas 48 h (aviso velho não serve mais). origem: só as dela.
+  [990, `create or replace function notificacoes_reenviar(p jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'telefone', n.telefone, 'modelo', n.modelo, 'idioma', n.idioma, 'params', n.params)), '[]'::jsonb)
+       from (select * from notificacoes where casa = p ->> 'casa' and status = 'falhou' and tentativas < 3
+               and (p ->> 'origem' is null or origem = p ->> 'origem')
+               and telefone <> '' and criado_em > now() - interval '48 hours' order by criado_em limit coalesce((p ->> 'limite')::int, 30)) n
+   $$`],
+  // Bloco do Admin root (todas) e sub-aba WhatsApp do Oráculo (origem): as últimas 50 e quantas de cada situação em 30 dias.
+  [991, `create or replace function notificacoes_painel(p jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'ultimas', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'evento', n.evento, 'origem', n.origem, 'nome', n.nome,
+                    'telefone', n.telefone, 'modelo', n.modelo, 'status', n.status, 'erro', n.erro, 'tentativas', n.tentativas,
+                    'criadoEm', n.criado_em, 'atualizadoEm', n.atualizado_em) order by n.criado_em desc)
+                  from (select * from notificacoes where casa = p ->> 'casa' and (p ->> 'origem' is null or origem = p ->> 'origem')
+                         order by criado_em desc limit 50) n), '[]'::jsonb),
+       'contagem', coalesce((select jsonb_object_agg(s.status, s.n) from (select status, count(*) as n from notificacoes
+                    where casa = p ->> 'casa' and (p ->> 'origem' is null or origem = p ->> 'origem')
+                      and criado_em > now() - interval '30 days' group by status) s), '{}'::jsonb),
+       'bloqueados', (select count(*) from notificacoes_bloqueio where casa = p ->> 'casa'))
    $$`],
 ];

@@ -2,7 +2,7 @@
 
 import { estadoDoApp, logado, entrar, cadastrar, criarSenhaContato, verificarCpf, entrarCpf, criarSenhaCpf, instalar, sair, trocarSenha, criarSenhaCorrente } from './auth.js';
 import { quandoSessaoExpirar, definirVerComo } from './api.js';
-import { estado, prefs, salvarPrefs, pode, visaoAtiva, aoMudar, avisar, carregarTudo, atualizarDoServidor, atualizarOferendasAoAbrir, atualizarAoAbrir, atualizarUsuariosAoAbrir, registrarVisita, salvarPerfilAgora, mudarVisaoRoot, verComoPessoa, ehRootReal, veErvas, veOferendas, veGuias, veVideos, veGuiasCompras, veAmaci, veTransparencia, veReformas, vePedidos, veDiario, veGaleria, veOraculo, veOraculoAdmin, vePessoas, veFila, temPendencia, ehConsulente } from './estado.js';
+import { estado, prefs, salvarPrefs, pode, visaoAtiva, aoMudar, avisar, carregarTudo, atualizarDoServidor, atualizarOferendasAoAbrir, atualizarAoAbrir, atualizarUsuariosAoAbrir, registrarVisita, salvarPerfilAgora, mudarVisaoRoot, verComoPessoa, ehRootReal, veErvas, veOferendas, veGuias, veVideos, veGuiasCompras, veAmaci, veTransparencia, veReformas, vePedidos, veDiario, veGaleria, veOraculo, veOraculoAdmin, veOraculoWhats, vePessoas, veFila, temPendencia, ehConsulente } from './estado.js';
 import { esc, toast, hoje, mascaraTel, mascaraData, guardarRascunhos, devolverRascunhos, guardarTela, devolverTela } from './util.js';
 import { PIN_NOVO, PIN_NOVO_MSG } from '/shared/permissoes.js';
 import { definirConfig, moduloLigado, siglaOu } from '/shared/config.js';
@@ -37,6 +37,7 @@ const SOB_DEMANDA = {
   gratidao: () => import('./telas/gratidao.js'),
   oraculo: () => import('./telas/oraculo.js'),
   oraculoAdm: () => import('./telas/oraculoAdmin.js'),
+  oraculoWa: () => import('./telas/oraculoWhats.js'),
   transparencia: () => import('./telas/transparencia.js'),
   reformas: () => import('./telas/reformas.js'),
   perfil: () => import('./telas/perfil.js'),
@@ -120,7 +121,7 @@ let arrastoAnamnese = null;
 const GRUPOS_ABAS = [
   { topo: 'agenda', subs: [['agenda', 'Gira'], ['fila', 'Fila'], ['ervas', 'Ervas'], ['hist', 'Histórico']] },
   { topo: 'guias', subs: [['guias', 'Compras'], ['pedidos', 'Pedidos'], ['asaas', 'ASAAS']] },
-  { topo: 'oraculo', subs: [['oraculo', 'Oráculo'], ['oraculoAdm', 'Admin']] },
+  { topo: 'oraculo', subs: [['oraculo', 'Oráculo'], ['oraculoAdm', 'Admin'], ['oraculoWa', 'WhatsApp']] },
   { topo: 'diario', subs: [['diario', 'Diário'], ['gratidao', 'Gratidão 21 dias']] },
 ];
 const grupoDa = (tab) => GRUPOS_ABAS.find((g) => g.subs.some(([k]) => k === tab));
@@ -186,7 +187,7 @@ function render() {
   const visao = visaoAtiva();
   // Abas que o perfil pode ver.
   let VE = { usuarios: pode('usuarios:gerenciar'), asaas: pode('asaas:ver'), financeiro: pode('asaas:ver'), pedidos: vePedidos(), transparencia: veTransparencia(), reformas: veReformas(), ervas: veErvas(), oferendas: veOferendas(), guias: veGuias(), amaci: veAmaci(),
-    hist: pode('historico:ver'), perfil: pode('perfil:ver') || vePessoas(), curimba: pode('curimba:ver'), videos: veVideos(), fotos: FOTOS_ATIVA && pode('fotos:ver'), diario: veDiario(), fila: veFila(), oraculo: veOraculo(), oraculoAdm: veOraculoAdmin(), gira: true, agenda: true };
+    hist: pode('historico:ver'), perfil: pode('perfil:ver') || vePessoas(), curimba: pode('curimba:ver'), videos: veVideos(), fotos: FOTOS_ATIVA && pode('fotos:ver'), diario: veDiario(), fila: veFila(), oraculo: veOraculo(), oraculoAdm: veOraculoAdmin(), oraculoWa: veOraculoWhats(), gira: true, agenda: true };
   if (visao === 'alunos') VE = { usuarios: false, asaas: false, financeiro: false, pedidos: false, transparencia: false, reformas: veReformas(), ervas: false, oferendas: veOferendas(), guias: veGuias(), amaci: veAmaci(), hist: false, perfil: true, curimba: false, videos: veVideos(), fotos: false, diario: veDiario(), oraculo: veOraculo(), gira: true, agenda: false };
   // Consulente: a Geral e as abas que o root marcou no perfil Consulentes (Perfil, Compras, Amaci, Vídeos).
   if (visao === 'alunos' && ehConsulente()) Object.assign(VE, { oferendas: false, perfil: pode('perfil:ver'), guias: veGuias(), amaci: veAmaci(), videos: veVideos() });
@@ -332,6 +333,7 @@ quandoSessaoExpirar(() => {
   estado.reformas = null;
   estado.diario = null;
   estado.oraculo = null;
+  estado.oraculoWhats = null;
   estado.ebook = null;
   estado.ebookAdmin = null;
   estado.perfil = null;
@@ -379,6 +381,8 @@ tabs.addEventListener('click', (e) => {
   if (b.dataset.tab === 'oraculo') { atualizarAoAbrir('oraculo', '/oferendas?lista=oraculo'); TELAS.oraculo?.limpar(); }
   // Oráculo → Admin: mesmos dados; volta à semana (o dia aberto fecha).
   if (b.dataset.tab === 'oraculoAdm') { atualizarAoAbrir('oraculo', '/oferendas?lista=oraculo'); TELAS.oraculoAdm?.limpar(); }
+  // Oráculo → WhatsApp: a situação das mensagens muda sozinha (entregue, lida).
+  if (b.dataset.tab === 'oraculoWa') atualizarAoAbrir('oraculoWhats', '/usuarios?lista=whatsapp&origem=oraculo');
   // Transparência: volta ao mês atual (o guardado só serve se já for o do mês atual).
   if (b.dataset.tab === 'transparencia') {
     if (estado.transparencia?.mes === hoje().slice(0, 7)) atualizarAoAbrir('transparencia', '/giras?lista=transparencia');
@@ -413,7 +417,7 @@ async function cliqueConta(e) {
     sair();
     definirVerComo('');
     Object.assign(estado, { verComo: '', meRoot: null, vcLista: { pessoas: [], alunos: [], consulentes: [] } });
-    Object.assign(estado, { me: null, pessoas: [], giras: {}, oferendas: null, infoPessoa: null, pfUi: { abertos: {}, infoBuscaVisivel: false, infoBusca: '' }, recadoTxt: null, tituloTxt: null, usuarios: null, ervas: null, guias: null, amaci: null, asaas: null, transparencia: null, reformas: null, diario: null, oraculo: null, ebook: null, ebookAdmin: null, iemanja: null, ervasPara: null, ervasCompra: null, perfil: null, alunos: null, curimba: null, minhaCurimba: null, curUi: null, videos: null, vidUi: null, fotos: null, fotUi: null, fotosPessoa: {}, visaoRoot: 'root', perfisCfg: null, senhas: null, pronto: false, img: null, evsCal: false, evsLink: null, cvGeral: null, galeria: null });
+    Object.assign(estado, { me: null, pessoas: [], giras: {}, oferendas: null, infoPessoa: null, pfUi: { abertos: {}, infoBuscaVisivel: false, infoBusca: '' }, recadoTxt: null, tituloTxt: null, usuarios: null, ervas: null, guias: null, amaci: null, asaas: null, transparencia: null, reformas: null, diario: null, oraculo: null, oraculoWhats: null, ebook: null, ebookAdmin: null, iemanja: null, ervasPara: null, ervasCompra: null, perfil: null, alunos: null, curimba: null, minhaCurimba: null, curUi: null, videos: null, vidUi: null, fotos: null, fotUi: null, fotosPessoa: {}, visaoRoot: 'root', perfisCfg: null, senhas: null, pronto: false, img: null, evsCal: false, evsLink: null, cvGeral: null, galeria: null });
     erroLogin = '';
     render();
   } else if (b.dataset.conta === 'senha') {
@@ -773,6 +777,8 @@ main.addEventListener('submit', async (e) => {
     await (await telaDe('usuarios')).salvarIdentidade(e.target);
   } else if (id === 'f-whatsapp') {
     await (await telaDe('usuarios')).salvarWhatsapp(e.target);
+  } else if (id === 'f-oraculo-wa') {
+    await (await telaDe('oraculoWa')).enviar(e.target);
   } else if (id === 'f-regras') {
     await (await telaDe('usuarios')).salvarRegras(e.target);
   } else if (id === 'f-entidade-alias') {

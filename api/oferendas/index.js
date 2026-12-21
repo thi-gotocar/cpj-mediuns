@@ -41,6 +41,7 @@ import { respostaEbook, respostaEbookAdmin, acaoEbook } from '../_lib/ebook.js';
 import { galeria } from '../_lib/galeria.js';
 import { amaciVou } from '../_lib/amaciVou.js';
 import { avisarAmaciPago } from '../_lib/amaciExtra.js';
+import { cronOraculo } from '../_lib/oraculoWhats.js';
 import { webhookMeta } from '../_lib/whatsapp.js';
 import { avisoDoWebhook, cronLembretes } from '../_lib/avisosCobranca.js';
 
@@ -134,6 +135,7 @@ export default rota({
   GET: async (req, res) => {
     if (req.query.webhook === 'meta') return webhookMeta(req, res);
     if (req.query.cron === 'lembretes') return cronLembretes(req);
+    if (req.query.cron === 'oraculo') return cronOraculo(req);
     if (req.query.lista === 'iemanja') return respostaIemanja(await exigir(req));
     if (req.query.lista === 'guias') return respostaGuias(await exigir(req));
     // Doação pelo bloco da fila na Geral: qualquer pessoa logada (sem senha e sem a aba Compras).

@@ -14,11 +14,11 @@ const EVENTOS_WA = [['criada', 'Cobrança criada'], ['lembrete', 'Lembrete antes
 
 const STATUS_WA = { pendente: 'Na fila', enviada: 'Enviada', entregue: 'Entregue', lida: 'Lida', falhou: 'Falhou', ignorada: 'Não enviada' };
 
-const ORIGEM_WA = { criada: 'Cobrança criada', lembrete: 'Lembrete', vencida: 'Venceu', paga: 'Pago', teste: 'Teste' };
+const ORIGEM_WA = { criada: 'Cobrança criada', lembrete: 'Lembrete', vencida: 'Venceu', paga: 'Pago', teste: 'Teste', marcada: 'Consulta marcada' };
 
 let carregandoWa = false;
 
-const opcoesNum = (min, max, atual) => Array.from({ length: max - min + 1 }, (_, i) => min + i).map((n) => `<option value="${n}" ${n === atual ? 'selected' : ''}>${n}</option>`).join('');
+export const opcoesNum = (min, max, atual) => Array.from({ length: max - min + 1 }, (_, i) => min + i).map((n) => `<option value="${n}" ${n === atual ? 'selected' : ''}>${n}</option>`).join('');
 
 function quandoWa(iso) {
   const d = new Date(iso);
@@ -85,7 +85,7 @@ export function cardWhatsapp() {
   return h + '</div>';
 }
 
-function painelWhatsapp(p) {
+export function painelWhatsapp(p) {
   if (!p) return '';
   const cont = Object.entries(p.contagem || {}).map(([s, n]) => `${STATUS_WA[s] || s}: ${n}`).join(' · ');
   let h = `<h4 class="wa-tit">Últimas mensagens</h4>

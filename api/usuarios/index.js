@@ -98,7 +98,7 @@ async function acaoPerfil(b) {
 
 export default rota({
   GET: async (req) => {
-    if (req.query.lista === 'whatsapp') return respostaWhatsapp(casaDe(await exigir(req, 'usuarios:gerenciar')));
+    if (req.query.lista === 'whatsapp') return respostaWhatsapp(casaDe(await exigir(req, 'usuarios:gerenciar')), req.query.origem);
     if (req.query.lista === 'tudo') {
       const [, usuarios, perfis, senhas] = await exigirComLeitura(req, 'usuarios:gerenciar', () => [
         { funcao: 'usuarios_listar' }, { funcao: 'perfis_config' }, { funcao: 'senhas_listar' },

@@ -185,6 +185,20 @@ export async function carregarWhatsapp() {
   avisar();
 }
 
+// Sub-aba WhatsApp do Oráculo: a mesma conta, com as mensagens só do Oráculo no painel (estado.oraculoWhats).
+export async function carregarOraculoWhats() {
+  try { estado.oraculoWhats = await api('GET', '/usuarios?lista=whatsapp&origem=oraculo'); } catch (e) { toast(e.message); estado.oraculoWhats = { erro: e.message }; }
+  avisar();
+}
+export async function acaoOraculoWhats(op, dados = {}) {
+  try {
+    const r = await api('POST', '/usuarios', { acao: 'whatsapp', origem: 'oraculo', op, ...dados });
+    estado.oraculoWhats = r;
+    estado.whatsapp = undefined;   // o bloco do Admin root busca de novo
+    return r;
+  } catch (e) { toast(e.message); return null; } finally { avisar(); }
+}
+
 // op 'salvar' | 'teste' | 'reenviar'. A resposta é o bloco inteiro (com { teste } ou { reenviadas }). Erro: null.
 export async function acaoWhatsapp(op, dados = {}) {
   try {
