@@ -109,7 +109,8 @@ caso(73, 'pedidos de guias: aba escondida até publicar; grupos, itens, pedir ba
 caso(86, 'Compras: item de doação é cobrado na conta B; venda e doação no mesmo pedido viram duas cobranças', async () => {
   const fetchReal = globalThis.fetch;
   const BASES = { A: 'http://asaasa.doacao/v3', B: 'http://asaasb.doacao/v3' };
-  const falso = { pedidos: [], n: 0, valores: {} };
+  // Pendente até entrar em pagos: abrir as Compras pergunta ao ASAAS pelos links em aberto.
+  const falso = { pedidos: [], n: 0, valores: {}, pagos: new Set() };
   globalThis.fetch = async (url, op = {}) => {
     const u = String(url);
     const conta = Object.keys(BASES).find((k) => u.startsWith(BASES[k]));
@@ -126,7 +127,7 @@ caso(86, 'Compras: item de doação é cobrado na conta B; venda e doação no m
       return json(200, { id, value: b.value, dueDate: b.dueDate, invoiceUrl: 'https://sandbox.asaas.com/i/' + id, externalReference: b.externalReference });
     }
     if (op.method === 'GET' && caminho.endsWith('/pixQrCode')) return json(200, { payload: 'PIX' + conta, encodedImage: 'iVBORw0KGgo=' });
-    if (op.method === 'GET' && caminho.startsWith('/payments/')) return json(200, { id: caminho.split('/')[2], status: 'RECEIVED', value: falso.valores[caminho.split('/')[2]] });
+    if (op.method === 'GET' && caminho.startsWith('/payments/')) return json(200, { id: caminho.split('/')[2], status: falso.pagos.has(caminho.split('/')[2]) ? 'RECEIVED' : 'PENDING', value: falso.valores[caminho.split('/')[2]] });
     if (op.method === 'GET' && caminho.startsWith('/payments?externalReference=')) return json(200, { data: [] });
     return json(404, {});
   };
@@ -165,6 +166,7 @@ caso(86, 'Compras: item de doação é cobrado na conta B; venda e doação no m
     // Webhook da conta B: token próprio; confere na conta B e marca a doação como paga.
     assert.equal(await hookB('token-a', { id: 'evt_b0', event: 'PAYMENT_CREATED' }), 401);
     const idB = Object.keys(falso.valores).find((k) => k.startsWith('pay_B_'));
+    falso.pagos.add(idB);
     assert.equal(await hookB('token-b', { id: 'evt_b1', event: 'PAYMENT_RECEIVED', payment: { id: idB } }), 200);
     const linhas = (await api('GET', '/api/oferendas?lista=guias', ADMIN)).json.pedidos.flatMap((pe) => pe.linhas).filter((l) => l.grupoId === grupoId);
     assert.equal(linhas.find((l) => l.itemId === doacao.id).pago, true, 'doação paga pelo webhook da conta B');
