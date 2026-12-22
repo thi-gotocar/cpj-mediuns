@@ -22,6 +22,7 @@ import { db } from './db.js';
 import { iguaisSeguro } from './senhas.js';
 import { segredosConfigurado, cifrarSegredos, decifrarSegredos } from './segredos.js';
 import { PREFIXO, varAsaas } from './asaasEnv.js';
+import { pedidoTeste, pedidoDaRef } from './whatsappPix.js';
 import { definirConfig } from '../../shared/config.js';
 import { somarDias, agoraBR } from '../../shared/oraculo.js';
 import { AVISOS_ORACULO, normalizarOraculoWhats, variaveisConsulta } from '../../shared/oraculoWhats.js';
@@ -57,6 +58,7 @@ export function normalizarConfig(c = {}) {
       variaveis: inteiro(e.variaveis, 0, MAX_VARIAVEIS, MAX_VARIAVEIS),
       contas: CONTAS.filter((x) => Array.isArray(e.contas) && e.contas.includes(x)),
       imagem: e.imagem === true,   // o modelo na Meta tem imagem no topo: todo envio leva a imagemUrl
+      pix: e.pix === true,         // o modelo na Meta tem o botão Pix (order details): todo envio leva o pedido
     };
   }
   return {
@@ -139,11 +141,15 @@ export const imagemDoAviso = (cfg, e) => (e?.imagem ? cfg.imagemUrl : '');
 // No reenvio só se sabe o nome do modelo: a imagem é a do aviso que o usa hoje.
 export const imagemDoModelo = (cfg, modelo) => imagemDoAviso(cfg, Object.values(cfg.eventos).find((e) => e.imagem && e.modelo === modelo));
 
-export function corpoModelo({ telefone, modelo, idioma, params, imagem }) {
+// Idem para o botão Pix (whatsappPix.js).
+export const pixDoModelo = (cfg, modelo) => Object.values(cfg.eventos).some((e) => e.pix && e.modelo === modelo);
+
+export function corpoModelo({ telefone, modelo, idioma, params, imagem, pedido }) {
   const template = { name: modelo, language: { code: idioma } };
   const partes = [];
   if (imagem) partes.push({ type: 'header', parameters: [{ type: 'image', image: { link: imagem } }] });
   if (params?.length) partes.push({ type: 'body', parameters: params.map((x) => ({ type: 'text', text: textoVariavel(x) })) });
+  if (pedido) partes.push({ type: 'button', sub_type: 'order_details', index: 0, parameters: [{ type: 'action', action: { order_details: pedido } }] });
   if (partes.length) template.components = partes;
   return { messaging_product: 'whatsapp', recipient_type: 'individual', to: telefone, type: 'template', template };
 }
@@ -178,6 +184,7 @@ async function chamarMeta(cfg, seg, dados, ms = 5000) {
 
 // Manda um aviso. Quem chama não precisa saber de fila, bloqueio nem celular:
 //   { casa?, ref, origem, evento, modelo, idioma, params: [...] ('{{nome}}' vira o primeiro nome), imagem? (link do topo),
+//     pedido? (função que devolve o pedido do botão Pix; só roda se o aviso for mesmo sair),
 //     e quem recebe: chave ('p:'/'a:'), referencia (do cliente no ASAAS), cpfHash, nome e telefoneReserva (sem cadastro) }
 // ref é única por casa: o mesmo aviso não sai duas vezes. Integração desligada: não grava nada.
 // → { id, status, ok?, erro? } | { repetido } | { desligado }. Erro da Meta não lança (fica 'falhou' para o reenvio).
@@ -187,11 +194,11 @@ export async function notificar(p) {
   if (!integ.config.ativo) return { desligado: true };
   return enviarNotificacao(casa, integ, p);
 }
-async function enviarNotificacao(casa, integ, p) {
+async function enviarNotificacao(casa, integ, { pedido, ...p }) {
   const n = await db.rpc('notificacao_criar', { ...p, casa });
   if (n.repetido || n.status !== 'pendente') return n;
   let r;
-  try { r = await chamarMeta(integ.config, segredosDe(casa, integ), corpoModelo({ telefone: n.telefone, modelo: p.modelo, idioma: p.idioma, params: n.params, imagem: p.imagem })); }
+  try { r = await chamarMeta(integ.config, segredosDe(casa, integ), corpoModelo({ telefone: n.telefone, modelo: p.modelo, idioma: p.idioma, params: n.params, imagem: p.imagem, pedido: await pedido?.() })); }
   catch (e) { r = { ok: false, erro: e.message }; }
   await db.rpc('notificacao_resultado', { id: n.id, ...r });
   return { ...n, ...r, status: r.ok ? 'enviada' : 'falhou' };
@@ -206,7 +213,10 @@ export async function reenviarFalhas(casa, ate = Date.now() + 8000, origem = nul
   for (let i = 0; i < fila.length && Date.now() < ate; i += 5) {
     await Promise.all(fila.slice(i, i + 5).map(async (x) => {
       let r;
-      try { r = await chamarMeta(integ.config, segredosDe(casa, integ), corpoModelo({ ...x, imagem: imagemDoModelo(integ.config, x.modelo) })); } catch (e) { r = { ok: false, erro: e.message }; }
+      try {
+        const pedido = pixDoModelo(integ.config, x.modelo) ? await pedidoDaRef(x.ref) : null;
+        r = await chamarMeta(integ.config, segredosDe(casa, integ), corpoModelo({ ...x, imagem: imagemDoModelo(integ.config, x.modelo), pedido }));
+      } catch (e) { r = { ok: false, erro: e.message }; }
       await db.rpc('notificacao_resultado', { id: x.id, ...r });
       if (r.ok) n++;
     }));
@@ -368,7 +378,7 @@ export async function acaoWhatsapp(casa, b) {
     const exemplo = ['{{nome}}', 'R$ 5,00', somarDias(agoraBR().data, 1).split('-').reverse().join('/'), 'Mensagem de teste, não é uma cobrança', 'https://www.asaas.com'];
     const r = await enviarNotificacao(casa, integ, {
       ref: 'teste:' + Date.now() + ':' + randomBytes(4).toString('hex'), origem: 'teste', evento: 'teste', modelo: e.modelo, idioma: e.idioma,
-      params: exemplo.slice(0, e.variaveis), imagem: imagemDoAviso(integ.config, e), nome: 'Teste', telefoneReserva: telefone,
+      params: exemplo.slice(0, e.variaveis), imagem: imagemDoAviso(integ.config, e), pedido: e.pix ? pedidoTeste : null, nome: 'Teste', telefoneReserva: telefone,
     });
     return { teste: { ok: !!r.ok, erro: r.erro || '' }, ...(await respostaWhatsapp(casa)) };
   }

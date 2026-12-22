@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 244;  // v244: turma de origem do ex-aluno e autorização por pessoa para repor amaci sem custo
+export const VERSAO = 245;  // v245: reenvio dos avisos do WhatsApp com a referência da cobrança (botão Pix)

@@ -271,6 +271,17 @@ caso(130, 'v242: Oráculo — aviso da consulta marcada e lembrete pelo WhatsApp
     r = await api('GET', '/api/usuarios?lista=whatsapp&origem=oraculo', ADMIN);
     assert.equal(r.json.painel.ultimas.length, 5);
     assert.equal((await api('GET', '/api/usuarios?lista=whatsapp', ADMIN)).json.painel.ultimas.length, 6);
+
+    // Aviso de cobrança com o botão Pix: o teste leva o pedido; sem marcar, não leva.
+    const eventos = { lembrete: { modelo: 'pagamento_a_vencer', variaveis: 2, contas: ['B'], pix: true }, paga: { modelo: 'pago', variaveis: 1 } };
+    r = await wa(ADMIN, { op: 'salvar', config: { phoneNumberId: '123', versao: 'v22.0', eventos } });
+    assert.deepEqual([r.json.config.eventos.lembrete.pix, r.json.config.eventos.paga.pix], [true, false]);
+    const antesPix = enviadas.length;
+    for (const aviso of ['lembrete', 'paga']) assert.equal((await wa(ADMIN, { op: 'avisoTeste', telefone: '11955554444', aviso })).json.teste.ok, true);
+    const [comPix, semPix] = enviadas.slice(antesPix).map((m) => m.template.components);
+    assert.deepEqual(comPix.map((x) => x.sub_type || x.type), ['body', 'order_details']);
+    assert.equal(comPix[1].parameters[0].action.order_details.total_amount.value, 500);
+    assert.deepEqual(semPix.map((x) => x.type), ['body']);
   } finally {
     globalThis.fetch = fetchReal;
     await wa(ADMIN, { op: 'ativar', ativo: false });

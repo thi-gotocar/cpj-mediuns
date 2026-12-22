@@ -592,14 +592,6 @@ export default [
    end;
    $$`],
   // ================================================== v242: avisos do Oráculo pelo WhatsApp
-  // Falhas para tentar de novo: até 3 tentativas, só das últimas 48 h (aviso velho não serve mais). origem: só as dela.
-  [990, `create or replace function notificacoes_reenviar(p jsonb)
-   returns jsonb language sql stable as $$
-     select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'telefone', n.telefone, 'modelo', n.modelo, 'idioma', n.idioma, 'params', n.params)), '[]'::jsonb)
-       from (select * from notificacoes where casa = p ->> 'casa' and status = 'falhou' and tentativas < 3
-               and (p ->> 'origem' is null or origem = p ->> 'origem')
-               and telefone <> '' and criado_em > now() - interval '48 hours' order by criado_em limit coalesce((p ->> 'limite')::int, 30)) n
-   $$`],
   // Bloco do Admin root (todas) e sub-aba WhatsApp do Oráculo (origem): as últimas 50 e quantas de cada situação em 30 dias.
   [991, `create or replace function notificacoes_painel(p jsonb)
    returns jsonb language sql stable as $$
@@ -613,5 +605,14 @@ export default [
                     where casa = p ->> 'casa' and (p ->> 'origem' is null or origem = p ->> 'origem')
                       and criado_em > now() - interval '30 days' group by status) s), '{}'::jsonb),
        'bloqueados', (select count(*) from notificacoes_bloqueio where casa = p ->> 'casa'))
+   $$`],
+  // ================================================== v245: botão Pix nos avisos de cobrança
+  // Falhas para tentar de novo: até 3 tentativas, só das últimas 48 h (aviso velho não serve mais). origem: só as dela. ref: a cobrança do botão Pix.
+  [1013, `create or replace function notificacoes_reenviar(p jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'ref', n.ref, 'telefone', n.telefone, 'modelo', n.modelo, 'idioma', n.idioma, 'params', n.params)), '[]'::jsonb)
+       from (select * from notificacoes where casa = p ->> 'casa' and status = 'falhou' and tentativas < 3
+               and (p ->> 'origem' is null or origem = p ->> 'origem')
+               and telefone <> '' and criado_em > now() - interval '48 hours' order by criado_em limit coalesce((p ->> 'limite')::int, 30)) n
    $$`],
 ];

@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { telefoneMeta, corpoModelo, imagemDoAviso, imagemDoModelo, normalizarConfig, assinaturaValida, casaValida, urlMensagens, validarOraculoWhats } from '../api/_lib/whatsapp.js';
+import { telefoneMeta, corpoModelo, imagemDoAviso, imagemDoModelo, pixDoModelo, normalizarConfig, assinaturaValida, casaValida, urlMensagens, validarOraculoWhats } from '../api/_lib/whatsapp.js';
+import { campoPix, pedidoPix, pedidoTeste, pedidoDaCobranca, pedidoDaRef } from '../api/_lib/whatsappPix.js';
 import { variaveisCobranca, somarDias } from '../api/_lib/avisosCobranca.js';
 import { definirConfig } from '../shared/config.js';
 import { variaveisConsulta, textoModelo } from '../shared/oraculoWhats.js';
@@ -34,6 +35,49 @@ test('modelo com imagem no topo: a imagem vai antes do texto, só no aviso marca
   const c = corpoModelo({ telefone: '1', modelo: 'cobranca', idioma: 'pt_BR', params: ['Ana'], imagem: cfg.imagemUrl }).template.components;
   assert.deepEqual(c.map((x) => x.type), ['header', 'body']);
   assert.deepEqual(c[0].parameters, [{ type: 'image', image: { link: 'https://x.com/i.png' } }]);
+});
+
+test('modelo com botão Pix: leva o pedido no botão, só no aviso marcado', () => {
+  const cfg = normalizarConfig({ eventos: { lembrete: { modelo: 'pagamento_a_vencer', pix: true }, paga: { modelo: 'pago' } } });
+  assert.deepEqual([pixDoModelo(cfg, 'pagamento_a_vencer'), pixDoModelo(cfg, 'pago'), pixDoModelo(cfg, 'hello_world')], [true, false, false]);
+  const pedido = pedidoTeste();
+  const c = corpoModelo({ telefone: '1', modelo: 'pagamento_a_vencer', idioma: 'pt_BR', params: ['Ana'], pedido }).template.components;
+  assert.deepEqual(c[1], { type: 'button', sub_type: 'order_details', index: 0, parameters: [{ type: 'action', action: { order_details: pedido } }] });
+  const pix = pedido.payment_settings[0].pix_dynamic_code;
+  assert.deepEqual([pix.merchant_name, pix.key_type, campoPix(pix.code, '54')], ['TESTE NAO PAGAR', 'EVP', '5.00']);
+  assert.match(pix.code, /6304[0-9A-F]{4}$/);
+});
+
+test('pedido do botão Pix: regras da Meta (centavos, soma, referência única e limites)', () => {
+  const dados = { id: 'pay_123', valor: 120.55, descricao: 'x'.repeat(90), link: 'https://a.com/i' };
+  const p = pedidoPix(dados);
+  assert.equal(p.total_amount.value, 12055);
+  assert.equal(p.order.subtotal.value + p.order.tax.value, p.total_amount.value);
+  assert.equal(p.order.items[0].name.length, 60);
+  assert.match(p.reference_id, /^[A-Za-z0-9_.-]{1,60}$/);
+  assert.notEqual(p.reference_id, pedidoPix(dados).reference_id);
+  assert.deepEqual(p.payment_settings, [{ type: 'payment_link', payment_link: { uri: 'https://a.com/i' } }]);
+});
+
+test('pedido da cobrança: código e chave do ASAAS; sem o código, o link da fatura; o reenvio busca a cobrança', async () => {
+  const antes = globalThis.fetch;
+  let semPix = false;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('/pix/addressKeys')) return Response.json({ data: [{ key: '52998224725', type: 'CPF', status: 'ACTIVE' }, { key: 'casa@x.com', type: 'EMAIL', status: 'ACTIVE' }] });
+    if (u.endsWith('/pixQrCode')) return semPix ? Response.json({ errors: [{ description: 'x' }] }, { status: 400 }) : Response.json({ payload: '5904CASA' });
+    if (u.endsWith('/payments/pay_9')) return Response.json({ id: 'pay_9', value: 7, description: 'Mensalidade', invoiceUrl: 'https://a.com/9' });
+    throw new Error('inesperado ' + u);
+  };
+  try {
+    const pg = { id: 'pay_1', value: 10, invoiceUrl: 'https://a.com/1' };
+    assert.deepEqual((await pedidoDaCobranca('B', pg)).payment_settings[0].pix_dynamic_code, { code: '5904CASA', merchant_name: 'CASA', key: 'casa@x.com', key_type: 'EMAIL' });
+    assert.equal((await pedidoDaRef('asaas:B:pay_9:criada')).total_amount.value, 700);
+    assert.match((await pedidoDaRef('teste:1:a')).reference_id, /^teste-/);
+    semPix = true;
+    assert.equal((await pedidoDaCobranca('B', pg)).payment_settings[0].payment_link.uri, 'https://a.com/1');
+    await assert.rejects(pedidoDaCobranca('B', { id: 'pay_1', value: 10 }), /Sem código Pix/);
+  } finally { globalThis.fetch = antes; }
 });
 
 test('configuração: padrão do que falta, contas só A e B', () => {

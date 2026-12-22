@@ -77,6 +77,7 @@ export function cardWhatsapp() {
             <label class="field">Variáveis<select name="ev-${k}-variaveis">${opcoesNum(0, 5, e.variaveis)}</select></label></div>
           <div class="wa-ev-l">${conta(k, 'Compras (e Oráculo, PDFs, Amaci extra)', e, 'A')}${conta(k, 'Mensalidade (e doações)', e, 'B')}</div>
           <label class="check small"><input type="checkbox" name="ev-${k}-imagem" ${e.imagem ? 'checked' : ''}> Imagem no topo (marque se o modelo na Meta tem imagem)</label>
+          <label class="check small"><input type="checkbox" name="ev-${k}-pix" ${e.pix ? 'checked' : ''}> Botão Pix (marque se o modelo na Meta tem o botão de copiar o código Pix)</label>
           ${k === 'lembrete' ? `<label class="field">Quantos dias antes do vencimento<select name="lembreteDias">${opcoesNum(1, 10, c.lembreteDias)}</select>
             <small class="muted">Precisa do agendamento diário da Vercel, que ainda não está ligado: por enquanto o lembrete não sai.</small></label>` : ''}
         </fieldset>`;
@@ -114,7 +115,7 @@ export async function salvarWhatsapp(form) {
   const eventos = Object.fromEntries(EVENTOS_WA.map(([k]) => [k, {
     modelo: el[`ev-${k}-modelo`].value.trim(), idioma: el[`ev-${k}-idioma`].value.trim(),
     variaveis: Number(el[`ev-${k}-variaveis`].value), contas: ['A', 'B'].filter((x) => el[`ev-${k}-${x}`].checked),
-    imagem: el[`ev-${k}-imagem`].checked,
+    imagem: el[`ev-${k}-imagem`].checked, pix: el[`ev-${k}-pix`].checked,
   }]));
   const config = {
     phoneNumberId: el.phoneNumberId.value, wabaId: el.wabaId.value, versao: el.versao.value.trim(),
