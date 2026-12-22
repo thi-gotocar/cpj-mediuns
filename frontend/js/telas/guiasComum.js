@@ -33,6 +33,7 @@ export const ui = {
   item: null,               // formulário de item: { grupoId, id?, descricao, quantidade, valor, visivel, cpj, doacao, geral, foto?: b64 | null }
   carPos: {},               // grupo → rolagem do carrossel (o redesenho recria a tela e voltaria ao primeiro item)
   pagar: null,              // janela de pagamento: { ids das cobranças, novo: aberta logo depois de pedir }
+  pixDireto: null,          // janela de Pix direto (sem ASAAS): { descricao, valor, chave, favorecido, novo }
   doa: {},                  // valor digitado por item de doação (antes de Doar)
   pedir: null,              // janela de confirmação: { itemId, quantidade (sempre 1; doação: valor) }
   zoom: null,               // id do item com a foto aberta em tela cheia

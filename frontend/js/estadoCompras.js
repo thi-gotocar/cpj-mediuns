@@ -147,6 +147,15 @@ export async function mudarAndamento(id, andamento) {
   } catch (e) { toast(e.message); avisar(); return false; }
 }
 
+export async function marcarPagoPedido(id, pago) {
+  try {
+    estado.pedidos = await api('POST', '/oferendas', { acao: 'guias', op: 'marcarPago', id, pago, volta: 'pedidos' });
+    estado.guias = null;
+    avisar();
+    return true;
+  } catch (e) { toast(e.message); avisar(); return false; }
+}
+
 export async function acaoGuias(op, dados = {}) {
   try {
     estado.guias = await api('POST', '/oferendas', { acao: 'guias', op, ...dados });

@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 246;  // v246: Convite para o grupo guarda a lista de quem pagou
+export const VERSAO = 247;  // v247: Compras — item com Pix direto (sem ASAAS)

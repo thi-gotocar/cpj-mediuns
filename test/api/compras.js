@@ -410,3 +410,43 @@ caso(123, 'PDFs (v195): root cadastra o PDF e envia o arquivo; compra pelo ASAAS
     sql(`update ebook_produtos set popup = false, visivel = false`);
   }
 });
+
+caso(134, 'Compras: item com Pix direto (sem ASAAS) não gera link nem exige CPF, e admin dá baixa manual', async () => {
+  const gu = (tok, b) => api('POST', '/api/oferendas', tok, { acao: 'guias', ...b });
+  const env = Object.fromEntries(['ASAAS_COMPRAS_API_KEY', 'ASAAS_COMPRAS_WEBHOOK_TOKEN', 'ASAAS_COMPRAS_API_URL'].map((k) => [k, process.env[k]]));
+  let grupoId;
+  try {
+    Object.assign(process.env, { ASAAS_COMPRAS_API_KEY: 'chave-a', ASAAS_COMPRAS_WEBHOOK_TOKEN: 'token-a', ASAAS_COMPRAS_API_URL: 'https://asaas.invalido' });
+    await api('POST', '/api/oferendas', ADMIN, { acao: 'asaas', op: 'ativar', ativo: true });
+    let G = (await gu(ADMIN, { op: 'grupo', descricao: 'Pix Direto Teste' })).json;
+    grupoId = G.grupos.find((x) => x.descricao === 'Pix Direto Teste').id;
+    assert.equal((await gu(ADMIN, { op: 'item', grupoId, descricao: 'Sem chave', quantidade: 3, valor: '15', pixDireto: true })).status, 400, 'exige chave Pix');
+    G = (await gu(ADMIN, { op: 'item', grupoId, descricao: 'Camiseta', quantidade: 3, valor: '45,50', pixDireto: true, pixChave: 'pix@casa.org.br', pixFavorecido: 'Casa do Pai Joao' })).json;
+    const item = G.grupos.find((x) => x.id === grupoId).itens.find((i) => i.descricao === 'Camiseta');
+    assert.equal(item.pixDireto, true);
+    assert.equal(item.pixChave, 'pix@casa.org.br');
+    assert.equal(item.pixFavorecido, 'Casa do Pai Joao');
+    await gu(ADMIN, { op: 'publicar', publicada: true });
+    // Com ASAAS ligado e sem CPF, pedir item Pix direto funciona e não cria cobrança ASAAS.
+    const ped = await gu(USER, { op: 'pedir', itemId: item.id, quantidade: 2 });
+    assert.equal(ped.status, 200);
+    const linha = ped.json.meus.find((l) => l.descricao.includes('Camiseta'));
+    assert.ok(linha);
+    assert.equal(linha.pixDireto, true);
+    assert.equal(linha.pixChave, 'pix@casa.org.br');
+    assert.equal(linha.pixFavorecido, 'Casa do Pai Joao');
+    assert.equal(linha.pago, false);
+    assert.equal(linha.pix, null);
+    assert.equal((await gu(USER, { op: 'marcarPago', id: linha.id, pago: true })).status, 403, 'só admin marca pago');
+    const mp = await gu(ADMIN, { op: 'marcarPago', id: linha.id, pago: true, volta: 'pedidos' });
+    assert.equal(mp.status, 200);
+    assert.equal(mp.json.pedidos.find((l) => l.id === linha.id)?.pago, true, 'admin marcou como pago');
+    const des = await gu(ADMIN, { op: 'marcarPago', id: linha.id, pago: false });
+    assert.equal(des.status, 200);
+    assert.equal(des.json.pedidos.flatMap((p) => p.linhas).find((l) => l.id === linha.id)?.pago, false, 'admin desmarcou pago');
+  } finally {
+    for (const [k, v] of Object.entries(env)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    await api('POST', '/api/oferendas', ADMIN, { acao: 'asaas', op: 'ativar', ativo: false });
+    if (grupoId) await gu(ADMIN, { op: 'excluirGrupo', id: grupoId });
+  }
+});

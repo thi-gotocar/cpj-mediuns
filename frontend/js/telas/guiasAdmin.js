@@ -16,11 +16,13 @@ function formItem(I) {
   const salvo = I.id ? acharItem(I.id) : null;
   const fonte = I.foto !== undefined ? (I.foto ? { foto: I.foto } : null) : (salvo?.fotoV ? salvo : null);
   const temFoto = !!fonte;
+  const tipo = I.doacao ? 'doacao' : I.pixDireto ? 'pix_direto' : 'produto';
   return `<form id="f-guia-item" class="gi-form" autocomplete="off">
     <h3>${I.id ? 'Editar item' : 'Novo item'}</h3>
     <label class="field">Tipo<select data-act="guiaitemtipo">
-      <option value="produto"${I.doacao ? '' : ' selected'}>Produto (com estoque)</option>
-      <option value="doacao"${I.doacao ? ' selected' : ''}>Doação (valor livre · conta Mensalidade)</option>
+      <option value="produto"${tipo === 'produto' ? ' selected' : ''}>Produto (com estoque · ASAAS)</option>
+      <option value="pix_direto"${tipo === 'pix_direto' ? ' selected' : ''}>Produto (Pix direto · sem ASAAS)</option>
+      <option value="doacao"${tipo === 'doacao' ? ' selected' : ''}>Doação (valor livre · conta Mensalidade)</option>
     </select></label>
     <label class="field">Descrição<input type="text" id="gi-desc" data-guia="descricao" maxlength="120" value="${esc(I.descricao)}" required></label>
     <div class="gi-foto-campo">${fotoItem(fonte ? { foto: fonte.foto, id: fonte.id, fotoV: fonte.fotoV } : {}, 'gi-foto')}
@@ -33,6 +35,9 @@ function formItem(I) {
         : `<label class="field">Valor (R$)<input type="text" id="gi-valor" data-guia="valor" inputmode="decimal" placeholder="0,00" value="${esc(I.valor)}" required></label>`}
     </div>
     ${I.doacao ? '<p class="muted" style="margin:0;font-size:.85rem">Doação: quem pede digita o valor; o sugerido aparece no campo. O Pix vai para a conta Mensalidade do ASAAS.</p>' : ''}
+    ${I.pixDireto ? `<label class="field">Chave Pix<input type="text" id="gi-pix-chave" data-guia="pixChave" maxlength="140" placeholder="CPF, CNPJ, e-mail, celular ou chave aleatória" value="${esc(I.pixChave || '')}" required></label>
+      <label class="field">Favorecido (opcional)<input type="text" id="gi-pix-fav" data-guia="pixFavorecido" maxlength="80" placeholder="Nome de quem recebe o Pix" value="${esc(I.pixFavorecido || '')}"></label>
+      <p class="muted" style="margin:0;font-size:.85rem">Pix direto: não gera link no ASAAS nem pede CPF. Ao pedir, o app mostra a chave e o código Pix; o admin confirma o pagamento em Pedidos.</p>` : ''}
     <label class="of-sw"><input type="checkbox" role="switch" data-act="guiaitemvisform" ${I.visivel ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Visível</b></label>
     <label class="of-sw"><input type="checkbox" role="switch" data-act="guiaitemcpjform" ${I.cpj ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>${esc(siglaOu('Só corrente'))}</b> <span class="muted">— produto e preço só para a corrente</span></label>
     <label class="of-sw"><input type="checkbox" role="switch" data-act="guiaitemgeralform" ${I.geral ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Na aba Geral</b> <span class="muted">— também aparece em destaque na aba Geral</span></label>
@@ -45,6 +50,7 @@ function itemAdmin(i) {
   const esgotado = !i.doacao && !i.link && i.quantidade < 1;
   const selos = seloCpj(i)
     + (i.doacao ? ' <span class="badge new" title="Cobrado na conta Mensalidade do ASAAS">Doação</span>' : '')
+    + (i.pixDireto ? ' <span class="badge" title="Pago por Pix direto, sem ASAAS">Pix direto</span>' : '')
     + (i.geral ? ' <span class="badge pleno" title="Também aparece na aba Geral">Na Geral</span>' : '')
     + (esgotado ? ' <span class="badge re">Esgotado</span>' : '');
   const controles = i.link
@@ -124,18 +130,18 @@ export const cliques = {
   guiazoomfechar() { ui.zoom = null; avisar(); },
   guiarenomear(el) { ui.grupoRen = el.dataset.id || null; avisar(); },
   async guiaexcluirgrupo(el) { if (await confirmado('gg:' + el.dataset.id, 'excluirGrupo', { id: el.dataset.id })) { ui.abertos.delete(el.dataset.id); toast('Grupo excluído.'); } },
-  guianovoitem(el) { ui.item = { grupoId: el.dataset.id, descricao: '', quantidade: '', valor: '', visivel: true, cpj: false, doacao: false, geral: false }; avisar(); focarFormItem(); },
+  guianovoitem(el) { ui.item = { grupoId: el.dataset.id, descricao: '', quantidade: '', valor: '', visivel: true, cpj: false, doacao: false, pixDireto: false, pixChave: '', pixFavorecido: '', geral: false }; avisar(); focarFormItem(); },
   guiaeditaritem(el) {
     const i = acharItem(el.dataset.id);
     const g = estado.guias.grupos.find((x) => x.itens.includes(i));
-    if (i && g) { ui.item = { grupoId: g.id, id: i.id, descricao: i.descricao, quantidade: String(i.quantidade), valor: valorCampo(i.valor), visivel: i.visivel, cpj: !!i.cpj, doacao: !!i.doacao, geral: !!i.geral }; avisar(); focarFormItem(); }
+    if (i && g) { ui.item = { grupoId: g.id, id: i.id, descricao: i.descricao, quantidade: String(i.quantidade), valor: valorCampo(i.valor), visivel: i.visivel, cpj: !!i.cpj, doacao: !!i.doacao, pixDireto: !!i.pixDireto, pixChave: i.pixChave || '', pixFavorecido: i.pixFavorecido || '', geral: !!i.geral }; avisar(); focarFormItem(); }
   },
   guiaduplicaritem(el) {
     const i = acharItem(el.dataset.id);
     const g = estado.guias.grupos.find((x) => x.itens.includes(i));
     if (i && g) {
       const base = i.descricao.slice(0, 112);
-      ui.item = { grupoId: g.id, descricao: `${base} (cópia)`, quantidade: String(i.quantidade), valor: valorCampo(i.valor), visivel: i.visivel, cpj: !!i.cpj, doacao: !!i.doacao, geral: !!i.geral };
+      ui.item = { grupoId: g.id, descricao: `${base} (cópia)`, quantidade: String(i.quantidade), valor: valorCampo(i.valor), visivel: i.visivel, cpj: !!i.cpj, doacao: !!i.doacao, pixDireto: !!i.pixDireto, pixChave: i.pixChave || '', pixFavorecido: i.pixFavorecido || '', geral: !!i.geral };
       avisar();
       focarFormItem();
     }
@@ -152,7 +158,7 @@ export const mudancas = {
   guiaitemvisform(t) { if (ui.item) ui.item.visivel = t.checked; },
   guiaitemcpjform(t) { if (ui.item) ui.item.cpj = t.checked; },
   guiaitemgeralform(t) { if (ui.item) ui.item.geral = t.checked; },
-  guiaitemtipo(t) { if (ui.item) { ui.item.doacao = t.value === 'doacao'; avisar(); } },
+  guiaitemtipo(t) { if (ui.item) { ui.item.doacao = t.value === 'doacao'; ui.item.pixDireto = t.value === 'pix_direto'; avisar(); } },
   async guiafoto(t) {
     const arq = t.files && t.files[0];
     t.value = '';

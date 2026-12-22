@@ -3,7 +3,7 @@
 import { estado, avisar } from '../estado.js';
 import { esc, toast } from '../util.js';
 import { mesBR as mesDe } from '/shared/formato.js';
-import { R, dia, plural, ui, rot, porPessoa, totalDe, itensDe, TELA, confirmado } from './guiasComum.js';
+import { R, dia, plural, ui, rot, porPessoa, totalDe, itensDe, TELA, fazer, confirmado } from './guiasComum.js';
 
 // ---------- pedidos por grupo ----------
 // Cada grupo tem o seu pedido. Um pedido pode atender mais de um grupo (o que estava aberto antes dessa mudança):
@@ -63,9 +63,12 @@ function listaPedido(linhas, grupo = '') {
       const x = !podeCancelar ? '' : (estado.confirm === 'gl:' + l.id
         ? `<button class="btn small danger" data-act="guiacancelar" data-id="${l.id}">${rot('cancelar', 'Cancelar?', 'Cancelando…')}</button>`
         : `<button class="btn small link gp-x" data-act="askdel" data-k="gl:${l.id}" aria-label="Cancelar este pedido">✕</button>`);
+      const pg = l.pixDireto
+        ? `<button class="btn small ${l.pago ? '' : 'primary'}" data-act="guiamarcarpago" data-id="${l.id}" data-pago="${l.pago ? '0' : '1'}">${l.pago ? 'Pago ✓' : 'Marcar pago'}</button>`
+        : '';
       return `<div class="gp-row-l"><span class="gp-desc">${l.quantidade}x ${esc(semGrupo(l.descricao))}${p.sit.unica ? '' : ' ' + seloSit(sitLinha(l))}</span>
       <span class="gp-val">${p.linhas.length > 1 ? R(l.valor * l.quantidade) : ''}</span>
-      ${x}</div>`;
+      ${pg}${x}</div>`;
     }).join('')}
   </div>`).join('')}</div>
     <div class="meu-tot"><span>${plural(pessoas.length, 'pessoa', 'pessoas')} · ${plural(itensDe(linhas), 'item', 'itens')}</span><b>${R(totalDe(linhas))}</b></div>`;
@@ -209,4 +212,8 @@ export const cliquesPainel = {
   guiames(el) { const m = el.dataset.m; if (ui.meses.has(m)) ui.meses.delete(m); else ui.meses.add(m); avisar(); },
   async guiaencerrar(el) { if (await confirmado('genc:' + el.dataset.id, 'encerrar', { grupoId: el.dataset.id })) toast('Pedido do grupo encerrado.'); },
   async guianovo(el) { if (await confirmado('gnovo:' + el.dataset.id, 'novo', { grupoId: el.dataset.id })) toast('Novo pedido aberto para o grupo.'); },
+  async guiamarcarpago(el) {
+    const pago = el.dataset.pago === '1';
+    if (await fazer('marcarPago', { id: el.dataset.id, pago })) toast(pago ? 'Marcado como pago.' : 'Pagamento desmarcado.');
+  },
 };

@@ -47,7 +47,7 @@ function paraTela(estado, eu) {
   const num = (v) => Number(v);
   const pedidos = estado.pedidos.map((p) => ({ ...p, linhas: p.linhas.map((l) => ({ ...l, valor: num(l.valor) })) }));
   const meus = pedidos.flatMap((p) => p.linhas.filter((l) => l.chave === chave)
-    .map(({ id, descricao, valor, quantidade, pago, pix, criadoEm }) => ({ id, pedido: p.numero, descricao, valor, quantidade, pago, pix, criadoEm })));
+    .map(({ id, descricao, valor, quantidade, pago, pix, pixDireto, pixChave, pixFavorecido, criadoEm }) => ({ id, pedido: p.numero, descricao, valor, quantidade, pago, pix, pixDireto, pixChave, pixFavorecido, criadoEm })));
   const grupos = estado.grupos.map((g) => ({ ...g, itens: g.itens.map((i) => ({ ...i, valor: num(i.valor) })) }));
   if (ehAdmin(eu)) return { admin: true, publicada: estado.publicada, grupos, pedidos, meus };
   return {
@@ -207,11 +207,10 @@ export async function acaoGuias(eu, b) {
     const p = { itemId: validarId(b.itemId, 'Item'), quantidade: inteiro(b.quantidade, 'Quantidade', 1, 999), chave: chavePessoa(eu), nome: eu.nome };
     // Item de doação: o valor que a pessoa digitou (com centavos); nos outros itens o banco usa o preço do item.
     if (b.valor !== undefined && b.valor !== null && b.valor !== '') p.valor = valor(b.valor);
-    if (!daCorrente(eu)) {
-      const item = (await estadoPara(eu)).grupos.flatMap((g) => g.itens).find((i) => i.id === p.itemId);
-      if (item?.cpj) throw new HttpError(400, 'Este item não está disponível.');
-    }
-    const pix = await pixAntesDePedir(eu, b.cpf);
+    const item = (await estadoPara(eu)).grupos.flatMap((g) => g.itens).find((i) => i.id === p.itemId);
+    if (!daCorrente(eu) && item?.cpj) throw new HttpError(400, 'Este item não está disponível.');
+    // Item com Pix direto (sem ASAAS): não exige CPF nem gera cobrança no ASAAS.
+    const pix = item?.pixDireto ? false : await pixAntesDePedir(eu, b.cpf);
     const feito = await db.rpc('guia_pedir', p);
     // Com o Pix ligado, o pedido já gera o link de pagamento. Se o ASAAS falhar, o pedido fica
     // e a tela mostra "Gerar link de pagamento" para tentar de novo.
@@ -243,6 +242,13 @@ export async function acaoGuias(eu, b) {
   if (b.op === 'andamento') {
     if (!ANDAMENTOS.includes(b.andamento)) throw new HttpError(400, 'Andamento inválido.');
     return telaPedidos(await db.rpc('guia_linha_andamento', { id: validarId(b.id, 'Pedido'), andamento: b.andamento }));
+  }
+  if (b.op === 'marcarPago') {
+    const id = validarId(b.id, 'Pedido');
+    const pago = booleano(b.pago, 'o pedido foi pago');
+    if (b.volta === 'pedidos') return telaPedidos(await db.rpc('guia_linha_pago', { id, pago, volta: 'pedidos' }));
+    const [est, pixAdmin] = await Promise.all([db.rpc('guia_linha_pago', { id, pago }), pixDaPessoa(eu)]);
+    return { ...paraTela(est, eu), ...pixAdmin };
   }
   if (b.op === 'publicar' && !pode(eu, 'usuarios:gerenciar')) throw new HttpError(403, 'Só o admin root liga a aba visível para todos.');
   // O Pix de quem administra não muda com estas ações: vai ao banco junto com a gravação, não depois.
@@ -279,6 +285,15 @@ async function gravarAdmin(b) {
       if ('cpj' in b) p.cpj = booleano(b.cpj, 'o item é só da corrente');
       if ('doacao' in b) p.doacao = booleano(b.doacao, 'o item é doação (conta Mensalidade)');
       if ('geral' in b) p.geral = booleano(b.geral, 'o item aparece na aba Geral');
+      if ('pixDireto' in b) p.pixDireto = booleano(b.pixDireto, 'o item é pago via Pix direto');
+      if (p.pixDireto) {
+        p.doacao = false;
+        p.pixChave = texto(b.pixChave, 'a chave Pix', 140);
+        p.pixFavorecido = String(b.pixFavorecido ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+      } else if ('pixDireto' in b) {
+        p.pixChave = '';
+        p.pixFavorecido = '';
+      }
       estado = await db.rpc('guia_item_salvar', p);
       break;
     }

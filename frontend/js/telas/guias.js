@@ -7,13 +7,13 @@ import { cardCompras as cardPdfs, cardAdmin as cardPdfsAdmin } from './ebook.js'
 import { esc, toast } from '../util.js';
 import { VALORES_DOACAO } from '/shared/fila.js';
 import { R, dia, plural, ui, admin, girando, gruposVisiveis, seloCpj, acharItem, totalDe, itensDe, fotoItem, telaFoto, selo, TELA, dados, carregando, fazer, confirmado, valorCampo } from './guiasComum.js';
-import { campoCpf, cardPagar, janelaPagar, pendentesIds, abrirPagamento, gerarPix, pararConferencia, cliquesPix } from './guiasPix.js';
+import { campoCpf, cardPagar, janelaPagar, janelaPixDireto, pendentesIds, abrirPagamento, gerarPix, pararConferencia, cliquesPix } from './guiasPix.js';
 import { cardPainel, cardFeitos, cliquesPainel } from './guiasPainel.js';
 
 export function limpar() {
   pararConferencia();
   ui.abertos.clear(); ui.feitos.clear(); ui.minimizados.clear(); ui.meses.clear(); ui.painelAberto = false; ui.painelSel = {}; ui.blocos.clear(); ui.itemSel = {};
-  Object.assign(ui, { grupoRen: null, item: null, carPos: {}, pagar: null, pedir: null, zoom: null, pix: null, gerando: false, cpf: '', ocupado: null });
+  Object.assign(ui, { grupoRen: null, item: null, carPos: {}, pagar: null, pixDireto: null, pedir: null, zoom: null, pix: null, gerando: false, cpf: '', ocupado: null });
 }
 
 // Navegação rápida da lojinha: pílulas de categorias (grupos), PDFs e Seus pedidos.
@@ -115,7 +115,9 @@ function cardMeus(G) {
     ? `<ul class="gi-meus">${M.map((l) => {
         const data = l.criadoEm ? ` · ${dia(l.criadoEm).slice(0, 5)}` : '';
         let btPagar = '';
-        if (G.pix && !l.pago) {
+        if (!l.pago && l.pixDireto && l.pixChave) {
+          btPagar = `<button class="btn primary small gi-meu-pagar" data-act="guiapixdireto" data-id="${l.id}">Ver Pix</button>`;
+        } else if (G.pix && !l.pago && !l.pixDireto) {
           const cob = cobPorPedido.get(l.pedido);
           btPagar = cob
             ? `<button class="btn primary small gi-meu-pagar" data-act="guiapagarabrir" data-id="${cob.id}">Pagar</button>`
@@ -152,7 +154,8 @@ function janelaPedir() {
     <h3 id="gp-t">${P.valor ? 'Confirmar doação?' : 'Confirmar pedido?'}</h3>
     <p style="margin:0"><b>${esc(i.descricao)}</b> · ${qtd > 1 ? `${qtd}x ${R(i.valor)} = <b>${R(total)}</b>` : R(total)}</p>
     ${selQtd}
-    ${estado.guias.pix ? `<p class="muted" style="margin:0">Ao confirmar, geramos o link de pagamento Pix (ASAAS). O pedido aparece como pago quando o banco confirmar.</p>
+    ${i.pixDireto ? '<p class="muted" style="margin:0">Ao confirmar, mostramos a chave e o código Pix para pagamento direto (fora do ASAAS).</p>'
+      : estado.guias.pix ? `<p class="muted" style="margin:0">Ao confirmar, geramos o link de pagamento Pix (ASAAS). O pedido aparece como pago quando o banco confirmar.</p>
       ${estado.guias.pixPrecisaCpf ? campoCpf('gp-cpf-pedir') : ''}` : ''}
     <p class="muted" style="margin:0">Para cancelar depois, só entrando em contato com o suporte.</p>
     <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-act="guiapedircancel">Voltar</button><button class="btn primary" data-act="guiapedirok" ${ui.gerando ? 'disabled' : ''}>${ui.gerando ? girando(estado.guias.pix ? 'Gerando link…' : 'Enviando…') : P.valor ? 'Confirmar doação' : 'Confirmar pedido'}</button></div>
@@ -193,7 +196,7 @@ export function render() {
   // Pedidos (Pedidos em andamento + Pedidos e pagamentos) e ASAAS (Aba visível, Pedidos encerrados e cadastro de pop up).
   h += barraLoja(G) + cardPagar(G) + cardItens(G) + cardPdfs() + cardMeus(G);
   setTimeout(restaurarCarrosseis, 0);
-  return h + janelaPedir() + janelaPagar() + telaFoto() + '</section>';
+  return h + janelaPedir() + janelaPagar() + janelaPixDireto() + telaFoto() + '</section>';
 }
 
 // Sub-aba Pedidos: Pedidos e pagamentos.
@@ -240,7 +243,7 @@ export async function enviar(form) {
     const I = ui.item;
     if (!I) return;
     // Doação: sem quantidade (fica 0) e o valor é só a sugestão (vazio = sem sugestão).
-    const dados = { descricao: I.descricao, quantidade: I.doacao ? 0 : I.quantidade, valor: I.doacao ? (String(I.valor ?? '').trim() || '0') : I.valor, visivel: I.visivel, cpj: !!I.cpj, doacao: !!I.doacao, geral: !!I.geral };
+    const dados = { descricao: I.descricao, quantidade: I.doacao ? 0 : I.quantidade, valor: I.doacao ? (String(I.valor ?? '').trim() || '0') : I.valor, visivel: I.visivel, cpj: !!I.cpj, doacao: !!I.doacao, pixDireto: !!I.pixDireto, pixChave: I.pixDireto ? (I.pixChave || '') : '', pixFavorecido: I.pixDireto ? (I.pixFavorecido || '') : '', geral: !!I.geral };
     if (I.foto !== undefined) dados.foto = I.foto;
     if (I.id) dados.id = I.id; else dados.grupoId = I.grupoId;
     if (await fazer('item', dados)) { toast(I.id ? 'Item salvo.' : 'Item cadastrado.'); ui.item = null; avisar(); }
@@ -305,6 +308,7 @@ export const cliques = {
   async guiapedirok() {
     const P = ui.pedir;
     if (!P || ui.gerando) return;
+    const item = acharItem(P.itemId);
     const cpf = document.getElementById('gp-cpf-pedir')?.value;
     ui.gerando = true;
     avisar();
@@ -316,11 +320,14 @@ export const cliques = {
       ui.cpf = '';
       delete ui.doa[P.itemId];
       const G = estado.guias;
-      // Com o Pix, a janela de pagamento abre em seguida (o aviso só aparece quando o ASAAS falhou).
-      if (G.aviso || !G.pix) toast(G.aviso || (P.valor ? 'Doação registrada.' : 'Pedido feito.'));
+      if (item?.pixDireto && item.pixChave) {
+        ui.pixDireto = { descricao: item.descricao, valor: item.valor * (P.quantidade || 1), chave: item.pixChave, favorecido: item.pixFavorecido || '', novo: true };
+      } else if (G.aviso || !G.pix) {
+        toast(G.aviso || (P.valor ? 'Doação registrada.' : 'Pedido feito.'));
+      }
     }
     avisar();
-    if (ok && estado.guias.pix) abrirPagamento(antes);
+    if (ok && !item?.pixDireto && estado.guias.pix) abrirPagamento(antes);
   },
   async guiacancelar(el) { if (await confirmado('gl:' + el.dataset.id, 'cancelar', { id: el.dataset.id })) toast('Pedido cancelado.'); },
 };

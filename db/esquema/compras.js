@@ -780,4 +780,114 @@ export default [
   [949, `create index if not exists guias_linhas_item_idx on guias_linhas (item_id) where item_id is not null`],
   [962, `create index if not exists ebook_compras_produto_idx on ebook_compras (produto_id) where produto_id is not null`],
   [963, `create index if not exists ebook_partes_produto_idx on ebook_partes (produto_id) where produto_id is not null`],
+  // ================================================== v247: Compras — item com Pix direto (sem ASAAS)
+  // Item pago fora do ASAAS: o admin informa a chave Pix e o favorecido no cadastro do item. Ao pedir, não gera cobrança
+  // no ASAAS nem pede CPF; o app mostra a chave/código Pix para a pessoa pagar e o admin marca como pago manualmente.
+  [1019, `alter table guias_itens add column if not exists pix_direto boolean not null default false`],
+  [1020, `alter table guias_itens add column if not exists pix_chave text not null default ''`],
+  [1021, `alter table guias_itens add column if not exists pix_favorecido text not null default ''`],
+  [1022, `create or replace function guia_linha_conta(item uuid)
+   returns text language sql stable as $$
+     select case
+       when coalesce((select pix_direto from guias_itens where id = item), false) then null
+       when coalesce((select doacao from guias_itens where id = item), false) then 'B'
+       else 'A'
+     end
+   $$`],
+  [1023, `create or replace function asaas_contas_a_pagar(p jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(distinct guia_linha_conta(l.item_id)), '[]'::jsonb)
+       from guias_linhas l left join asaas_cobrancas c on c.id = l.cobranca_id
+      where l.pedido = (p ->> 'pedido')::int and l.chave = p ->> 'chave' and l.pago_em is null
+        and guia_linha_conta(l.item_id) is not null
+        and (c.id is null or c.status in ('vencida', 'cancelada', 'estornada'))
+   $$`],
+  [1024, `create or replace function guia_item_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_id uuid := nullif(p ->> 'id', '')::uuid;
+   begin
+     if v_id is null then
+       if not exists (select 1 from guias_grupos where id = (p ->> 'grupoId')::uuid) then raise exception 'Grupo não encontrado.'; end if;
+       insert into guias_itens (grupo_id, descricao, foto, quantidade, valor, visivel, cpj, doacao, geral, pix_direto, pix_chave, pix_favorecido)
+       values ((p ->> 'grupoId')::uuid, p ->> 'descricao', nullif(p ->> 'foto', ''), (p ->> 'quantidade')::int, (p ->> 'valor')::numeric,
+               coalesce((p ->> 'visivel')::boolean, true), coalesce((p ->> 'cpj')::boolean, false), coalesce((p ->> 'doacao')::boolean, false),
+               coalesce((p ->> 'geral')::boolean, false), coalesce((p ->> 'pixDireto')::boolean, false),
+               coalesce(p ->> 'pixChave', ''), coalesce(p ->> 'pixFavorecido', ''));
+     else
+       update guias_itens set
+         descricao = case when p ? 'descricao' then p ->> 'descricao' else descricao end,
+         foto = case when p ? 'foto' then nullif(p ->> 'foto', '') else foto end,
+         quantidade = case when p ? 'quantidade' then (p ->> 'quantidade')::int else quantidade end,
+         valor = case when p ? 'valor' then (p ->> 'valor')::numeric else valor end,
+         visivel = case when p ? 'visivel' then (p ->> 'visivel')::boolean else visivel end,
+         cpj = case when p ? 'cpj' then (p ->> 'cpj')::boolean else cpj end,
+         doacao = case when p ? 'doacao' then (p ->> 'doacao')::boolean else doacao end,
+         geral = case when p ? 'geral' then (p ->> 'geral')::boolean else geral end,
+         pix_direto = case when p ? 'pixDireto' then (p ->> 'pixDireto')::boolean else pix_direto end,
+         pix_chave = case when p ? 'pixChave' then coalesce(p ->> 'pixChave', '') else pix_chave end,
+         pix_favorecido = case when p ? 'pixFavorecido' then coalesce(p ->> 'pixFavorecido', '') else pix_favorecido end
+       where id = v_id;
+       if not found then raise exception 'Item não encontrado.'; end if;
+     end if;
+     return guias_estado();
+   end;
+   $$`],
+  [1025, `create or replace function guias_estado(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'publicada', guias_publicada(),
+       'grupos', (select coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'descricao', g.descricao, 'visivel', g.visivel,
+           'aberto', guia_pedido_do_grupo(g.id),
+           'itens', (select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'descricao', i.descricao,
+                       'fotoV', i.foto_v, 'quantidade', i.quantidade,
+                       'valor', i.valor, 'visivel', i.visivel, 'cpj', i.cpj, 'doacao', i.doacao, 'geral', i.geral,
+                       'pixDireto', i.pix_direto, 'pixChave', nullif(i.pix_chave, ''), 'pixFavorecido', nullif(i.pix_favorecido, ''),
+                       'link', nullif(i.link, '')) order by i.criado_em), '[]'::jsonb)
+                     from guias_itens i where i.grupo_id = g.id)) order by g.criado_em), '[]'::jsonb)
+                  from guias_grupos g),
+       'pedidos', (select coalesce(jsonb_agg(jsonb_build_object('numero', pe.numero, 'criadoEm', pe.criado_em, 'encerradoEm', pe.encerrado_em,
+           'grupos', (select coalesce(jsonb_agg(jsonb_build_object('grupoId', pg.grupo_id, 'criadoEm', pg.criado_em, 'encerradoEm', pg.encerrado_em)), '[]'::jsonb)
+                      from guias_pedido_grupos pg where pg.pedido = pe.numero),
+           'linhas', (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'itemId', l.item_id, 'grupoId', l.grupo_id, 'descricao', l.descricao, 'valor', l.valor,
+                       'quantidade', l.quantidade, 'chave', l.chave, 'nome', l.nome, 'ok', l.ok, 'criadoEm', l.criado_em,
+                       'pago', l.pago_em is not null,
+                       'pixDireto', coalesce(i.pix_direto, false),
+                       'pixChave', nullif(i.pix_chave, ''),
+                       'pixFavorecido', nullif(i.pix_favorecido, ''),
+                       'pix', case when l.pago_em is not null then null when c.status = 'criando' then 'pendente' else c.status end) order by lower(l.nome), l.criado_em), '[]'::jsonb)
+                      from guias_linhas l left join asaas_cobrancas c on c.id = l.cobranca_id left join guias_itens i on i.id = l.item_id
+                     where l.pedido = pe.numero and (not (p ? 'chave') or l.chave = p ->> 'chave'))) order by pe.numero desc), '[]'::jsonb)
+                   from guias_pedidos pe
+                  where not (p ? 'chave') or exists (select 1 from guias_linhas l2 where l2.pedido = pe.numero and l2.chave = p ->> 'chave')))
+   $$`],
+  [1026, `create or replace function guias_pedidos_andamento(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'pedido', l.pedido, 'descricao', l.descricao, 'quantidade', l.quantidade,
+              'valor', l.valor::float8, 'chave', l.chave, 'nome', l.nome, 'pago', l.pago_em is not null, 'andamento', l.andamento, 'criadoEm', l.criado_em,
+              'pixDireto', coalesce(i.pix_direto, false),
+              'itemId', l.item_id, 'fotoV', i.foto_v,
+              'grupoId', l.grupo_id, 'grupo', g.descricao)
+              order by l.criado_em, lower(l.nome)), '[]'::jsonb)
+       from guias_linhas l
+       left join guias_itens i on i.id = l.item_id
+       left join guias_grupos g on g.id = l.grupo_id
+      where not coalesce(i.doacao, false)
+        and translate(lower(btrim(coalesce(g.descricao, ''))), 'áàâãéêíóôõúç', 'aaaaeeiooouc') <> 'axe'
+   $$`],
+  [1027, `create or replace function guia_linha_pago(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v guias_linhas%rowtype;
+     v_pago boolean := coalesce((p ->> 'pago')::boolean, false);
+   begin
+     select * into v from guias_linhas where id = (p ->> 'id')::uuid for update;
+     if not found then raise exception 'Pedido não encontrado.'; end if;
+     if v.cobranca_id is not null and exists (select 1 from asaas_cobrancas where id = v.cobranca_id and status in ('criando', 'pendente', 'paga')) then
+       raise exception 'Este pedido é pago pelo ASAAS: a confirmação vem automaticamente do banco.';
+     end if;
+     update guias_linhas set pago_em = case when v_pago then now() else null end where id = v.id;
+     if p ->> 'volta' = 'pedidos' then return guias_pedidos_andamento(); end if;
+     return guias_estado();
+   end;
+   $$`],
 ];

@@ -9,7 +9,7 @@
 // O andamento muda no combo da própria linha.
 // Quem tem cobrança vencida no ASAAS (última leitura do CPJ - Pgto atrasado) ganha o selo vermelho "pendências R$ X".
 
-import { estado, carregarPedidos, mudarAndamento, acaoMateria, avisar } from '../estado.js';
+import { estado, carregarPedidos, mudarAndamento, marcarPagoPedido, acaoMateria, avisar } from '../estado.js';
 import { esc, toast } from '../util.js';
 import { ICONE_WHATS } from './giraComum.js';
 import { blocoPedidos } from './guias.js';
@@ -84,11 +84,17 @@ function telaFoto(lista) {
 function linha(l, pend) {
   const p = pend[l.chave] || 0;
   const opcoes = ANDAMENTOS.map(([k, rot]) => `<option value="${k}"${l.andamento === k ? ' selected' : ''}>${rot}</option>`).join('');
+  const btPago = l.pixDireto
+    ? `<button type="button" class="btn small ${l.pago ? '' : 'primary'}" data-act="pdpago" data-id="${esc(l.id)}" data-pago="${l.pago ? '0' : '1'}" ${ui.salvando === l.id ? 'disabled' : ''}>${l.pago ? 'Desmarcar pago' : 'Marcar pago'}</button>`
+    : '';
   return `<li class="pd-l">
     <div class="pd-l1"><span class="pd-nome">${l.quantidade > 1 ? `<b>${l.quantidade}x</b> ` : ''}${esc(l.nome)}</span>
-      ${l.pago ? '<span class="badge pleno">Pago</span>' : '<span class="badge pd-pend">Pendente</span>'}</div>
+      ${l.pago ? '<span class="badge pleno">Pago</span>' : `<span class="badge pd-pend">${l.pixDireto ? 'Pix direto' : 'Pendente'}</span>`}</div>
     ${p > 0 ? `<div class="pd-l2"><span class="muted">Existem pendências:</span><span class="badge pd-divida" title="Cobranças vencidas no ASAAS">pendências ${R(p)}</span></div>` : ''}
-    <select class="pd-and" data-act="pdandamento" data-id="${esc(l.id)}" aria-label="Andamento do pedido de ${esc(l.nome)}"${ui.salvando === l.id ? ' disabled' : ''}>${opcoes}</select>
+    <div class="row" style="gap:8px;align-items:center">
+      <select class="pd-and" style="flex:1" data-act="pdandamento" data-id="${esc(l.id)}" aria-label="Andamento do pedido de ${esc(l.nome)}"${ui.salvando === l.id ? ' disabled' : ''}>${opcoes}</select>
+      ${btPago}
+    </div>
   </li>`;
 }
 
@@ -160,6 +166,16 @@ export function digitando(t) {
 }
 
 export const cliques = {
+  async pdpago(el) {
+    const id = el.dataset.id;
+    const pago = el.dataset.pago === '1';
+    ui.salvando = id;
+    avisar();
+    const ok = await marcarPagoPedido(id, pago);
+    ui.salvando = null;
+    if (ok) toast(pago ? 'Marcado como pago.' : 'Pagamento desmarcado.');
+    avisar();
+  },
   pddobrar(el) { const k = el.dataset.k; if (ui.fechados.has(k)) ui.fechados.delete(k); else ui.fechados.add(k); avisar(); },
   pdquadro(el) {
     const k = el.dataset.k;
