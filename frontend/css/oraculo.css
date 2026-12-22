@@ -266,8 +266,7 @@
 .oc-editar .oc-acoes{flex-direction:column-reverse; align-items:stretch}
 
 /* Sub-aba WhatsApp (root) */
-.oc-wa h3{margin:0 0 8px}
 .oc-wa-p{margin:0;font-size:.85rem}
 .oc-wa-conta{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:4px;font-size:.9rem;overflow-wrap:anywhere}
-.oc-wa summary{cursor:pointer;min-height:32px;font-size:.88rem}
+.oc-wa .wa-cx-c summary{cursor:pointer;min-height:32px;font-size:.88rem}
 .oc-wa details .oc-msg{margin:8px 0}

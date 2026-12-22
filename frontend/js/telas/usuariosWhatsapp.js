@@ -10,7 +10,7 @@ import { abertosRoot, cabRoot } from './usuariosComum.js';
 // ---------- WhatsApp (API oficial da Meta) ----------
 // Configuração da casa (o token e o App Secret ficam cifrados no servidor e nunca voltam), os avisos de cobrança do
 // ASAAS (um modelo aprovado na Meta por aviso), o webhook da Meta, um envio de teste e as últimas mensagens.
-const EVENTOS_WA = [['criada', 'Cobrança criada'], ['lembrete', 'Lembrete antes de vencer'], ['vencida', 'Venceu (atraso)'], ['paga', 'Pagamento confirmado']];
+const EVENTOS_WA = [['criada', 'Cobrança criada', '🧾'], ['lembrete', 'Lembrete antes de vencer', '⏰'], ['vencida', 'Venceu (atraso)', '⚠️'], ['paga', 'Pagamento confirmado', '✅']];
 
 const STATUS_WA = { pendente: 'Na fila', enviada: 'Enviada', entregue: 'Entregue', lida: 'Lida', falhou: 'Falhou', ignorada: 'Não enviada' };
 
@@ -27,6 +27,16 @@ function imagemSugerida() {
 let carregandoWa = false;
 
 export const opcoesNum = (min, max, atual) => Array.from({ length: max - min + 1 }, (_, i) => min + i).map((n) => `<option value="${n}" ${n === atual ? 'selected' : ''}>${n}</option>`).join('');
+
+// Caixas do WhatsApp (aqui e na sub-aba do Oráculo): cada uma abre e fecha, com o título e a situação sempre à vista.
+// Só guarda as que a pessoa mexeu; as outras seguem o padrão. ok: true = pronta (verde), false = falta algo (âmbar), null = neutra.
+const mexidas = new Map();
+export function caixaWa(k, icone, titulo, situacao, ok, corpo, aberta = false) {
+  return `<details class="wa-cx${ok === true ? ' ok' : ok === false ? ' falta' : ''}" ${mexidas.get(k) ?? aberta ? 'open' : ''}>
+    <summary data-act="wacaixa" data-k="${k}"><span class="wa-cx-t"><span aria-hidden="true">${icone}</span> ${titulo}</span><span class="wa-cx-s">${situacao}</span></summary>
+    <div class="wa-cx-c">${corpo}</div></details>`;
+}
+export const grupoWa = (titulo, nota = '') => `<div class="wa-grupo"><h3>${titulo}</h3>${nota ? `<p class="muted">${nota}</p>` : ''}</div>`;
 
 function quandoWa(iso) {
   const d = new Date(iso);
@@ -55,7 +65,9 @@ export function cardWhatsapp() {
     <p class="muted" style="margin:0;font-size:.85rem">${c.ativo ? 'Ligado: os avisos marcados abaixo saem na hora.'
       : `Desligado: nenhum aviso sai e o app não faz nenhum pedido à Meta por causa disso.${pronto ? '' : ' Para habilitar, salve antes o Phone number ID, a versão da API e o token.'}`}</p>
     ${avisos.map((a) => `<p class="aviso" style="margin:0">${a}</p>`).join('')}
-    <form id="f-whatsapp" class="cfg-form" autocomplete="off" data-rascunho data-id="whatsapp">
+    <form id="f-whatsapp" class="cfg-form wa-form" autocomplete="off" novalidate data-rascunho data-id="whatsapp">
+    ${grupoWa('Conta')}
+    ${caixaWa('conta', '🔑', 'Conta da Meta', pronto ? 'pronta' : 'incompleta', !!pronto, `
       <label class="field">Phone number ID<input type="text" id="wa-phone" name="phoneNumberId" inputmode="numeric" maxlength="30" value="${esc(c.phoneNumberId)}">
         <small class="muted">No painel da Meta: WhatsApp → Configuração da API.</small></label>
       <label class="field">WhatsApp Business Account ID<input type="text" id="wa-waba" name="wabaId" inputmode="numeric" maxlength="30" value="${esc(c.wabaId)}">
@@ -66,12 +78,18 @@ export function cardWhatsapp() {
         <small class="muted">${w.temToken ? 'Em branco mantém o guardado.' : 'Business Manager → Usuários do sistema → Gerar token (permissões whatsapp_business_messaging e whatsapp_business_management).'}</small></label>
       <label class="field">App Secret<input type="password" name="appSecret" autocomplete="new-password" placeholder="${w.temAppSecret ? 'guardado' : 'Configurações do app → Básico'}">
         <small class="muted">Confere a assinatura do webhook da Meta.${w.temAppSecret ? ' Em branco mantém o guardado.' : ''}</small></label>
-      <p class="muted" style="margin:0;font-size:.85rem">Avisos de cobrança do ASAAS. Cada aviso é um <b>modelo aprovado</b> na Meta (categoria Utilidade); sem nome de modelo, ele não sai. Variáveis, nesta ordem: {{1}} primeiro nome, {{2}} valor, {{3}} vencimento, {{4}} descrição, {{5}} link de pagamento.</p>
-      <label class="field">Imagem do topo<input type="url" id="wa-imagem" name="imagemUrl" maxlength="500" placeholder="https://…" value="${esc(c.imagemUrl || imagemSugerida())}">
-        <small class="muted">Só vai nos avisos com <b>Imagem no topo</b> marcado. PNG ou JPG, num endereço público.</small></label>
-      ${EVENTOS_WA.map(([k, rotulo]) => {
-        const e = c.eventos[k];
-        return `<fieldset class="wa-ev"><legend>${rotulo}</legend>
+`, !pronto)}
+    ${caixaWa('webhook', '🔗', 'Webhook', 'entrega, leitura e SAIR', null, `
+    <p class="muted" style="margin:0;font-size:.85rem">No painel da Meta (WhatsApp → Configuração): URL de retorno e token de verificação; assine o campo <b>messages</b>. Assim chegam a entrega e a leitura, e quem responder <b>SAIR</b> para de receber.</p>
+    <div class="wa-copia"><code>${esc(urlMeta)}</code><button type="button" class="btn small" data-act="wacopiar" data-v="${esc(urlMeta)}">Copiar</button></div>
+    ${c.verifyToken ? `<div class="wa-copia"><code>${esc(c.verifyToken)}</code><button type="button" class="btn small" data-act="wacopiar" data-v="${esc(c.verifyToken)}">Copiar</button></div>`
+      : '<p class="muted" style="margin:0;font-size:.85rem">O token de verificação aparece depois de salvar.</p>'}
+    <p class="muted" style="margin:0;font-size:.85rem">No ASAAS, ligue no webhook de cada conta os eventos de cobrança criada, vencida, recebida e confirmada.</p>
+`)}
+    ${grupoWa('Avisos de cobrança', `Cada aviso é um <b>modelo aprovado</b> na Meta (categoria Utilidade); sem nome de modelo, ele não sai. Variáveis, nesta ordem: {{1}} primeiro nome, {{2}} valor, {{3}} vencimento, {{4}} descrição, {{5}} link de pagamento.`)}
+    ${EVENTOS_WA.map(([k, rotulo, icone]) => {
+      const e = c.eventos[k];
+      return caixaWa('ev-' + k, icone, rotulo, e.modelo ? esc(e.modelo) : 'sem modelo: não sai', e.modelo ? true : null, `
           <div class="wa-ev-l"><label class="field grow">Modelo<input type="text" id="wa-${k}-modelo" name="ev-${k}-modelo" maxlength="100" placeholder="nome_do_modelo" value="${esc(e.modelo)}"></label>
             <label class="field">Idioma<input type="text" id="wa-${k}-idioma" name="ev-${k}-idioma" maxlength="6" size="6" value="${esc(e.idioma)}"></label>
             <label class="field">Variáveis<select name="ev-${k}-variaveis">${opcoesNum(0, 5, e.variaveis)}</select></label></div>
@@ -79,30 +97,29 @@ export function cardWhatsapp() {
           <label class="check small"><input type="checkbox" name="ev-${k}-imagem" ${e.imagem ? 'checked' : ''}> Imagem no topo (marque se o modelo na Meta tem imagem)</label>
           <label class="check small"><input type="checkbox" name="ev-${k}-pix" ${e.pix ? 'checked' : ''}> Botão Pix (marque se o modelo na Meta tem o botão de copiar o código Pix)</label>
           ${k === 'lembrete' ? `<label class="field">Quantos dias antes do vencimento<select name="lembreteDias">${opcoesNum(1, 10, c.lembreteDias)}</select>
-            <small class="muted">Precisa do agendamento diário da Vercel, que ainda não está ligado: por enquanto o lembrete não sai.</small></label>` : ''}
-        </fieldset>`;
-      }).join('')}
-      <div class="row" style="justify-content:flex-end"><button class="btn primary" type="submit">Salvar</button></div>
+            <small class="muted">Precisa do agendamento diário da Vercel, que ainda não está ligado: por enquanto o lembrete não sai.</small></label>` : ''}`);
+    }).join('')}
+    ${caixaWa('imagem', '🖼️', 'Imagem do topo', c.imagemUrl ? 'definida' : 'não definida', null, `
+      <label class="field">Imagem do topo<input type="url" id="wa-imagem" name="imagemUrl" maxlength="500" placeholder="https://…" value="${esc(c.imagemUrl || imagemSugerida())}">
+        <small class="muted">Só vai nos avisos com <b>Imagem no topo</b> marcado. PNG ou JPG, num endereço público.</small></label>
+`)}
+      <button class="btn primary" type="submit">Salvar conta e avisos</button>
     </form>
-    <h4 class="wa-tit">Webhook da Meta</h4>
-    <p class="muted" style="margin:0;font-size:.85rem">No painel da Meta (WhatsApp → Configuração): URL de retorno e token de verificação; assine o campo <b>messages</b>. Assim chegam a entrega e a leitura, e quem responder <b>SAIR</b> para de receber.</p>
-    <div class="wa-copia"><code>${esc(urlMeta)}</code><button class="btn small" data-act="wacopiar" data-v="${esc(urlMeta)}">Copiar</button></div>
-    ${c.verifyToken ? `<div class="wa-copia"><code>${esc(c.verifyToken)}</code><button class="btn small" data-act="wacopiar" data-v="${esc(c.verifyToken)}">Copiar</button></div>`
-      : '<p class="muted" style="margin:0;font-size:.85rem">O token de verificação aparece depois de salvar.</p>'}
-    <p class="muted" style="margin:0;font-size:.85rem">No ASAAS, ligue no webhook de cada conta os eventos de cobrança criada, vencida, recebida e confirmada.</p>
-    <h4 class="wa-tit">Teste</h4>
+    ${grupoWa('Conferir')}
+    ${caixaWa('teste', '🧪', 'Enviar teste', '', null, `
     <label class="field">Mensagem<select id="wa-aviso">${EVENTOS_WA.filter(([k]) => c.eventos[k].modelo).map(([k, rotulo]) => `<option value="${k}">${rotulo} (${esc(c.eventos[k].modelo)})</option>`).join('')}<option value="">hello_world (só com o número de teste da Meta)</option></select></label>
     <div class="row"><input id="wa-tel" type="tel" inputmode="tel" placeholder="Celular com DDD" class="grow" aria-label="Celular para o teste"><button class="btn" data-act="wateste">Enviar teste</button></div>
     <small class="muted">Manda o modelo salvo do aviso, com dados de exemplo, só para esse celular. Funciona mesmo com o WhatsApp desligado.</small>
-    ${painelWhatsapp(w.painel)}`;
+`, true)}
+    ${caixaWa('msgs', '📨', 'Últimas mensagens', resumoWa(w.painel), w.painel?.contagem?.falhou ? false : null, painelWhatsapp(w.painel))}`;
   return h + '</div>';
 }
 
+export const resumoWa = (p) => (p?.contagem?.falhou ? `${p.contagem.falhou} com falha` : '30 dias');
 export function painelWhatsapp(p) {
   if (!p) return '';
   const cont = Object.entries(p.contagem || {}).map(([s, n]) => `${STATUS_WA[s] || s}: ${n}`).join(' · ');
-  let h = `<h4 class="wa-tit">Últimas mensagens</h4>
-    <p class="muted" style="margin:0;font-size:.85rem">30 dias — ${cont || 'nenhuma'}${p.bloqueados ? ` · ${p.bloqueados} pediram para sair` : ''}</p>
+  let h = `<p class="muted" style="margin:0;font-size:.85rem">30 dias — ${cont || 'nenhuma'}${p.bloqueados ? ` · ${p.bloqueados} pediram para sair` : ''}</p>
     <div class="row">${(p.contagem?.falhou ? '<button class="btn small" data-act="wareenviar">Tentar de novo as que falharam</button>' : '')}<button class="btn small" data-act="waatualizar" aria-label="Atualizar a lista">↻</button></div>`;
   if (!p.ultimas?.length) return h;
   return h + `<div class="wa-lista">${p.ultimas.map((n) => `<div class="wa-msg${n.status === 'falhou' ? ' erro' : ''}">
@@ -165,6 +182,7 @@ export function cardVisitas() {
 }
 
 export const cliquesWhatsapp = {
+  wacaixa(el) { mexidas.set(el.dataset.k, !el.parentElement.open); },   // o navegador abre e fecha logo depois do clique
   visatualizar() { estado.visitas = null; avisar(); },
   wacopiar(el) {
     const fb = () => toast('Não consegui copiar. Selecione e copie.');

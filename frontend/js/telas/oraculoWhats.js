@@ -5,7 +5,7 @@
 import { estado, carregarOraculoWhats, acaoOraculoWhats, avisar } from '../estado.js';
 import { esc, toast } from '../util.js';
 import { abertosRoot } from './usuariosComum.js';
-import { painelWhatsapp, opcoesNum, cliquesWhatsapp } from './usuariosWhatsapp.js';
+import { painelWhatsapp, resumoWa, caixaWa, grupoWa, opcoesNum, cliquesWhatsapp } from './usuariosWhatsapp.js';
 import { AVISOS_ORACULO, MAX_VARIAVEIS_ORACULO, DIAS_LEMBRETE_MAX, textoModelo } from '/shared/oraculoWhats.js';
 
 if (!document.querySelector('link[data-oraculo]')) {
@@ -21,7 +21,7 @@ function conta(w) {
   const c = w.config;
   const lin = (ok, txt) => `<li>${ok ? '✅' : '❌'} ${txt}</li>`;
   const tudo = c.ativo && c.phoneNumberId && c.versao && w.temToken;
-  return `<div class="card adm root"><h3>Conta do WhatsApp</h3>
+  return caixaWa('oconta', '🔑', 'Conta da Meta', tudo ? 'ligada' : c.ativo ? 'incompleta' : 'desligada', !!tudo, `
     <ul class="oc-wa-conta">
       ${lin(c.phoneNumberId && c.versao, c.phoneNumberId ? `Phone number ID ${esc(c.phoneNumberId)}${c.versao ? ` · API ${esc(c.versao)}` : ' · falta a versão da API'}` : 'Falta o Phone number ID')}
       ${lin(w.temToken, w.temToken ? `Token guardado, termina em ${esc(w.tokenFim)}` : esc(w.erroSegredos || 'Falta o token de acesso'))}
@@ -29,13 +29,13 @@ function conta(w) {
       ${lin(w.cronOk, w.cronOk ? 'Agendamento diário pronto (lembrete)' : 'Falta a variável CRON_SECRET na Vercel: sem ela o lembrete não sai')}
     </ul>
     <p class="muted oc-wa-p">É a mesma conta dos avisos de cobrança.</p>
-    <div class="row"><button class="btn small" type="button" data-act="owconta">${tudo ? 'Ver a conta' : 'Configurar a conta'}</button></div></div>`;
+    <div class="row"><button class="btn small" type="button" data-act="owconta">${tudo ? 'Ver a conta' : 'Configurar a conta'}</button></div>`, !tudo);
 }
 
 function aviso([k, rotulo, quando, sugerido], w) {
   const a = w.config.oraculo[k];
   const txt = textoModelo(k);
-  return `<fieldset class="wa-ev"><legend>${rotulo}</legend>
+  return caixaWa('o' + k, k === 'lembrete' ? '⏰' : '📅', rotulo, a.ativo ? 'ligado' : 'desligado', a.ativo ? true : null, `
     <label class="of-sw"><input type="checkbox" role="switch" name="${k}-ativo" ${a.ativo ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Enviar este aviso</b></label>
     <p class="muted oc-wa-p">${quando}</p>
     ${k === 'lembrete' ? `<label class="field">Quantos dias antes<select name="dias">${opcoesNum(1, DIAS_LEMBRETE_MAX, w.config.oraculo.dias)}</select></label>` : ''}
@@ -45,8 +45,7 @@ function aviso([k, rotulo, quando, sugerido], w) {
     <details><summary>Texto para cadastrar na Meta</summary>
       <p class="muted oc-wa-p">Crie o modelo <b>${sugerido}</b> na categoria Utilidade, em Português (BR), e cole este texto:</p>
       <pre class="oc-msg">${esc(txt)}</pre>
-      <button class="btn small" type="button" data-act="wacopiar" data-v="${esc(txt)}">Copiar o texto</button></details>
-  </fieldset>`;
+      <button class="btn small" type="button" data-act="wacopiar" data-v="${esc(txt)}">Copiar o texto</button></details>`);
 }
 
 export function render() {
@@ -60,18 +59,21 @@ export function render() {
   return `<section class="panel oc-adm oc-wa">
     <h2>Avisos no WhatsApp</h2>
     <p class="muted oc-wa-p">O cliente recebe sozinho, no número que informou na consulta.</p>
-    ${conta(w)}
-    <div class="card adm root"><h3>O que sai</h3>
-      <form id="f-oraculo-wa" class="cfg-form" autocomplete="off" data-rascunho data-id="oraculowa">
+    <div class="card adm root">
+      ${grupoWa('Conta')}
+      ${conta(w)}
+      <form id="f-oraculo-wa" class="cfg-form wa-form" autocomplete="off" data-rascunho data-id="oraculowa">
+        ${grupoWa('Avisos das consultas', 'Variáveis, nesta ordem: {{1}} primeiro nome, {{2}} dia, {{3}} hora, {{4}} a distância ou presencial (com o endereço).')}
         ${AVISOS_ORACULO.map((a) => aviso(a, w)).join('')}
-        <p class="muted oc-wa-p">Variáveis, nesta ordem: {{1}} primeiro nome, {{2}} dia, {{3}} hora, {{4}} a distância ou presencial (com o endereço).</p>
-        <div class="row" style="justify-content:flex-end"><button class="btn primary" type="submit">Salvar</button></div>
-      </form></div>
-    <div class="card adm root"><h3>Teste</h3>
-      <label class="field">O que mandar<select id="ow-aviso">${comModelo.map(([k, r]) => `<option value="${k}">${r}</option>`).join('')}<option value="">Só testar a conta (hello_world)</option></select></label>
-      <div class="row"><input id="ow-tel" type="tel" inputmode="tel" placeholder="Celular com DDD" class="grow" aria-label="Celular para o teste"><button class="btn primary" type="button" data-act="owteste">Enviar teste</button></div>
-      <p class="muted oc-wa-p">Funciona mesmo com os avisos desligados. ${comModelo.length ? 'O aviso vai com dados de exemplo, no modelo salvo.' : 'Para testar um aviso, salve antes o nome do modelo dele.'}</p>
-      ${painelWhatsapp(w.painel)}</div>
+        <button class="btn primary" type="submit">Salvar avisos</button>
+      </form>
+      ${grupoWa('Conferir')}
+      ${caixaWa('oteste', '🧪', 'Enviar teste', '', null, `
+        <label class="field">O que mandar<select id="ow-aviso">${comModelo.map(([k, r]) => `<option value="${k}">${r}</option>`).join('')}<option value="">Só testar a conta (hello_world)</option></select></label>
+        <div class="row"><input id="ow-tel" type="tel" inputmode="tel" placeholder="Celular com DDD" class="grow" aria-label="Celular para o teste"><button class="btn" type="button" data-act="owteste">Enviar teste</button></div>
+        <p class="muted oc-wa-p">Funciona mesmo com os avisos desligados. ${comModelo.length ? 'O aviso vai com dados de exemplo, no modelo salvo.' : 'Para testar um aviso, salve antes o nome do modelo dele.'}</p>`, true)}
+      ${caixaWa('omsgs', '📨', 'Últimas mensagens', resumoWa(w.painel), w.painel?.contagem?.falhou ? false : null, painelWhatsapp(w.painel))}
+    </div>
   </section>`;
 }
 
@@ -85,6 +87,7 @@ export async function enviar(form) {
 }
 
 export const cliques = {
+  wacaixa: cliquesWhatsapp.wacaixa,
   wacopiar: cliquesWhatsapp.wacopiar,
   owconta() { abertosRoot.add('whatsapp'); document.querySelector('#tabs [data-tab="usuarios"]')?.click(); },
   async owteste() {
