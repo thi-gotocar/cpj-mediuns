@@ -123,8 +123,12 @@ function cardMeus(G) {
             ? `<button class="btn primary small gi-meu-pagar" data-act="guiapagarabrir" data-id="${cob.id}">Pagar</button>`
             : `<button class="btn primary small gi-meu-pagar" data-act="guiapix" data-n="${l.pedido}" ${ui.gerando ? 'disabled' : ''}>Gerar Pix</button>`;
         }
+        const podeCancelar = !l.pago && (l.pixDireto || !l.pix);
+        const btCancelar = !podeCancelar ? '' : (estado.confirm === 'meu:' + l.id
+          ? `<button class="btn small danger gi-meu-pagar" data-act="guiacancelarmeu" data-id="${l.id}">${rot('cancelarMeu', 'Confirmar cancelamento', 'Cancelando…')}</button>`
+          : `<button class="btn small gi-meu-pagar" data-act="askdel" data-k="meu:${l.id}">Cancelar</button>`);
         return `<li><span class="gi-meu-desc"><b>${esc(l.descricao)}</b><span class="muted">Pedido nº ${l.pedido}${data}${selo(l)}</span></span>
-        <span class="gi-meu-dir"><span class="gi-meu-val">${l.quantidade}x · <b>${R(l.valor * l.quantidade)}</b></span>${btPagar}</span></li>`;
+        <span class="gi-meu-dir"><span class="gi-meu-val">${l.quantidade}x · <b>${R(l.valor * l.quantidade)}</b></span>${btPagar}${btCancelar}</span></li>`;
       }).join('')}</ul>
        <div class="meu-tot"><span>Valor total</span><b>${R(totalDe(M))}</b></div>`
     : '<p class="muted" style="margin:0">Você ainda não fez nenhum pedido.</p>';
@@ -257,10 +261,21 @@ export const cliques = {
   guiasemsenhafechar() { ui.semSenhaFechado = true; avisar(); },
   guiacriarsenha() { ui.semSenhaFechado = true; avisar(); document.querySelector('[data-conta="criarsenha"]')?.click(); },
   guiabloco(el) { const k = el.dataset.k; if (ui.blocos.has(k)) ui.blocos.delete(k); else ui.blocos.add(k); avisar(); },
-  guiapedir(el) {
+  async guiapedir(el) {
     const i = acharItem(el.dataset.id);
-    if (!i) return;
-    if (i.quantidade < 1) return;
+    if (!i || i.quantidade < 1) return;
+    if (i.pixDireto) {
+      if (ui.gerando) return;
+      ui.gerando = true;
+      avisar();
+      const ok = await fazer('pedir', { itemId: i.id, quantidade: 1 });
+      ui.gerando = false;
+      if (ok && i.pixChave) {
+        ui.pixDireto = { descricao: i.descricao, valor: i.valor, chave: i.pixChave, favorecido: i.pixFavorecido || '', novo: true };
+      }
+      avisar();
+      return;
+    }
     ui.pedir = { itemId: i.id, quantidade: 1 };
     avisar();
   },
@@ -281,6 +296,9 @@ export const cliques = {
     if (!i) return;
     ui.pedir = { itemId: i.id, quantidade: 1, valor: Number(el.dataset.v) };
     avisar();
+  },
+  async guiacancelarmeu(el) {
+    if (await confirmado('meu:' + el.dataset.id, 'cancelarMeu', { id: el.dataset.id })) toast('Pedido cancelado.');
   },
   guiapedircancel() { ui.pedir = null; avisar(); },
   guiaqtd(el) {

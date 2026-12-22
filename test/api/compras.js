@@ -441,9 +441,14 @@ caso(134, 'Compras: item com Pix direto (sem ASAAS) não gera link nem exige CPF
     const mp = await gu(ADMIN, { op: 'marcarPago', id: linha.id, pago: true, volta: 'pedidos' });
     assert.equal(mp.status, 200);
     assert.equal(mp.json.pedidos.find((l) => l.id === linha.id)?.pago, true, 'admin marcou como pago');
+    assert.equal((await gu(USER, { op: 'cancelarMeu', id: linha.id })).status, 400, 'já pago não cancela');
     const des = await gu(ADMIN, { op: 'marcarPago', id: linha.id, pago: false });
     assert.equal(des.status, 200);
     assert.equal(des.json.pedidos.flatMap((p) => p.linhas).find((l) => l.id === linha.id)?.pago, false, 'admin desmarcou pago');
+    assert.equal((await gu(ADMIN, { op: 'cancelarMeu', id: linha.id })).status, 404, 'outra pessoa não cancela pedido alheio');
+    const canc = await gu(USER, { op: 'cancelarMeu', id: linha.id });
+    assert.equal(canc.status, 200, 'própria pessoa cancela pedido sem link');
+    assert.equal(canc.json.grupos.find((x) => x.id === grupoId).itens.find((i) => i.id === item.id).quantidade, 3, 'estoque devolvido');
   } finally {
     for (const [k, v] of Object.entries(env)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
     await api('POST', '/api/oferendas', ADMIN, { acao: 'asaas', op: 'ativar', ativo: false });

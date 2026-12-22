@@ -4,28 +4,6 @@ import { estado, carregarGuias, avisar } from '../estado.js';
 import { esc, toast, conferirPagamentoAos } from '../util.js';
 import { R, dia, ui, girando, rot, fazer } from './guiasComum.js';
 
-// Gera o código Pix copia e cola (EMVCo / BR Code) para itens de Pix direto (sem ASAAS).
-const tlv = (id, v) => `${id}${String(v.length).padStart(2, '0')}${v}`;
-function crc16(s) {
-  let c = 0xffff;
-  for (let i = 0; i < s.length; i++) {
-    c ^= s.charCodeAt(i) << 8;
-    for (let j = 0; j < 8; j++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xffff : (c << 1) & 0xffff;
-  }
-  return c.toString(16).toUpperCase().padStart(4, '0');
-}
-function pixBrCode(chave, favorecido, valor) {
-  if (!chave) return '';
-  const limpo = (s, max) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 ]/g, '').trim().slice(0, max);
-  const corpo = tlv('00', '01')
-    + tlv('26', tlv('00', 'br.gov.bcb.pix') + tlv('01', String(chave).trim()))
-    + tlv('52', '0000') + tlv('53', '986')
-    + (Number(valor) > 0 ? tlv('54', Number(valor).toFixed(2)) : '')
-    + tlv('58', 'BR') + tlv('59', limpo(favorecido, 25) || 'CPJ')
-    + tlv('60', 'SAO PAULO') + tlv('62', tlv('05', '***')) + '6304';
-  return corpo + crc16(corpo);
-}
-
 // Conferência automática do Pix enquanto a janela de pagamento está aberta (e na volta do app do banco).
 let conferindo = null;
 export function pararConferencia() {
@@ -59,9 +37,14 @@ function blocoPix(G) {
   let h = '';
   // Itens de Pix direto (fora do ASAAS) ainda não pagos: aparecem mesmo se o ASAAS estiver desligado.
   const diretos = M.filter((l) => !l.pago && l.pixDireto && l.pixChave);
-  h += diretos.map((l) => `<div class="gi-pix-linha"><span><b>Pedido nº ${l.pedido} · ${R(l.valor * l.quantidade)}</b>
+  h += diretos.map((l) => {
+    const btCanc = estado.confirm === 'meu:' + l.id
+      ? `<button class="btn small danger" data-act="guiacancelarmeu" data-id="${l.id}">${rot('cancelarMeu', 'Confirmar cancelamento', 'Cancelando…')}</button>`
+      : `<button class="btn small" data-act="askdel" data-k="meu:${l.id}">Cancelar</button>`;
+    return `<div class="gi-pix-linha"><span><b>Pedido nº ${l.pedido} · ${R(l.valor * l.quantidade)}</b>
       <span class="muted">${esc(l.descricao)} · Pix direto</span></span>
-    <button class="btn primary small" data-act="guiapixdireto" data-id="${l.id}">Ver Pix</button></div>`).join('');
+    <span class="row" style="gap:6px"><button class="btn primary small" data-act="guiapixdireto" data-id="${l.id}">Ver Pix</button>${btCanc}</span></div>`;
+  }).join('');
   if (!G.pix) return h;
   const pendentes = (G.cobrancas || []).filter((c) => c.status === 'pendente');
   // No bloco, uma linha por link (o QR e o copia e cola abrem na janela, para não empurrar os itens para baixo).
@@ -112,20 +95,17 @@ export function janelaPagar() {
   </div></div>`;
 }
 
-// Janela de Pix direto (item fora do ASAAS): mostra o valor, favorecido, chave Pix e copia e cola.
+// Janela de Pix direto (item fora do ASAAS): mostra o valor, favorecido e só a chave Pix para copiar.
 export function janelaPixDireto() {
   const D = ui.pixDireto;
   if (!D) return '';
-  const br = pixBrCode(D.chave, D.favorecido, D.valor);
   return `<div class="modal-fundo gi-pagar-fundo" role="dialog" aria-modal="true" aria-labelledby="gpd-t"><div class="modal gi-pagar-modal">
     <h3 id="gpd-t">${D.novo ? 'Pedido feito! Pague pelo Pix' : 'Pagamento via Pix direto'}</h3>
     <div class="gi-pix">
       <div class="gi-pix-h"><b>${esc(D.descricao)}</b><b>${R(D.valor)}</b></div>
       ${D.favorecido ? `<span class="muted">Favorecido: <b>${esc(D.favorecido)}</b></span>` : ''}
-      ${br ? `<button class="btn primary" data-act="guiapixcopiar" data-cc="gp-cc-direto"><span aria-hidden="true">📋</span> Copiar código Pix</button>
-        <label class="field">Pix copia e cola<textarea id="gp-cc-direto" readonly rows="2">${esc(br)}</textarea></label>` : ''}
       <label class="field">Chave Pix<input type="text" id="gp-chave-direto" readonly value="${esc(D.chave)}"></label>
-      <button class="btn small" data-act="guiapixcopiar" data-cc="gp-chave-direto">Copiar chave Pix</button>
+      <button class="btn primary" data-act="guiapixcopiar" data-cc="gp-chave-direto"><span aria-hidden="true">📋</span> Copiar chave Pix</button>
       <p class="muted" style="margin:0">Este item é pago direto pelo Pix (fora do ASAAS). Envie o comprovante para a administração confirmar o pagamento.</p>
     </div>
     <div class="row" style="justify-content:flex-end"><button class="btn" data-act="guiapixdiretofechar">Fechar</button></div>
@@ -177,7 +157,8 @@ export const cliquesPix = {
   guiapixdiretofechar() { ui.pixDireto = null; avisar(); },
   guiapixcopiar(el) {
     const t = document.getElementById(el.dataset.cc);
-    const fb = () => { t.focus(); t.select(); toast('Código selecionado. Copie com o menu do aparelho.'); };
-    try { navigator.clipboard.writeText(t.value).then(() => toast('Código Pix copiado.'), fb); } catch { fb(); }
+    const chave = el.dataset.cc === 'gp-chave-direto';
+    const fb = () => { t.focus(); t.select(); toast(chave ? 'Chave selecionada. Copie com o menu do aparelho.' : 'Código selecionado. Copie com o menu do aparelho.'); };
+    try { navigator.clipboard.writeText(t.value).then(() => toast(chave ? 'Chave Pix copiada.' : 'Código Pix copiado.'), fb); } catch { fb(); }
   },
 };

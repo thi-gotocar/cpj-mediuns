@@ -229,6 +229,19 @@ export async function acaoGuias(eu, b) {
     await gerarPix(eu, b);
     return telaCompleta(eu);
   }
+  if (b.op === 'cancelarMeu') {
+    const id = validarId(b.id, 'Pedido');
+    const chave = chavePessoa(eu);
+    const est = await estadoPara(eu);
+    const linha = est.pedidos.flatMap((p) => p.linhas).find((l) => l.id === id && l.chave === chave);
+    if (!linha) throw new HttpError(404, 'Pedido não encontrado.');
+    if (linha.pago) throw new HttpError(400, 'Este pedido já foi pago e não pode ser cancelado.');
+    if (!linha.pixDireto && linha.pix === 'pendente') {
+      throw new HttpError(400, 'Este pedido tem um link de pagamento no ASAAS. Peça ao suporte para cancelar.');
+    }
+    await db.rpc('guia_linha_cancelar', { id });
+    return telaCompleta(eu);
+  }
   if (!ehAdmin(eu)) throw new HttpError(403, 'Só quem administra a aba Compras pode fazer isso.');
   // Lista de compras da matéria-prima (sub-aba Pedidos): devolve só a lista.
   if (b.op === 'materiaIncluir') {
