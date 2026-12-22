@@ -13,7 +13,7 @@ import { pode } from '../../shared/permissoes.js';
 import { chavePessoa } from '../../shared/ervas.js';
 
 const ehRoot = (eu) => pode(eu, 'usuarios:gerenciar');
-// Corrente (acesso ligado a uma pessoa) e alunos com turma; ex-alunos já não entram no app.
+// Corrente (acesso ligado a uma pessoa) e alunos com turma; ex-alunos com turma também.
 export const veGaleria = (eu) => ehRoot(eu)
   || (eu.grupo === 'alunos' ? !eu.consulente && !eu.grupoOferenda && !!eu.turmaId : !eu.grupo && !!eu.pessoaId);
 export const GALERIA_FOTO_MAX = 900 * 1024;

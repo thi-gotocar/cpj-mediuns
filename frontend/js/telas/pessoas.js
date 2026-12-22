@@ -248,6 +248,10 @@ export const cliques = {
   cancelturma() { estado.editTurma = null; avisar(); },
   delaluno(el) { estado.confirm = null; acaoAlunos('excluirAluno', { id: el.dataset.id }); },
   exAlunosAbrir() { estado.exAlunosAberto = !estado.exAlunosAberto; avisar(); },
+  async bloquearExAluno(el) {
+    const bloqueado = !!el.dataset.v;
+    if (await acaoAlunos('aluno', { id: el.dataset.id, bloqueado })) toast(bloqueado ? 'Acesso ao app bloqueado.' : 'Acesso ao app liberado.');
+  },
   async reativarAluno(el) { if (await acaoAlunos('reativarAluno', { id: el.dataset.id })) toast('Voltou para os alunos.'); },
   // Root: nova senha para o aluno que esqueceu, ou em branco para limpar (ele cria outra ao entrar);
   // as sessões abertas dele são encerradas.

@@ -453,4 +453,52 @@ export default [
      select jsonb_build_object('registro', case p ->> 'tipo' when 'aluno' then aluno_acesso(p) when 'corrente' then corrente_sessao(p) else usuario_obter(p) end,
                                'desligados', modulos_desligados())
    $$`],
+  // ================================================== v243: o ex-aluno entra no app como os alunos
+  // Para criar a senha sem estar logado: o e-mail confirma quem entrou pelo celular, e o celular quem entrou pelo e-mail.
+  [1000, `create or replace function login_candidatos(p jsonb)
+   returns jsonb language sql stable as $$
+     with k as (select lower(btrim(coalesce(p ->> 'email', ''))) as email, coalesce(p ->> 'celular', '') as cel),
+     c as (
+       select 1 as ordem, 'usuario' as tipo, u.id, u.nome, u.senha_hash as hash, 0 as versao, u.email as chave,
+              '' as cel_cad, u.email as email_cad
+         from usuarios u, k where k.email <> '' and u.email = k.email
+       union all
+       select 2, 'corrente', pe.id, pe.nome, pe.pin_hash, pe.pin_versao, 'pin:' || pe.id::text,
+              celular_chave(pe.perfil -> 'info' ->> 'celular'), lower(btrim(coalesce(pe.perfil -> 'info' ->> 'email', '')))
+         from pessoas pe, k where pe.saida is null
+          and ((k.email <> '' and lower(btrim(pe.perfil -> 'info' ->> 'email')) = k.email)
+            or (k.cel <> '' and celular_chave(pe.perfil -> 'info' ->> 'celular') = k.cel))
+       union all
+       select 3, 'aluno', al.id, al.nome, al.pin_hash, al.pin_versao, 'pina:' || al.id::text,
+              celular_chave(al.perfil -> 'info' ->> 'celular'), lower(btrim(coalesce(al.perfil -> 'info' ->> 'email', '')))
+         from alunos al, k where al.apagado_em is null
+          and ((k.email <> '' and lower(btrim(al.perfil -> 'info' ->> 'email')) = k.email)
+            or (k.cel <> '' and celular_chave(al.perfil -> 'info' ->> 'celular') = k.cel))
+     )
+     select coalesce(jsonb_agg(jsonb_build_object('tipo', c.tipo, 'id', c.id, 'nome', c.nome, 'hash', c.hash, 'versao', c.versao,
+              'chave', c.chave, 'celular', c.cel_cad, 'email', c.email_cad,
+              'bloqueado', exists (select 1 from login_falhas f where f.email = c.chave and f.bloqueado_ate > now()))
+              order by c.ordem, lower(c.nome)), '[]'::jsonb)
+       from c
+   $$`],
+  // Quem tem esse CPF (p = { hash }): pessoa ativa da corrente ou aluno (ou ex-aluno), no mesmo formato de login_candidatos.
+  [1001, `create or replace function cadastro_por_cpf(p jsonb)
+   returns jsonb language sql stable as $$
+     with c as (
+       select 2 as ordem, 'corrente' as tipo, pe.id, pe.nome, pe.pin_hash as hash, pe.pin_versao as versao, 'pin:' || pe.id::text as chave,
+              celular_chave(pe.perfil -> 'info' ->> 'celular') as cel_cad, lower(btrim(coalesce(pe.perfil -> 'info' ->> 'email', ''))) as email_cad
+         from pessoas_cpf x join pessoas pe on pe.id = x.pessoa_id
+        where pe.saida is null and x.hash <> '' and x.hash = p ->> 'hash'
+       union all
+       select 3, 'aluno', al.id, al.nome, al.pin_hash, al.pin_versao, 'pina:' || al.id::text,
+              celular_chave(al.perfil -> 'info' ->> 'celular'), lower(btrim(coalesce(al.perfil -> 'info' ->> 'email', '')))
+         from alunos_cpf x join alunos al on al.id = x.aluno_id
+        where al.apagado_em is null and x.hash <> '' and x.hash = p ->> 'hash'
+     )
+     select coalesce(jsonb_agg(jsonb_build_object('tipo', c.tipo, 'id', c.id, 'nome', c.nome, 'hash', c.hash, 'versao', c.versao,
+              'chave', c.chave, 'celular', c.cel_cad, 'email', c.email_cad,
+              'bloqueado', exists (select 1 from login_falhas f where f.email = c.chave and f.bloqueado_ate > now()))
+              order by c.ordem, lower(c.nome)), '[]'::jsonb)
+       from c
+   $$`],
 ];

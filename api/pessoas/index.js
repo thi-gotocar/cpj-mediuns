@@ -9,7 +9,7 @@
 //                              · { acao: 'aluno', id, nome?, turmaId?, nomeCompleto?, cpf? ('' apaga), email?, celular?, bloqueado? } · { acao: 'alunoCpf', id } → { cpf }
 //                              { acao: 'promoverAlunoCPJ', id } (aluno → Corrente como Cambone)
 //                              { acao: 'excluirAluno', id } · { acao: 'turma', id?, nome } (com id = renomear)
-//                              · { acao: 'excluirTurma', id } (alunos passam para sem turma) → { turmas, alunos }
+//                              · { acao: 'excluirTurma', id } (os alunos dela vão para Ex-alunos) → { turmas, alunos }
 // GET  /api/pessoas?lista=curimba      { alunos, aulas, presencas }  (aba Curimba: controle à parte da corrente)
 // GET  /api/pessoas?lista=minhaCurimba { aulas: [{ data, nome, status }] } | null  (aba Gira: as aulas de quem está logado)
 // POST /api/pessoas            { acao: 'curimbaAluno', pessoaId? | nome } · { acao: 'curimbaExcluirAluno', id }

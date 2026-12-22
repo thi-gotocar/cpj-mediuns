@@ -27,6 +27,10 @@ caso(7, 'login: senha certa, errada e bloqueio', async () => {
   assert.equal((await alvo('000002')).status, 429);
   assert.equal((await alvo('13572468')).status, 429, 'bloqueado mesmo com a senha certa');
   await api('POST', '/api/pessoas', ADMIN, { acao: 'excluirAluno', id: alvoId });
+  sql(`delete from login_falhas where email = 'pina:${alvoId}'`);
+  assert.equal((await alvo('13572468')).status, 200, 'ex-aluno continua entrando');
+  await api('POST', '/api/pessoas', ADMIN, { acao: 'aluno', id: alvoId, bloqueado: true });
+  assert.equal((await alvo('13572468')).status, 403, 'bloqueado não entra');
   await api('POST', '/api/pessoas', ADMIN, { acao: 'apagarAluno', id: alvoId });
 });
 

@@ -263,11 +263,35 @@ caso(48, 'alunos da CPJ: turmas 09 a 11, fora da corrente; admin oferendas cadas
   assert.ok(!fim.alunos.some((a) => a.id === um.id));
   const turma13 = (await api('POST', '/api/pessoas', ADMIN, { acao: 'turma', nome: 'Turma 13' })).json.turmas.find((t) => t.nome === 'Turma 13');
   const alunoTurma13 = (await api('POST', '/api/pessoas', ADMIN, { acao: 'alunos', nome: 'Aluno Turma Treze', turmaId: turma13.id })).json;
+  const treze = alunoTurma13.alunos.find((a) => a.nome === 'Aluno Turma Treze');
+  await api('POST', '/api/pessoas', ADMIN, { acao: 'amaci', op: 'turma', turmaId: turma13.id, orixas: ['oxala'] });
+  const tTreze = await tokenAluno(treze.nome);
+  assert.equal((await api('GET', '/api/auth/me', tTreze)).status, 200);
   assert.equal((await api('POST', '/api/pessoas', USER, { acao: 'excluirTurma', id: turma13.id })).status, 403);
   const removida = (await api('POST', '/api/pessoas', ADMIN, { acao: 'excluirTurma', id: turma13.id })).json;
   assert.ok(!removida.turmas.some((t) => t.id === turma13.id));
-  assert.equal(removida.alunos.find((a) => a.nome === 'Aluno Turma Treze').turmaId, null);
-  assert.ok(alunoTurma13.alunos.some((a) => a.nome === 'Aluno Turma Treze'), 'o aluno permanece cadastrado');
+  // Os alunos da turma removida vão para Ex-alunos e continuam no app (a turma fica arquivada, com os orixás dela).
+  assert.ok(!removida.alunos.some((a) => a.id === treze.id));
+  assert.ok(removida.alunos.some((a) => a.nome === 'Aluno Dois' && a.turmaId === t10), 'os das outras turmas ficam');
+  const eu = await api('GET', '/api/auth/me', tTreze);
+  assert.equal(eu.status, 200, 'ex-aluno não perde o acesso');
+  assert.ok(!eu.json.aguardando);
+  assert.equal(sql(`select nome || ':' || (removida_em is not null) from turmas_alunos where id = '${turma13.id}'`), 'Turma 13 (removida):true');
+  assert.equal(sql(`select orixas || ':' || concluida from amaci_turmas where turma_id = '${turma13.id}'`), '["oxala"]:true');
+  const ex = async () => (await api('GET', '/api/pessoas?lista=alunos', ADMIN)).json.exAlunos.find((a) => a.id === treze.id);
+  assert.deepEqual([(await ex()).turmaNome, (await ex()).bloqueado], ['Turma 13 (removida)', false]);
+  // Só o bloqueio tira o acesso, também em Ex-alunos.
+  await api('POST', '/api/pessoas', ADMIN, { acao: 'aluno', id: treze.id, bloqueado: true });
+  assert.equal((await ex()).bloqueado, true);
+  assert.equal((await api('GET', '/api/auth/me', tTreze)).status, 401);
+  await api('POST', '/api/pessoas', ADMIN, { acao: 'aluno', id: treze.id, bloqueado: false });
+  assert.equal((await api('GET', '/api/auth/me', tTreze)).status, 200);
+  // O nome fica livre e a turma sem ninguém é apagada de verdade.
+  const outra13 = (await api('POST', '/api/pessoas', ADMIN, { acao: 'turma', nome: 'Turma 13' })).json.turmas.find((t) => t.nome === 'Turma 13');
+  await api('POST', '/api/pessoas', ADMIN, { acao: 'excluirTurma', id: outra13.id });
+  assert.equal(sql(`select count(*) from turmas_alunos where id = '${outra13.id}'`), '0');
+  const volta = (await api('POST', '/api/pessoas', ADMIN, { acao: 'reativarAluno', id: treze.id })).json;
+  assert.equal(volta.alunos.find((a) => a.id === treze.id).turmaId, null);
 });
 
 caso(49, 'promover aluno para CPJ como Cambone mantém o acesso e preserva o histórico de oferendas', async () => {

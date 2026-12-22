@@ -74,7 +74,7 @@ async function montarQuem(req, sessao, { registro, desligados }, permissao) {
     const permissoes = semDesligados(todas, desligados);
     const quem = {
       desligados, id: null, nome: aluno.nome, email: '', papel: sessao.grupo, papelNome,
-      consulente: !!aluno.consulente, grupoOferenda: !!aluno.grupoOferenda,
+      consulente: !!aluno.consulente, grupoOferenda: !!aluno.grupoOferenda, exAluno: !!aluno.exAluno,
       grupo: sessao.grupo, alunoId: aluno.id, turmaId: aluno.turmaId || null,
       pessoaId: null,
       temSenha: !!aluno.temSenha,
@@ -122,7 +122,7 @@ async function verComo(req, alvo, permissao, desligados) {
     const aluno = await db.rpc('aluno_acesso', { id: validarId(id, 'Aluno') });
     if (!aluno) throw new HttpError(404, 'Aluno não encontrado no cadastro.');
     const [papelNome, permissoes] = papelAluno(aluno);
-    quem = { id: null, nome: aluno.nome, email: '', papel: 'alunos', papelNome, consulente: !!aluno.consulente, grupoOferenda: !!aluno.grupoOferenda,
+    quem = { id: null, nome: aluno.nome, email: '', papel: 'alunos', papelNome, consulente: !!aluno.consulente, grupoOferenda: !!aluno.grupoOferenda, exAluno: !!aluno.exAluno,
       grupo: 'alunos', alunoId: aluno.id, turmaId: aluno.turmaId || null, pessoaId: null, temSenha: !!aluno.temSenha,
       permissoes };
   } else {

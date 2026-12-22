@@ -152,7 +152,7 @@ export default [
         where pe.saida is null and pe.id = case when v_autor like 'p:%' then substr(v_autor, 3)::uuid end
        union all
        select al.perfil -> 'info' ->> 'celular' from alunos al
-        where al.saida is null and al.id = case when v_autor like 'a:%' then substr(v_autor, 3)::uuid end) x
+        where al.apagado_em is null and al.id = case when v_autor like 'a:%' then substr(v_autor, 3)::uuid end) x
      limit 1
    $$`],
   // eu.corrente: só quem é da corrente vê o "Para outra pessoa" na /fila (o servidor confere em api/_lib/fila.js).
@@ -166,7 +166,7 @@ export default [
                 where p ->> 'autor' like 'p:%' and pe.saida is null and pe.id = substr(p ->> 'autor', 3)::uuid
                union all
                select al.nome, al.perfil -> 'info' ->> 'celular' from alunos al
-                where p ->> 'autor' like 'a:%' and al.saida is null and al.id = substr(p ->> 'autor', 3)::uuid) x
+                where p ->> 'autor' like 'a:%' and al.apagado_em is null and al.id = substr(p ->> 'autor', 3)::uuid) x
         limit 1), '{}'::jsonb)
    $$`],
   [932, `alter table fila_senhas add column if not exists via_qr boolean not null default false`],

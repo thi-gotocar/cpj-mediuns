@@ -122,7 +122,7 @@ export function cardAlunos({ secao = false } = {}) {
   if (!A) return cab + `<div class="loading">Carregando alunos…</div></div>`;
   const editar = pode('alunos:editar');
   const podePromover = pode('pessoas:editar');
-  // Uma turma por quadradinho e, no fim, "Sem turma" (quem não tem turma ou ficou sem ela ao remover a turma):
+  // Uma turma por quadradinho e, no fim, "Sem turma" (quem não tem turma ou voltou de Ex-alunos depois de a turma ser removida):
   // a soma dos quadradinhos é sempre o total do título.
   const grupos = [...A.turmas.map((t) => ({ id: t.id, nome: t.nome, lista: [] })), { id: 'sem', nome: 'Sem turma', lista: [] }];
   const porTurma = new Map(grupos.map((g) => [g.id, g]));
@@ -139,16 +139,15 @@ export function cardAlunos({ secao = false } = {}) {
 }
 
 // Ex-alunos (quem edita Alunos): quem foi excluído fica guardado aqui, com perfil, senha e CPF.
-// ↩ Voltar devolve para os alunos; 🗑️ apaga de vez (pede confirmação).
+// Continua entrando no app. ↩ Voltar devolve para os alunos; 🚫 bloqueia ou libera o acesso; 🗑️ apaga de vez (pede confirmação).
 function blocoExAlunos(A) {
   const lista = A.exAlunos || [];
   if (!lista.length) return '';
   const aberto = !!estado.exAlunosAberto;
-  const turma = (id) => A.turmas.find((t) => t.id === id)?.nome || 'Sem turma';
-  const linha = (a) => `<div class="pp al-l"><div class="pp-l1"><span class="nm">${esc(a.nome)}${a.nomeCompleto && a.nomeCompleto !== a.nome ? `<small class="muted al-nc">${esc(a.nomeCompleto)}</small>` : ''}<small class="muted al-nc">${esc(turma(a.turmaId))} · saiu em ${dBR(a.saida)}</small></span>
-    <span class="pp-bts"><button class="btn small pp-bt" type="button" data-act="reativarAluno" data-id="${a.id}" aria-label="Voltar ${esc(a.nome)} para os alunos">↩ Voltar</button><button class="btn small pp-bt pp-ico pp-del" type="button" data-act="excluirask" data-tipo="exal" data-id="${a.id}" aria-label="Apagar ${esc(a.nome)} de vez" title="Apagar de vez"><span aria-hidden="true">🗑️</span></button></span></div></div>`;
+  const linha = (a) => `<div class="pp al-l${a.bloqueado ? ' al-bloqueado' : ''}"><div class="pp-l1"><span class="nm">${esc(a.nome)}${a.bloqueado ? ' <span class="badge re" title="Acesso ao app bloqueado">🚫 bloqueado</span>' : ''}${a.nomeCompleto && a.nomeCompleto !== a.nome ? `<small class="muted al-nc">${esc(a.nomeCompleto)}</small>` : ''}<small class="muted al-nc">${esc(a.turmaNome || 'Sem turma')} · saiu em ${dBR(a.saida)}</small></span>
+    <span class="pp-bts"><button class="btn small pp-bt" type="button" data-act="reativarAluno" data-id="${a.id}" aria-label="Voltar ${esc(a.nome)} para os alunos">↩ Voltar</button><button class="btn small pp-bt" type="button" data-act="bloquearExAluno" data-id="${a.id}" data-v="${a.bloqueado ? '' : '1'}" aria-label="${a.bloqueado ? 'Liberar' : 'Bloquear'} o acesso de ${esc(a.nome)}">${a.bloqueado ? 'Liberar' : '🚫 Bloquear'}</button><button class="btn small pp-bt pp-ico pp-del" type="button" data-act="excluirask" data-tipo="exal" data-id="${a.id}" aria-label="Apagar ${esc(a.nome)} de vez" title="Apagar de vez"><span aria-hidden="true">🗑️</span></button></span></div></div>`;
   return `<div class="al-ex"><button type="button" class="btn small" data-act="exAlunosAbrir" aria-expanded="${aberto}">🗂️ Ex-alunos (${lista.length})</button>
-    ${aberto ? `<p class="nota">Cadastro guardado (perfil, foto, senha e CPF), fora do login e das listas. <b>↩ Voltar</b> devolve para os alunos; <b>🗑️</b> apaga de vez.</p>
+    ${aberto ? `<p class="nota">Fora das listas, mas continuam entrando no app. <b>↩ Voltar</b> devolve para os alunos; <b>🚫 Bloquear</b> tira o acesso; <b>🗑️</b> apaga de vez.</p>
     <div class="ppl">${lista.map(linha).join('')}</div>` : ''}</div>`;
 }
 

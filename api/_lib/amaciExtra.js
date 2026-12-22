@@ -28,7 +28,8 @@ export async function avisarAmaciPago() {
 // O que o aluno pode ver e fazer, a partir do que o banco devolveu (só as compras e presenças dele).
 function doAluno(eu, d) {
   const hoje = hojeBR();
-  const concluido = !!d.turmas.find((t) => t.id === eu.turmaId)?.concluida;
+  // Ex-aluno: turma concluída ou quem está em Pessoas → Ex-alunos.
+  const concluido = !!eu.exAluno || !!d.turmas.find((t) => t.id === eu.turmaId)?.concluida;
   const meus = new Set(d.compras.map((c) => c.eventoId));
   const faltas = faltasParaRepor({ eventos: d.eventos, turmaId: eu.turmaId, presencas: d.presencas, compras: d.compras, hoje });
   const abertos = new Set(amacisAbertos(d.eventos, d.turmas).map((e) => e.id));

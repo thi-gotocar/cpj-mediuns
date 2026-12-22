@@ -59,8 +59,8 @@ function publico(u) {
     ...(u.grupo ? { grupo: u.grupo } : {}),
     ...(u.consulente ? { consulente: true } : {}),
     ...(u.grupoOferenda ? { grupoOferenda: true } : {}),
-    // Aluno sem turma (cadastro novo pelo login): só a aba Geral, com o aviso de que aguarda a administração.
-    ...(u.grupo === 'alunos' && !u.consulente && !u.grupoOferenda && 'turmaId' in u && !u.turmaId ? { aguardando: true } : {}),
+    // Aluno sem turma (cadastro novo pelo login): só a aba Geral, com o aviso de que aguarda a administração. Ex-aluno não.
+    ...(u.grupo === 'alunos' && !u.consulente && !u.grupoOferenda && !u.exAluno && 'turmaId' in u && !u.turmaId ? { aguardando: true } : {}),
     permissoes: u.permissoes || permissoesDe(u.papel, u.abas) };
 }
 

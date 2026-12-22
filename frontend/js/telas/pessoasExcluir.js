@@ -17,7 +17,7 @@ export function janelaExcluir() {
   } else if (x.tipo === 'al') {
     const a = (estado.alunos?.alunos || []).find((y) => y.id === x.id);
     if (!a) return '';
-    titulo = 'Excluir aluno'; texto = `Excluir o aluno <b>${esc(a.nome)}</b>? Vai para <b>Ex-alunos</b>: sai das listas, do login e das próximas oferendas, mas o cadastro (perfil, foto, senha e CPF) fica guardado e pode voltar.`;
+    titulo = 'Excluir aluno'; texto = `Excluir o aluno <b>${esc(a.nome)}</b>? Vai para <b>Ex-alunos</b>: sai das listas e das próximas oferendas, mas continua entrando no app. Para tirar o acesso, use <b>🚫 Bloquear</b> em Ex-alunos.`;
   } else if (x.tipo === 'exal') {
     const a = (estado.alunos?.exAlunos || []).find((y) => y.id === x.id);
     if (!a) return '';
@@ -28,8 +28,8 @@ export function janelaExcluir() {
     const n = (estado.alunos?.alunos || []).filter((a) => a.turmaId === x.id).length;
     titulo = 'Remover turma';
     texto = `Remover <b>${esc(t.nome)}</b>? ${n
-      ? `${n} aluno${n === 1 ? '' : 's'} passar${n === 1 ? 'á' : 'ão'} para “Sem turma”; nenhum aluno será excluído.`
-      : 'Nenhum aluno será excluído.'}`;
+      ? `${n} aluno${n === 1 ? ' vai' : 's vão'} para <b>Ex-alunos</b>: ${n === 1 ? 'sai' : 'saem'} das listas e das próximas oferendas, mas ${n === 1 ? 'continua' : 'continuam'} entrando no app. Para tirar o acesso de alguém, use <b>🚫 Bloquear</b> em Ex-alunos.`
+      : 'Não há alunos nela.'}`;
   } else if (x.tipo === 'limpezaPessoa') {
     const p = estado.pessoas.find((y) => y.id === x.id);
     if (!p) return '';
@@ -65,10 +65,11 @@ export const cliquesExcluir = {
     else if (x.tipo === 'al') { if (await acaoAlunos('excluirAluno', { id: x.id })) toast('Aluno movido para Ex-alunos.'); }
     else if (x.tipo === 'exal') { if (await acaoAlunos('apagarAluno', { id: x.id })) toast('Ex-aluno apagado de vez.'); }
     else if (x.tipo === 'turma') {
+      const tinhaAlunos = (estado.alunos?.alunos || []).some((a) => a.turmaId === x.id);
       estado.editTurma = null;
       if (await acaoAlunos('excluirTurma', { id: x.id })) {
         estado.alunosTurmaAberta = null;
-        toast('Turma removida. Os alunos foram mantidos sem turma.');
+        toast(tinhaAlunos ? 'Turma removida. Os alunos foram para Ex-alunos.' : 'Turma removida.');
       }
     }
     else if (x.tipo === 'lic') { estado.editLic = null; estado.editLicH = null; await removerLicenca(x.id); }

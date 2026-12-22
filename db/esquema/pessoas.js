@@ -250,15 +250,6 @@ export default [
      raise exception 'Essa turma já existe.';
    end;
    $$`],
-  // ================================================== v75: remover turma de alunos; os alunos ficam sem turma
-  [212, `create or replace function turma_aluno_excluir(p jsonb)
-   returns jsonb language plpgsql as $$
-   begin
-     delete from turmas_alunos where id = (p ->> 'id')::uuid;
-     if not found then raise exception 'Turma não encontrada.'; end if;
-     return alunos_estado();
-   end;
-   $$`],
   // ================================================== v81: login limitado para alunos da CPJ e alunos de curimba
   [235, `create or replace function curimba_aluno_acesso(p jsonb)
    returns jsonb language sql stable as $$
@@ -437,28 +428,6 @@ export default [
   // CPF ficam guardados (pode voltar). Excluir dos Ex-alunos apaga os dados na hora (apagado_em) e o registro some de vez
   // quando nada aberto depende dele (apagar_excluidos); o que foi encerrado continua pelo retrato.
   [443, `alter table alunos add column if not exists apagado_em timestamptz`],
-  [444, `create or replace function aluno_excluir(p jsonb)
-   returns jsonb language plpgsql as $$
-   declare
-     v_id uuid := (p ->> 'id')::uuid;
-     v_hoje date := (now() at time zone 'America/Sao_Paulo')::date;
-   begin
-     update alunos set saida = v_hoje, pin_versao = pin_versao + 1
-     where id = v_id and saida is null;
-     update oferenda_alunos oa set excluido = true from oferendas o
-     where oa.aluno_id = v_id and o.id = oa.oferenda_id and o.status <> 'encerrado' and o.data >= v_hoje;
-     return alunos_estado();
-   end;
-   $$`],
-  // Ex-aluno volta para os alunos com tudo o que tinha (a turma de antes, se ainda existir).
-  [445, `create or replace function aluno_reativar(p jsonb)
-   returns jsonb language plpgsql as $$
-   begin
-     update alunos set saida = null where id = (p ->> 'id')::uuid and saida is not null and apagado_em is null;
-     if not found then raise exception 'Ex-aluno não encontrado.'; end if;
-     return alunos_estado();
-   end;
-   $$`],
   // Apagar de vez (só ex-aluno): perfil, foto, senha e CPF somem na hora; o nome é trocado para liberar o original
   // (é único) e o registro sai quando nada aberto depender dele.
   [446, `create or replace function aluno_apagar(p jsonb)
@@ -495,70 +464,6 @@ export default [
      select count(*) into v_n from ins;
      return alunos_estado() || jsonb_build_object('criadas', v_n + v_volta);
    end;
-   $$`],
-  // Autocadastro: o ex-aluno guarda dados e senha, então não volta por aqui (qualquer um poderia digitar o nome dele);
-  // nome, e-mail, celular ou CPF de ex-aluno mandam falar com a administração, que traz de volta.
-  [449, `create or replace function aluno_autocadastro(p jsonb)
-   returns jsonb language plpgsql as $$
-   declare
-     v_nome text := btrim(p ->> 'nome');
-     v_email text := lower(btrim(coalesce(p ->> 'email', '')));
-     v_cel text := celular_chave(p ->> 'celular');
-     v_id uuid; v_versao int;
-     v_perfil jsonb := jsonb_build_object('info', jsonb_build_object('nome', btrim(p ->> 'nome'), 'celular', p ->> 'celular', 'email', v_email));
-   begin
-     if (select count(*) from alunos where autocadastro_em > now() - interval '1 hour') >= 20 then
-       raise exception 'Muitos cadastros na última hora. Tente de novo mais tarde.';
-     end if;
-     if exists (select 1 from alunos where lower(btrim(nome)) = lower(v_nome) and saida is null) then
-       raise exception 'Já existe um aluno com esse nome. Se for você, entre com o seu e-mail ou celular; senão, coloque o sobrenome.';
-     end if;
-     if exists (select 1 from alunos where lower(btrim(nome)) = lower(v_nome) and apagado_em is null)
-        or (v_email <> '' and exists (select 1 from alunos where saida is not null and apagado_em is null
-                                      and lower(btrim(perfil -> 'info' ->> 'email')) = v_email))
-        or (v_cel <> '' and exists (select 1 from alunos where saida is not null and apagado_em is null
-                                    and celular_chave(perfil -> 'info' ->> 'celular') = v_cel))
-        or (coalesce(p ->> 'cpfHash', '') <> '' and exists (select 1 from alunos_cpf c join alunos a on a.id = c.aluno_id
-                                                           where a.saida is not null and a.apagado_em is null and c.hash = p ->> 'cpfHash')) then
-       raise exception 'Você já tem cadastro como ex-aluno. Fale com a administração para voltar.';
-     end if;
-     if v_email <> '' and (exists (select 1 from usuarios where email = v_email)
-        or exists (select 1 from pessoas where saida is null and lower(btrim(perfil -> 'info' ->> 'email')) = v_email)
-        or exists (select 1 from alunos where saida is null and lower(btrim(perfil -> 'info' ->> 'email')) = v_email)) then
-       raise exception 'Já existe um cadastro com esse e-mail. Entre com ele ou fale com a administração.';
-     end if;
-     if v_cel <> '' and (exists (select 1 from pessoas where saida is null and celular_chave(perfil -> 'info' ->> 'celular') = v_cel)
-        or exists (select 1 from alunos where saida is null and celular_chave(perfil -> 'info' ->> 'celular') = v_cel)) then
-       raise exception 'Já existe um cadastro com esse celular. Entre com ele ou fale com a administração.';
-     end if;
-     if coalesce(p ->> 'cpfHash', '') <> '' and exists (select 1 from alunos_cpf c join alunos a on a.id = c.aluno_id and a.saida is null
-                                                       where c.hash = p ->> 'cpfHash') then
-       raise exception 'Já existe um cadastro com esse CPF. Fale com a administração.';
-     end if;
-     insert into alunos (id, nome, perfil, pin_hash, pin_versao, autocadastro_em)
-     values ((p ->> 'id')::uuid, v_nome, v_perfil, p ->> 'pinHash', 1, now())
-     returning id, pin_versao into v_id, v_versao;
-     return jsonb_build_object('id', v_id, 'nome', v_nome, 'pinVersao', v_versao);
-   exception when unique_violation then
-     raise exception 'Já existe um cadastro com esse nome. Coloque o sobrenome ou fale com a administração.';
-   end;
-   $$`],
-  // Para quem edita Alunos: também a lista de ex-alunos (nome, turma de antes e data em que saiu).
-  [450, `create or replace function alunos_extras(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     select jsonb_build_object(
-       'dados', coalesce((select jsonb_agg(jsonb_build_object('id', al.id, 'nomeCompleto', coalesce(al.perfil -> 'info' ->> 'nome', ''),
-                   'celular', coalesce(al.perfil -> 'info' ->> 'celular', ''), 'email', coalesce(al.perfil -> 'info' ->> 'email', ''), 'cifrado', c.cifrado))
-                 from alunos al left join alunos_cpf c on c.aluno_id = al.id where al.saida is null), '[]'::jsonb),
-       'pendencias', coalesce((select jsonb_agg(jsonb_build_object('alunoId', x.aluno_id, 'itens', x.itens))
-                 from (select a.aluno_id, jsonb_agg(jsonb_build_object('conta', a.conta, 'valor', a.valor::float8, 'vencimento', a.vencimento,
-                         'descricao', a.descricao, 'link', a.link) order by a.vencimento nulls last) as itens
-                         from atrasos_validos() a join alunos al on al.id = a.aluno_id and al.saida is null
-                        where a.pessoa_id is null group by a.aluno_id) x), '[]'::jsonb),
-       'exAlunos', coalesce((select jsonb_agg(jsonb_build_object('id', al.id, 'nome', al.nome, 'turmaId', al.turma_id, 'saida', al.saida,
-                   'nomeCompleto', coalesce(al.perfil -> 'info' ->> 'nome', '')) order by lower(al.nome))
-                 from alunos al where al.saida is not null and al.apagado_em is null), '[]'::jsonb),
-       'atualizadoEm', (select to_char(valor::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') from sistema where chave = 'asaas2_atualizado'))
    $$`],
   // ================================================== v126: UP CPJ leva o CPF; limite de consultas por IP no login e no Criar cadastro
   // O CPF do aluno é cifrado com o id do aluno; na corrente, com o id da pessoa. O backend decifra antes, gera o id da
@@ -786,15 +691,6 @@ export default [
   // Quem edita Alunos marca "Bloquear acesso ao app": o login recusa e a sessão aberta cai no próximo pedido.
   // O cadastro, as presenças e o resto ficam como estão; desmarcar devolve o acesso.
   [508, `alter table alunos add column if not exists bloqueado boolean not null default false`],
-  // p = { id, bloqueado }
-  [509, `create or replace function aluno_bloquear(p jsonb)
-   returns jsonb language plpgsql as $$
-   begin
-     update alunos set bloqueado = coalesce((p ->> 'bloqueado')::boolean, false) where id = (p ->> 'id')::uuid and saida is null;
-     if not found then raise exception 'Aluno não encontrado.'; end if;
-     return alunos_estado();
-   end;
-   $$`],
   [539, `drop trigger if exists diario_pessoa_apagada on pessoas`],
   [540, `create trigger diario_pessoa_apagada after delete on pessoas for each row execute function diario_apagar_trg('p:')`],
   [541, `drop trigger if exists diario_aluno_apagado on alunos`],
@@ -811,17 +707,6 @@ export default [
      select coalesce((t is not null and ('turma:' || t::text) = any(g))
        or (t is distinct from turma_consulentes_id() and t is distinct from turma_oferenda_id()
            and ('alunos' = any(g) or (t is null and 'alunos:sem' = any(g)))), false)
-   $$`],
-  // A lista do grupo Oferenda vai à parte (grupoOferenda), para o admin das oferendas pôr essas pessoas numa oferenda.
-  [576, `create or replace function alunos_estado(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     select jsonb_build_object(
-       'turmas', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'nome', nome) order by lower(nome)) from turmas_alunos
-                           where id is distinct from (select turma_consulentes_id()) and id is distinct from (select turma_oferenda_id())), '[]'::jsonb),
-       'alunos', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'nome', nome, 'turmaId', turma_id, 'bloqueado', bloqueado) order by lower(nome)) from alunos
-                           where saida is null and turma_id is distinct from (select turma_consulentes_id()) and turma_id is distinct from (select turma_oferenda_id())), '[]'::jsonb),
-       'grupoOferenda', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'nome', nome) order by lower(nome)) from alunos
-                           where saida is null and turma_id = (select turma_oferenda_id())), '[]'::jsonb))
    $$`],
   // ================================================== v160: menos idas e menos dados lidos (visitas, uma pessoa, doar)
   // As abas abertas que pegam carona na abertura do app: uma chamada para todas, em vez de uma por aba.
@@ -871,16 +756,157 @@ export default [
   // ---------- v187: perfil Alunos (o que os alunos veem, como o de Consulentes) e sai o perfil Usuário ----------
   // O perfil Alunos entra pela lista dos perfis padrão (shared/permissoes.js), nascendo com o que era fixo antes. A
   // sessão do aluno lê as abas dele (substitui a aluno_acesso da v134). O Usuário sai só se ninguém estiver nele.
+  // Vale também para o ex-aluno (v243): só quem foi apagado de vez não entra.
   [712, `create or replace function aluno_acesso(p jsonb)
    returns jsonb language sql stable as $$
      select jsonb_build_object('id', a.id, 'nome', a.nome, 'turmaId', a.turma_id, 'temSenha', a.pin_hash is not null, 'pinVersao', a.pin_versao,
                                'consulente', a.turma_id is not distinct from turma_consulentes_id() and a.turma_id is not null,
                                'grupoOferenda', a.turma_id is not distinct from turma_oferenda_id() and a.turma_id is not null,
                                'abasConsulente', (select abas from perfis where chave = 'consulente'),
-                               'abasAluno', (select abas from perfis where chave = 'aluno'), 'bloqueado', a.bloqueado)
-     from alunos a where a.id = (p ->> 'id')::uuid and a.saida is null
+                               'abasAluno', (select abas from perfis where chave = 'aluno'), 'bloqueado', a.bloqueado,
+                               'exAluno', a.saida is not null)
+     from alunos a where a.id = (p ->> 'id')::uuid and a.apagado_em is null
    $$`],
   // ================================================== v236: índices nas FKs mais consultadas
   [941, `create index if not exists alunos_turma_idx on alunos (turma_id) where turma_id is not null`],
   [951, `create index if not exists curimba_presencas_aluno_idx on curimba_presencas (aluno_id)`],
+  // ================================================== v243: ex-aluno continua entrando no app; só o bloqueio tira o acesso
+  // Remover a turma leva os alunos dela para Ex-alunos. Com gente nela, a turma não é apagada: fica arquivada
+  // (removida_em) e concluída, para o ex-aluno manter os orixás e os eventos que ela tinha. Sai das listas de Alunos.
+  [992, `alter table turmas_alunos add column if not exists removida_em timestamptz`],
+  // O nome ganha "(removida)" para liberar o original (é único).
+  [993, `create or replace function turma_aluno_excluir(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v_turma uuid := (p ->> 'id')::uuid;
+     v_hoje date := (now() at time zone 'America/Sao_Paulo')::date;
+     v_ids uuid[];
+     v_nome text;
+     v_novo text;
+     v_n int := 1;
+   begin
+     select nome into v_nome from turmas_alunos where id = v_turma and removida_em is null
+        and id is distinct from turma_consulentes_id() and id is distinct from turma_oferenda_id() for update;
+     if not found then raise exception 'Turma não encontrada.'; end if;
+     v_ids := array(select id from alunos where turma_id = v_turma and saida is null);
+     update alunos set saida = v_hoje where id = any(v_ids);
+     update oferenda_alunos oa set excluido = true from oferendas o
+     where oa.aluno_id = any(v_ids) and o.id = oa.oferenda_id and o.status <> 'encerrado' and o.data >= v_hoje;
+     if not exists (select 1 from alunos where turma_id = v_turma and apagado_em is null) then
+       delete from turmas_alunos where id = v_turma;
+       return alunos_estado();
+     end if;
+     v_novo := left(btrim(v_nome), 26) || ' (removida)';
+     while exists (select 1 from turmas_alunos where lower(btrim(nome)) = lower(v_novo)) loop
+       v_n := v_n + 1;
+       v_novo := left(btrim(v_nome), 26) || ' (removida ' || v_n || ')';
+     end loop;
+     update turmas_alunos set nome = v_novo, removida_em = now() where id = v_turma;
+     insert into amaci_turmas (turma_id, concluida) values (v_turma, true)
+     on conflict (turma_id) do update set concluida = true, atualizado_em = now();
+     -- A turma Curimba é criada de novo quando precisar (turma_curimba).
+     delete from sistema where chave = 'turma_curimba' and valor = v_turma::text;
+     return alunos_estado();
+   end;
+   $$`],
+  // A lista do grupo Oferenda vai à parte (grupoOferenda), para o admin das oferendas pôr essas pessoas numa oferenda.
+  [994, `create or replace function alunos_estado(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'turmas', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'nome', nome) order by lower(nome)) from turmas_alunos
+                           where removida_em is null and id is distinct from (select turma_consulentes_id()) and id is distinct from (select turma_oferenda_id())), '[]'::jsonb),
+       'alunos', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'nome', nome, 'turmaId', turma_id, 'bloqueado', bloqueado) order by lower(nome)) from alunos
+                           where saida is null and turma_id is distinct from (select turma_consulentes_id()) and turma_id is distinct from (select turma_oferenda_id())), '[]'::jsonb),
+       'grupoOferenda', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'nome', nome) order by lower(nome)) from alunos
+                           where saida is null and turma_id = (select turma_oferenda_id())), '[]'::jsonb))
+   $$`],
+  // Para quem edita Alunos: também a lista de ex-alunos (nome, turma de antes e data em que saiu).
+  [995, `create or replace function alunos_extras(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'dados', coalesce((select jsonb_agg(jsonb_build_object('id', al.id, 'nomeCompleto', coalesce(al.perfil -> 'info' ->> 'nome', ''),
+                   'celular', coalesce(al.perfil -> 'info' ->> 'celular', ''), 'email', coalesce(al.perfil -> 'info' ->> 'email', ''), 'cifrado', c.cifrado))
+                 from alunos al left join alunos_cpf c on c.aluno_id = al.id where al.saida is null), '[]'::jsonb),
+       'pendencias', coalesce((select jsonb_agg(jsonb_build_object('alunoId', x.aluno_id, 'itens', x.itens))
+                 from (select a.aluno_id, jsonb_agg(jsonb_build_object('conta', a.conta, 'valor', a.valor::float8, 'vencimento', a.vencimento,
+                         'descricao', a.descricao, 'link', a.link) order by a.vencimento nulls last) as itens
+                         from atrasos_validos() a join alunos al on al.id = a.aluno_id and al.saida is null
+                        where a.pessoa_id is null group by a.aluno_id) x), '[]'::jsonb),
+       'exAlunos', coalesce((select jsonb_agg(jsonb_build_object('id', al.id, 'nome', al.nome, 'turmaId', al.turma_id, 'saida', al.saida, 'bloqueado', al.bloqueado,
+                   'turmaNome', coalesce((select t.nome from turmas_alunos t where t.id = al.turma_id), ''),
+                   'nomeCompleto', coalesce(al.perfil -> 'info' ->> 'nome', '')) order by lower(al.nome))
+                 from alunos al where al.saida is not null and al.apagado_em is null), '[]'::jsonb),
+       'atualizadoEm', (select to_char(valor::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') from sistema where chave = 'asaas2_atualizado'))
+   $$`],
+  // Excluir o aluno leva para Ex-alunos: sai das listas e das próximas oferendas, mas continua entrando no app.
+  [996, `create or replace function aluno_excluir(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v_id uuid := (p ->> 'id')::uuid;
+     v_hoje date := (now() at time zone 'America/Sao_Paulo')::date;
+   begin
+     update alunos set saida = v_hoje
+     where id = v_id and saida is null;
+     update oferenda_alunos oa set excluido = true from oferendas o
+     where oa.aluno_id = v_id and o.id = oa.oferenda_id and o.status <> 'encerrado' and o.data >= v_hoje;
+     return alunos_estado();
+   end;
+   $$`],
+  // Ex-aluno volta para os alunos com tudo o que tinha (a turma de antes, se ainda existir).
+  [997, `create or replace function aluno_reativar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     update alunos set saida = null,
+            turma_id = case when exists (select 1 from turmas_alunos t where t.id = alunos.turma_id and t.removida_em is null) then turma_id end
+     where id = (p ->> 'id')::uuid and saida is not null and apagado_em is null;
+     if not found then raise exception 'Ex-aluno não encontrado.'; end if;
+     return alunos_estado();
+   end;
+   $$`],
+  // p = { id, bloqueado }
+  [998, `create or replace function aluno_bloquear(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     update alunos set bloqueado = coalesce((p ->> 'bloqueado')::boolean, false) where id = (p ->> 'id')::uuid and apagado_em is null;
+     if not found then raise exception 'Aluno não encontrado.'; end if;
+     return alunos_estado();
+   end;
+   $$`],
+  // Autocadastro: aluno e ex-aluno já têm cadastro, então entram com ele em vez de criar outro.
+  [999, `create or replace function aluno_autocadastro(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v_nome text := btrim(p ->> 'nome');
+     v_email text := lower(btrim(coalesce(p ->> 'email', '')));
+     v_cel text := celular_chave(p ->> 'celular');
+     v_id uuid; v_versao int;
+     v_perfil jsonb := jsonb_build_object('info', jsonb_build_object('nome', btrim(p ->> 'nome'), 'celular', p ->> 'celular', 'email', v_email));
+   begin
+     if (select count(*) from alunos where autocadastro_em > now() - interval '1 hour') >= 20 then
+       raise exception 'Muitos cadastros na última hora. Tente de novo mais tarde.';
+     end if;
+     if exists (select 1 from alunos where lower(btrim(nome)) = lower(v_nome) and apagado_em is null) then
+       raise exception 'Já existe um aluno com esse nome. Se for você, entre com o seu e-mail ou celular; senão, coloque o sobrenome.';
+     end if;
+     if v_email <> '' and (exists (select 1 from usuarios where email = v_email)
+        or exists (select 1 from pessoas where saida is null and lower(btrim(perfil -> 'info' ->> 'email')) = v_email)
+        or exists (select 1 from alunos where apagado_em is null and lower(btrim(perfil -> 'info' ->> 'email')) = v_email)) then
+       raise exception 'Já existe um cadastro com esse e-mail. Entre com ele ou fale com a administração.';
+     end if;
+     if v_cel <> '' and (exists (select 1 from pessoas where saida is null and celular_chave(perfil -> 'info' ->> 'celular') = v_cel)
+        or exists (select 1 from alunos where apagado_em is null and celular_chave(perfil -> 'info' ->> 'celular') = v_cel)) then
+       raise exception 'Já existe um cadastro com esse celular. Entre com ele ou fale com a administração.';
+     end if;
+     if coalesce(p ->> 'cpfHash', '') <> '' and exists (select 1 from alunos_cpf c join alunos a on a.id = c.aluno_id and a.apagado_em is null
+                                                       where c.hash = p ->> 'cpfHash') then
+       raise exception 'Já existe um cadastro com esse CPF. Fale com a administração.';
+     end if;
+     insert into alunos (id, nome, perfil, pin_hash, pin_versao, autocadastro_em)
+     values ((p ->> 'id')::uuid, v_nome, v_perfil, p ->> 'pinHash', 1, now())
+     returning id, pin_versao into v_id, v_versao;
+     return jsonb_build_object('id', v_id, 'nome', v_nome, 'pinVersao', v_versao);
+   exception when unique_violation then
+     raise exception 'Já existe um cadastro com esse nome. Coloque o sobrenome ou fale com a administração.';
+   end;
+   $$`],
 ];
