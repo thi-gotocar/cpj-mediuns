@@ -160,6 +160,7 @@ caso(30, 'acessos alunos e curimba: dados restritos, eventos sem avisos e o alun
   const tCurimba = await tokenAluno('Aluna de Curimba');
   const abertura = (await api('GET', '/api/auth/inicio', tCurimba)).json;
   assert.deepEqual(abertura.minhaCurimba.aulas, [{ data: '2034-05-10', nome: 'Toques', status: 'p' }], 'a abertura traz as aulas');
+  assert.deepEqual(abertura.me, (await api('GET', '/api/auth/me', tCurimba)).json, 'o lote da abertura decide as abas como o /auth/me');
   // v172: na volta ao app, o aluno manda a versão; sem mudança, só semMudanca; um evento novo traz as listas de novo.
   assert.ok(abertura.versao);
   const voltaAluno = (v) => api('GET', '/api/auth/inicio?atualizar=1&parcial=1&versao=' + encodeURIComponent(v), tCurimba).then((x) => x.json);

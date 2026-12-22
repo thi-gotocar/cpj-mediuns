@@ -11,11 +11,14 @@ import { rotuloTipo } from '../../shared/eventos.js';
 import { calendarioIcs, escIcs, stampIcs } from '../../shared/ics.js';
 import { dadosCasa } from '../../shared/config.js';
 
-const listar = (pub) => (pub === 'c' ? db.rpc('eventos_listar') : db.rpc('eventos_listar', { aluno: true, turmaId: pub.slice(1) }));
+const chamada = (pub) => ({ funcao: 'eventos_listar', p: pub === 'c' ? {} : { aluno: true, turmaId: pub.slice(1) } });
+const listar = (pub) => { const { funcao, p } = chamada(pub); return db.rpc(funcao, p); };
 
 export async function eventosDe(eu) {
   return listar(publicoDe(eu));
 }
+// A mesma leitura, para ir num db.lote com outras.
+export const chamadaEventos = (eu) => chamada(publicoDe(eu));
 
 // 'c' (corrente, curimba, admins) ou 'a' + id da turma (alunos; 'a' sozinho = aluno sem turma).
 const publicoDe = (eu) => (eu.grupo === 'alunos' ? 'a' + (eu.turmaId || '') : 'c');

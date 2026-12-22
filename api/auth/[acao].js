@@ -36,7 +36,7 @@ import { casaPublica, rotaCasa, imagemLogo, manifesto } from '../_lib/casa.js';
 import { abaIemanja } from '../_lib/iemanja.js';
 import { ocultarSorteios } from '../_lib/escala.js';
 import { oracoes } from '../_lib/oracoes.js';
-import { eventosDe } from '../_lib/eventos.js';
+import { eventosDe, chamadaEventos } from '../_lib/eventos.js';
 import { condutas } from '../_lib/conduta.js';
 import { atrasos } from '../_lib/atrasos.js';
 import { rotaCpf, cifrar, hashCpf, cadastroPorCpf } from '../_lib/cpf.js';
@@ -198,8 +198,36 @@ const opcional = (promessa) => promessa.catch((e) => {
   return undefined;
 });
 
-// Alunos: poucas listas, buscadas aqui.
-async function listasDoGrupo(eu) {
+// Alunos: as listas e, na abertura (comMe), o que decide as abas, numa ida só ao banco (antes, um pedido para cada).
+// Vai depois da sessão porque os eventos dependem da turma. Se uma leitura derrubar o lote, devolve null e cada uma é
+// buscada sozinha: a que falhou não impede o app de abrir. soLeitura: false porque oracoes_listar apaga as vencidas.
+async function lerDoGrupo(eu, comMe) {
+  const chamadas = {
+    eventos: chamadaEventos(eu), config: { funcao: 'config_casa' }, oracoes: { funcao: 'oracoes_listar' },
+    minhaCurimba: { funcao: 'curimba_minha', p: { aluno: eu.alunoId } },
+    ...(comMe ? {
+      iemanja: { funcao: 'iemanja_resumo' }, abasOferendas: { funcao: 'oferenda_abas_listar' },
+      videosPublicada: { funcao: 'videos_publicada' }, ervasPublicada: { funcao: 'ervas_publicada' },
+      guiasPublicada: { funcao: 'guias_publicada' }, amaciPublicada: { funcao: 'amaci_publicada' },
+      diarioPublicada: { funcao: 'diario_publicada' }, oraculoPublicado: { funcao: 'oraculo_publicado' },
+      ebook: { funcao: 'ebook_me', p: { chave: chavePessoa(eu) } },
+    } : {}),
+  };
+  try {
+    const r = await db.lote(Object.values(chamadas), { soLeitura: false });
+    return Object.fromEntries(Object.keys(chamadas).map((k, i) => [k, r[i]]));
+  } catch (e) {
+    console.error('[auth/inicio] lote do aluno', e);
+    return null;
+  }
+}
+
+// lido: o que veio de lerDoGrupo; null = o lote falhou e cada lista é buscada aqui.
+async function listasDoGrupo(eu, lido) {
+  if (lido) {
+    return { eventos: lido.eventos, oracoes: lido.oracoes ? await oracoes(eu, lido.oracoes) : undefined,
+      minhaCurimba: lido.minhaCurimba, config: lido.config };
+  }
   const config = opcional(db.rpc('config_casa'));
   // Aluno da curimba (turma Curimba ou ligado na aba Curimba): as próprias aulas, como na corrente.
   const [eventos, ora, minhaCurimba] = await Promise.all([eventosDe(eu), opcional(db.rpc('oracoes_listar')),
@@ -274,15 +302,16 @@ const acoes = {
     // ?visitas=gira,ervas: abas abertas desde o último pedido, que pegam carona aqui em vez de um pedido só para isso
     // (cada pedido avulso acordava o banco). Falha não atrapalha a abertura; vai junto com o resto.
     const visitas = registrarVisitas(u, req.query.visitas);
-    // Aluno: as listas e o "me" vão ao banco ao mesmo tempo.
+    // Aluno: as listas e o "me" vêm de um lote só (lerDoGrupo).
     // Na volta ao app, com a mesma versão, só { versao, semMudanca }, como na corrente.
     if (u.grupo) {
       const versao = typeof d === 'string' ? d : undefined;
       if (atualizar) {
         if (versao && String(req.query.versao || '') === versao) { await visitas; return { versao, semMudanca: true }; }
-        return { versao, ...(await Promise.all([listasDoGrupo(u), visitas]))[0] };
+        return { versao, ...(await Promise.all([lerDoGrupo(u, false).then((lido) => listasDoGrupo(u, lido)), visitas]))[0] };
       }
-      const [listas, me, [, atrasosAluno]] = await Promise.all([listasDoGrupo(u), dadosDoMe(u, null, mais[1]), blocosGeral(u, lidos), visitas]);
+      const doGrupo = lerDoGrupo(u, true).then((lido) => Promise.all([listasDoGrupo(u, lido), dadosDoMe(u, lido, mais[1])]));
+      const [[listas, me], [, atrasosAluno]] = await Promise.all([doGrupo, blocosGeral(u, lidos), visitas]);
       return { me, versao, ...listas, atrasos: atrasosAluno };
     }
     const { listas, extras } = await listasIniciais(u, d);
