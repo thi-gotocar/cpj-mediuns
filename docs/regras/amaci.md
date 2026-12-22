@@ -17,7 +17,7 @@ Parte de [regras.md](../regras.md) (índice).
 
 ### Ex-alunos (sub-aba)
 
-- **Ex-aluno** é o aluno de uma turma marcada como **concluída** (Configuração → Orixás e visibilidade → abrir a turma → **Marcar como concluída**; **Reabrir turma** desfaz). Ele continua entrando no app e vendo a apostila da turma. Quem está em Pessoas → 🗂️ Ex-alunos também é ex-aluno aqui, mesmo com a turma em aberto. Turma concluída sai do lembrete de Próximo amaci.
+- **Ex-aluno** é o aluno de uma turma marcada como **concluída** (Configuração → Orixás e visibilidade → abrir a turma → **Marcar como concluída**; **Reabrir turma** desfaz). Ele continua entrando no app e vendo a apostila da turma. Quem está em Pessoas → 🗂️ Ex-alunos também é ex-aluno aqui, mesmo com a turma em aberto, e quem está numa turma chamada **Ex-aluno** ou **Ex-alunos** também, sem precisar marcá-la como concluída. Turma concluída sai do lembrete de Próximo amaci.
 - **Quem vê a sub-aba**: o ex-aluno; o aluno atual que tem falta para repor ou já pediu (o nome para ele é **Reposição**); quem administra a aba (root e Admin). Segue o Visível para todos.
 - **Calendário**: os amacis das **turmas em aberto** (e os que a pessoa já tem). Tocar num dia mostra o amaci e as vagas; **Quero ir** abre as opções. Comprar e repor pedem **senha**. Embaixo, **Meus amacis**.
 - **Aula avulsa** (ex-aluno, em qualquer amaci aberto; aluno atual, só no amaci que repõe uma falta dele): Pix na conta Compras do ASAAS, descrição **"Amaci - aula avulsa"**; confirma sozinho (webhook ou **Já paguei**). O Pix gerado segura a vaga por **24 horas**; **Desistir** cancela antes de pagar. Quem pagou não cancela pelo app. Pagamento que chega depois confirma mesmo com as vagas cheias.

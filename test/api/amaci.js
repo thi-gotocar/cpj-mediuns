@@ -255,5 +255,12 @@ caso(126, 'amaci extra: turma concluída, vagas, reposição confirmada pelo adm
   await cfg({ op: 'presenca', id: sql(`select id from amaci_extra_compras where aluno_id = '${alunoId}'`), presente: true });
   assert.equal(sql(`select status || ':' || por from amaci_presencas where evento_id = '${perdido}'`), 'p:reposicao');
   await post(ADMIN, { acao: 'amaci', op: 'concluir', turmaId: a, concluida: false });
+  // Turma chamada Ex-aluno: vê a sub-aba e pode comprar, sem marcar como concluída.
+  const nomeA = sql(`select nome from turmas_alunos where id = '${a}'`);
+  sql(`delete from amaci_extra_compras where aluno_id = '${alunoId}'`);
+  sql(`update turmas_alunos set nome = 'Ex-aluno' where id = '${a}'`);
+  t = await ver(aluno);
+  assert.deepEqual([t.visivel, t.concluido, t.eventos.find((e) => e.id === reposicao).podePagar], [true, true, true]);
+  sql(`update turmas_alunos set nome = '${nomeA}' where id = '${a}'`);
   await post(ADMIN, { acao: 'amaci', op: 'publicar', publicada: false });
 });

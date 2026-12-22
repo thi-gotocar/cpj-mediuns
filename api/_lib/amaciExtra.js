@@ -9,6 +9,7 @@ import { HttpError, validarId, hojeBR } from './http.js';
 import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
 import { chavePessoa } from '../../shared/ervas.js';
+import { turmaDeExAlunos } from '../../shared/amaci.js';
 import { DESCRICAO_AVULSO, DESCRICAO_PLANO, VAGAS_MAX, amacisAbertos, faltasParaRepor, origemDaReposicao, lerValor } from '../../shared/amaciExtra.js';
 import { configurado as asaasConfigurado, cobrarAvulso, conferirPagamento, cancelarNoAsaas, conferirReservas } from './asaas.js';
 import { enviarPush, chavePublicaPush, endpointValido } from './push.js';
@@ -28,8 +29,8 @@ export async function avisarAmaciPago() {
 // O que o aluno pode ver e fazer, a partir do que o banco devolveu (só as compras e presenças dele).
 function doAluno(eu, d) {
   const hoje = hojeBR();
-  // Ex-aluno: turma concluída ou quem está em Pessoas → Ex-alunos.
-  const concluido = !!eu.exAluno || !!d.turmas.find((t) => t.id === eu.turmaId)?.concluida;
+  // Ex-aluno: turma concluída ou chamada Ex-alunos, ou quem está em Pessoas → Ex-alunos.
+  const concluido = !!eu.exAluno || turmaDeExAlunos(d.turmas.find((t) => t.id === eu.turmaId));
   const meus = new Set(d.compras.map((c) => c.eventoId));
   const faltas = faltasParaRepor({ eventos: d.eventos, turmaId: eu.turmaId, presencas: d.presencas, compras: d.compras, hoje });
   const abertos = new Set(amacisAbertos(d.eventos, d.turmas).map((e) => e.id));

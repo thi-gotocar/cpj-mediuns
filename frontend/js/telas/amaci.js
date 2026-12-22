@@ -7,7 +7,7 @@
 
 import { estado, pode, carregarAmaci, acaoAmaci, avisar } from '../estado.js';
 import { esc, toast, dDM } from '../util.js';
-import { ORIXAS, ordenarOrixas, ultimoLiberado, ORIENTACAO_LINHAS, ORIENTACAO_LETRAS, ORIENTACAO_VISIVEIS, orixasDoNome } from '/shared/amaci.js';
+import { ORIXAS, ordenarOrixas, ultimoLiberado, ORIENTACAO_LINHAS, ORIENTACAO_LETRAS, ORIENTACAO_VISIVEIS, orixasDoNome, nomeDeExAlunos } from '/shared/amaci.js';
 import { config, logoCasa } from '/shared/config.js';
 import * as extra from './amaciExtra.js';
 import { ui, admin, ehAluno, plural, lista, linhas } from './amaciComum.js';
@@ -116,8 +116,6 @@ const barraAbas = (abas) => (abas.length < 2 ? '' : `<div class="subabas subabas
 
 // ---------- pessoa ----------
 const raiz = () => pode('usuarios:gerenciar');
-// Turma do cadastro com o nome "Ex-alunos": não cabe em "da <turma>".
-const turmaDosEx = (A) => /^ex[\s-]?alun/i.test(A.turmaNome || '');
 
 // Cabeçalho: o trono e o nome do orixá escolhido e a trilha dos 14, na ordem da apostila. Liberado: toca e abre; não
 // liberado para a turma do aluno: tracejado, sem abrir (só o nome, que já está no app; o conteúdo não vem do servidor).
@@ -125,7 +123,7 @@ function cabecalho(A, sel) {
   const info = sel ? NOME[sel] : null;
   const libs = new Set(A.orixas.map((o) => o.k));
   const aluno = ehAluno();
-  const titulo = aluno ? `Caminho ${turmaDosEx(A) ? 'dos ex-alunos' : `da ${A.turmaNome ? esc(A.turmaNome) : 'sua turma'}`}` : 'Os 14 orixás, na ordem da apostila';
+  const titulo = aluno ? `Caminho ${nomeDeExAlunos(A.turmaNome) ? 'dos ex-alunos' : `da ${A.turmaNome ? esc(A.turmaNome) : 'sua turma'}`}` : 'Os 14 orixás, na ordem da apostila';
   const passos = ORIXAS.map((o, i) => {
     const ok = libs.has(o.k);
     const cls = o.k === sel ? ' sel' : ok ? '' : ' bloq';
@@ -198,7 +196,7 @@ export function render() {
   if (aba === 'extra') return h + extra.render() + '</section>';
   const diaHoje = ehDiaDeAmaci(A);
   if (!A.orixas.length) {
-    const quem = A.exAluno || turmaDosEx(A) ? 'ex-alunos' : `alunos ${A.turmaNome ? `da ${esc(A.turmaNome)}` : 'da sua turma'}`;
+    const quem = A.exAluno ? 'ex-alunos' : `alunos ${A.turmaNome ? `da ${esc(A.turmaNome)}` : 'da sua turma'}`;
     const topo = diaHoje ? cardHoje(A) + cabecalho(A, '') : cabecalho(A, '') + cardHoje(A);
     return h + topo + cardPresenca(A) + `<p class="muted am-vazio">Nenhum orixá liberado ainda para os ${quem}.</p></section>`;
   }

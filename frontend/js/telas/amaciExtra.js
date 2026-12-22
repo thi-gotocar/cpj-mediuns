@@ -216,7 +216,7 @@ export function blocoConfig() {
   const futuros = E.eventos.filter((e) => e.data >= E.hoje);
   const ligado = lerAviso();
   return `<div class="card am-adm-sec">${topo}
-    <p class="muted ax-nota">Ex-alunos são os alunos das turmas marcadas como concluídas em Orixás e visibilidade.</p>
+    <p class="muted ax-nota">Ex-alunos são os alunos das turmas marcadas como concluídas em Orixás e visibilidade, os da turma Ex-alunos e quem está em Perfil → Alunos → Ex-alunos.</p>
     <div class="ax-campos">${entrada('valor', 'Aula avulsa (R$)', 'decimal', '80,00')}${entrada('vagas', 'Vagas por amaci', 'numeric', '10')}</div>
     ${entrada('planoValor', 'Plano anual (R$)', 'decimal', '600,00')}
     <label class="of-sw"><input type="checkbox" role="switch" data-act="axrasc" data-k="planoVisivel" ${R.planoVisivel ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Oferecer o plano anual</b></label>

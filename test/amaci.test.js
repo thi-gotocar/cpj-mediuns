@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { ORIXAS, ORIXA_KEYS, ordenarOrixas, ultimoLiberado, limparOrientacao, ORIENTACAO_LINHAS, ORIENTACAO_LETRAS, orixasDoNome } from '../shared/amaci.js';
+import { ORIXAS, ORIXA_KEYS, ordenarOrixas, ultimoLiberado, limparOrientacao, ORIENTACAO_LINHAS, ORIENTACAO_LETRAS, orixasDoNome, turmaDeExAlunos } from '../shared/amaci.js';
 import { AMACI } from '../api/_lib/amaciDados.js';
 import { amacisAbertos, faltasParaRepor, origemDaReposicao, lerValor } from '../shared/amaciExtra.js';
 import { liberadosPara } from '../api/_lib/amaci.js';
@@ -91,6 +91,12 @@ test('amaci extra: repõe a falta só no mesmo orixá, em outra turma, uma vez',
   assert.equal(origemDaReposicao({ nome: 'Amaci de Oxumaré', turmas: ['t10'] }, faltas, 't9'), null, 'outro orixá');
   assert.equal(origemDaReposicao({ nome: 'Amaci de Oxum', turmas: ['t9'] }, faltas, 't9'), null, 'a própria turma não');
   assert.deepEqual(faltasParaRepor({ ...base, compras: [{ tipo: 'reposicao', status: 'aguardando', origemId: 'f1' }] }), []);
+});
+
+test('turma de ex-alunos: a concluída ou a que tem esse nome', () => {
+  for (const nome of ['Ex-aluno', 'Ex-alunos', 'ex alunos', 'EX - ALUNOS']) assert.ok(turmaDeExAlunos({ nome }), nome);
+  assert.ok(turmaDeExAlunos({ nome: 'Turma 13', concluida: true }));
+  for (const t of [undefined, { nome: '' }, { nome: 'Turma 13' }, { nome: 'Extra alunos' }]) assert.ok(!turmaDeExAlunos(t));
 });
 
 test('amaci extra: valores digitados', () => {

@@ -75,3 +75,7 @@ export function pctAmaci(amacis, hoje) {
   const feitos = amacis.filter((a) => a.data <= hoje);
   return feitos.length ? Math.round((feitos.filter((a) => a.status === 'p').length / feitos.length) * 100) : null;
 }
+
+// Turma do cadastro com o nome "Ex-aluno" ou "Ex-alunos": quem está nela é ex-aluno, sem precisar marcar a turma como concluída.
+export const nomeDeExAlunos = (nome) => /^\s*ex[\s-]*alun/i.test(nome || '');
+export const turmaDeExAlunos = (t) => !!t && (!!t.concluida || nomeDeExAlunos(t.nome));

@@ -6,7 +6,7 @@
 import { validarId, HttpError, hojeBR } from './http.js';
 import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
-import { ORIXA_KEYS, ordenarOrixas, limparOrientacao, ORIENTACAO_LINHAS, ORIENTACAO_LETRAS, noTerreiro, MSG_SEM_LOCAL, pctAmaci } from '../../shared/amaci.js';
+import { ORIXA_KEYS, ordenarOrixas, limparOrientacao, ORIENTACAO_LINHAS, ORIENTACAO_LETRAS, noTerreiro, MSG_SEM_LOCAL, pctAmaci, turmaDeExAlunos } from '../../shared/amaci.js';
 import { config, definirConfig, temLocal } from '../../shared/config.js';
 import { AMACI } from './amaciDados.js';
 
@@ -35,7 +35,7 @@ export async function amaci(eu, dados) {
   const turmaNome = eu.grupo === 'alunos' ? (turma?.nome || '') : undefined;
   return {
     publicada: !!d.publicada, liberados, ...(turmaNome !== undefined ? { turmaNome } : {}),
-    ...(eu.exAluno || turma?.concluida ? { exAluno: true } : {}),
+    ...(eu.exAluno || turmaDeExAlunos(turma) ? { exAluno: true } : {}),
     orixas: liberados.map((k) => ({ k, ...AMACI[k], orientacao: orientacoes[k] || '' })),
     ...(admin ? { admin: true, turmas: d.turmas.map((t) => ({ ...t, orixas: ordenarOrixas(t.orixas) })) } : {}),
     ...(await presenca),
