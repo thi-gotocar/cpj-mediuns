@@ -6,40 +6,58 @@ import { estado, pode, visaoAtiva, carregarGuias, avisar, veGuiasCompras } from 
 import { cardCompras as cardPdfs, cardAdmin as cardPdfsAdmin } from './ebook.js';
 import { esc, toast } from '../util.js';
 import { VALORES_DOACAO } from '/shared/fila.js';
-import { R, fotoUrl, plural, ui, admin, girando, rot, gruposVisiveis, seloCpj, acharItem, totalDe, itensDe, fotoItem, selo, TELA, dados, carregando, fazer, confirmado, valorCampo } from './guiasComum.js';
-import { campoCpf, cardPagar, janelaPagar, pendentesIds, abrirPagamento, gerarPix, cliquesPix } from './guiasPix.js';
+import { R, dia, plural, ui, admin, girando, gruposVisiveis, seloCpj, acharItem, totalDe, itensDe, fotoItem, telaFoto, selo, TELA, dados, carregando, fazer, confirmado, valorCampo } from './guiasComum.js';
+import { campoCpf, cardPagar, janelaPagar, pendentesIds, abrirPagamento, gerarPix, pararConferencia, cliquesPix } from './guiasPix.js';
 import { cardPainel, cardFeitos, cliquesPainel } from './guiasPainel.js';
-import { cardGrupos, cliquesAdmin, mudancasAdmin } from './guiasAdmin.js';
 
 export function limpar() {
+  pararConferencia();
   ui.abertos.clear(); ui.feitos.clear(); ui.minimizados.clear(); ui.meses.clear(); ui.painelAberto = false; ui.painelSel = {}; ui.blocos.clear(); ui.itemSel = {};
   Object.assign(ui, { grupoRen: null, item: null, carPos: {}, pagar: null, pedir: null, zoom: null, pix: null, gerando: false, cpf: '', ocupado: null });
 }
 
-// Um carrossel por grupo: um cartão por item (foto grande, valor e Pedir), arrastando para o lado; o próximo cartão
-// aparece pela metade para mostrar que há mais. Quantidade sempre 1 (quem quer dois pede de novo).
+// Navegação rápida da lojinha: pílulas de categorias (grupos), PDFs e Seus pedidos.
+function barraLoja(G) {
+  const grupos = gruposVisiveis(G);
+  const temPdf = (estado.ebook?.produtos || []).some((p) => (p.tipo || 'pdf') === 'pdf');
+  const meusN = (G.meus || []).length;
+  if (grupos.length < 2 && !temPdf && !meusN) return '';
+  const chips = [
+    ...grupos.map((g) => `<button type="button" class="gi-cat" data-act="guiair" data-alvo="gi-g-${g.id}" data-abrir="${g.id}">${esc(g.descricao)}</button>`),
+    ...(temPdf ? ['<button type="button" class="gi-cat" data-act="guiair" data-alvo="eb-pdfs">📚 PDFs</button>'] : []),
+    ...(meusN ? [`<button type="button" class="gi-cat" data-act="guiair" data-alvo="gi-meus" data-abrir="meus">Seus pedidos (${meusN})</button>`] : []),
+  ];
+  return `<nav class="gi-cats" aria-label="Categorias da loja">${chips.join('')}</nav>`;
+}
+
+// Um carrossel por grupo: cartão estilo lojinha (foto em destaque com selo, título, preço e botão Pedir).
 function cartaoItem(i, fechado) {
   // Doação: três balões de valor (tocar já pede a confirmação) ou Outro valor, digitado com centavos (o valor do item
   // vem como sugestão no campo). Doação não tem estoque.
   if (i.doacao) {
     const balao = (v) => `<button type="button" class="gi-doa-b" data-act="guiadoarvalor" data-id="${i.id}" data-v="${v}" ${fechado ? 'disabled' : ''}>${R(v)}</button>`;
-    return `<div class="gi-card gi-doa">${fotoItem(i, 'gi-foto gi-card-foto', true)}
-      <div class="gi-info"><b>${esc(i.descricao)}${seloCpj(i)}</b><span class="muted gi-disp">Doação · você escolhe o valor</span></div>
+    return `<div class="gi-card gi-doa"><div class="gi-card-midia">${fotoItem(i, 'gi-foto gi-card-foto', true)}<span class="gi-tag gi-tag-doa">Doação</span></div>
+      <div class="gi-info"><b class="gi-card-nome">${esc(i.descricao)}${seloCpj(i)}</b><span class="muted gi-disp">Você escolhe o valor</span></div>
       <div class="gi-doa-bs">${VALORES_DOACAO.map(balao).join('')}</div>
       <div class="gi-doa-outro"><label class="gi-doa-v"><span>Outro: R$</span><input type="text" inputmode="decimal" data-guia="doacao" data-id="${i.id}" maxlength="10" placeholder="${esc(Number(i.valor) > 0 ? valorCampo(i.valor) : '0,00')}" value="${esc(ui.doa[i.id] || '')}" aria-label="Outro valor de doação para ${esc(i.descricao)}" ${fechado ? 'disabled' : ''}></label>
         <button class="btn primary small" data-act="guiadoar" data-id="${i.id}" ${fechado ? 'disabled' : ''}>Doar</button></div></div>`;
   }
   // Link de pagamento (vem do Cadastro de pop up, no grupo Axé): o botão abre o link do ASAAS; não há pedido nem estoque.
   if (i.link) {
-    return `<div class="gi-card">${fotoItem(i, 'gi-foto gi-card-foto', true)}
-    <div class="gi-info"><b>${esc(i.descricao)}${seloCpj(i)}</b><span class="muted gi-disp">Pagamento pelo link do ASAAS</span></div>
-    <a class="btn primary gi-pedir" href="${esc(i.link)}" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">Quero participar${Number(i.valor) > 0 ? ' · ' + R(i.valor) : ''}</a></div>`;
+    return `<div class="gi-card"><div class="gi-card-midia">${fotoItem(i, 'gi-foto gi-card-foto', true)}</div>
+      <div class="gi-info"><b class="gi-card-nome">${esc(i.descricao)}${seloCpj(i)}</b>
+        ${Number(i.valor) > 0 ? `<span class="gi-card-preco">${R(i.valor)}</span>` : ''}
+        <span class="muted gi-disp">Pagamento pelo link do ASAAS</span></div>
+      <a class="btn primary gi-pedir" href="${esc(i.link)}" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">Quero participar</a></div>`;
   }
   const esgotado = i.quantidade < 1;
-  return `<div class="gi-card">${fotoItem(i, 'gi-foto gi-card-foto', true)}
-    <div class="gi-info"><b>${esc(i.descricao)}${seloCpj(i)}</b>
+  const tag = esgotado ? '<span class="gi-tag gi-tag-esg">Esgotado</span>'
+    : i.quantidade <= 3 ? `<span class="gi-tag gi-tag-ult">${i.quantidade === 1 ? 'Última unidade' : `Últimas ${i.quantidade}`}</span>` : '';
+  return `<div class="gi-card${esgotado ? ' gi-card-esg' : ''}"><div class="gi-card-midia">${fotoItem(i, 'gi-foto gi-card-foto', true)}${tag}</div>
+    <div class="gi-info"><b class="gi-card-nome">${esc(i.descricao)}${seloCpj(i)}</b>
+      <span class="gi-card-preco">${R(i.valor)}</span>
       <span class="muted gi-disp">${esgotado ? 'Sem estoque' : plural(i.quantidade, 'disponível', 'disponíveis')}</span></div>
-    <button class="btn primary gi-pedir" data-act="guiapedir" data-id="${i.id}" ${fechado || esgotado ? 'disabled' : ''}>${esgotado ? 'Esgotado' : `Pedir · ${R(i.valor)}`}</button></div>`;
+    <button class="btn primary gi-pedir" data-act="guiapedir" data-id="${i.id}" ${fechado || esgotado ? 'disabled' : ''}>${esgotado ? 'Esgotado' : 'Pedir'}</button></div>`;
 }
 
 function cardItens(G) {
@@ -55,12 +73,12 @@ function cardItens(G) {
     const n = g.itens.length;
     const cab = `<button class="grp-h dobra" data-act="guiaminimizar" data-id="${g.id}" aria-expanded="${!min}"><h2>${esc(g.descricao)}</h2>
       <span class="count">${plural(n, 'item', 'itens')} <span class="seta" aria-hidden="true">${min ? '▸' : '▾'}</span></span></button>`;
-    if (min) return `<div class="card">${cab}</div>`;
+    if (min) return `<div class="card" id="gi-g-${g.id}">${cab}</div>`;
     // Com mais de um item: setas e "1 de N" (arrastar também passa; a posição atualiza ao rolar).
     const nav = n > 1 ? `<div class="gi-car-nav"><button type="button" class="btn small" data-act="guiacar" data-g="${g.id}" data-d="-1" aria-label="Item anterior">‹</button>
       <span class="muted" data-car-n="${g.id}">1 de ${n}</span>
       <button type="button" class="btn small" data-act="guiacar" data-g="${g.id}" data-d="1" aria-label="Próximo item">›</button></div>` : '';
-    return `<div class="card">${cab}${fechado && !tudoFechado ? '<p class="gi-aviso">Os pedidos deste grupo estão fechados no momento.</p>' : ''}
+    return `<div class="card" id="gi-g-${g.id}">${cab}${fechado && !tudoFechado ? '<p class="gi-aviso">Os pedidos deste grupo estão fechados no momento.</p>' : ''}
       <div class="gi-car${n === 1 ? ' gi-car-1' : ''}" data-car="${g.id}">${g.itens.map((i) => cartaoItem(i, fechado)).join('')}</div>${nav}</div>`;
   }).join('');
 }
@@ -91,17 +109,29 @@ document.addEventListener('scroll', (e) => {
 
 function cardMeus(G) {
   const M = G.meus || [];
+  const pendentes = (G.cobrancas || []).filter((c) => c.status === 'pendente');
+  const cobPorPedido = new Map(pendentes.map((c) => [c.pedido, c]));
   const lista = M.length
-    ? `<ul class="gi-meus">${M.map((l) => `<li><span class="gi-meu-desc"><b>${esc(l.descricao)}</b><span class="muted">Pedido nº ${l.pedido}${selo(l)}</span></span>
-        <span class="gi-meu-val">${l.quantidade}x · <b>${R(l.valor * l.quantidade)}</b></span></li>`).join('')}</ul>
+    ? `<ul class="gi-meus">${M.map((l) => {
+        const data = l.criadoEm ? ` · ${dia(l.criadoEm).slice(0, 5)}` : '';
+        let btPagar = '';
+        if (G.pix && !l.pago) {
+          const cob = cobPorPedido.get(l.pedido);
+          btPagar = cob
+            ? `<button class="btn primary small gi-meu-pagar" data-act="guiapagarabrir" data-id="${cob.id}">Pagar</button>`
+            : `<button class="btn primary small gi-meu-pagar" data-act="guiapix" data-n="${l.pedido}" ${ui.gerando ? 'disabled' : ''}>Gerar Pix</button>`;
+        }
+        return `<li><span class="gi-meu-desc"><b>${esc(l.descricao)}</b><span class="muted">Pedido nº ${l.pedido}${data}${selo(l)}</span></span>
+        <span class="gi-meu-dir"><span class="gi-meu-val">${l.quantidade}x · <b>${R(l.valor * l.quantidade)}</b></span>${btPagar}</span></li>`;
+      }).join('')}</ul>
        <div class="meu-tot"><span>Valor total</span><b>${R(totalDe(M))}</b></div>`
     : '<p class="muted" style="margin:0">Você ainda não fez nenhum pedido.</p>';
   // Pode ser minimizado (começa aberto, como os blocos de itens); minimizado, mostra quantos itens e o total.
   const min = ui.minimizados.has('meus');
   const cab = `<button class="grp-h dobra" data-act="guiaminimizar" data-id="meus" aria-expanded="${!min}"><h2>Seus pedidos</h2>
     <span class="count">${min && M.length ? `${plural(itensDe(M), 'item', 'itens')} · ${R(totalDe(M))} ` : ''}<span class="seta" aria-hidden="true">${min ? '▸' : '▾'}</span></span></button>`;
-  if (min) return `<div class="card">${cab}</div>`;
-  return `<div class="card">${cab}${lista}
+  if (min) return `<div class="card" id="gi-meus">${cab}</div>`;
+  return `<div class="card" id="gi-meus">${cab}${lista}
     <p class="gi-suporte">* Para cancelar, entre em contato com o suporte.</p></div>`;
 }
 
@@ -109,9 +139,19 @@ function janelaPedir() {
   const P = ui.pedir;
   const i = P && acharItem(P.itemId);
   if (!i) return '';
+  const qtd = P.valor ? 1 : Math.min(Math.max(1, P.quantidade || 1), Math.max(1, i.quantidade));
+  const total = P.valor ? P.valor : i.valor * qtd;
+  const selQtd = !P.valor && i.quantidade > 1
+    ? `<div class="gi-qtd-row"><span>Quantidade <small class="muted">(até ${i.quantidade})</small></span>
+      <div class="gi-qtd-ctrl">
+        <button type="button" class="btn small" data-act="guiaqtd" data-d="-1" ${qtd <= 1 ? 'disabled' : ''} aria-label="Diminuir quantidade">−</button>
+        <b>${qtd}</b>
+        <button type="button" class="btn small" data-act="guiaqtd" data-d="1" ${qtd >= i.quantidade ? 'disabled' : ''} aria-label="Aumentar quantidade">+</button>
+      </div></div>` : '';
   return `<div class="modal-fundo" role="dialog" aria-modal="true" aria-labelledby="gp-t"><div class="modal">
     <h3 id="gp-t">${P.valor ? 'Confirmar doação?' : 'Confirmar pedido?'}</h3>
-    <p style="margin:0"><b>${esc(i.descricao)}</b> · ${R(P.valor || i.valor)}</p>
+    <p style="margin:0"><b>${esc(i.descricao)}</b> · ${qtd > 1 ? `${qtd}x ${R(i.valor)} = <b>${R(total)}</b>` : R(total)}</p>
+    ${selQtd}
     ${estado.guias.pix ? `<p class="muted" style="margin:0">Ao confirmar, geramos o link de pagamento Pix (ASAAS). O pedido aparece como pago quando o banco confirmar.</p>
       ${estado.guias.pixPrecisaCpf ? campoCpf('gp-cpf-pedir') : ''}` : ''}
     <p class="muted" style="margin:0">Para cancelar depois, só entrando em contato com o suporte.</p>
@@ -122,16 +162,6 @@ function janelaPedir() {
 // ---------- admin ----------
 function cardTopo(G) {
   return `<div class="card adm ervas-pub" ${TELA}><label class="of-sw"><input type="checkbox" role="switch" data-act="guiapub" ${G.publicada ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Aba visível para todos</b></label></div>`;
-}
-
-// Foto do item em tela cheia (mesmo visual da aba Fotos); tocar em qualquer lugar fecha.
-function telaFoto() {
-  const i = ui.zoom && acharItem(ui.zoom);
-  if (!i?.fotoV) return '';
-  return `<div class="ft-luz" role="dialog" aria-modal="true" aria-label="Foto de ${esc(i.descricao)}" data-act="guiazoomfechar">
-    <div class="ft-luz-topo"><span class="ft-luz-tit">${esc(i.descricao)}</span><button class="btn small" data-act="guiazoomfechar" aria-label="Fechar">✕</button></div>
-    <div class="ft-luz-img"><img src="${esc(fotoUrl(i))}" alt=""></div>
-    <div class="ft-luz-rodape"><b>${R(i.valor)}</b><span class="muted">${plural(i.quantidade, 'disponível', 'disponíveis')}</span></div></div>`;
 }
 
 // Como no Perfil: quem entra pela corrente (acesso cpj) ou como aluno, sem senha, vê o aviso para criar a senha
@@ -159,10 +189,9 @@ export function render() {
   }
   let h = `<section class="panel gi-tela${ui.ocupado ? ' gi-ocupado' : ''}" aria-busy="${!!ui.ocupado}">`;
   // Primeiro o que falta pagar (se houver), depois o que dá para comprar; os pedidos feitos ficam no fim, como histórico.
-  // Os PDFs à venda vêm depois dos itens, como mais um bloco de compra. O resto do admin fica nas sub-abas Pedidos
-  // (Pedidos e pagamentos) e ASAAS (Aba visível, Pedidos encerrados e o cadastro dos PDFs).
-  h += cardPagar(G) + cardItens(G) + cardPdfs() + cardMeus(G);
-  if (admin()) h += cardGrupos(G);
+  // Os PDFs à venda vêm depois dos itens, como mais um bloco de compra. Todo o admin fica nas sub-abas Cadastro,
+  // Pedidos (Pedidos em andamento + Pedidos e pagamentos) e ASAAS (Aba visível, Pedidos encerrados e cadastro de pop up).
+  h += barraLoja(G) + cardPagar(G) + cardItens(G) + cardPdfs() + cardMeus(G);
   setTimeout(restaurarCarrosseis, 0);
   return h + janelaPedir() + janelaPagar() + telaFoto() + '</section>';
 }
@@ -184,10 +213,18 @@ export function blocosAsaas() {
   return admin() ? { topo: cardTopo(G), fim: cardFeitos(G) + pdfs } : { topo: '', fim: pdfs };
 }
 
+function formatarCpf(v) {
+  const d = String(v || '').replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 3) return d;
+  if (d.length <= 6) return `${d.slice(0, 3)}.${d.slice(3)}`;
+  if (d.length <= 9) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6)}`;
+  return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
+}
+
 // Campos do formulário de item: guardados a cada letra, para um redesenho não apagar.
 export function digitando(t) {
   if (t.dataset.guia === 'doacao') { ui.doa[t.dataset.id] = t.value; return; }
-  if (t.dataset.guia === 'cpf') { ui.cpf = t.value; return; }
+  if (t.dataset.guia === 'cpf') { t.value = formatarCpf(t.value); ui.cpf = t.value; return; }
   if (ui.item && t.dataset.guia) ui.item[t.dataset.guia] = t.value;
 }
 
@@ -213,8 +250,6 @@ export async function enviar(form) {
 export const cliques = {
   ...cliquesPix,
   ...cliquesPainel,
-  ...cliquesAdmin,
-  guiadobrar(el) { const id = el.dataset.id; if (ui.abertos.has(id)) ui.abertos.delete(id); else ui.abertos.add(id); avisar(); },
   guiaminimizar(el) { const id = el.dataset.id; if (ui.minimizados.has(id)) ui.minimizados.delete(id); else ui.minimizados.add(id); avisar(); },
   guiasemsenhafechar() { ui.semSenhaFechado = true; avisar(); },
   guiacriarsenha() { ui.semSenhaFechado = true; avisar(); document.querySelector('[data-conta="criarsenha"]')?.click(); },
@@ -245,6 +280,18 @@ export const cliques = {
     avisar();
   },
   guiapedircancel() { ui.pedir = null; avisar(); },
+  guiaqtd(el) {
+    const P = ui.pedir;
+    const i = P && acharItem(P.itemId);
+    if (!P || !i) return;
+    P.quantidade = Math.min(Math.max(1, (P.quantidade || 1) + Number(el.dataset.d)), Math.max(1, i.quantidade));
+    avisar();
+  },
+  guiair(el) {
+    if (el.dataset.abrir) ui.minimizados.delete(el.dataset.abrir);
+    avisar();
+    setTimeout(() => document.getElementById(el.dataset.alvo)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+  },
   // Setas do carrossel: passa um cartão.
   guiacar(el) {
     const car = document.querySelector(`.gi-car[data-car="${el.dataset.g}"]`);
@@ -279,6 +326,5 @@ export const cliques = {
 };
 
 export const mudancas = {
-  ...mudancasAdmin,
   async guiapub(t) { if (!(await fazer('publicar', { publicada: t.checked }))) t.checked = !t.checked; },
 };

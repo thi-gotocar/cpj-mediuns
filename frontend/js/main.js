@@ -29,6 +29,7 @@ const SOB_DEMANDA = {
   ervas: () => import('./telas/ervas.js'),
   oferendas: () => import('./telas/oferendas.js'),
   guias: () => import('./telas/guias.js'),
+  guiasCad: () => import('./telas/guiasAdmin.js'),
   amaci: () => import('./telas/amaci.js'),
   asaas: () => import('./telas/asaas.js'),
   financeiro: () => import('./telas/financeiro.js'),
@@ -120,7 +121,7 @@ let arrastoAnamnese = null;
 // sendo telas separadas (cada uma com o seu estado e a sua permissão).
 const GRUPOS_ABAS = [
   { topo: 'agenda', subs: [['agenda', 'Gira'], ['fila', 'Fila'], ['ervas', 'Ervas'], ['hist', 'Histórico']] },
-  { topo: 'guias', subs: [['guias', 'Compras'], ['pedidos', 'Pedidos'], ['asaas', 'ASAAS']] },
+  { topo: 'guias', subs: [['guias', 'Compras'], ['guiasCad', 'Cadastro'], ['pedidos', 'Pedidos'], ['asaas', 'ASAAS']] },
   { topo: 'oraculo', subs: [['oraculo', 'Oráculo'], ['oraculoAdm', 'Admin'], ['oraculoWa', 'WhatsApp']] },
   { topo: 'diario', subs: [['diario', 'Diário'], ['gratidao', 'Gratidão 21 dias']] },
 ];
@@ -186,15 +187,15 @@ function render() {
   }
   const visao = visaoAtiva();
   // Abas que o perfil pode ver.
-  let VE = { usuarios: pode('usuarios:gerenciar'), asaas: pode('asaas:ver'), financeiro: pode('asaas:ver'), pedidos: vePedidos(), transparencia: veTransparencia(), reformas: veReformas(), ervas: veErvas(), oferendas: veOferendas(), guias: veGuias(), amaci: veAmaci(),
+  let VE = { usuarios: pode('usuarios:gerenciar'), asaas: pode('asaas:ver'), financeiro: pode('asaas:ver'), guiasCad: vePedidos(), pedidos: vePedidos(), transparencia: veTransparencia(), reformas: veReformas(), ervas: veErvas(), oferendas: veOferendas(), guias: veGuias(), amaci: veAmaci(),
     hist: pode('historico:ver'), perfil: pode('perfil:ver') || vePessoas(), curimba: pode('curimba:ver'), videos: veVideos(), fotos: FOTOS_ATIVA && pode('fotos:ver'), diario: veDiario(), fila: veFila(), oraculo: veOraculo(), oraculoAdm: veOraculoAdmin(), oraculoWa: veOraculoWhats(), gira: true, agenda: true };
-  if (visao === 'alunos') VE = { usuarios: false, asaas: false, financeiro: false, pedidos: false, transparencia: false, reformas: veReformas(), ervas: false, oferendas: veOferendas(), guias: veGuias(), amaci: veAmaci(), hist: false, perfil: true, curimba: false, videos: veVideos(), fotos: false, diario: veDiario(), oraculo: veOraculo(), gira: true, agenda: false };
+  if (visao === 'alunos') VE = { usuarios: false, asaas: false, financeiro: false, guiasCad: false, pedidos: false, transparencia: false, reformas: veReformas(), ervas: false, oferendas: veOferendas(), guias: veGuias(), amaci: veAmaci(), hist: false, perfil: true, curimba: false, videos: veVideos(), fotos: false, diario: veDiario(), oraculo: veOraculo(), gira: true, agenda: false };
   // Consulente: a Geral e as abas que o root marcou no perfil Consulentes (Perfil, Compras, Amaci, Vídeos).
   if (visao === 'alunos' && ehConsulente()) Object.assign(VE, { oferendas: false, perfil: pode('perfil:ver'), guias: veGuias(), amaci: veAmaci(), videos: veVideos() });
   // Grupo Oferenda: só a Geral e a aba Oferendas.
-  if (visao === 'alunos' && estado.me.grupoOferenda) VE = { usuarios: false, asaas: false, financeiro: false, pedidos: false, transparencia: false, reformas: false, ervas: false, oferendas: veOferendas(), guias: false, amaci: false, hist: false, perfil: false, curimba: false, videos: false, fotos: false, diario: false, oraculo: veOraculo(), gira: true, agenda: false };
+  if (visao === 'alunos' && estado.me.grupoOferenda) VE = { usuarios: false, asaas: false, financeiro: false, guiasCad: false, pedidos: false, transparencia: false, reformas: false, ervas: false, oferendas: veOferendas(), guias: false, amaci: false, hist: false, perfil: false, curimba: false, videos: false, fotos: false, diario: false, oraculo: veOraculo(), gira: true, agenda: false };
   // Aluno sem turma (cadastro novo pelo login): só a Geral, até a administração colocá-lo numa turma.
-  if (visao === 'alunos' && estado.me.aguardando) VE = { usuarios: false, asaas: false, financeiro: false, pedidos: false, transparencia: false, reformas: false, ervas: false, oferendas: false, guias: false, amaci: false, hist: false, perfil: false, curimba: false, videos: false, fotos: false, diario: false, oraculo: veOraculo(), gira: true, agenda: false };
+  if (visao === 'alunos' && estado.me.aguardando) VE = { usuarios: false, asaas: false, financeiro: false, guiasCad: false, pedidos: false, transparencia: false, reformas: false, ervas: false, oferendas: false, guias: false, amaci: false, hist: false, perfil: false, curimba: false, videos: false, fotos: false, diario: false, oraculo: veOraculo(), gira: true, agenda: false };
   // Sub-aba Gratidão 21 dias: quem vê o Diário, se o root pôs no ar (o aviso vem com o diário; enquanto ele carrega,
   // quem já estava nela continua nela).
   VE.gratidao = VE.diario && (pode('usuarios:gerenciar') || !!estado.diario?.gratidao || (prefs.tab === 'gratidao' && !estado.diario?.dias));
@@ -365,6 +366,7 @@ tabs.addEventListener('click', (e) => {
   if (b.dataset.tab === 'oferendas') { atualizarOferendasAoAbrir(); TELAS.oferendas?.aoAbrirAba(); }
   // Compras: estoque e pedidos mudam; a tela volta ao padrão.
   if (b.dataset.tab === 'guias') { if (veGuiasCompras()) atualizarAoAbrir('guias', '/oferendas?lista=guias'); atualizarAoAbrir('ebook', '/oferendas?lista=ebook'); TELAS.guias?.limpar(); }
+  if (b.dataset.tab === 'guiasCad') { atualizarAoAbrir('guias', '/oferendas?lista=guias'); TELAS.guiasCad?.limpar(); }
   // Amaci: volta ao último orixá liberado.
   if (b.dataset.tab === 'amaci') { atualizarAoAbrir('amaci', '/pessoas?lista=amaci'); TELAS.amaci?.limpar(); }
   if (b.dataset.tab === 'asaas') { atualizarAoAbrir('asaas', '/oferendas?lista=asaas'); TELAS.asaas?.limpar(); }
@@ -600,6 +602,8 @@ main.addEventListener('input', (e) => {
   if (prefs.tab === 'perfil' && (e.target.dataset.act === 'pfinfo' || e.target.dataset.act === 'pfcpf' || e.target.dataset.act === 'pfnome' || e.target.dataset.act === 'anaresp')) TELAS.perfil.digitando(e.target);
   if (prefs.tab === 'ervas' && e.target.dataset.compra) TELAS.ervas.digitando(e.target);
   if (prefs.tab === 'guias' && e.target.dataset.guia) TELAS.guias.digitando(e.target);
+  if (prefs.tab === 'guiasCad' && e.target.dataset.guia) TELAS.guiasCad.digitando(e.target);
+  if (prefs.tab === 'pedidos' && e.target.dataset.pd) TELAS.pedidos.digitando(e.target);
   // Orientação da aba Amaci: até 10 linhas, guardada para um redesenho não apagar.
   if (prefs.tab === 'amaci' && e.target.id === 'am-ori') TELAS.amaci.digitando(e.target);
   // Diário: conselho e reflexão guardados enquanto digita (salvam ao sair do campo).

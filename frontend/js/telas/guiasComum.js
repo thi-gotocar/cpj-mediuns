@@ -81,6 +81,16 @@ export function fotoItem(i, cls = 'gi-foto', zoom = false) {
   return `<div class="${cls}${abre ? ' zoom' : ''}"${abre}>${src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">` : '<span aria-hidden="true">📿</span>'}</div>`;
 }
 
+// Foto do item em tela cheia (mesmo visual da aba Fotos); tocar em qualquer lugar fecha.
+export function telaFoto() {
+  const i = ui.zoom && acharItem(ui.zoom);
+  if (!i?.fotoV) return '';
+  return `<div class="ft-luz" role="dialog" aria-modal="true" aria-label="Foto de ${esc(i.descricao)}" data-act="guiazoomfechar">
+    <div class="ft-luz-topo"><span class="ft-luz-tit">${esc(i.descricao)}</span><button class="btn small" data-act="guiazoomfechar" aria-label="Fechar">✕</button></div>
+    <div class="ft-luz-img"><img src="${esc(fotoUrl(i))}" alt=""></div>
+    <div class="ft-luz-rodape"><b>${R(i.valor)}</b><span class="muted">${plural(i.quantidade, 'disponível', 'disponíveis')}</span></div></div>`;
+}
+
 // Situação de pagamento da linha (só existe com o Pix): é o que avisa quem comprou.
 const SELO = { pendente: ['Aguardando pagamento', 'new'], vencida: ['Link vencido', 're'], cancelada: ['Link cancelado', 're'], estornada: ['Estornado', 're'] };
 

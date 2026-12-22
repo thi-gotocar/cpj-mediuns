@@ -1402,11 +1402,15 @@ button.eu-av{cursor:zoom-in}
 /* Sub-aba Pedidos (Compras): uma linha por pedido, agrupadas pelo andamento. */
 .card.adm.adm-compras::before{content:"ADMIN COMPRAS"}
 .pf-of-totais.pd-quads{grid-template-columns:repeat(3,minmax(0,1fr))}
-.pd-quads .pf-of-total{cursor:default}
+.pd-quads .pf-of-total{cursor:pointer}
+.pd-quads .pf-of-total:disabled{opacity:.55;cursor:default}
+.pd-filtros{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pd-busca{flex:1 1 160px;min-width:0}
+.pd-pagos{flex:none;margin:0;font-size:.88rem}
 .pf-of-total.pd-q-pend{--fn:var(--warn)}
 .pf-of-total.pd-q-conf{--fn:var(--accent)}
 .pf-of-total.pd-q-falta{--fn:var(--off)}
-.pd-grupo{display:grid;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
+.pd-grupo{display:grid;gap:8px;padding-top:10px;border-top:1px solid var(--line);scroll-margin-top:72px}
 .pd-grupo h3{margin:0;font-size:1.02rem}
 .pd-mod{display:grid;gap:8px;min-width:0;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .pd-mod-h{display:flex;align-items:center;gap:10px;min-width:0}
@@ -1583,21 +1587,42 @@ button.eu-av{cursor:zoom-in}
 .gi-doa-v span{white-space:nowrap}
 .gi-doa-v input{flex:1;min-width:0;width:auto;text-align:right;font-weight:700}
 .gi-acao select{padding:4px 6px}
-.gi-acao-adm{flex-direction:row}
-.gi-meus{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.gi-meus li{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.gi-acao-adm{flex-direction:row;flex-wrap:wrap;justify-content:flex-end}
+.gi-link-nota{font-size:.8rem;font-style:italic}
+.gi-meus{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.gi-meus li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
+.gi-meus li:first-child{border-top:0;padding-top:0}
 .gi-meu-desc{display:grid;min-width:0}
 .gi-meu-desc b{overflow-wrap:anywhere}
 .gi-meu-desc .muted{font-size:.82rem}
+.gi-meu-dir{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
 .gi-meu-val{white-space:nowrap;font-variant-numeric:tabular-nums}
+.gi-meu-pagar{min-height:30px;padding:3px 10px;font-size:.8rem}
 .gi-suporte{margin:0;font-size:.85rem;color:var(--muted);font-style:italic}
-/* Carrossel de itens por grupo: o próximo cartão aparece pela metade, para mostrar que dá para arrastar. */
-.gi-car{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;padding-bottom:4px;scrollbar-width:thin}
-.gi-card{flex:0 0 78%;scroll-snap-align:start;display:grid;align-content:start;gap:8px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--bg);min-width:0}
+/* Barra de categorias da lojinha (Compras) */
+.gi-cats{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.gi-cats::-webkit-scrollbar{display:none}
+.gi-cat{flex:none;min-height:36px;padding:6px 12px;border-radius:20px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 .85rem var(--f-body);cursor:pointer;white-space:nowrap;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.gi-cat:active{transform:scale(.97)}
+/* Carrossel de itens por grupo: visual de lojinha de e-commerce; o próximo cartão aparece pela metade. */
+.gi-car{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;padding:2px 2px 6px;scrollbar-width:thin}
+.gi-card{flex:0 0 78%;scroll-snap-align:start;display:grid;align-content:start;gap:8px;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:0 2px 8px rgba(0,0,0,.06);min-width:0}
+.gi-card-esg{opacity:.78}
+.gi-card-midia{position:relative;border-radius:10px;overflow:hidden}
+.gi-tag{position:absolute;top:8px;left:8px;padding:3px 8px;border-radius:16px;font-size:.72rem;font-weight:700;letter-spacing:.01em;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.gi-tag-esg{background:var(--falta);color:#fff}
+.gi-tag-ult{background:var(--warn);color:#fff}
+.gi-tag-doa{background:var(--accent);color:#fff}
 .gi-car-1 .gi-card{flex-basis:100%}
-.gi-tela .gi-foto.gi-card-foto{width:100%;height:auto;aspect-ratio:4/3;font-size:2.4rem}
-.gi-card .gi-info b{font-size:1rem}
-.gi-pedir{width:100%;min-height:44px}
+.gi-tela .gi-foto.gi-card-foto{width:100%;height:auto;aspect-ratio:4/3;font-size:2.4rem;border-radius:10px}
+.gi-card .gi-info{gap:3px}
+.gi-card-nome{font-size:.98rem;line-height:1.25}
+.gi-card-preco{font-size:1.2rem;font-weight:800;color:var(--ok);font-variant-numeric:tabular-nums;line-height:1.2}
+.gi-pedir{width:100%;min-height:44px;border-radius:10px;font-weight:700}
+.gi-qtd-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.gi-qtd-ctrl{display:flex;align-items:center;gap:10px}
+.gi-qtd-ctrl .btn{min-width:36px;min-height:36px;font-size:1.1rem;font-weight:700}
+.gi-qtd-ctrl b{min-width:24px;text-align:center;font-variant-numeric:tabular-nums}
 .gi-card>*{min-width:0}
 .gi-card .gi-doa-bs{gap:6px}
 .gi-card .gi-doa-b{min-width:0;padding:0 2px;font-size:.82rem}
@@ -1613,7 +1638,7 @@ button.eu-av{cursor:zoom-in}
 /* Aba Compras: blocos mais juntos e mais compactos (cabem mais coisas no celular), mas bem separados —
    sombra leve, faixa colorida à esquerda nos blocos da pessoa e uma linha entre o título e o conteúdo. */
 section.panel.gi-tela{gap:12px}
-.gi-tela>.card{padding:12px;gap:10px;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+.gi-tela>.card{padding:12px;gap:10px;box-shadow:0 1px 3px rgba(0,0,0,.07);scroll-margin-top:72px}
 .gi-tela>.card>.grp-h h2{font-size:1.12rem;margin:0}
 .gi-tela>.card>.grp-h:not(:last-child){padding-bottom:8px;border-bottom:1px solid var(--line)}
 .gi-tela>.card.adm>.of-sw:only-child{margin:0}

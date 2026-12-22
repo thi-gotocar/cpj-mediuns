@@ -1,21 +1,32 @@
 // Compras (guias): pagamento pelo Pix (cobrança, CPF, janela de pagar) — só com o Pix ligado pelo root.
 
 import { estado, carregarGuias, avisar } from '../estado.js';
-import { esc, toast } from '../util.js';
+import { esc, toast, conferirPagamentoAos } from '../util.js';
 import { R, dia, ui, girando, rot, fazer } from './guiasComum.js';
 
-// Uma cobrança pendente, na janela de pagamento: link, QR, copia e cola e vencimento.
+// Conferência automática do Pix enquanto a janela de pagamento está aberta (e na volta do app do banco).
+let conferindo = null;
+export function pararConferencia() {
+  if (conferindo) { conferindo.parar(); conferindo = null; }
+}
+function conferir(ligar) {
+  if (!ligar) { pararConferencia(); return; }
+  if (conferindo) return;
+  conferindo = { parar: conferirPagamentoAos(() => carregarGuias(true), '.gi-pagar-modal .gi-pix', () => { conferindo = null; }) };
+}
+
+// Uma cobrança pendente, na janela de pagamento: copia e cola primeiro (mais usado no celular), link, QR e vencimento.
 function cobrancaPix(c) {
   const cc = 'gp-cc-' + c.id;
   return `<div class="gi-pix">
     <div class="gi-pix-h"><b>Pagamento · pedido nº ${c.pedido}</b><b>${R(c.valor)}</b></div>
     ${c.itens?.length ? `<span class="muted">${esc(c.itens.join(', '))}</span>` : ''}
-    ${c.link ? `<a class="btn primary" href="${esc(c.link)}" target="_blank" rel="noopener">${c.forma === 'UNDEFINED' ? 'Pagar pelo link (Pix ou cartão de crédito)' : 'Pagar pelo link (Pix)'}</a>` : ''}
+    ${c.pixPayload ? `<button class="btn primary" data-act="guiapixcopiar" data-cc="${cc}"><span aria-hidden="true">📋</span> Copiar código Pix</button>
+      <label class="field">Pix copia e cola<textarea id="${cc}" readonly rows="2">${esc(c.pixPayload)}</textarea></label>` : ''}
+    ${c.link ? `<a class="btn ${c.pixPayload ? '' : 'primary'}" href="${esc(c.link)}" target="_blank" rel="noopener">${c.forma === 'UNDEFINED' ? 'Pagar pelo link (Pix ou cartão de crédito)' : 'Pagar pelo link (Pix)'}</a>` : ''}
     ${c.pixImagem ? `<img class="gi-pix-qr" src="data:image/png;base64,${c.pixImagem}" alt="QR Code do Pix de ${R(c.valor)}">` : ''}
-    ${c.pixPayload ? `<label class="field">Pix copia e cola<textarea id="${cc}" readonly rows="3">${esc(c.pixPayload)}</textarea></label>
-      <div class="cp-bts"><button class="btn" data-act="guiapixcopiar" data-cc="${cc}"><span aria-hidden="true">📋</span> Copiar código Pix</button></div>` : ''}
     ${c.vencimento ? `<span class="muted">Vence em ${dia(c.vencimento + 'T12:00:00')}.</span>` : ''}
-    <p class="muted" style="margin:0">Depois de pagar, a confirmação chega sozinha do banco (pode levar alguns minutos).</p>
+    <p class="muted" style="margin:0">Aguardando confirmação automática do banco${conferindo ? '…' : '.'} Ao voltar do app do banco, conferimos na hora.</p>
     <button class="btn small" data-act="guiapixatualizar">${rot('atualizar', '↻ Já paguei, atualizar', 'Atualizando…')}</button></div>`;
 }
 
@@ -60,10 +71,11 @@ export function cardPagar(G) {
 // Janela aberta logo depois de pedir (ou de gerar o link): o pagamento ali mesmo, sem procurar na tela.
 // Fechar não perde nada: o pagamento continua no Falta pagar.
 export function janelaPagar() {
-  if (!ui.pagar || !estado.guias) return '';
+  if (!ui.pagar || !estado.guias) { conferir(false); return ''; }
   const C = ui.pagar.ids.map((id) => (estado.guias.cobrancas || []).find((c) => c.id === id)).filter(Boolean);
   const pend = C.filter((c) => c.status === 'pendente');
   const pagas = C.filter((c) => c.status === 'paga');
+  conferir(!!pend.length);
   if (!pend.length && !pagas.length) return '';
   return `<div class="modal-fundo gi-pagar-fundo" role="dialog" aria-modal="true" aria-labelledby="gpm-t"><div class="modal gi-pagar-modal">
     <h3 id="gpm-t">${!pend.length ? 'Pagamento confirmado' : ui.pagar.novo ? 'Pedido feito! Agora é só pagar' : 'Pagamento'}</h3>
@@ -107,7 +119,7 @@ export const cliquesPix = {
     avisar();
     try { await carregarGuias(true); } finally { ui.ocupado = null; avisar(); }
   },
-  guiapagarfechar() { ui.pagar = null; avisar(); },
+  guiapagarfechar() { ui.pagar = null; pararConferencia(); avisar(); },
   guiapagarabrir(el) { ui.pagar = { ids: [el.dataset.id], novo: false }; avisar(); },
   guiapixcopiar(el) {
     const t = document.getElementById(el.dataset.cc);

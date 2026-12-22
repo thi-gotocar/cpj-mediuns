@@ -47,7 +47,7 @@ function paraTela(estado, eu) {
   const num = (v) => Number(v);
   const pedidos = estado.pedidos.map((p) => ({ ...p, linhas: p.linhas.map((l) => ({ ...l, valor: num(l.valor) })) }));
   const meus = pedidos.flatMap((p) => p.linhas.filter((l) => l.chave === chave)
-    .map(({ id, descricao, valor, quantidade, pago, pix }) => ({ id, pedido: p.numero, descricao, valor, quantidade, pago, pix })));
+    .map(({ id, descricao, valor, quantidade, pago, pix, criadoEm }) => ({ id, pedido: p.numero, descricao, valor, quantidade, pago, pix, criadoEm })));
   const grupos = estado.grupos.map((g) => ({ ...g, itens: g.itens.map((i) => ({ ...i, valor: num(i.valor) })) }));
   if (ehAdmin(eu)) return { admin: true, publicada: estado.publicada, grupos, pedidos, meus };
   return {

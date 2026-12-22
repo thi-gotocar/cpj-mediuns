@@ -33,8 +33,8 @@ const modeloDe = (l) => l.itemId || 'd:' + l.descricao;
 // começam minimizados); salvando: id da linha indo ao servidor; zoom: modelo com a foto aberta.
 // materia: a lista de compras aberta; excluir: o item da lista esperando o Confirmar.
 const todosFechados = () => new Set(ANDAMENTOS.map(([k]) => k));
-const ui = { fechados: todosFechados(), modAbertos: new Set(), salvando: null, zoom: null, materia: false, excluir: null };
-export function limpar() { Object.assign(ui, { fechados: todosFechados(), modAbertos: new Set(), salvando: null, zoom: null, materia: false, excluir: null }); }
+const ui = { fechados: todosFechados(), modAbertos: new Set(), salvando: null, zoom: null, materia: false, excluir: null, busca: '', soPagos: false };
+export function limpar() { Object.assign(ui, { fechados: todosFechados(), modAbertos: new Set(), salvando: null, zoom: null, materia: false, excluir: null, busca: '', soPagos: false }); }
 
 const qtdTxt = (n) => String(n).replace('.', ',');
 // Lista de compras da matéria-prima: o que falta comprar em cima, os comprados embaixo (riscados).
@@ -93,7 +93,7 @@ function linha(l, pend) {
 }
 
 // Linhas de um andamento juntas por modelo: o mais pedido primeiro; empate, pelo nome.
-function porModelo(L, pend) {
+function porModelo(L, pend, expandir = false) {
   const m = new Map();
   L.forEach((l) => { const k = modeloDe(l); if (!m.has(k)) m.set(k, []); m.get(k).push(l); });
   const qtd = (ls) => ls.reduce((s, l) => s + l.quantidade, 0);
@@ -103,7 +103,7 @@ function porModelo(L, pend) {
       ls.sort((a, b) => b.pedido - a.pedido || a.nome.localeCompare(b.nome, 'pt-BR'));
       const n = qtd(ls);
       const chave = ls[0].andamento + '|' + modeloDe(ls[0]);
-      const aberto = ui.modAbertos.has(chave);
+      const aberto = expandir || ui.modAbertos.has(chave);
       return `<div class="pd-mod${aberto ? '' : ' fechado'}"><div class="pd-mod-h">${foto(ls[0])}
         <button type="button" class="pd-mod-t" data-act="pdmodelo" data-k="${esc(chave)}" aria-expanded="${aberto}"><b>${esc(ls[0].descricao)}</b>
         <small class="muted">${n} ${n === 1 ? 'unidade' : 'unidades'} · ${ls.length} ${ls.length === 1 ? 'pedido' : 'pedidos'}</small>
@@ -128,22 +128,45 @@ export function render() {
   h += `<div class="pf-of-totais pd-quads">${QUADROS.map(([k, cls]) => {
     const n = lista.filter((l) => l.andamento === k).length;
     const rot = ANDAMENTOS.find(([x]) => x === k)[1];
-    return `<div class="pf-of-total ${cls}" aria-label="${n} ${n === 1 ? 'pedido' : 'pedidos'}: ${rot}"><b>${n}</b><span>${rot}</span></div>`;
+    return `<button type="button" class="pf-of-total ${cls}" data-act="pdquadro" data-k="${k}" ${n ? '' : 'disabled'} aria-label="Abrir ${n} ${n === 1 ? 'pedido' : 'pedidos'}: ${rot}"><b>${n}</b><span>${rot}</span></button>`;
   }).join('')}</div>${btMateria}`;
   if (ui.materia) h += listaMateria(P.materia || []);
-  h += ANDAMENTOS.map(([k, rot]) => {
-    const L = lista.filter((l) => l.andamento === k);
-    if (!L.length) return '';
-    const aberto = !ui.fechados.has(k);
-    const cab = `<button class="grp-h dobra" data-act="pddobrar" data-k="${k}" aria-expanded="${aberto}"><h3>${rot}</h3>
-      <span class="count">${L.length} <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>`;
-    return `<div class="pd-grupo pd-${k}">${cab}${aberto ? porModelo(L, pend) : ''}</div>`;
-  }).join('');
+  h += `<div class="pd-filtros">
+    <input type="search" id="pd-busca" class="pd-busca" data-pd="busca" placeholder="Buscar pessoa ou item…" value="${esc(ui.busca)}" aria-label="Buscar pedidos por pessoa ou item" autocomplete="off">
+    <label class="of-sw pd-pagos"><input type="checkbox" role="switch" data-act="pdsopagos" ${ui.soPagos ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><span>Só pagos</span></label>
+  </div>`;
+  const q = ui.busca.trim().toLocaleLowerCase('pt-BR');
+  const filtrando = !!q || ui.soPagos;
+  const filtrada = filtrando
+    ? lista.filter((l) => (!ui.soPagos || l.pago) && (!q || l.nome.toLocaleLowerCase('pt-BR').includes(q) || l.descricao.toLocaleLowerCase('pt-BR').includes(q)))
+    : lista;
+  if (!filtrada.length) {
+    h += '<p class="muted" style="margin:0">Nenhum pedido encontrado com esse filtro.</p>';
+  } else {
+    h += ANDAMENTOS.map(([k, rot]) => {
+      const L = filtrada.filter((l) => l.andamento === k);
+      if (!L.length) return '';
+      const aberto = filtrando || !ui.fechados.has(k);
+      const cab = `<button class="grp-h dobra" data-act="pddobrar" data-k="${k}" aria-expanded="${aberto}"><h3>${rot}</h3>
+        <span class="count">${L.length} <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>`;
+      return `<div class="pd-grupo pd-${k}" id="pd-g-${k}">${cab}${aberto ? porModelo(L, pend, filtrando) : ''}</div>`;
+    }).join('');
+  }
   return h + `</div>${blocoPedidos()}${telaFoto(lista)}</section>`;
+}
+
+export function digitando(t) {
+  if (t.dataset.pd === 'busca') { ui.busca = t.value; avisar(); }
 }
 
 export const cliques = {
   pddobrar(el) { const k = el.dataset.k; if (ui.fechados.has(k)) ui.fechados.delete(k); else ui.fechados.add(k); avisar(); },
+  pdquadro(el) {
+    const k = el.dataset.k;
+    ui.fechados.delete(k);
+    avisar();
+    setTimeout(() => document.getElementById('pd-g-' + k)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+  },
   pdmodelo(el) { const k = el.dataset.k; if (ui.modAbertos.has(k)) ui.modAbertos.delete(k); else ui.modAbertos.add(k); avisar(); },
   pdzoom(el) { ui.zoom = el.dataset.m; avisar(); },
   pdzoomfechar() { ui.zoom = null; avisar(); },
@@ -161,13 +184,18 @@ export async function enviarMateria(form) {
 }
 
 export const mudancas = {
+  pdsopagos(t) { ui.soPagos = t.checked; avisar(); },
   pdmatmarcar(t) { acaoMateria('materiaMarcar', { id: t.dataset.id, comprado: t.checked }); },
   async pdandamento(t) {
     // Com erro, o redesenho volta o combo para o andamento que está no servidor.
     ui.salvando = t.dataset.id;
     avisar();
-    await mudarAndamento(t.dataset.id, t.value);
+    const ok = await mudarAndamento(t.dataset.id, t.value);
     ui.salvando = null;
+    if (ok) {
+      const rot = ANDAMENTOS.find(([k]) => k === t.value)?.[1];
+      if (rot) toast(`Movido para ${rot}.`);
+    }
     avisar();
   },
 };

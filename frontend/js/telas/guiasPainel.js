@@ -1,9 +1,9 @@
 // Compras (guias): painel do admin — pedidos por situação, por item e por mês, e os já feitos.
 
 import { estado, avisar } from '../estado.js';
-import { esc } from '../util.js';
+import { esc, toast } from '../util.js';
 import { mesBR as mesDe } from '/shared/formato.js';
-import { R, dia, plural, ui, rot, porPessoa, totalDe, itensDe, TELA } from './guiasComum.js';
+import { R, dia, plural, ui, rot, porPessoa, totalDe, itensDe, TELA, confirmado } from './guiasComum.js';
 
 // ---------- pedidos por grupo ----------
 // Cada grupo tem o seu pedido. Um pedido pode atender mais de um grupo (o que estava aberto antes dessa mudança):
@@ -58,9 +58,15 @@ function listaPedido(linhas, grupo = '') {
   const semGrupo = (d) => (grupo && d.startsWith(grupo + ' · ') ? d.slice(grupo.length + 3) : d);
   return `<div class="gp-lista">${pessoas.map((p) => `<div class="gp-row gp-sit-borda-${SIT[p.sit.k].cls}">
     <div class="gp-row-h"><b>${esc(p.nome)}</b>${p.sit.unica ? seloSit(p.sit.k) : ''}<b class="gp-row-t">${R(p.total)}</b></div>
-    ${p.linhas.map((l) => `<div class="gp-row-l"><span class="gp-desc">${l.quantidade}x ${esc(semGrupo(l.descricao))}${p.sit.unica ? '' : ' ' + seloSit(sitLinha(l))}</span>
+    ${p.linhas.map((l) => {
+      const podeCancelar = !l.pago && l.pix !== 'pendente';
+      const x = !podeCancelar ? '' : (estado.confirm === 'gl:' + l.id
+        ? `<button class="btn small danger" data-act="guiacancelar" data-id="${l.id}">${rot('cancelar', 'Cancelar?', 'Cancelando…')}</button>`
+        : `<button class="btn small link gp-x" data-act="askdel" data-k="gl:${l.id}" aria-label="Cancelar este pedido">✕</button>`);
+      return `<div class="gp-row-l"><span class="gp-desc">${l.quantidade}x ${esc(semGrupo(l.descricao))}${p.sit.unica ? '' : ' ' + seloSit(sitLinha(l))}</span>
       <span class="gp-val">${p.linhas.length > 1 ? R(l.valor * l.quantidade) : ''}</span>
-      ${estado.confirm === 'gl:' + l.id ? `<button class="btn small danger" data-act="guiacancelar" data-id="${l.id}">${rot('cancelar', 'Cancelar?', 'Cancelando…')}</button>` : `<button class="btn small link gp-x" data-act="askdel" data-k="gl:${l.id}" aria-label="Cancelar este pedido">✕</button>`}</div>`).join('')}
+      ${x}</div>`;
+    }).join('')}
   </div>`).join('')}</div>
     <div class="meu-tot"><span>${plural(pessoas.length, 'pessoa', 'pessoas')} · ${plural(itensDe(linhas), 'item', 'itens')}</span><b>${R(totalDe(linhas))}</b></div>`;
 }
@@ -201,4 +207,6 @@ export const cliquesPainel = {
   guiaquadro(el) { const g = el.dataset.id; ui.painelSel[g] = ui.painelSel[g] === el.dataset.k ? null : el.dataset.k; avisar(); },
   guiapainel() { ui.painelAberto = !ui.painelAberto; avisar(); },
   guiames(el) { const m = el.dataset.m; if (ui.meses.has(m)) ui.meses.delete(m); else ui.meses.add(m); avisar(); },
+  async guiaencerrar(el) { if (await confirmado('genc:' + el.dataset.id, 'encerrar', { grupoId: el.dataset.id })) toast('Pedido do grupo encerrado.'); },
+  async guianovo(el) { if (await confirmado('gnovo:' + el.dataset.id, 'novo', { grupoId: el.dataset.id })) toast('Novo pedido aberto para o grupo.'); },
 };
