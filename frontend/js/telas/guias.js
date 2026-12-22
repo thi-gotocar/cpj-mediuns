@@ -6,7 +6,7 @@ import { estado, pode, visaoAtiva, carregarGuias, avisar, veGuiasCompras } from 
 import { cardCompras as cardPdfs, cardAdmin as cardPdfsAdmin } from './ebook.js';
 import { esc, toast } from '../util.js';
 import { VALORES_DOACAO } from '/shared/fila.js';
-import { R, dia, plural, ui, admin, girando, gruposVisiveis, seloCpj, acharItem, totalDe, itensDe, fotoItem, telaFoto, selo, TELA, dados, carregando, fazer, confirmado, valorCampo } from './guiasComum.js';
+import { R, dia, plural, ui, admin, girando, rot, gruposVisiveis, seloCpj, acharItem, totalDe, itensDe, fotoItem, telaFoto, selo, TELA, dados, carregando, fazer, confirmado, valorCampo } from './guiasComum.js';
 import { campoCpf, cardPagar, janelaPagar, janelaPixDireto, pendentesIds, abrirPagamento, gerarPix, pararConferencia, cliquesPix } from './guiasPix.js';
 import { cardPainel, cardFeitos, cliquesPainel } from './guiasPainel.js';
 
