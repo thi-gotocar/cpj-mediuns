@@ -612,10 +612,18 @@ test('aba Vídeos: root e Admin curimba administram; os demais acessam quando pu
 
 test('vídeos: código do YouTube sai de qualquer formato de link', async () => {
   const { idDoYoutube, CLASSES_VIDEO_TODAS } = await import('../shared/videos.js');
-  assert.ok(CLASSES_VIDEO_TODAS.includes('Curimba'));
+  for (const c of ['Curimba', 'Defumação', 'Abertura de gira']) assert.ok(CLASSES_VIDEO_TODAS.includes(c), c);
   for (const u of ['https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10', 'youtu.be/dQw4w9WgXcQ?si=x', 'https://m.youtube.com/shorts/dQw4w9WgXcQ',
     'https://www.youtube.com/live/dQw4w9WgXcQ', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ', 'dQw4w9WgXcQ']) assert.equal(idDoYoutube(u), 'dQw4w9WgXcQ', u);
   for (const u of ['https://vimeo.com/123', 'https://evil.com/watch?v=dQw4w9WgXcQ', 'https://youtu.be/curto', '', null]) assert.equal(idDoYoutube(u), null, String(u));
+});
+
+test('vídeos por classificação: ordem das classes, repetido em cada uma e os sem classe no fim', async () => {
+  const { videosPorClasse } = await import('../shared/videos.js');
+  const V = [{ id: 1, classes: ['Ogum', 'Defumação'] }, { id: 2, classes: [] }, { id: 3, classes: ['Ogum'] }, { id: 4, classes: ['Exu'] }];
+  assert.deepEqual(videosPorClasse(V).map((g) => [g.grupo, ...g.blocos.map((b) => `${b.nome}: ${b.videos.map((v) => v.id)}`)]),
+    [['Momentos da gira', 'Defumação: 1'], ['Orixás', 'Ogum: 1,3'], ['Esquerda', 'Exu: 4'], ['Outros', 'Sem classificação: 2']]);
+  assert.deepEqual(videosPorClasse([]), []);
 });
 
 test('perfis: perfil com todas as abas marcadas recebe todas as permissões (nenhuma aba fica de fora da ordem fixa)', () => {

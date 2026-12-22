@@ -1,14 +1,16 @@
 // Aba Vídeos: vídeos do YouTube das giras (por enquanto só o root).
-// Lista por mês (do mais recente ao mais antigo), um vídeo por linha, todos fechados: tocar na linha abre o vídeo.
-// O admin classifica cada vídeo por orixá/linha; o filtro de cima usa essa classificação.
+// Um bloco por classificação (momento da gira, orixá, linha), todos fechados; dentro, a capa de cada vídeo: tocar abre o vídeo.
+// O admin classifica cada vídeo; a busca olha o evento e a classificação e já abre os blocos com resultado.
 
 import { lerDataCurta, dataCurta } from '/shared/eventos.js';
-import { CLASSES_VIDEO, idDoYoutube } from '/shared/videos.js';
+import { CLASSES_VIDEO, videosPorClasse, idDoYoutube } from '/shared/videos.js';
 import { estado, pode, carregarVideos, acaoVideos, publicarVideos, avisar } from '../estado.js';
 import { esc, toast, hoje, semAcento } from '../util.js';
 
-const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
-const U = () => (estado.vidUi ||= { novo: false, aberto: null, editar: null, filtro: '', busca: '', confirmar: null });
+const ICONES = { 'Abertura de gira': '🔔', Defumação: '🌿', Curimba: '🥁' };
+const dataCheia = (d) => `${dataCurta(d)}/${d.slice(0, 4)}`;
+// aberto: 'classificação|id' (o mesmo vídeo pode estar em vários blocos; o player abre só onde a pessoa tocou).
+const U = () => (estado.vidUi ||= { novo: false, blocos: new Set(), aberto: null, editar: null, busca: '', confirmar: null });
 const cabDobra = (act, titulo, count, aberto) => `<button class="grp-h dobra" data-act="${act}" aria-expanded="${aberto}"><h2>${titulo}</h2><span class="count">${count} <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>`;
 
 // Formulário de publicar (f-video) ou de editar (f-video-ed).
@@ -20,20 +22,23 @@ function formulario(v) {
       <label class="field grow">Evento de gira<input type="text" name="evento" maxlength="120" required placeholder="Ex.: Gira de Ogum" value="${v ? esc(v.evento) : ''}"></label>
     </div>
     <label class="field">Link do YouTube<input type="text" name="youtube" inputmode="url" required placeholder="https://youtu.be/…" value="${v ? `https://youtu.be/${v.youtube}` : ''}"></label>
-    <div class="vd-classes"><span class="muted" style="font-size:.85rem">Classificação (para a busca):</span>
+    <div class="vd-classes"><span class="muted" style="font-size:.85rem">Classificação (o vídeo aparece no bloco de cada uma):</span>
       ${CLASSES_VIDEO.map((g) => `<div class="vd-cl-grupo"><span class="vd-cl-nome">${g.grupo}</span>${g.itens.map((c) => `<label class="chip"><input type="checkbox" name="classe" value="${esc(c)}" ${marcadas.includes(c) ? 'checked' : ''}> ${esc(c)}</label>`).join('')}</div>`).join('')}
     </div>
     <span class="row ev-bts"><button class="btn primary" type="submit">${v ? 'Salvar' : 'Publicar'}</button>${v ? '<button class="btn" type="button" data-act="vidcancelar">Cancelar</button>' : ''}</span>
   </form>`;
 }
 
-function linha(v, editar) {
+function linha(v, classe, editar) {
   const u = U();
-  const aberto = u.aberto === v.id;
-  let h = `<div class="vd-l${aberto ? ' aberto' : ''}"><button class="vd-cab" data-act="vidabrir" data-id="${v.id}" aria-expanded="${aberto}">
-    <span class="vd-tit"><b class="vd-dia">${dataCurta(v.data)}</b> - ${esc(v.evento)}</span>
-    <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span>
-    ${v.classes.length ? `<span class="vd-tags">${v.classes.map((c) => `<span class="cur-tag cor">${esc(c)}</span>`).join('')}</span>` : ''}</button>`;
+  const k = `${classe}|${v.id}`;
+  const aberto = u.aberto === k;
+  const outras = v.classes.filter((c) => c !== classe);
+  let h = `<div class="vd-l${aberto ? ' aberto' : ''}"><button class="vd-cab" data-act="vidabrir" data-k="${esc(k)}" aria-expanded="${aberto}">
+    ${aberto ? '' : `<span class="vd-capa" aria-hidden="true"><img src="https://i.ytimg.com/vi/${v.youtube}/mqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer"><i>▶</i></span>`}
+    <span class="vd-tit"><b>${esc(v.evento)}</b><small class="muted">${dataCheia(v.data)}</small>
+      ${outras.length ? `<span class="vd-tags">${outras.map((c) => `<span class="cur-tag">${esc(c)}</span>`).join('')}</span>` : ''}</span>
+    ${aberto ? '<span class="seta" aria-hidden="true">▾</span>' : ''}</button>`;
   if (!aberto) return h + '</div>';
   if (editar && u.editar === v.id) return h + formulario(v) + '</div>';
   h += `<div class="vd-player"><iframe src="https://www.youtube-nocookie.com/embed/${v.youtube}?rel=0" title="${esc(v.evento)}" loading="lazy"
@@ -43,30 +48,26 @@ function linha(v, editar) {
   return h + '</div>';
 }
 
-function filtrar(lista) {
-  const u = U();
-  const busca = semAcento(u.busca).trim();
-  return lista.filter((v) => (!u.filtro || v.classes.includes(u.filtro)) && (!busca || semAcento(v.evento).includes(busca)));
+function bloco({ nome, videos }, editar, buscando) {
+  const aberto = buscando || U().blocos.has(nome);
+  const titulo = `${ICONES[nome] ? `<span aria-hidden="true">${ICONES[nome]}</span> ` : ''}${esc(nome)}`;
+  return `<div class="card vd-card"><button class="grp-h dobra" data-act="vidbloco" data-k="${esc(nome)}" aria-expanded="${aberto}" ${buscando ? 'disabled' : ''}><h2>${titulo}</h2>
+    <span class="count">${videos.length} ${videos.length === 1 ? 'vídeo' : 'vídeos'} <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>
+    ${aberto ? `<div class="vd-lista">${videos.map((v) => linha(v, nome, editar)).join('')}</div>` : ''}</div>`;
 }
 
-function cardLista(V, editar) {
+function lista(V, editar) {
   const u = U();
-  let h = `<div class="card vd-card"><div class="grp-h"><h2>🎬 Vídeos das giras</h2><span class="count">${V.length}</span></div>`;
-  if (!V.length) return h + '<p class="muted" style="margin:0">Nenhum vídeo publicado.</p></div>';
-  h += `<div class="vd-busca"><select data-act="vidfiltro" aria-label="Classificação"><option value="">Todas as classificações</option>
-      ${CLASSES_VIDEO.map((g) => `<optgroup label="${g.grupo}">${g.itens.map((c) => `<option value="${esc(c)}" ${c === u.filtro ? 'selected' : ''}>${esc(c)}</option>`).join('')}</optgroup>`).join('')}</select>
-    <input type="text" id="vid-busca" enterkeyhint="search" placeholder="Buscar pelo evento" value="${esc(u.busca)}" aria-label="Buscar pelo evento"></div>`;
-  const lista = filtrar(V);
-  if (!lista.length) return h + '<p class="muted" style="margin:0">Nenhum vídeo com essa busca.</p></div>';
-  // A lista já vem do mais recente para o mais antigo.
-  const porMes = {};
-  lista.forEach((v) => { (porMes[v.data.slice(0, 7)] ||= []).push(v); });
-  h += Object.keys(porMes).sort().reverse().map((k) => {
-    const [a, m] = k.split('-');
-    return `<div class="vd-mes"><h3 class="vd-mes-h"><b>${MESES[Number(m) - 1]}</b> <span class="muted">${a}</span><span class="count">${porMes[k].length}</span></h3>
-      ${porMes[k].map((v) => linha(v, editar)).join('')}</div>`;
-  }).join('');
-  return h + '</div>';
+  const topo = `<div class="card vd-card"><div class="grp-h"><h2><span aria-hidden="true">🎬</span> Vídeos das giras</h2><span class="count">${V.length}</span></div>
+    ${V.length ? `<input type="text" id="vid-busca" enterkeyhint="search" placeholder="Buscar: Ogum, defumação…" value="${esc(u.busca)}" aria-label="Buscar pelo evento ou pela classificação">` : '<p class="muted" style="margin:0">Nenhum vídeo publicado.</p>'}</div>`;
+  if (!V.length) return topo;
+  const busca = semAcento(u.busca).trim();
+  // Achou pelo evento: o vídeo aparece em todos os blocos dele. Achou pela classificação: só naquele bloco.
+  const grupos = videosPorClasse(V).map((g) => ({ ...g, blocos: g.blocos
+    .map((b) => ({ ...b, videos: !busca || semAcento(b.nome).includes(busca) ? b.videos : b.videos.filter((v) => semAcento(v.evento).includes(busca)) }))
+    .filter((b) => b.videos.length) })).filter((g) => g.blocos.length);
+  if (!grupos.length) return topo + '<p class="muted" style="margin:0">Nenhum vídeo com essa busca.</p>';
+  return topo + grupos.map((g) => `<div class="vd-grupo"><h3>${g.grupo}</h3>${g.blocos.map((b) => bloco(b, editar, !!busca)).join('')}</div>`).join('');
 }
 
 function janela() {
@@ -90,13 +91,14 @@ export function render() {
   const aba = editar ? `<div class="card adm"><label class="check vd-pub"><input type="checkbox" data-act="vidpublicar" ${pub ? 'checked' : ''}>
     <span><b>Aba publicada</b><br><span class="muted">${pub ? 'Toda a corrente (com a Curimba) e os admins veem a aba Vídeos.' : 'Só os perfis com acesso administrativo veem a aba Vídeos.'}</span></span></label></div>` : '';
   const novo = editar ? `<div class="card adm">${cabDobra('vidnovo', '＋ Publicar vídeo', '', u.novo)}${u.novo ? formulario(null) : ''}</div>` : '';
-  return `<section class="panel">${aba}${novo}${cardLista(V, editar)}${janela()}</section>`;
+  return `<section class="panel">${aba}${novo}${lista(V, editar)}${janela()}</section>`;
 }
 
 export const cliques = {
   vidnovo() { U().novo = !U().novo; avisar(); if (U().novo) document.getElementById('vid-data')?.focus(); },
+  vidbloco(el) { const b = U().blocos, k = el.dataset.k; if (!b.delete(k)) b.add(k); avisar(); },
   // Um vídeo aberto por vez (abrir outro fecha o que estava aberto).
-  vidabrir(el) { const u = U(); u.aberto = u.aberto === el.dataset.id ? null : el.dataset.id; u.editar = null; avisar(); },
+  vidabrir(el) { const u = U(); u.aberto = u.aberto === el.dataset.k ? null : el.dataset.k; u.editar = null; avisar(); },
   videditar(el) { U().editar = el.dataset.id; avisar(); },
   vidcancelar() { U().editar = null; avisar(); },
   videxcluir(el) { U().confirmar = el.dataset.id; avisar(); },
@@ -109,7 +111,6 @@ export const cliques = {
 };
 
 export const mudancas = {
-  vidfiltro(el) { U().filtro = el.value; U().aberto = null; avisar(); },
   async vidpublicar(el) {
     const pub = el.checked;
     // Se não gravou, desfaz a marcação (a tela não é redesenhada quando nada mudou).
