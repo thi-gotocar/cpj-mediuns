@@ -12,15 +12,23 @@ import { cardPainel, cardFeitos, cliquesPainel } from './guiasPainel.js';
 
 export function limpar() {
   pararConferencia();
-  ui.abertos.clear(); ui.feitos.clear(); ui.minimizados.clear(); ui.meses.clear(); ui.painelAberto = false; ui.painelSel = {}; ui.blocos.clear(); ui.itemSel = {};
+  ui.abertos.clear(); ui.feitos.clear(); ui.minimizados.clear(); ui.minimizados.add('meus'); ui.meses.clear(); ui.painelAberto = false; ui.painelSel = {}; ui.blocos.clear(); ui.itemSel = {};
   Object.assign(ui, { grupoRen: null, item: null, carPos: {}, pagar: null, pixDireto: null, pedir: null, zoom: null, pix: null, gerando: false, cpf: '', ocupado: null });
+}
+
+// Só os pedidos dos últimos 2 meses entram em Seus pedidos.
+function meusRecentes(G) {
+  const corte = new Date();
+  corte.setMonth(corte.getMonth() - 2);
+  const min = corte.getTime();
+  return (G.meus || []).filter((l) => !l.criadoEm || new Date(l.criadoEm).getTime() >= min);
 }
 
 // Navegação rápida da lojinha: pílulas de categorias (grupos), PDFs e Seus pedidos.
 function barraLoja(G) {
   const grupos = gruposVisiveis(G);
   const temPdf = (estado.ebook?.produtos || []).some((p) => (p.tipo || 'pdf') === 'pdf');
-  const meusN = (G.meus || []).length;
+  const meusN = meusRecentes(G).length;
   if (grupos.length < 2 && !temPdf && !meusN) return '';
   const chips = [
     ...grupos.map((g) => `<button type="button" class="gi-cat" data-act="guiair" data-alvo="gi-g-${g.id}" data-abrir="${g.id}">${esc(g.descricao)}</button>`),
@@ -108,7 +116,7 @@ document.addEventListener('scroll', (e) => {
 }, { capture: true, passive: true });
 
 function cardMeus(G) {
-  const M = G.meus || [];
+  const M = meusRecentes(G);
   const pendentes = (G.cobrancas || []).filter((c) => c.status === 'pendente');
   const cobPorPedido = new Map(pendentes.map((c) => [c.pedido, c]));
   const lista = M.length
@@ -129,16 +137,15 @@ function cardMeus(G) {
           : `<button class="btn small gi-meu-pagar" data-act="askdel" data-k="meu:${l.id}">Cancelar</button>`);
         return `<li><span class="gi-meu-desc"><b>${esc(l.descricao)}</b><span class="muted">Pedido nº ${l.pedido}${data}${selo(l)}</span></span>
         <span class="gi-meu-dir"><span class="gi-meu-val">${l.quantidade}x · <b>${R(l.valor * l.quantidade)}</b></span>${btPagar}${btCancelar}</span></li>`;
-      }).join('')}</ul>
-       <div class="meu-tot"><span>Valor total</span><b>${R(totalDe(M))}</b></div>`
-    : '<p class="muted" style="margin:0">Você ainda não fez nenhum pedido.</p>';
-  // Pode ser minimizado (começa aberto, como os blocos de itens); minimizado, mostra quantos itens e o total.
+      }).join('')}</ul>`
+    : '<p class="muted" style="margin:0">Nenhum pedido nos últimos 2 meses.</p>';
+  // Começa minimizado; mostra só a quantidade de itens dos últimos 2 meses (sem valor total).
   const min = ui.minimizados.has('meus');
   const cab = `<button class="grp-h dobra" data-act="guiaminimizar" data-id="meus" aria-expanded="${!min}"><h2>Seus pedidos</h2>
-    <span class="count">${min && M.length ? `${plural(itensDe(M), 'item', 'itens')} · ${R(totalDe(M))} ` : ''}<span class="seta" aria-hidden="true">${min ? '▸' : '▾'}</span></span></button>`;
+    <span class="count">${M.length ? `${plural(itensDe(M), 'item', 'itens')} ` : ''}<span class="seta" aria-hidden="true">${min ? '▸' : '▾'}</span></span></button>`;
   if (min) return `<div class="card" id="gi-meus">${cab}</div>`;
   return `<div class="card" id="gi-meus">${cab}${lista}
-    <p class="gi-suporte">* Para cancelar, entre em contato com o suporte.</p></div>`;
+    <p class="gi-suporte">* Pedidos dos últimos 2 meses. Para cancelar com link de pagamento, fale com o suporte.</p></div>`;
 }
 
 function janelaPedir() {

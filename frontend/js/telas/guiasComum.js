@@ -28,7 +28,7 @@ export const ui = {
   blocos: new Set(),        // blocos de admin minimizados ('grupos': a lista de grupos do Cadastro); começam abertos
   painelSel: {},            // 'mês|grupo' → 'todos' quando a lista completa por pessoa está aberta em Pedidos e pagamentos
   itemSel: {},              // 'mês|grupo' → { item, k: 'paga' | 'pend' }: o quadradinho de item aberto
-  minimizados: new Set(),   // blocos que a pessoa minimizou: id do grupo de itens ou 'meus' (Seus pedidos)
+  minimizados: new Set(['meus']), // blocos que a pessoa minimizou: id do grupo de itens ou 'meus' (Seus pedidos começa fechado)
   grupoRen: null,           // id do grupo com o ✎ aberto
   item: null,               // formulário de item: { grupoId, id?, descricao, quantidade, valor, visivel, cpj, doacao, geral, foto?: b64 | null }
   carPos: {},               // grupo → rolagem do carrossel (o redesenho recria a tela e voltaria ao primeiro item)
