@@ -4,7 +4,7 @@ import { estado, carregarVisitas, carregarWhatsapp, acaoWhatsapp, avisar } from 
 import { esc, toast, hoje } from '../util.js';
 import { ICONE_WHATS } from './giraComum.js';
 import { ABAS_VISITA, TODAS_ABAS, VISITAS_DIAS, agruparVisitas, diasVisitas, rotuloAba, textoVisitas } from '/shared/visitas.js';
-import { config } from '/shared/config.js';
+import { config, logoCasa, LOGO_DO_APP } from '/shared/config.js';
 import { abertosRoot, cabRoot } from './usuariosComum.js';
 
 // ---------- WhatsApp (API oficial da Meta) ----------
@@ -15,6 +15,14 @@ const EVENTOS_WA = [['criada', 'Cobrança criada'], ['lembrete', 'Lembrete antes
 const STATUS_WA = { pendente: 'Na fila', enviada: 'Enviada', entregue: 'Entregue', lida: 'Lida', falhou: 'Falhou', ignorada: 'Não enviada' };
 
 const ORIGEM_WA = { criada: 'Cobrança criada', lembrete: 'Lembrete', vencida: 'Venceu', paga: 'Pago', teste: 'Teste', marcada: 'Consulta marcada' };
+
+// Imagem sugerida para o topo: a logo da casa. A que veio com o app tem fundo transparente, que a Meta não aceita bem:
+// vai o ícone, que é a mesma arte com fundo branco. Casa sem logo: nada.
+function imagemSugerida() {
+  const logo = logoCasa();
+  if (logo.endsWith('.svg')) return '';
+  return location.origin + (logo === LOGO_DO_APP ? '/icon-512.png' : logo);
+}
 
 let carregandoWa = false;
 
@@ -59,6 +67,8 @@ export function cardWhatsapp() {
       <label class="field">App Secret<input type="password" name="appSecret" autocomplete="new-password" placeholder="${w.temAppSecret ? 'guardado' : 'Configurações do app → Básico'}">
         <small class="muted">Confere a assinatura do webhook da Meta.${w.temAppSecret ? ' Em branco mantém o guardado.' : ''}</small></label>
       <p class="muted" style="margin:0;font-size:.85rem">Avisos de cobrança do ASAAS. Cada aviso é um <b>modelo aprovado</b> na Meta (categoria Utilidade); sem nome de modelo, ele não sai. Variáveis, nesta ordem: {{1}} primeiro nome, {{2}} valor, {{3}} vencimento, {{4}} descrição, {{5}} link de pagamento.</p>
+      <label class="field">Imagem do topo<input type="url" id="wa-imagem" name="imagemUrl" maxlength="500" placeholder="https://…" value="${esc(c.imagemUrl || imagemSugerida())}">
+        <small class="muted">Só vai nos avisos com <b>Imagem no topo</b> marcado. PNG ou JPG, num endereço público.</small></label>
       ${EVENTOS_WA.map(([k, rotulo]) => {
         const e = c.eventos[k];
         return `<fieldset class="wa-ev"><legend>${rotulo}</legend>
@@ -66,6 +76,7 @@ export function cardWhatsapp() {
             <label class="field">Idioma<input type="text" id="wa-${k}-idioma" name="ev-${k}-idioma" maxlength="6" size="6" value="${esc(e.idioma)}"></label>
             <label class="field">Variáveis<select name="ev-${k}-variaveis">${opcoesNum(0, 5, e.variaveis)}</select></label></div>
           <div class="wa-ev-l">${conta(k, 'Compras (e Oráculo, PDFs, Amaci extra)', e, 'A')}${conta(k, 'Mensalidade (e doações)', e, 'B')}</div>
+          <label class="check small"><input type="checkbox" name="ev-${k}-imagem" ${e.imagem ? 'checked' : ''}> Imagem no topo (marque se o modelo na Meta tem imagem)</label>
           ${k === 'lembrete' ? `<label class="field">Quantos dias antes do vencimento<select name="lembreteDias">${opcoesNum(1, 10, c.lembreteDias)}</select>
             <small class="muted">Precisa do agendamento diário da Vercel, que ainda não está ligado: por enquanto o lembrete não sai.</small></label>` : ''}
         </fieldset>`;
@@ -79,8 +90,9 @@ export function cardWhatsapp() {
       : '<p class="muted" style="margin:0;font-size:.85rem">O token de verificação aparece depois de salvar.</p>'}
     <p class="muted" style="margin:0;font-size:.85rem">No ASAAS, ligue no webhook de cada conta os eventos de cobrança criada, vencida, recebida e confirmada.</p>
     <h4 class="wa-tit">Teste</h4>
+    <label class="field">Mensagem<select id="wa-aviso">${EVENTOS_WA.filter(([k]) => c.eventos[k].modelo).map(([k, rotulo]) => `<option value="${k}">${rotulo} (${esc(c.eventos[k].modelo)})</option>`).join('')}<option value="">hello_world (só com o número de teste da Meta)</option></select></label>
     <div class="row"><input id="wa-tel" type="tel" inputmode="tel" placeholder="Celular com DDD" class="grow" aria-label="Celular para o teste"><button class="btn" data-act="wateste">Enviar teste</button></div>
-    <small class="muted">Manda o modelo hello_world, que vem pronto em toda conta da Meta. Funciona mesmo com o WhatsApp desligado.</small>
+    <small class="muted">Manda o modelo salvo do aviso, com dados de exemplo, só para esse celular. Funciona mesmo com o WhatsApp desligado.</small>
     ${painelWhatsapp(w.painel)}`;
   return h + '</div>';
 }
@@ -102,10 +114,11 @@ export async function salvarWhatsapp(form) {
   const eventos = Object.fromEntries(EVENTOS_WA.map(([k]) => [k, {
     modelo: el[`ev-${k}-modelo`].value.trim(), idioma: el[`ev-${k}-idioma`].value.trim(),
     variaveis: Number(el[`ev-${k}-variaveis`].value), contas: ['A', 'B'].filter((x) => el[`ev-${k}-${x}`].checked),
+    imagem: el[`ev-${k}-imagem`].checked,
   }]));
   const config = {
     phoneNumberId: el.phoneNumberId.value, wabaId: el.wabaId.value, versao: el.versao.value.trim(),
-    lembreteDias: Number(el.lembreteDias.value), eventos,
+    lembreteDias: Number(el.lembreteDias.value), imagemUrl: el.imagemUrl.value.trim(), eventos,
   };
   if (await acaoWhatsapp('salvar', { config, token: el.token.value, appSecret: el.appSecret.value })) toast('WhatsApp salvo.');
 }
@@ -159,10 +172,12 @@ export const cliquesWhatsapp = {
   async wateste() {
     const tel = document.getElementById('wa-tel')?.value || '';
     if (tel.replace(/\D/g, '').length < 10) { toast('Digite o celular com DDD.'); return; }
-    const r = await acaoWhatsapp('teste', { telefone: tel });
+    const aviso = document.getElementById('wa-aviso').value;
+    const r = await (aviso ? acaoWhatsapp('avisoTeste', { telefone: tel, aviso }) : acaoWhatsapp('teste', { telefone: tel }));
     if (r?.teste) toast(r.teste.ok ? 'Mensagem de teste enviada.' : 'A Meta recusou: ' + (r.teste.erro || 'sem detalhe'));
   },
   async wareenviar() {
+    if (!confirm('Tentar de novo manda mensagem de verdade para todas as pessoas com falha nas últimas 48 horas (até 3 tentativas), não só para você. Continuar?')) return;
     const r = await acaoWhatsapp('reenviar');
     if (r) toast(r.reenviadas ? `${r.reenviadas} reenviada(s).` : 'Nenhuma saiu desta vez. Veja o erro de cada uma.');
   },

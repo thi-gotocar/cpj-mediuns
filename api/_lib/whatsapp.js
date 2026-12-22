@@ -11,7 +11,7 @@
 // Rotas (sem função nova):
 //   GET  /api/usuarios?lista=whatsapp                      — bloco do Admin root (root)
 //        &origem=oraculo: só as mensagens do Oráculo (sub-aba Oráculo → WhatsApp)
-//   POST /api/usuarios { acao: 'whatsapp', op: 'ativar' | 'salvar' | 'oraculo' | 'oraculoTeste' | 'teste' | 'reenviar', origem?, ... }
+//   POST /api/usuarios { acao: 'whatsapp', op: 'ativar' | 'salvar' | 'oraculo' | 'oraculoTeste' | 'avisoTeste' | 'teste' | 'reenviar', origem?, ... }
 // Desligado (o padrão), não há pedido nenhum: o webhook do ASAAS sabe disso na mesma ida ao banco que já fazia
 // (asaas_evento_webhook) e o cron dos lembretes não está no vercel.json.
 //   GET  /api/oferendas?webhook=meta[&casa=]               — verificação do webhook pela Meta (hub.verify_token)
@@ -56,6 +56,7 @@ export function normalizarConfig(c = {}) {
       idioma: String(e.idioma || 'pt_BR').trim(),
       variaveis: inteiro(e.variaveis, 0, MAX_VARIAVEIS, MAX_VARIAVEIS),
       contas: CONTAS.filter((x) => Array.isArray(e.contas) && e.contas.includes(x)),
+      imagem: e.imagem === true,   // o modelo na Meta tem imagem no topo: todo envio leva a imagemUrl
     };
   }
   return {
@@ -65,6 +66,7 @@ export function normalizarConfig(c = {}) {
     versao: String(c.versao || '').trim(),
     verifyToken: String(c.verifyToken || ''),
     lembreteDias: inteiro(c.lembreteDias, 1, 10, 2),
+    imagemUrl: String(c.imagemUrl || '').trim(),
     eventos,
     oraculo: normalizarOraculoWhats(c.oraculo),
   };
@@ -95,7 +97,9 @@ function validarConfig(c, atual) {
   if (cfg.phoneNumberId.length > 30 || cfg.wabaId.length > 30) throw new HttpError(400, 'Identificador grande demais.');
   for (const [k, rotulo] of EVENTOS) {
     validarModelo(rotulo, cfg.eventos[k]);
+    if (cfg.eventos[k].imagem && !cfg.imagemUrl) throw new HttpError(400, `${rotulo}: informe o endereço da imagem do topo.`);
   }
+  if (cfg.imagemUrl && (cfg.imagemUrl.length > 500 || !/^https:\/\/[^\s"<>]+$/.test(cfg.imagemUrl))) throw new HttpError(400, 'Imagem do topo: use um endereço que comece com https://.');
   cfg.verifyToken ||= randomBytes(18).toString('base64url');
   return cfg;
 }
@@ -130,9 +134,17 @@ export function telefoneMeta(s) {
 // A Meta recusa variável vazia, com quebra de linha, tab ou mais de 4 espaços seguidos.
 const textoVariavel = (s) => String(s ?? '').replace(/[\r\n\t]+/g, ' ').replace(/ {4,}/g, '   ').trim().slice(0, 500) || '-';
 
-export function corpoModelo({ telefone, modelo, idioma, params }) {
+// Modelo com imagem no topo: a Meta exige a imagem (link público, PNG ou JPG) em todo envio; sem ela, erro 132012.
+export const imagemDoAviso = (cfg, e) => (e?.imagem ? cfg.imagemUrl : '');
+// No reenvio só se sabe o nome do modelo: a imagem é a do aviso que o usa hoje.
+export const imagemDoModelo = (cfg, modelo) => imagemDoAviso(cfg, Object.values(cfg.eventos).find((e) => e.imagem && e.modelo === modelo));
+
+export function corpoModelo({ telefone, modelo, idioma, params, imagem }) {
   const template = { name: modelo, language: { code: idioma } };
-  if (params?.length) template.components = [{ type: 'body', parameters: params.map((x) => ({ type: 'text', text: textoVariavel(x) })) }];
+  const partes = [];
+  if (imagem) partes.push({ type: 'header', parameters: [{ type: 'image', image: { link: imagem } }] });
+  if (params?.length) partes.push({ type: 'body', parameters: params.map((x) => ({ type: 'text', text: textoVariavel(x) })) });
+  if (partes.length) template.components = partes;
   return { messaging_product: 'whatsapp', recipient_type: 'individual', to: telefone, type: 'template', template };
 }
 
@@ -165,7 +177,7 @@ async function chamarMeta(cfg, seg, dados, ms = 5000) {
 }
 
 // Manda um aviso. Quem chama não precisa saber de fila, bloqueio nem celular:
-//   { casa?, ref, origem, evento, modelo, idioma, params: [...] ('{{nome}}' vira o primeiro nome),
+//   { casa?, ref, origem, evento, modelo, idioma, params: [...] ('{{nome}}' vira o primeiro nome), imagem? (link do topo),
 //     e quem recebe: chave ('p:'/'a:'), referencia (do cliente no ASAAS), cpfHash, nome e telefoneReserva (sem cadastro) }
 // ref é única por casa: o mesmo aviso não sai duas vezes. Integração desligada: não grava nada.
 // → { id, status, ok?, erro? } | { repetido } | { desligado }. Erro da Meta não lança (fica 'falhou' para o reenvio).
@@ -179,7 +191,7 @@ async function enviarNotificacao(casa, integ, p) {
   const n = await db.rpc('notificacao_criar', { ...p, casa });
   if (n.repetido || n.status !== 'pendente') return n;
   let r;
-  try { r = await chamarMeta(integ.config, segredosDe(casa, integ), corpoModelo({ telefone: n.telefone, modelo: p.modelo, idioma: p.idioma, params: n.params })); }
+  try { r = await chamarMeta(integ.config, segredosDe(casa, integ), corpoModelo({ telefone: n.telefone, modelo: p.modelo, idioma: p.idioma, params: n.params, imagem: p.imagem })); }
   catch (e) { r = { ok: false, erro: e.message }; }
   await db.rpc('notificacao_resultado', { id: n.id, ...r });
   return { ...n, ...r, status: r.ok ? 'enviada' : 'falhou' };
@@ -194,7 +206,7 @@ export async function reenviarFalhas(casa, ate = Date.now() + 8000, origem = nul
   for (let i = 0; i < fila.length && Date.now() < ate; i += 5) {
     await Promise.all(fila.slice(i, i + 5).map(async (x) => {
       let r;
-      try { r = await chamarMeta(integ.config, segredosDe(casa, integ), corpoModelo(x)); } catch (e) { r = { ok: false, erro: e.message }; }
+      try { r = await chamarMeta(integ.config, segredosDe(casa, integ), corpoModelo({ ...x, imagem: imagemDoModelo(integ.config, x.modelo) })); } catch (e) { r = { ok: false, erro: e.message }; }
       await db.rpc('notificacao_resultado', { id: x.id, ...r });
       if (r.ok) n++;
     }));
@@ -282,6 +294,7 @@ export async function respostaWhatsapp(casa, pedida = null) {
 //   op 'salvar'   { config, token?, appSecret? }  token/appSecret em branco mantêm o guardado; não muda o ligado
 //   op 'oraculo'  { oraculo }                     avisos das consultas do Oráculo (o resto da configuração fica como está)
 //   op 'oraculoTeste' { telefone, aviso }         manda o modelo salvo desse aviso, com dados de exemplo
+//   op 'avisoTeste' { telefone, aviso }           manda o modelo salvo desse aviso de cobrança, com dados de exemplo
 //   op 'teste'    { telefone, modelo?, idioma? }  manda um modelo sem variáveis (padrão hello_world / en_US, que toda conta nova tem)
 //   op 'reenviar'                                  tenta de novo as que falharam
 export async function acaoWhatsapp(casa, b) {
@@ -344,6 +357,20 @@ export async function acaoWhatsapp(casa, b) {
       params: variaveisConsulta(exemplo).slice(0, a.variaveis), nome: 'Teste', telefoneReserva: telefone,
     });
     return { teste: { ok: !!r.ok, erro: r.erro || '' }, ...(await respostaWhatsapp(casa, b.origem)) };
+  }
+  if (b.op === 'avisoTeste') {
+    const telefone = telefoneMeta(b.telefone);
+    if (!telefone) throw new HttpError(400, 'Celular inválido (com DDD).');
+    guardadas.delete(casa);
+    const integ = await integracao(casa);
+    const e = EVENTOS.some(([k]) => k === b.aviso) ? integ.config.eventos[b.aviso] : null;
+    if (!e?.modelo) throw new HttpError(400, 'Salve antes o nome do modelo deste aviso.');
+    const exemplo = ['{{nome}}', 'R$ 5,00', somarDias(agoraBR().data, 1).split('-').reverse().join('/'), 'Mensagem de teste, não é uma cobrança', 'https://www.asaas.com'];
+    const r = await enviarNotificacao(casa, integ, {
+      ref: 'teste:' + Date.now() + ':' + randomBytes(4).toString('hex'), origem: 'teste', evento: 'teste', modelo: e.modelo, idioma: e.idioma,
+      params: exemplo.slice(0, e.variaveis), imagem: imagemDoAviso(integ.config, e), nome: 'Teste', telefoneReserva: telefone,
+    });
+    return { teste: { ok: !!r.ok, erro: r.erro || '' }, ...(await respostaWhatsapp(casa)) };
   }
   if (b.op === 'teste') {
     const telefone = telefoneMeta(b.telefone);

@@ -15,7 +15,7 @@ import { HttpError, hojeBR } from './http.js';
 import { iguaisSeguro } from './senhas.js';
 import { chamarAsaas, clientesAsaas } from './asaas.js';
 import { PREFIXO, varAsaas } from './asaasEnv.js';
-import { notificar, configWhatsapp, casaValida, reenviarFalhas, CASA_PADRAO } from './whatsapp.js';
+import { notificar, imagemDoAviso, configWhatsapp, casaValida, reenviarFalhas, CASA_PADRAO } from './whatsapp.js';
 
 const DO_EVENTO = { PAYMENT_CREATED: 'criada', PAYMENT_OVERDUE: 'vencida', PAYMENT_RECEIVED: 'paga', PAYMENT_CONFIRMED: 'paga' };
 
@@ -31,7 +31,7 @@ async function avisar(casa, cfg, conta, tipo, pg, cli) {
   return notificar({
     casa, origem: 'asaas', evento: tipo, modelo: ev.modelo, idioma: ev.idioma,
     ref: `asaas:${conta}:${pg.id}:${tipo}${tipo === 'lembrete' ? ':' + pg.dueDate : ''}`,
-    params: variaveisCobranca(pg).slice(0, ev.variaveis),
+    params: variaveisCobranca(pg).slice(0, ev.variaveis), imagem: imagemDoAviso(cfg, ev),
     referencia: cli?.referencia || '', cpfHash: cli?.cpfHash || '', nome: cli?.nome || '', telefoneReserva: cli?.telefone || '',
   });
 }

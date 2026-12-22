@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { telefoneMeta, corpoModelo, normalizarConfig, assinaturaValida, casaValida, urlMensagens, validarOraculoWhats } from '../api/_lib/whatsapp.js';
+import { telefoneMeta, corpoModelo, imagemDoAviso, imagemDoModelo, normalizarConfig, assinaturaValida, casaValida, urlMensagens, validarOraculoWhats } from '../api/_lib/whatsapp.js';
 import { variaveisCobranca, somarDias } from '../api/_lib/avisosCobranca.js';
 import { definirConfig } from '../shared/config.js';
 import { variaveisConsulta, textoModelo } from '../shared/oraculoWhats.js';
@@ -22,6 +22,18 @@ test('modelo com variáveis: sem quebra de linha e nunca vazia', () => {
   assert.equal(c.template.name, 'cobranca');
   assert.deepEqual(c.template.components[0].parameters.map((p) => p.text), ['Ana', 'linha 1 linha 2', '-']);
   assert.equal(corpoModelo({ telefone: '1', modelo: 'hello_world', idioma: 'en_US', params: [] }).template.components, undefined);
+});
+
+test('modelo com imagem no topo: a imagem vai antes do texto, só no aviso marcado, e também no reenvio', () => {
+  const cfg = normalizarConfig({ imagemUrl: ' https://x.com/i.png ', eventos: { criada: { modelo: 'cobranca', imagem: true }, paga: { modelo: 'pago' } } });
+  assert.equal(imagemDoAviso(cfg, cfg.eventos.criada), 'https://x.com/i.png');
+  assert.equal(imagemDoAviso(cfg, cfg.eventos.paga), '');
+  assert.equal(imagemDoModelo(cfg, 'cobranca'), 'https://x.com/i.png');
+  assert.equal(imagemDoModelo(cfg, 'pago'), '');
+  assert.equal(imagemDoModelo(cfg, 'hello_world'), '');
+  const c = corpoModelo({ telefone: '1', modelo: 'cobranca', idioma: 'pt_BR', params: ['Ana'], imagem: cfg.imagemUrl }).template.components;
+  assert.deepEqual(c.map((x) => x.type), ['header', 'body']);
+  assert.deepEqual(c[0].parameters, [{ type: 'image', image: { link: 'https://x.com/i.png' } }]);
 });
 
 test('configuração: padrão do que falta, contas só A e B', () => {
