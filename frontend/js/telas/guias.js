@@ -13,7 +13,7 @@ import { cardPainel, cardFeitos, cliquesPainel } from './guiasPainel.js';
 export function limpar() {
   pararConferencia();
   ui.abertos.clear(); ui.feitos.clear(); ui.minimizados.clear(); ui.minimizados.add('meus'); ui.meses.clear(); ui.painelAberto = false; ui.painelSel = {}; ui.blocos.clear(); ui.itemSel = {};
-  Object.assign(ui, { grupoRen: null, item: null, carPos: {}, pagar: null, pixDireto: null, pedir: null, zoom: null, pix: null, gerando: false, cpf: '', ocupado: null });
+  Object.assign(ui, { grupoRen: null, item: null, carPos: {}, pagar: null, pixDireto: null, pedir: null, zoom: null, pix: null, gerando: false, cpf: '', ocupado: null, cat: '', menuCat: false });
 }
 
 // Só os pedidos dos últimos 2 meses entram em Seus pedidos.
@@ -24,18 +24,33 @@ function meusRecentes(G) {
   return (G.meus || []).filter((l) => !l.criadoEm || new Date(l.criadoEm).getTime() >= min);
 }
 
-// Navegação rápida da lojinha: pílulas de categorias (grupos), PDFs e Seus pedidos.
+// Menu ☰ Categorias da lojinha: filtra a vitrine por grupo (ou Todos / PDFs).
 function barraLoja(G) {
   const grupos = gruposVisiveis(G);
-  const temPdf = (estado.ebook?.produtos || []).some((p) => (p.tipo || 'pdf') === 'pdf');
-  const meusN = meusRecentes(G).length;
-  if (grupos.length < 2 && !temPdf && !meusN) return '';
-  const chips = [
-    ...grupos.map((g) => `<button type="button" class="gi-cat" data-act="guiair" data-alvo="gi-g-${g.id}" data-abrir="${g.id}">${esc(g.descricao)}</button>`),
-    ...(temPdf ? ['<button type="button" class="gi-cat" data-act="guiair" data-alvo="eb-pdfs">📚 PDFs</button>'] : []),
-    ...(meusN ? [`<button type="button" class="gi-cat" data-act="guiair" data-alvo="gi-meus" data-abrir="meus">Seus pedidos (${meusN})</button>`] : []),
+  const pdfs = (estado.ebook?.produtos || []).filter((p) => (p.tipo || 'pdf') === 'pdf');
+  const totalCats = grupos.length + (pdfs.length ? 1 : 0);
+  if (totalCats < 2) { ui.cat = ''; ui.menuCat = false; return ''; }
+  const ativoValido = !ui.cat || (ui.cat === 'pdfs' && pdfs.length) || grupos.some((g) => g.id === ui.cat);
+  if (!ativoValido) ui.cat = '';
+  const nomeAtivo = !ui.cat ? 'Todos' : ui.cat === 'pdfs' ? '📚 PDFs' : (grupos.find((g) => g.id === ui.cat)?.descricao || 'Todos');
+  const totalItens = grupos.reduce((s, g) => s + g.itens.length, 0) + pdfs.length;
+  const opcoes = [
+    `<button type="button" class="gi-menu-i${!ui.cat ? ' ativo' : ''}" data-act="guiacat" data-cat=""><span>Todos</span><span class="muted">${totalItens}</span></button>`,
+    ...grupos.map((g) => `<button type="button" class="gi-menu-i${ui.cat === g.id ? ' ativo' : ''}" data-act="guiacat" data-cat="${g.id}"><span>${esc(g.descricao)}</span><span class="muted">${g.itens.length}</span></button>`),
+    ...(pdfs.length ? [`<button type="button" class="gi-menu-i${ui.cat === 'pdfs' ? ' ativo' : ''}" data-act="guiacat" data-cat="pdfs"><span>📚 PDFs</span><span class="muted">${pdfs.length}</span></button>`] : []),
   ];
-  return `<nav class="gi-cats" aria-label="Categorias da loja">${chips.join('')}</nav>`;
+  return `<nav class="gi-nav" aria-label="Categorias da loja">
+    <div class="gi-nav-topo">
+      <button type="button" class="gi-menu-bt" data-act="guiamenu" aria-expanded="${ui.menuCat}">
+        <span class="gi-hamb" aria-hidden="true">☰</span>
+        <span class="gi-menu-rot">Categorias</span>
+        <b class="gi-menu-atual">${esc(nomeAtivo)}</b>
+        <span class="seta" aria-hidden="true">${ui.menuCat ? '▾' : '▸'}</span>
+      </button>
+      ${ui.cat ? '<button type="button" class="btn small" data-act="guiacat" data-cat="">Ver todos</button>' : ''}
+    </div>
+    ${ui.menuCat ? `<div class="gi-menu" role="menu">${opcoes.join('')}</div>` : ''}
+  </nav>`;
 }
 
 // Um carrossel por grupo: cartão estilo lojinha (foto em destaque com selo, título, preço e botão Pedir).
@@ -69,9 +84,11 @@ function cartaoItem(i, fechado) {
 }
 
 function cardItens(G) {
-  const grupos = gruposVisiveis(G);
+  if (ui.cat === 'pdfs') return '';
+  const todos = gruposVisiveis(G);
+  const grupos = ui.cat ? todos.filter((g) => g.id === ui.cat) : todos;
   // Cada grupo tem o seu pedido: o que está fechado mostra o aviso e não deixa pedir.
-  const tudoFechado = grupos.length && grupos.every((g) => !g.aberto);
+  const tudoFechado = todos.length && todos.every((g) => !g.aberto);
   let h = tudoFechado ? '<div class="card"><p class="gi-aviso">Os pedidos estão fechados no momento.</p></div>' : '';
   if (!grupos.length) return h + '<div class="card"><p class="muted" style="margin:0">Nenhum item à venda no momento.</p></div>';
   // Cada bloco pode ser minimizado (começa aberto).
@@ -205,7 +222,7 @@ export function render() {
   // Primeiro o que falta pagar (se houver), depois o que dá para comprar; os pedidos feitos ficam no fim, como histórico.
   // Os PDFs à venda vêm depois dos itens, como mais um bloco de compra. Todo o admin fica nas sub-abas Cadastro,
   // Pedidos (Pedidos em andamento + Pedidos e pagamentos) e ASAAS (Aba visível, Pedidos encerrados e cadastro de pop up).
-  h += barraLoja(G) + cardPagar(G) + cardItens(G) + cardPdfs() + cardMeus(G);
+  h += barraLoja(G) + cardPagar(G) + cardItens(G) + (!ui.cat || ui.cat === 'pdfs' ? cardPdfs() : '') + cardMeus(G);
   setTimeout(restaurarCarrosseis, 0);
   return h + janelaPedir() + janelaPagar() + janelaPixDireto() + telaFoto() + '</section>';
 }
@@ -313,6 +330,13 @@ export const cliques = {
     const i = P && acharItem(P.itemId);
     if (!P || !i) return;
     P.quantidade = Math.min(Math.max(1, (P.quantidade || 1) + Number(el.dataset.d)), Math.max(1, i.quantidade));
+    avisar();
+  },
+  guiamenu() { ui.menuCat = !ui.menuCat; avisar(); },
+  guiacat(el) {
+    ui.cat = el.dataset.cat || '';
+    ui.menuCat = false;
+    if (ui.cat && ui.cat !== 'pdfs') ui.minimizados.delete(ui.cat);
     avisar();
   },
   guiair(el) {
