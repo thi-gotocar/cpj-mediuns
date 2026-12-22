@@ -26,9 +26,9 @@ caso(118, 'v181: Oráculo — agenda, reserva travada, pagamento conferido no AS
     if (op.method === 'DELETE') { falso.deletados.push(caminho); return json(200, { deleted: true }); }
     return json(404, { errors: [{ description: 'não encontrado' }] });
   };
-  const nomes = ['ASAAS_API_KEY', 'ASAAS_WEBHOOK_TOKEN', 'ASAAS_API_URL'];
+  const nomes = ['ASAAS_COMPRAS_API_KEY', 'ASAAS_COMPRAS_WEBHOOK_TOKEN', 'ASAAS_COMPRAS_API_URL'];
   const env = Object.fromEntries(nomes.map((k) => [k, process.env[k]]));
-  Object.assign(process.env, { ASAAS_API_KEY: 'chave-teste', ASAAS_WEBHOOK_TOKEN: 'token-teste', ASAAS_API_URL: 'http://asaas.teste/v3' });
+  Object.assign(process.env, { ASAAS_COMPRAS_API_KEY: 'chave-teste', ASAAS_COMPRAS_WEBHOOK_TOKEN: 'token-teste', ASAAS_COMPRAS_API_URL: 'http://asaas.teste/v3' });
   const or = (tok, b) => api('POST', '/api/oferendas', tok, { acao: 'oraculo', ...b });
   const tela = (tok, extra = '') => api('GET', '/api/oferendas?lista=oraculo' + extra, tok);
   const hook = (corpo) => fetchReal(base + '/api/oferendas?webhook=asaas', {

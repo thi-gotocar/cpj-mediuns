@@ -38,10 +38,10 @@ function cardConexao(A) {
   return `<div class="card adm">${cab}
     <label class="of-sw"><input type="checkbox" role="switch" data-act="asaasativo" ${A.ativo ? 'checked' : ''} ${(!ok && !A.ativo) || !editar() ? 'disabled' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Pix visível nas Compras</b></label>
     <p class="muted" style="margin:0">${A.ativo ? 'Cada Pedir na aba Compras gera um link de pagamento Pix.' : 'Desligado: os pedidos da aba Compras não geram link de pagamento.'}</p>
-    <ul class="as-cfg">${item(C.chave, 'ASAAS_API_KEY na Vercel')}${item(C.token, 'ASAAS_WEBHOOK_TOKEN na Vercel')}</ul>
+    <ul class="as-cfg">${item(C.chave, 'ASAAS_COMPRAS_API_KEY na Vercel')}${item(C.token, 'ASAAS_COMPRAS_WEBHOOK_TOKEN na Vercel')}</ul>
     <label class="field">URL do webhook da conta A (Compras; cole no ASAAS da conta A, com o mesmo token)<input type="text" id="as-url" readonly value="${esc(URL_WEBHOOK)}"></label>
     <div class="cp-bts"><button class="btn" data-act="asaascopiar"><span aria-hidden="true">📋</span> Copiar URL</button></div>
-    <ul class="as-cfg">${item(C.chaveB, 'ASAAS2_API_KEY na Vercel')}${item(C.tokenB, 'ASAAS2_WEBHOOK_TOKEN na Vercel')}</ul>
+    <ul class="as-cfg">${item(C.chaveB, 'ASAAS_MENSALIDADE_API_KEY na Vercel')}${item(C.tokenB, 'ASAAS_MENSALIDADE_WEBHOOK_TOKEN na Vercel')}</ul>
     <label class="field">URL do webhook da conta B (itens de doação; cole no ASAAS da conta B, com o mesmo token)<input type="text" id="as-url-b" readonly value="${esc(URL_WEBHOOK_B)}"></label>
     <div class="cp-bts"><button class="btn" data-act="asaascopiar" data-b="1"><span aria-hidden="true">📋</span> Copiar URL da conta B</button></div>
     <p class="muted" style="margin:0">As chaves ficam só nas variáveis da Vercel; o app nunca mostra o valor delas.</p>

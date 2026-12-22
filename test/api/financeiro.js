@@ -24,14 +24,14 @@ caso(83, 'Convite para o grupo: pagamento pelo link salvo avisa os aparelhos ins
     }
     return json(404, {});
   };
-  const nomes = ['ASAAS_API_KEY', 'ASAAS_WEBHOOK_TOKEN', 'ASAAS_API_URL', 'ASAAS2_API_KEY', 'ASAAS2_WEBHOOK_TOKEN', 'ASAAS2_API_URL', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY'];
+  const nomes = ['ASAAS_COMPRAS_API_KEY', 'ASAAS_COMPRAS_WEBHOOK_TOKEN', 'ASAAS_COMPRAS_API_URL', 'ASAAS_MENSALIDADE_API_KEY', 'ASAAS_MENSALIDADE_WEBHOOK_TOKEN', 'ASAAS_MENSALIDADE_API_URL', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY'];
   const env = Object.fromEntries(nomes.map((k) => [k, process.env[k]]));
   const as = (tok, b) => api('POST', '/api/oferendas', tok, { acao: 'asaas', ...b });
   const hookB = (id, event, pay) => fetchReal(base + '/api/oferendas?webhook=asaas2', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'asaas-access-token': 'token-b' }, body: JSON.stringify({ id, event, payment: { id: pay } }),
   }).then((r) => r.status);
   try {
-    Object.assign(process.env, vapid, { ASAAS_API_KEY: 'chave-a', ASAAS_API_URL: BASES.A, ASAAS2_API_KEY: 'chave-b', ASAAS2_WEBHOOK_TOKEN: 'token-b', ASAAS2_API_URL: BASES.B });
+    Object.assign(process.env, vapid, { ASAAS_COMPRAS_API_KEY: 'chave-a', ASAAS_COMPRAS_API_URL: BASES.A, ASAAS_MENSALIDADE_API_KEY: 'chave-b', ASAAS_MENSALIDADE_WEBHOOK_TOKEN: 'token-b', ASAAS_MENSALIDADE_API_URL: BASES.B });
     const grupo = { pagamento: 'https://www.asaas.com/c/abc', de: '2026-11-01', link: 'https://chat.whatsapp.com/XYZ', mensagem: 'Oi {nome}: {link}' };
     assert.equal((await as(ADMIN, { op: 'grupo', ...grupo })).status, 200);
 
@@ -112,7 +112,7 @@ caso(84, 'ASAAS: Pedir gera o link de pagamento; só o webhook conferido no ASAA
     if (op.method === 'DELETE') return json(200, { deleted: true });
     return json(404, { errors: [{ description: 'não encontrado' }] });
   };
-  const env = { ASAAS_API_KEY: process.env.ASAAS_API_KEY, ASAAS_WEBHOOK_TOKEN: process.env.ASAAS_WEBHOOK_TOKEN, ASAAS_API_URL: process.env.ASAAS_API_URL };
+  const env = { ASAAS_COMPRAS_API_KEY: process.env.ASAAS_COMPRAS_API_KEY, ASAAS_COMPRAS_WEBHOOK_TOKEN: process.env.ASAAS_COMPRAS_WEBHOOK_TOKEN, ASAAS_COMPRAS_API_URL: process.env.ASAAS_COMPRAS_API_URL };
   try {
     const gu = (tok, b) => api('POST', '/api/oferendas', tok, { acao: 'guias', ...b });
     const as = (tok, b) => api('POST', '/api/oferendas', tok, { acao: 'asaas', ...b });
@@ -121,10 +121,10 @@ caso(84, 'ASAAS: Pedir gera o link de pagamento; só o webhook conferido no ASAA
     }).then((r) => r.status);
 
     // Webhook: sem token configurado recusa; token errado, 401.
-    delete process.env.ASAAS_WEBHOOK_TOKEN; delete process.env.ASAAS_API_KEY;
+    delete process.env.ASAAS_COMPRAS_WEBHOOK_TOKEN; delete process.env.ASAAS_COMPRAS_API_KEY;
     assert.equal(await hook('x', { id: 'evt_0', event: 'PAYMENT_CREATED' }), 503);
     assert.equal((await as(ADMIN, { op: 'ativar', ativo: true })).status, 400, 'sem as variáveis não liga');
-    Object.assign(process.env, { ASAAS_API_KEY: 'chave-teste', ASAAS_WEBHOOK_TOKEN: 'token-teste', ASAAS_API_URL: 'http://asaas.teste/v3' });
+    Object.assign(process.env, { ASAAS_COMPRAS_API_KEY: 'chave-teste', ASAAS_COMPRAS_WEBHOOK_TOKEN: 'token-teste', ASAAS_COMPRAS_API_URL: 'http://asaas.teste/v3' });
     assert.equal(await hook(null, { id: 'evt_0', event: 'PAYMENT_CREATED' }), 401);
     assert.equal(await hook('errado', { id: 'evt_0', event: 'PAYMENT_CREATED' }), 401);
     assert.equal(await hook('token-teste', { event: 'PAYMENT_CREATED' }), 400);
@@ -134,7 +134,7 @@ caso(84, 'ASAAS: Pedir gera o link de pagamento; só o webhook conferido no ASAA
     assert.equal((await as(USER, { op: 'ativar', ativo: true })).status, 403);
     let A = (await api('GET', '/api/oferendas?lista=asaas', ADMIN)).json;
     assert.equal(A.ativo, false);
-    assert.deepEqual(A.config, { chave: true, token: true, chaveB: !!process.env.ASAAS2_API_KEY, tokenB: !!process.env.ASAAS2_WEBHOOK_TOKEN, ambiente: 'Sandbox (testes)' });
+    assert.deepEqual(A.config, { chave: true, token: true, chaveB: !!process.env.ASAAS_MENSALIDADE_API_KEY, tokenB: !!process.env.ASAAS_MENSALIDADE_WEBHOOK_TOKEN, ambiente: 'Sandbox (testes)' });
     assert.ok(!JSON.stringify(A).includes('chave-teste'), 'a chave nunca vai para a tela');
 
     // Compras com um item de R$ 12,50 e um pedido aberto.
@@ -341,15 +341,15 @@ caso(88, 'pagamentos em atraso (conta B do ASAAS): cada um os seus pelo CPF, o r
     if (caminho === '/customers/cus_ext') return json(200, { id: 'cus_ext', name: 'Fulano Externo', cpfCnpj: '15350946056', mobilePhone: '11988887777' });
     return json(404, { errors: [{ description: 'não encontrado' }] });
   };
-  const env = { CPF_CHAVE: process.env.CPF_CHAVE, ASAAS2_API_KEY: process.env.ASAAS2_API_KEY, ASAAS2_API_URL: process.env.ASAAS2_API_URL,
-    ASAAS_API_KEY: process.env.ASAAS_API_KEY, ASAAS_API_URL: process.env.ASAAS_API_URL };
+  const env = { CPF_CHAVE: process.env.CPF_CHAVE, ASAAS_MENSALIDADE_API_KEY: process.env.ASAAS_MENSALIDADE_API_KEY, ASAAS_MENSALIDADE_API_URL: process.env.ASAAS_MENSALIDADE_API_URL,
+    ASAAS_COMPRAS_API_KEY: process.env.ASAAS_COMPRAS_API_KEY, ASAAS_COMPRAS_API_URL: process.env.ASAAS_COMPRAS_API_URL };
   const ler = (tok, atualizar) => api('GET', '/api/giras?lista=atrasos' + (atualizar ? '&atualizar=1' : ''), tok);
   try {
     process.env.CPF_CHAVE = 'chave-de-teste-do-cpf-com-32-letras-ou-mais';
-    delete process.env.ASAAS2_API_KEY;
-    delete process.env.ASAAS_API_KEY;
+    delete process.env.ASAAS_MENSALIDADE_API_KEY;
+    delete process.env.ASAAS_COMPRAS_API_KEY;
     assert.equal((await ler(ADMIN)).json.configurado, false, 'sem a chave de nenhuma conta');
-    Object.assign(process.env, { ASAAS2_API_KEY: 'chave-b', ASAAS2_API_URL: BASE });
+    Object.assign(process.env, { ASAAS_MENSALIDADE_API_KEY: 'chave-b', ASAAS_MENSALIDADE_API_URL: BASE });
 
     await api('POST', '/api/pessoas', ADMIN, { nome: 'Atraso Ana, Atraso Bia, Atraso Sem Senha', funcao: 'cambone' });
     const tAna = await entrarComSenha('Atraso Ana');
@@ -440,7 +440,7 @@ caso(88, 'pagamentos em atraso (conta B do ASAAS): cada um os seus pelo CPF, o r
       { id: 'pay_trocada', customer: 'cus_a', value: 30, dueDate: '2026-10-30', description: 'CPJ · Compras · pedido nº 1', externalReference: trocada, invoiceUrl: 'https://www.asaas.com/i/pay_trocada' },
       { id: 'pay_fora', customer: 'cus_a', value: 15, dueDate: '2026-10-25', description: 'Cobrança feita no ASAAS', invoiceUrl: 'https://www.asaas.com/i/pay_fora' },
     ];
-    Object.assign(process.env, { ASAAS_API_KEY: 'chave-a', ASAAS_API_URL: BASE_A });
+    Object.assign(process.env, { ASAAS_COMPRAS_API_KEY: 'chave-a', ASAAS_COMPRAS_API_URL: BASE_A });
     const comA = (await ler(ADMIN, true)).json;
     assert.deepEqual(comA.contas, { A: true, B: true });
     assert.deepEqual(comA.atrasos.filter((a) => a.conta === 'A').map((a) => a.id).sort(), ['pay_fora', 'pay_viva'], 'o link trocado por outro não conta');

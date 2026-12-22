@@ -20,17 +20,17 @@
 //   DIAS_TOLERANCIA dias que o ASAAS ainda dá como pendentes (fim de semana, feriado) (mesmos campos e a
 //   mesma regra da senha). Não são atraso: não entram em atrasos. Root: todas, com nome, telefone e ligado.
 //
-// Variáveis (só no servidor): ASAAS2_API_KEY e ASAAS2_API_URL (conta B) · ASAAS_API_KEY e ASAAS_API_URL (conta A).
+// Variáveis (só no servidor): ASAAS_MENSALIDADE_API_KEY e ASAAS_MENSALIDADE_API_URL (conta B) · ASAAS_COMPRAS_API_KEY e ASAAS_COMPRAS_API_URL (conta A).
 // Sem a URL, usa o sandbox.
 
 import { HttpError, hojeBR } from './http.js';
 import { db } from './db.js';
 import { chamarAsaas, clientesAsaas } from './asaas.js';
+import { PREFIXO, varAsaas } from './asaasEnv.js';
 import { pessoasPorHashCpf } from './cpf.js';
 import { pode } from '../../shared/permissoes.js';
 import { somarDias } from '../../shared/oraculo.js';
 
-const CONTAS = { A: 'ASAAS', B: 'ASAAS2' };
 const VALIDADE_MS = 10 * 60 * 1000;
 const INTERVALO_PESSOA_MS = 60 * 1000;
 const MAX_COBRANCAS = 1000;
@@ -40,7 +40,7 @@ export const DIAS_A_VENCER = 5;
 const DIAS_TOLERANCIA = 5;
 const TEMPO_CLIENTES_MS = 8000;   // os clientes das pendentes não podem estourar os 15 s da função
 
-const ligada = (k) => !!process.env[CONTAS[k] + '_API_KEY'];
+const ligada = (k) => !!varAsaas(PREFIXO[k], 'API_KEY');
 export const configuradoB = () => ligada('B');
 
 // Lê no ASAAS as cobranças vencidas de uma conta (e as pendentes que vencem nos próximos dias) e os clientes novos delas (os guardados não são buscados de novo);
@@ -58,9 +58,9 @@ async function listar(CONTA, filtro) {
 async function buscarNoAsaas(k, porHash, ate) {
   const hoje = hojeBR();
   const [vencidas, pendentes] = await Promise.all([
-    listar(CONTAS[k], 'status=OVERDUE'),
+    listar(PREFIXO[k], 'status=OVERDUE'),
     // O aviso é extra: se a leitura das pendentes falhar, as vencidas continuam atualizadas.
-    listar(CONTAS[k], `status=PENDING&${encodeURIComponent('dueDate[ge]')}=${somarDias(hoje, -DIAS_TOLERANCIA)}&${encodeURIComponent('dueDate[le]')}=${somarDias(hoje, DIAS_A_VENCER)}`)
+    listar(PREFIXO[k], `status=PENDING&${encodeURIComponent('dueDate[ge]')}=${somarDias(hoje, -DIAS_TOLERANCIA)}&${encodeURIComponent('dueDate[le]')}=${somarDias(hoje, DIAS_A_VENCER)}`)
       .catch((e) => { console.error('[atrasos] pendentes da conta', k, e.message); return []; }),
   ]);
   const clientes = await clientesAsaas(k, vencidas.map((c) => c.customer));

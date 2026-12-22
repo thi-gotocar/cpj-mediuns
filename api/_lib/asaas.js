@@ -16,11 +16,12 @@
 //        { acao: 'asaas', op: 'grupoPush', endpoint, remover? }  — este aparelho avisa (ou para de avisar) quem pagar pelo link do Convite
 // Quem está nessa lista gera, na conta A, a cobrança com a forma "cliente escolhe" (UNDEFINED): Pix ou cartão na fatura.
 //
-// Variáveis (só no servidor): ASAAS_API_KEY, ASAAS_WEBHOOK_TOKEN e ASAAS_API_URL (sem ela, usa o sandbox).
-// Item de doação (caixinha no item, v142): cobrado na conta B (ASAAS2_API_KEY, ASAAS2_API_URL), com o webhook dela em
-// POST ?webhook=asaas2 e o token ASAAS2_WEBHOOK_TOKEN. Um pedido com venda e doação vira uma cobrança em cada conta.
+// Variáveis (só no servidor): ASAAS_COMPRAS_API_KEY, ASAAS_COMPRAS_WEBHOOK_TOKEN e ASAAS_COMPRAS_API_URL (sem ela, usa o sandbox).
+// Item de doação (caixinha no item, v142): cobrado na conta B (ASAAS_MENSALIDADE_API_KEY, ASAAS_MENSALIDADE_API_URL), com o webhook dela em
+// POST ?webhook=asaas2 e o token ASAAS_MENSALIDADE_WEBHOOK_TOKEN. Um pedido com venda e doação vira uma cobrança em cada conta.
 import { HttpError, corpo, validarId, hojeBR } from './http.js';
 import { db } from './db.js';
+import { PREFIXO, varAsaas } from './asaasEnv.js';
 import { iguaisSeguro } from './senhas.js';
 import { pode } from '../../shared/permissoes.js';
 import { soDigitos } from '../../shared/formato.js';
@@ -32,12 +33,12 @@ import { config, definirConfig, siglaOu } from '../../shared/config.js';
 import { enviarPush, chavePublicaPush, endpointValido } from './push.js';
 
 const SANDBOX = 'https://api-sandbox.asaas.com/v3';
-// prefixo = 'ASAAS' (conta A, Compras) ou 'ASAAS2' (conta B, pagamentos em atraso: api/_lib/atrasos.js).
-const urlDe = (prefixo) => (process.env[prefixo + '_API_URL'] || SANDBOX).replace(/\/+$/, '');
-const urlApi = () => urlDe('ASAAS');
-export const configurado = () => !!(process.env.ASAAS_API_KEY && process.env.ASAAS_WEBHOOK_TOKEN);
+// prefixo = PREFIXO.A (Compras) ou PREFIXO.B (mensalidades e doações): api/_lib/asaasEnv.js.
+const urlDe = (prefixo) => (varAsaas(prefixo, 'API_URL') || SANDBOX).replace(/\/+$/, '');
+const urlApi = () => urlDe(PREFIXO.A);
+export const configurado = () => !!(varAsaas(PREFIXO.A, 'API_KEY') && varAsaas(PREFIXO.A, 'WEBHOOK_TOKEN'));
 // Conta B pronta para o Pix das doações: chave e token do webhook dela.
-export const configuradoB = () => !!(process.env.ASAAS2_API_KEY && process.env.ASAAS2_WEBHOOK_TOKEN);
+export const configuradoB = () => !!(varAsaas(PREFIXO.B, 'API_KEY') && varAsaas(PREFIXO.B, 'WEBHOOK_TOKEN'));
 const PAGO = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'];
 
 // Chamada à API do ASAAS. Erro do ASAAS vira mensagem para a tela; falha de rede, 502.
@@ -46,7 +47,7 @@ export async function chamarAsaas(prefixo, metodo, caminho, dados, ms = 8000) {
   try {
     r = await fetch(urlDe(prefixo) + caminho, {
       method: metodo,
-      headers: { access_token: process.env[prefixo + '_API_KEY'], 'Content-Type': 'application/json', 'User-Agent': 'cpj-mediuns' },
+      headers: { access_token: varAsaas(prefixo, 'API_KEY'), 'Content-Type': 'application/json', 'User-Agent': 'cpj-mediuns' },
       body: dados ? JSON.stringify(dados) : undefined,
       signal: AbortSignal.timeout(ms),
     });
@@ -73,10 +74,9 @@ export function corteDiario(agora = new Date()) {
 }
 export const leituraDoDia = (atualizadoEm) => !!atualizadoEm && Date.parse(atualizadoEm) >= corteDiario().getTime();
 
-// Clientes de uma conta ('A' = ASAAS, 'B' = ASAAS2): nome, telefone, hash do CPF (o CPF aberto não é guardado) e referência.
+// Clientes de uma conta ('A' = Compras, 'B' = mensalidades): nome, telefone, hash do CPF (o CPF aberto não é guardado) e referência.
 // Os já guardados (asaas_clientes_info) não são buscados de novo: nome e CPF quase nunca mudam; o ASAAS só é lido para cliente novo.
 // → Map(id → { id, nome, telefone, cpfHash, referencia }); cliente que o ASAAS não devolveu fica de fora.
-const PREFIXO = { A: 'ASAAS', B: 'ASAAS2' };
 const LOTE_CLIENTES = 10;
 export async function clientesAsaas(conta, ids, opcoes) {
   const clientes = new Map();
@@ -125,7 +125,7 @@ const LOTE_CONTATOS = 50;
 const TEMPO_CONTATOS_MS = 9000;
 const ESPERA_CONTATO_MS = 4000;
 async function contatosAsaas(b) {
-  const contas = Object.keys(PREFIXO).filter((k) => process.env[PREFIXO[k] + '_API_KEY']);
+  const contas = Object.keys(PREFIXO).filter((k) => varAsaas(PREFIXO[k], 'API_KEY'));
   if (!contas.length) throw new HttpError(400, 'Nenhuma conta do ASAAS configurada na Vercel.');
   const desde = typeof b.desde === 'string' && !Number.isNaN(Date.parse(b.desde)) ? b.desde : new Date().toISOString();
   const ate = Date.now() + TEMPO_CONTATOS_MS;
@@ -298,10 +298,10 @@ export async function cobrarAvulso(eu, chave, reserva, descricao, b) {
     if (!cliente) {
       const cpf = await cpfParaCliente(eu, chave, b, null);
       if (!cpf) throw new HttpError(400, 'Informe um CPF válido para gerar o link de pagamento.');
-      cliente = (await chamarAsaas('ASAAS', 'POST', '/customers', { name: eu.nome, cpfCnpj: cpf, externalReference: chave, notificationDisabled: true })).id;
+      cliente = (await chamarAsaas(PREFIXO.A, 'POST', '/customers', { name: eu.nome, cpfCnpj: cpf, externalReference: chave, notificationDisabled: true })).id;
       await db.rpc('asaas_cliente_salvar', { chave, conta: 'A', clienteId: cliente });
     }
-    pg = await chamarAsaas('ASAAS', 'POST', '/payments', {
+    pg = await chamarAsaas(PREFIXO.A, 'POST', '/payments', {
       customer: cliente, billingType: 'PIX', value: Number(reserva.valor), dueDate: amanhaBR(), description: descricao, externalReference: reserva.id,
     });
   } catch (e) {
@@ -321,7 +321,7 @@ export async function cobrarAvulso(eu, chave, reserva, descricao, b) {
 // conta 'B': a doação das Compras.
 export async function conferirPagamento(asaasId, conta = 'A') {
   const pref = PREFIXO[conta];
-  if (!pref || !process.env[pref + '_API_KEY']) return false;
+  if (!pref || !varAsaas(pref, 'API_KEY')) return false;
   const real = await chamarAsaas(pref, 'GET', `/payments/${encodeURIComponent(asaasId)}`, null, 5000);
   if (!PAGO.includes(real.status)) return false;
   await db.rpc('asaas_evento_processar', {
@@ -334,17 +334,17 @@ export async function conferirPagamento(asaasId, conta = 'A') {
 
 // Cancela no ASAAS uma cobrança pendente e marca como cancelada. Falha no ASAAS só fica no log (o link vence sozinho).
 export async function cancelarNoAsaas({ id, asaasId }) {
-  try { if (asaasId) await chamarAsaas('ASAAS', 'DELETE', `/payments/${encodeURIComponent(asaasId)}`, null, 5000); } catch (e) {
+  try { if (asaasId) await chamarAsaas(PREFIXO.A, 'DELETE', `/payments/${encodeURIComponent(asaasId)}`, null, 5000); } catch (e) {
     console.error('[asaas] cancelar', asaasId, e?.message || e);
   }
   await db.rpc('asaas_cobranca_cancelar', { id });
 }
 
 // ---------- webhook ----------
-// conta 'A' (POST ?webhook=asaas, ASAAS_WEBHOOK_TOKEN) ou 'B' (POST ?webhook=asaas2, ASAAS2_WEBHOOK_TOKEN: Pix das doações).
+// conta 'A' (POST ?webhook=asaas, ASAAS_COMPRAS_WEBHOOK_TOKEN) ou 'B' (POST ?webhook=asaas2, ASAAS_MENSALIDADE_WEBHOOK_TOKEN: Pix das doações).
 export async function webhookAsaas(req, conta = 'A') {
   const pref = PREFIXO[conta];
-  const esperado = process.env[pref + '_WEBHOOK_TOKEN'];
+  const esperado = varAsaas(pref, 'WEBHOOK_TOKEN');
   if (!esperado) throw new HttpError(503, 'Webhook do ASAAS não configurado.');
   const recebido = req.headers['asaas-access-token'];
   if (typeof recebido !== 'string' || !iguaisSeguro(recebido, esperado)) throw new HttpError(401, 'Token inválido.');
@@ -358,7 +358,7 @@ export async function webhookAsaas(req, conta = 'A') {
   let pago = null;
   // Pagamento: confere direto no ASAAS antes de liberar. Se o ASAAS não responder, devolve erro
   // e o evento não é gravado, para o ASAAS reenviar depois.
-  if (paymentId && (evento === 'PAYMENT_RECEIVED' || evento === 'PAYMENT_CONFIRMED') && process.env[pref + '_API_KEY']) {
+  if (paymentId && (evento === 'PAYMENT_RECEIVED' || evento === 'PAYMENT_CONFIRMED') && varAsaas(pref, 'API_KEY')) {
     const real = await chamarAsaas(pref, 'GET', `/payments/${encodeURIComponent(paymentId)}`, null, 5000);
     p.conferido = { status: real.status, valor: Number(real.value) };
     // Pago por um link de pagamento: pode ser o do Convite para o grupo (avisarConvite).
@@ -396,11 +396,11 @@ async function respostaRoot(eu) {
     candidatos: pode(eu, 'asaas:editar') ? e.candidatos : [],
     cobrancas: e.cobrancas.map((c) => ({ ...c, valor: Number(c.valor) })),
     config: {
-      chave: !!process.env.ASAAS_API_KEY,
-      token: !!process.env.ASAAS_WEBHOOK_TOKEN,
+      chave: !!varAsaas(PREFIXO.A, 'API_KEY'),
+      token: !!varAsaas(PREFIXO.A, 'WEBHOOK_TOKEN'),
       // Conta B: o Pix dos itens de doação.
-      chaveB: !!process.env.ASAAS2_API_KEY,
-      tokenB: !!process.env.ASAAS2_WEBHOOK_TOKEN,
+      chaveB: !!varAsaas(PREFIXO.B, 'API_KEY'),
+      tokenB: !!varAsaas(PREFIXO.B, 'WEBHOOK_TOKEN'),
       // Só a URL de produção do ASAAS é produção; qualquer outra (sandbox, teste) não é.
       ambiente: urlApi().startsWith('https://api.asaas.com/') ? 'Produção' : 'Sandbox (testes)',
     },
@@ -474,7 +474,7 @@ export async function cobrancasDoLink(codigo, contas, de, limite) {
 
 // Conta e id do link de pagamento pelo código do endereço. → { k, id }
 async function acharLink(codigo, contas) {
-  const ligadas = contas.filter((k) => process.env[PREFIXO[k] + '_API_KEY']);
+  const ligadas = contas.filter((k) => varAsaas(PREFIXO[k], 'API_KEY'));
   if (!ligadas.length) throw new HttpError(503, 'O ASAAS não está configurado na Vercel.');
   // O link é de uma das contas: pergunta às duas ao mesmo tempo. Quem não tem o link recusa o pedido (400).
   const falhas = [];
@@ -624,7 +624,7 @@ export async function buscaAsaas(eu, query) {
     return [{ k, pagamentos: lista, clientes, aviso: cortado ? `Conta ${k}: muitas cobranças; a lista pode estar incompleta. Use uma data inicial mais recente.` : '' }];
   };
   const lidas = tipo === 'pagamento' ? await doLink() : await Promise.all(doAsaas.map(async (k) => {
-    if (!process.env[PREFIXO[k] + '_API_KEY']) return { k, falhou: true, aviso: `Conta ${k}: sem a chave na Vercel; só o que o app guarda.` };
+    if (!varAsaas(PREFIXO[k], 'API_KEY')) return { k, falhou: true, aviso: `Conta ${k}: sem a chave na Vercel; só o que o app guarda.` };
     try {
       if (tipo === 'valor') {
         const { lista, cortado } = await cobrancasNoPeriodo(k, de, ate, valor, limitePaginas);
@@ -750,7 +750,7 @@ export async function acaoAsaas(eu, b) {
   exigirEditar(eu);
   if (b.op === 'ativar') {
     if (typeof b.ativo !== 'boolean') throw new HttpError(400, 'Informe se o Pix fica ligado.');
-    if (b.ativo && !configurado()) throw new HttpError(400, 'Configure ASAAS_API_KEY e ASAAS_WEBHOOK_TOKEN na Vercel antes de ligar.');
+    if (b.ativo && !configurado()) throw new HttpError(400, 'Configure ASAAS_COMPRAS_API_KEY e ASAAS_COMPRAS_WEBHOOK_TOKEN na Vercel antes de ligar.');
     await db.rpc('asaas_ativar', { ativo: b.ativo });
   } else if (b.op === 'credito') {
     const chave = String(b.chave || '');

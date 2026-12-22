@@ -207,9 +207,9 @@ caso(82, 'iemanjá: transporte — admin define vagas, valor e descrição; quem
 
 caso(127, 'Festa de Iemanjá com ?guardado=1: responde do banco, sem chamar o ASAAS', async () => {
   const fetchReal = globalThis.fetch;
-  const nomes = ['ASAAS_API_KEY', 'ASAAS_API_URL'];
+  const nomes = ['ASAAS_COMPRAS_API_KEY', 'ASAAS_COMPRAS_API_URL'];
   const env = Object.fromEntries(nomes.map((k) => [k, process.env[k]]));
-  Object.assign(process.env, { ASAAS_API_KEY: 'chave-teste', ASAAS_API_URL: 'http://asaas.teste/v3' });
+  Object.assign(process.env, { ASAAS_COMPRAS_API_KEY: 'chave-teste', ASAAS_COMPRAS_API_URL: 'http://asaas.teste/v3' });
   try {
     globalThis.fetch = async (url, op) => { assert.ok(!String(url).startsWith('http://asaas.teste'), 'não chama o ASAAS'); return fetchReal(url, op); };
     assert.equal((await api('GET', '/api/oferendas?lista=festaIemanja&guardado=1', ADMIN)).status, 200);

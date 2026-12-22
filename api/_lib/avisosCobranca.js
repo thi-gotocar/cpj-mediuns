@@ -14,9 +14,9 @@
 import { HttpError, hojeBR } from './http.js';
 import { iguaisSeguro } from './senhas.js';
 import { chamarAsaas, clientesAsaas } from './asaas.js';
+import { PREFIXO, varAsaas } from './asaasEnv.js';
 import { notificar, configWhatsapp, casaValida, reenviarFalhas, CASA_PADRAO } from './whatsapp.js';
 
-const PREFIXO = { A: 'ASAAS', B: 'ASAAS2' };
 const DO_EVENTO = { PAYMENT_CREATED: 'criada', PAYMENT_OVERDUE: 'vencida', PAYMENT_RECEIVED: 'paga', PAYMENT_CONFIRMED: 'paga' };
 
 const valorBR = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -75,7 +75,7 @@ export async function cronLembretes(req) {
   const dia = somarDias(hojeBR(), cfg.lembreteDias);
   let enviados = 0;
   if (ev.modelo) {
-    for (const conta of ev.contas.filter((k) => process.env[PREFIXO[k] + '_API_KEY'])) {
+    for (const conta of ev.contas.filter((k) => varAsaas(PREFIXO[k], 'API_KEY'))) {
       if (Date.now() > ate) break;
       try {
         const lista = [];

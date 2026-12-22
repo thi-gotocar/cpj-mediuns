@@ -71,7 +71,7 @@ function agrupado(modo, k, itens) {
 }
 
 // Root: uma seção por conta, com o total de cada uma (conta desligada avisa qual variável falta).
-const CONTAS = [['B', 'Mensalidades e outras (conta B)', 'ASAAS2_API_KEY'], ['A', 'Compras (conta A)', 'ASAAS_API_KEY']];
+const CONTAS = [['B', 'Mensalidades e outras (conta B)', 'ASAAS_MENSALIDADE_API_KEY'], ['A', 'Compras (conta A)', 'ASAAS_COMPRAS_API_KEY']];
 function secoesRoot(A, lista, modo) {
   return CONTAS.map(([k, nome, variavel]) => {
     const itens = lista.filter((a) => (a.conta || 'B') === k);
@@ -130,7 +130,7 @@ export function cardAtrasos({ financeiro = false } = {}) {
     : `<div class="grp-h"><h2 class="at-tit"><span aria-hidden="true">💳</span> ${esc(tit)}</h2><span class="count">${lista.length}</span></div>`;
   if (root && minimizado) return `<div class="card adm adm-financeiro">${titulo}</div>`;
   if (!A.configurado) {
-    return `<div class="card adm adm-financeiro">${titulo}<p class="muted" style="margin:0">Nenhuma conta do ASAAS está conectada (variáveis <code>ASAAS_API_KEY</code> e <code>ASAAS2_API_KEY</code> na Vercel).</p></div>`;
+    return `<div class="card adm adm-financeiro">${titulo}<p class="muted" style="margin:0">Nenhuma conta do ASAAS está conectada (variáveis <code>ASAAS_COMPRAS_API_KEY</code> e <code>ASAAS_MENSALIDADE_API_KEY</code> na Vercel).</p></div>`;
   }
   const total = lista.reduce((s, a) => s + Number(a.valor || 0), 0);
   const corpo = root ? quadrosGrupos(lista) + blocoRoot(A, lista, 'pessoa', '👤', 'Por nome') + blocoRoot(A, lista, 'desc', '🧾', 'Por descrição')

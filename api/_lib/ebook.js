@@ -16,6 +16,7 @@ import { EBOOK_PARTE, EBOOK_MAX, PDF_TITULO_MAX, PDF_DESCRICAO_MAX, PDF_VALOR_MA
 import { dadosCasa } from '../../shared/config.js';
 import { dataBR } from '../../shared/formato.js';
 import { configurado as asaasConfigurado, cobrarAvulso, conferirPagamento, cancelarNoAsaas, conferirReservas, chamarAsaas } from './asaas.js';
+import { PREFIXO, varAsaas } from './asaasEnv.js';
 import { semSenha } from './guias.js';
 import { marcarPdf, paginasPdf, ErroPdf } from './ebookPdf.js';
 
@@ -141,7 +142,7 @@ function dadosProduto(b) {
 async function dadosDoLink(link) {
   const id = (link.match(/\/c\/([A-Za-z0-9_-]+)/) || [])[1];
   if (!id) throw new HttpError(400, 'Não achei o código no link (o endereço do link de pagamento tem /c/<código>).');
-  const contas = ['ASAAS', 'ASAAS2'].filter((c) => process.env[c + '_API_KEY']);
+  const contas = Object.values(PREFIXO).filter((c) => varAsaas(c, 'API_KEY'));
   if (!contas.length) throw new HttpError(503, 'O ASAAS não está configurado na Vercel.');
   let l = null;
   for (const conta of contas) {

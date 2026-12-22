@@ -2,13 +2,14 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { cobrancasDoLink } from '../api/_lib/asaas.js';
+import { PREFIXO, varAsaas } from '../api/_lib/asaasEnv.js';
 
 const fetchReal = globalThis.fetch;
-afterEach(() => { globalThis.fetch = fetchReal; delete process.env.ASAAS_API_KEY; delete process.env.ASAAS2_API_KEY; });
+afterEach(() => { globalThis.fetch = fetchReal; delete process.env.ASAAS_COMPRAS_API_KEY; delete process.env.ASAAS_MENSALIDADE_API_KEY; });
 
 const pg = (id, paymentLink) => ({ id, paymentLink, customer: 'cus_1', value: 97, status: 'RECEIVED' });
 function asaasFalso(pedidos, { linkNaB = true, cai = false } = {}) {
-  process.env.ASAAS_API_KEY = 'a'; process.env.ASAAS2_API_KEY = 'b';
+  process.env.ASAAS_COMPRAS_API_KEY = 'a'; process.env.ASAAS_MENSALIDADE_API_KEY = 'b';
   globalThis.fetch = async (url, op) => {
     const u = new URL(url);
     const conta = op.headers.access_token;
@@ -41,4 +42,21 @@ test('link de pagamento: link que não existe e ASAAS fora do ar', async () => {
   await assert.rejects(cobrancasDoLink('abc', ['A', 'B'], '2026-11-01', Date.now() + 9000), { status: 400, message: /Não achei/ });
   asaasFalso([], { linkNaB: false, cai: true });
   await assert.rejects(cobrancasDoLink('abc', ['A', 'B'], '2026-11-01', Date.now() + 9000), { status: 502 });
+});
+
+test('variáveis do ASAAS: o nome novo vale; sem ele, o antigo; sem espaço nem quebra de linha nas pontas', () => {
+  const nomes = ['ASAAS_COMPRAS_WEBHOOK_TOKEN', 'ASAAS_WEBHOOK_TOKEN', 'ASAAS_MENSALIDADE_WEBHOOK_TOKEN', 'ASAAS2_WEBHOOK_TOKEN'];
+  const antes = Object.fromEntries(nomes.map((k) => [k, process.env[k]]));
+  try {
+    nomes.forEach((k) => { delete process.env[k]; });
+    assert.equal(varAsaas(PREFIXO.A, 'WEBHOOK_TOKEN'), '');
+    process.env.ASAAS_WEBHOOK_TOKEN = 'antigo-a'; process.env.ASAAS2_WEBHOOK_TOKEN = 'antigo-b';
+    assert.equal(varAsaas(PREFIXO.A, 'WEBHOOK_TOKEN'), 'antigo-a');
+    assert.equal(varAsaas(PREFIXO.B, 'WEBHOOK_TOKEN'), 'antigo-b');
+    process.env.ASAAS_COMPRAS_WEBHOOK_TOKEN = ' novo-a\n';
+    assert.equal(varAsaas(PREFIXO.A, 'WEBHOOK_TOKEN'), 'novo-a');
+    assert.equal(varAsaas(PREFIXO.B, 'WEBHOOK_TOKEN'), 'antigo-b', 'uma conta não pega a variável da outra');
+  } finally {
+    for (const k of nomes) { if (antes[k] === undefined) delete process.env[k]; else process.env[k] = antes[k]; }
+  }
 });

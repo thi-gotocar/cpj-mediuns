@@ -131,7 +131,7 @@ caso(86, 'Compras: item de doação é cobrado na conta B; venda e doação no m
     if (op.method === 'GET' && caminho.startsWith('/payments?externalReference=')) return json(200, { data: [] });
     return json(404, {});
   };
-  const nomes = ['ASAAS_API_KEY', 'ASAAS_WEBHOOK_TOKEN', 'ASAAS_API_URL', 'ASAAS2_API_KEY', 'ASAAS2_WEBHOOK_TOKEN', 'ASAAS2_API_URL'];
+  const nomes = ['ASAAS_COMPRAS_API_KEY', 'ASAAS_COMPRAS_WEBHOOK_TOKEN', 'ASAAS_COMPRAS_API_URL', 'ASAAS_MENSALIDADE_API_KEY', 'ASAAS_MENSALIDADE_WEBHOOK_TOKEN', 'ASAAS_MENSALIDADE_API_URL'];
   const env = Object.fromEntries(nomes.map((k) => [k, process.env[k]]));
   const gu = (tok, b) => api('POST', '/api/oferendas', tok, { acao: 'guias', ...b });
   const hookB = (token, corpo) => fetchReal(base + '/api/oferendas?webhook=asaas2', {
@@ -139,8 +139,8 @@ caso(86, 'Compras: item de doação é cobrado na conta B; venda e doação no m
   }).then((r) => r.status);
   let grupoId;
   try {
-    Object.assign(process.env, { ASAAS_API_KEY: 'chave-a', ASAAS_WEBHOOK_TOKEN: 'token-a', ASAAS_API_URL: BASES.A });
-    delete process.env.ASAAS2_API_KEY; delete process.env.ASAAS2_WEBHOOK_TOKEN;
+    Object.assign(process.env, { ASAAS_COMPRAS_API_KEY: 'chave-a', ASAAS_COMPRAS_WEBHOOK_TOKEN: 'token-a', ASAAS_COMPRAS_API_URL: BASES.A });
+    delete process.env.ASAAS_MENSALIDADE_API_KEY; delete process.env.ASAAS_MENSALIDADE_WEBHOOK_TOKEN;
     await api('POST', '/api/oferendas', ADMIN, { acao: 'asaas', op: 'ativar', ativo: true });
     let G = (await gu(ADMIN, { op: 'grupo', descricao: 'Doação teste' })).json;
     grupoId = G.grupos.find((x) => x.descricao === 'Doação teste').id;
@@ -156,7 +156,7 @@ caso(86, 'Compras: item de doação é cobrado na conta B; venda e doação no m
     G = (await gu(ADMIN, { op: 'pedir', itemId: doacao.id, quantidade: 1, valor: '25,50', cpf: '52998224725' })).json;
     assert.match(G.aviso || '', /conta B/);
     assert.equal(G.grupos.find((x) => x.id === grupoId).itens.find((i) => i.id === doacao.id).quantidade, 10, 'doação não mexe no estoque');
-    Object.assign(process.env, { ASAAS2_API_KEY: 'chave-b', ASAAS2_WEBHOOK_TOKEN: 'token-b', ASAAS2_API_URL: BASES.B });
+    Object.assign(process.env, { ASAAS_MENSALIDADE_API_KEY: 'chave-b', ASAAS_MENSALIDADE_WEBHOOK_TOKEN: 'token-b', ASAAS_MENSALIDADE_API_URL: BASES.B });
     G = (await gu(ADMIN, { op: 'pedir', itemId: vela.id, quantidade: 2, cpf: '52998224725' })).json;
     const minhas = G.cobrancas.filter((c) => c.status === 'pendente' && c.pedido === grupo.aberto);
     assert.deepEqual(minhas.map((c) => [c.conta, c.valor]).sort(), [['A', 20], ['B', 25.5]], 'uma cobrança em cada conta; a doação com o valor digitado');
@@ -301,9 +301,9 @@ caso(123, 'PDFs (v195): root cadastra o PDF e envia o arquivo; compra pelo ASAAS
     if (op.method === 'GET' && caminho.startsWith('/payments/')) { const id = caminho.split('/')[2]; return json(200, { id, status: falso.status, value: falso.valores[id] }); }
     return json(404, { errors: [{ description: 'não encontrado' }] });
   };
-  const nomes = ['ASAAS_API_KEY', 'ASAAS_WEBHOOK_TOKEN', 'ASAAS_API_URL'];
+  const nomes = ['ASAAS_COMPRAS_API_KEY', 'ASAAS_COMPRAS_WEBHOOK_TOKEN', 'ASAAS_COMPRAS_API_URL'];
   const env = Object.fromEntries(nomes.map((k) => [k, process.env[k]]));
-  Object.assign(process.env, { ASAAS_API_KEY: 'chave-teste', ASAAS_WEBHOOK_TOKEN: 'token-teste', ASAAS_API_URL: 'http://asaas.teste/v3' });
+  Object.assign(process.env, { ASAAS_COMPRAS_API_KEY: 'chave-teste', ASAAS_COMPRAS_WEBHOOK_TOKEN: 'token-teste', ASAAS_COMPRAS_API_URL: 'http://asaas.teste/v3' });
   const eb = (tok, b) => api('POST', '/api/oferendas', tok, { acao: 'ebook', ...b });
   const baixar = (tok, produtoId) => fetchReal(base + '/api/oferendas', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'ebook', op: 'baixar', produtoId }) });
   try {

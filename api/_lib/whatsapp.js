@@ -21,6 +21,7 @@ import { HttpError, corpo } from './http.js';
 import { db } from './db.js';
 import { iguaisSeguro } from './senhas.js';
 import { segredosConfigurado, cifrarSegredos, decifrarSegredos } from './segredos.js';
+import { PREFIXO, varAsaas } from './asaasEnv.js';
 import { definirConfig } from '../../shared/config.js';
 import { somarDias, agoraBR } from '../../shared/oraculo.js';
 import { AVISOS_ORACULO, normalizarOraculoWhats, variaveisConsulta } from '../../shared/oraculoWhats.js';
@@ -272,7 +273,7 @@ export async function respostaWhatsapp(casa, pedida = null) {
     config: integ.config,
     temToken: !!seg.token, tokenFim: seg.token ? seg.token.slice(-4) : '', temAppSecret: !!seg.appSecret, erroSegredos,
     segredosOk: segredosConfigurado(), cronOk: !!process.env.CRON_SECRET,
-    asaas: { A: !!process.env.ASAAS_API_KEY, B: !!process.env.ASAAS2_API_KEY },
+    asaas: { A: !!varAsaas(PREFIXO.A, 'API_KEY'), B: !!varAsaas(PREFIXO.B, 'API_KEY') },
     painel,
   };
 }

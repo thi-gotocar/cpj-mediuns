@@ -3,7 +3,7 @@
 //     mensalidade, descrição das doações e os campos de débito e de crédito (os nomes das linhas digitadas).
 //   Valores do mês (root e quem edita a aba): um valor por campo e o aporte da Mãe Vê; o mês sem lançamento herda o
 //     último anterior.
-//   Da conta B do ASAAS (ASAAS2_*):
+//   Da conta B do ASAAS (ASAAS_MENSALIDADE_*):
 //     mensalidades = cobranças com o valor da mensalidade e vencimento no mês; pagas = recebidas/confirmadas;
 //                    em aberto = pendentes ou vencidas;
 //     doações das giras = cobranças com a descrição das doações (a que o ASAAS põe no Pix recebido), pagas no mês.
@@ -21,11 +21,12 @@
 import { HttpError } from './http.js';
 import { db } from './db.js';
 import { chamarAsaas, clientesAsaas, leituraDoDia } from './asaas.js';
+import { PREFIXO, varAsaas } from './asaasEnv.js';
 import { pessoasPorHashCpf } from './cpf.js';
 import { pode } from '../../shared/permissoes.js';
 import { mesBR as mesAtual } from '../../shared/formato.js';
 
-const CONTA = 'ASAAS2';
+const CONTA = PREFIXO.B;
 const PAGO = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'];
 const ABERTO = ['PENDING', 'OVERDUE'];
 const MAX_PAGINAS = 20;
@@ -43,7 +44,7 @@ const PADRAO = {
   campos: { debitos: ['Aluguel', 'Luz', 'Água', 'Velas'], creditos: [] }, debitosPadrao: [],
 };
 
-const ligada = () => !!process.env[CONTA + '_API_KEY'];
+const ligada = () => !!varAsaas(CONTA, 'API_KEY');
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 const somarMes = (m, n) => {
   const [a, mm] = m.split('-').map(Number);

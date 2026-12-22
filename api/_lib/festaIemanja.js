@@ -36,6 +36,7 @@
 import { HttpError, hojeBR } from './http.js';
 import { db } from './db.js';
 import { chamarAsaas, clientesAsaas, nomeContem } from './asaas.js';
+import { PREFIXO, varAsaas } from './asaasEnv.js';
 import { pode } from '../../shared/permissoes.js';
 
 export const FESTA = 'iemanja2026';
@@ -113,7 +114,7 @@ async function linksDaFesta(cfg) {
   const links = {};
   const nomes = { ...cfg.nomes, sinal: SINAL.nome };
   await Promise.all([...TIPOS, 'sinal'].map(async (t) => {
-    const r = await chamarAsaas('ASAAS', 'GET', `/paymentLinks?name=${encodeURIComponent(nomes[t])}&includeDeleted=true&limit=100`, null, ESPERA_MS);
+    const r = await chamarAsaas(PREFIXO.A, 'GET', `/paymentLinks?name=${encodeURIComponent(nomes[t])}&includeDeleted=true&limit=100`, null, ESPERA_MS);
     for (const l of r?.data || []) {
       if (tipoDoNome(l.name, cfg) !== t) continue;
       links[String(l.id)] = t;
@@ -139,7 +140,7 @@ function daFesta(pg, links, cfg) {
 // Cobranças criadas entre de e ate (inclusive). → lista, ou null se não deu tempo de ler a janela inteira.
 export async function janela(de, ate, t0) {
   const base = `/payments?${encodeURIComponent('dateCreated[ge]')}=${de}&${encodeURIComponent('dateCreated[le]')}=${ate}&limit=${POR_PAGINA}`;
-  const pagina = (n) => chamarAsaas('ASAAS', 'GET', `${base}&offset=${n * POR_PAGINA}`, null, ESPERA_MS);
+  const pagina = (n) => chamarAsaas(PREFIXO.A, 'GET', `${base}&offset=${n * POR_PAGINA}`, null, ESPERA_MS);
   const p0 = await pagina(0);
   const lista = [...(p0?.data || [])];
   if (!p0?.hasMore) return lista;
@@ -182,7 +183,7 @@ async function conferirPendentes(guardadas, links, cfg, t0) {
     .sort(([a], [b]) => a - b).slice(0, MAX_CONFERIR).map(([, c]) => c);
   const lidas = [];
   for (let i = 0; i < pend.length && Date.now() - t0 < NOVA_PAGINA_MS - 2000; i += 10) {
-    lidas.push(...await Promise.all(pend.slice(i, i + 10).map((c) => chamarAsaas('ASAAS', 'GET', `/payments/${encodeURIComponent(c.id)}`, null, 4000)
+    lidas.push(...await Promise.all(pend.slice(i, i + 10).map((c) => chamarAsaas(PREFIXO.A, 'GET', `/payments/${encodeURIComponent(c.id)}`, null, 4000)
       .then((pg) => daFesta(pg, links, cfg) || { ...c, status: 'outro' }, () => null))));
   }
   return lidas.filter(Boolean);
@@ -194,7 +195,7 @@ const situacaoDe = (cs, emDinheiro = false) => (emDinheiro || cs.some((c) => c.s
 
 // Lê o ASAAS a partir do que está guardado. → { novas, varredura, avisos, links }
 async function lerAsaas(leitura, cfg, t0) {
-  if (!process.env.ASAAS_API_KEY) throw new HttpError(400, 'A conta A do ASAAS não está configurada na Vercel.');
+  if (!varAsaas(PREFIXO.A, 'API_KEY')) throw new HttpError(400, 'A conta A do ASAAS não está configurada na Vercel.');
   const avisos = [];
   let links = leitura.links || {};
   let linksNovos = null;
