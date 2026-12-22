@@ -11,7 +11,7 @@ import { gerarImagemLista, compartilharImagem } from '../imagemLista.js';
 import { ICONE_WHATS } from './giraComum.js';
 import { centavos, reais } from '/shared/ervas.js';
 import { config } from '/shared/config.js';
-import { mesBR as mesHoje, telSemDdi as soDigitos } from '/shared/formato.js';
+import { mesBR as mesHoje, telSemDdi as soDigitos, NOME_CONTA } from '/shared/formato.js';
 
 const R = (v) => reais(centavos(v));
 const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -39,11 +39,11 @@ function cardConexao(A) {
     <label class="of-sw"><input type="checkbox" role="switch" data-act="asaasativo" ${A.ativo ? 'checked' : ''} ${(!ok && !A.ativo) || !editar() ? 'disabled' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Pix visível nas Compras</b></label>
     <p class="muted" style="margin:0">${A.ativo ? 'Cada Pedir na aba Compras gera um link de pagamento Pix.' : 'Desligado: os pedidos da aba Compras não geram link de pagamento.'}</p>
     <ul class="as-cfg">${item(C.chave, 'ASAAS_COMPRAS_API_KEY na Vercel')}${item(C.token, 'ASAAS_COMPRAS_WEBHOOK_TOKEN na Vercel')}</ul>
-    <label class="field">URL do webhook da conta A (Compras; cole no ASAAS da conta A, com o mesmo token)<input type="text" id="as-url" readonly value="${esc(URL_WEBHOOK)}"></label>
+    <label class="field">URL do webhook da conta Compras (cole no ASAAS dessa conta, com o mesmo token)<input type="text" id="as-url" readonly value="${esc(URL_WEBHOOK)}"></label>
     <div class="cp-bts"><button class="btn" data-act="asaascopiar"><span aria-hidden="true">📋</span> Copiar URL</button></div>
     <ul class="as-cfg">${item(C.chaveB, 'ASAAS_MENSALIDADE_API_KEY na Vercel')}${item(C.tokenB, 'ASAAS_MENSALIDADE_WEBHOOK_TOKEN na Vercel')}</ul>
-    <label class="field">URL do webhook da conta B (itens de doação; cole no ASAAS da conta B, com o mesmo token)<input type="text" id="as-url-b" readonly value="${esc(URL_WEBHOOK_B)}"></label>
-    <div class="cp-bts"><button class="btn" data-act="asaascopiar" data-b="1"><span aria-hidden="true">📋</span> Copiar URL da conta B</button></div>
+    <label class="field">URL do webhook da conta Mensalidade (mensalidades e itens de doação; cole no ASAAS dessa conta, com o mesmo token)<input type="text" id="as-url-b" readonly value="${esc(URL_WEBHOOK_B)}"></label>
+    <div class="cp-bts"><button class="btn" data-act="asaascopiar" data-b="1"><span aria-hidden="true">📋</span> Copiar URL da Mensalidade</button></div>
     <p class="muted" style="margin:0">As chaves ficam só nas variáveis da Vercel; o app nunca mostra o valor delas.</p>
     ${editar() && (C.chave || C.chaveB) ? `<div class="cp-bts"><button class="btn" data-act="asaascontatos" ${ui.contatos ? 'disabled' : ''}><span aria-hidden="true">↻</span> Atualizar contatos</button></div>
     <p class="muted" style="margin:0">${ui.contatos ? esc(ui.contatos) : 'Busca de novo no ASAAS o nome, o telefone e o CPF dos clientes guardados (as leituras do dia a dia só buscam clientes novos).'}</p>` : ''}</div>`;
@@ -63,7 +63,7 @@ const porNome = (B) => B.feita?.tipo === 'nome';
 // Busca por nome: um grupo por descrição (a primeira que aparece primeiro; a lista vem do vencimento mais novo).
 const porDescricao = (L) => juntar(L, (r) => r.descricao || 'Sem descrição');
 const somaValores = (L) => L.reduce((s, r) => s + (Number(r.valor) || 0), 0);
-const CONTAS_TXT = { ambas: 'as duas contas', A: 'conta A', B: 'conta B' };
+const CONTAS_TXT = { ambas: 'as duas contas', A: `conta ${NOME_CONTA.A}`, B: `conta ${NOME_CONTA.B}` };
 const foneBR = (t) => { const d = soDigitos(t); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : d; };
 const vence = (r) => (r.vencimento ? new Date(r.vencimento + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '');
 const chaveRes = (r) => `${r.conta}:${r.id || `${r.nome}|${r.valor}|${r.vencimento}`}`;
@@ -83,7 +83,7 @@ function linhaBusca(r, daPessoa = false) {
     return `<li class="as-res${marcados.has(k) ? ' marcado' : ''}">${marca}
     <div class="as-res-c">
       <span class="as-l1"><b>${R(r.valor)}${v ? ` · vence ${v}` : ''}</b><span class="badge ${TOM[r.tom] || 'hot'}">${esc(r.situacao)}</span></span>
-      <span class="as-l2 muted">Conta ${esc(r.conta)}${r.link ? ` · <a href="${esc(r.link)}" target="_blank" rel="noopener">link</a>` : ''}</span>
+      <span class="as-l2 muted">Conta ${esc(NOME_CONTA[r.conta] || r.conta)}${r.link ? ` · <a href="${esc(r.link)}" target="_blank" rel="noopener">link</a>` : ''}</span>
     </div></li>`;
   }
   return `<li class="as-res${marcados.has(k) ? ' marcado' : ''}">
@@ -91,7 +91,7 @@ function linhaBusca(r, daPessoa = false) {
     <div class="as-res-c">
       <span class="as-l1"><b>${esc(r.nome)}</b><span class="badge ${TOM[r.tom] || 'hot'}">${esc(r.situacao)}</span></span>
       <span class="as-l2">${tel.length >= 10 ? `<button type="button" class="linkbtn as-tel" data-act="asaascopiartel" data-tel="${tel}" aria-label="Copiar o celular ${esc(foneBR(tel))}">📱 ${esc(foneBR(tel))}</button>` : '<span class="muted">Sem celular</span>'} · <b>${R(r.valor)}</b>${v ? ` · vence ${v}` : ''}</span>
-      <span class="as-l2 muted">${r.descricao ? esc(r.descricao) + ' · ' : ''}Conta ${esc(r.conta)}${r.link ? ` · <a href="${esc(r.link)}" target="_blank" rel="noopener">link</a>` : ''}</span>
+      <span class="as-l2 muted">${r.descricao ? esc(r.descricao) + ' · ' : ''}Conta ${esc(NOME_CONTA[r.conta] || r.conta)}${r.link ? ` · <a href="${esc(r.link)}" target="_blank" rel="noopener">link</a>` : ''}</span>
     </div></li>`;
 }
 
@@ -132,7 +132,7 @@ export function cardBusca() {
       ${B.periodo === 'mes'
         ? `<label class="field">Mês<input type="month" name="mes" value="${esc(B.mes)}" required></label>`
         : `<div class="as-datas"><label class="field">De<input type="date" name="de" value="${esc(B.de)}" required></label><label class="field">Até<input type="date" name="ate" value="${esc(B.ate)}" required></label></div>`}`}
-      <div class="as-busca-l"><select name="conta" aria-label="Conta do ASAAS">${op('ambas', 'As duas contas')}${op('A', 'Conta A (Compras)')}${op('B', 'Conta B (mensalidades)')}</select>
+      <div class="as-busca-l"><select name="conta" aria-label="Conta do ASAAS">${op('ambas', 'As duas contas')}${op('A', NOME_CONTA.A)}${op('B', NOME_CONTA.B)}</select>
         <button class="btn primary" type="submit" ${B.buscando ? 'disabled' : ''}><span aria-hidden="true">🔍</span> ${B.buscando ? 'Buscando…' : 'Buscar'}</button></div>
     </form>
     <p class="muted as-dica">${B.modo === 'nome' ? 'Mostra as cobranças da pessoa no ASAAS (pagas, pendentes, vencidas…), agrupadas pela descrição.'
@@ -168,7 +168,7 @@ function dadosImagemBusca(B) {
     subtitulo: `${L.length} ${L.length === 1 ? 'cobrança' : 'cobranças'} · ${CONTAS_TXT[B.feita.conta]} · gerada em ${new Date().toLocaleDateString('pt-BR')}`,
     linhas: porNome(B) ? L.map((r) => {
       const v = vence(r);
-      return { texto: `${marcados.has(chaveRes(r)) ? '✓ ' : ''}${r.descricao || 'Sem descrição'}`, valor: R(r.valor), sub: `${r.situacao}${v ? ' · vence ' + v : ''} · conta ${r.conta}` };
+      return { texto: `${marcados.has(chaveRes(r)) ? '✓ ' : ''}${r.descricao || 'Sem descrição'}`, valor: R(r.valor), sub: `${r.situacao}${v ? ' · vence ' + v : ''} · conta ${NOME_CONTA[r.conta] || r.conta}` };
     }) : L.map((r) => {
       const f = foneBR(r.telefone);
       const v = vence(r);
@@ -195,7 +195,7 @@ export function cardCredito(A) {
         : `<button class="btn small lock-x" data-act="askdel" data-k="acr:${esc(k.chave)}" aria-label="Tirar ${esc(k.nome)} da lista do cartão">✕</button>`) : ''}</span>
       <span class="as-l2 muted">${k.cpf ? 'CPF ' + esc(k.cpf) : 'Sem CPF no Perfil'}</span></li>`;
   return `<div class="card adm adm-financeiro">${cab}
-    <p class="muted" style="margin:0;font-size:.88rem">Quem está aqui gera, nas Compras, o link em que escolhe <b>Pix ou cartão de crédito</b> (o que mais estiver ligado na conta A do ASAAS também aparece). Os outros continuam só com Pix; doação é sempre Pix. Vale para os próximos links.</p>
+    <p class="muted" style="margin:0;font-size:.88rem">Quem está aqui gera, nas Compras, o link em que escolhe <b>Pix ou cartão de crédito</b> (o que mais estiver ligado na conta Compras do ASAAS também aparece). Os outros continuam só com Pix; doação é sempre Pix. Vale para os próximos links.</p>
     ${add}
     ${L.length ? `<ul class="as-lista">${L.map(linha).join('')}</ul>` : '<p class="muted" style="margin:0">Ninguém cadastrado: todos pagam só com Pix.</p>'}</div>`;
 }

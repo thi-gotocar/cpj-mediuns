@@ -30,6 +30,7 @@ import { PREFIXO, varAsaas } from './asaasEnv.js';
 import { pessoasPorHashCpf } from './cpf.js';
 import { pode } from '../../shared/permissoes.js';
 import { somarDias } from '../../shared/oraculo.js';
+import { NOME_CONTA } from '../../shared/formato.js';
 
 const VALIDADE_MS = 10 * 60 * 1000;
 const INTERVALO_PESSOA_MS = 60 * 1000;
@@ -120,7 +121,7 @@ export async function atrasos(eu, atualizar, { soCache = false, lido = null } = 
       }
     }
     if (falhas.length && forcar && root && falhas.length === Object.values(contas).filter(Boolean).length) throw falhas[0].e;
-    if (falhas.length) erro = `Não foi possível consultar ${falhas.length > 1 ? 'as contas' : `a conta ${falhas[0].k}`} do ASAAS agora; mostrando a última leitura.`;
+    if (falhas.length) erro = `Não foi possível consultar ${falhas.length > 1 ? 'as contas' : `a conta ${NOME_CONTA[falhas[0].k]}`} do ASAAS agora; mostrando a última leitura.`;
     s = await db.rpc('atrasos_ler');
   }
   const minhas = (lista) => lista.filter((i) => (eu.pessoaId && i.pessoaId === eu.pessoaId) || (eu.alunoId && i.alunoId === eu.alunoId))

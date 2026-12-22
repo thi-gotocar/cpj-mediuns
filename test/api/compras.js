@@ -154,7 +154,7 @@ caso(86, 'Compras: item de doação é cobrado na conta B; venda e doação no m
     // Sem a conta B configurada, o Pix da doação avisa (a venda continua na A).
     assert.equal((await gu(ADMIN, { op: 'pedir', itemId: doacao.id, quantidade: 1, cpf: '52998224725' })).status, 400, 'doação sem valor');
     G = (await gu(ADMIN, { op: 'pedir', itemId: doacao.id, quantidade: 1, valor: '25,50', cpf: '52998224725' })).json;
-    assert.match(G.aviso || '', /conta B/);
+    assert.match(G.aviso || '', /conta Mensalidade/);
     assert.equal(G.grupos.find((x) => x.id === grupoId).itens.find((i) => i.id === doacao.id).quantidade, 10, 'doação não mexe no estoque');
     Object.assign(process.env, { ASAAS_MENSALIDADE_API_KEY: 'chave-b', ASAAS_MENSALIDADE_WEBHOOK_TOKEN: 'token-b', ASAAS_MENSALIDADE_API_URL: BASES.B });
     G = (await gu(ADMIN, { op: 'pedir', itemId: vela.id, quantidade: 2, cpf: '52998224725' })).json;

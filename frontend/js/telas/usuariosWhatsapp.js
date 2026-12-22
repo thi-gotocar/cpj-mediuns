@@ -65,7 +65,7 @@ export function cardWhatsapp() {
           <div class="wa-ev-l"><label class="field grow">Modelo<input type="text" id="wa-${k}-modelo" name="ev-${k}-modelo" maxlength="100" placeholder="nome_do_modelo" value="${esc(e.modelo)}"></label>
             <label class="field">Idioma<input type="text" id="wa-${k}-idioma" name="ev-${k}-idioma" maxlength="6" size="6" value="${esc(e.idioma)}"></label>
             <label class="field">Variáveis<select name="ev-${k}-variaveis">${opcoesNum(0, 5, e.variaveis)}</select></label></div>
-          <div class="wa-ev-l">${conta(k, 'Conta A (Compras, Oráculo, PDFs)', e, 'A')}${conta(k, 'Conta B (mensalidades)', e, 'B')}</div>
+          <div class="wa-ev-l">${conta(k, 'Compras (e Oráculo, PDFs, Amaci extra)', e, 'A')}${conta(k, 'Mensalidade (e doações)', e, 'B')}</div>
           ${k === 'lembrete' ? `<label class="field">Quantos dias antes do vencimento<select name="lembreteDias">${opcoesNum(1, 10, c.lembreteDias)}</select>
             <small class="muted">Precisa do agendamento diário da Vercel, que ainda não está ligado: por enquanto o lembrete não sai.</small></label>` : ''}
         </fieldset>`;

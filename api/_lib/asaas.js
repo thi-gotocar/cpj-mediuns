@@ -24,7 +24,7 @@ import { db } from './db.js';
 import { PREFIXO, varAsaas } from './asaasEnv.js';
 import { iguaisSeguro } from './senhas.js';
 import { pode } from '../../shared/permissoes.js';
-import { soDigitos } from '../../shared/formato.js';
+import { soDigitos, NOME_CONTA } from '../../shared/formato.js';
 import { chavePessoa, normalizarNome } from '../../shared/ervas.js';
 import { candidatos } from './iemanja.js';
 import { cpfValido, cpfMascarado } from '../../shared/perfil.js';
@@ -141,7 +141,7 @@ async function contatosAsaas(b) {
       const recusados = falhas.filter((f) => !f.rede).map((f) => f.id);
       recusadosTotal += recusados.length;
       if (recusados.length) await db.rpc('asaas_clientes_info_tocar', { conta, ids: recusados });
-      if (falhas.some((f) => f.rede)) erro = `O ASAAS da conta ${conta} não respondeu. Tente de novo em instantes.`;
+      if (falhas.some((f) => f.rede)) erro = `O ASAAS da conta ${NOME_CONTA[conta]} não respondeu. Tente de novo em instantes.`;
     }
   }
   const faltam = (await Promise.all(contas.map((conta) => db.rpc('asaas_clientes_info_pendentes', { conta, desde, limite: 0 }))))
@@ -213,7 +213,7 @@ export async function gerarPix(eu, b) {
     if (achados.includes(pedido)) return;
     contas = ['A'];
   }
-  if (contas.includes('B') && !configuradoB()) throw new HttpError(400, 'O Pix das doações (conta B do ASAAS) ainda não está configurado. Fale com a administração.');
+  if (contas.includes('B') && !configuradoB()) throw new HttpError(400, 'O Pix das doações (conta Mensalidade do ASAAS) ainda não está configurado. Fale com a administração.');
   for (const conta of contas.sort()) await gerarNaConta(eu, chave, pedido, conta, b);
 }
 
@@ -621,15 +621,15 @@ export async function buscaAsaas(eu, query) {
   const doLink = async () => {
     const { k, lista, cortado } = await cobrancasDoLink(codigoDoLink(link), contas, de, limitePaginas);
     const clientes = await clientesAsaas(k, lista.map((pg) => pg.customer), { ms: ESPERA_BUSCA_MS.dados });
-    return [{ k, pagamentos: lista, clientes, aviso: cortado ? `Conta ${k}: muitas cobranças; a lista pode estar incompleta. Use uma data inicial mais recente.` : '' }];
+    return [{ k, pagamentos: lista, clientes, aviso: cortado ? `Conta ${NOME_CONTA[k]}: muitas cobranças; a lista pode estar incompleta. Use uma data inicial mais recente.` : '' }];
   };
   const lidas = tipo === 'pagamento' ? await doLink() : await Promise.all(doAsaas.map(async (k) => {
-    if (!varAsaas(PREFIXO[k], 'API_KEY')) return { k, falhou: true, aviso: `Conta ${k}: sem a chave na Vercel; só o que o app guarda.` };
+    if (!varAsaas(PREFIXO[k], 'API_KEY')) return { k, falhou: true, aviso: `Conta ${NOME_CONTA[k]}: sem a chave na Vercel; só o que o app guarda.` };
     try {
       if (tipo === 'valor') {
         const { lista, cortado } = await cobrancasNoPeriodo(k, de, ate, valor, limitePaginas);
         const clientes = await clientesAsaas(k, lista.map((pg) => pg.customer), { ms: ESPERA_BUSCA_MS.dados });
-        return { k, pagamentos: lista, clientes, aviso: cortado ? `Conta ${k}: período com muitas cobranças; a lista pode estar incompleta. Diminua o período.` : '' };
+        return { k, pagamentos: lista, clientes, aviso: cortado ? `Conta ${NOME_CONTA[k]}: período com muitas cobranças; a lista pode estar incompleta. Diminua o período.` : '' };
       }
       let ids = local.clientes.filter((c) => c.conta === k).map((c) => c.id);
       const clientesDe = (r) => (r?.data || []).filter((c) => !c.deleted);
@@ -678,9 +678,9 @@ export async function buscaAsaas(eu, query) {
         }),
       ]);
       const clientes = await clientesAsaas(k, pagamentos.map((pg) => pg.customer), { ms: ESPERA_BUSCA_MS.dados });
-      return { k, pagamentos, clientes, aviso: ids.length > MAX_CLIENTES_BUSCA ? `Conta ${k}: muitos clientes com esse nome; mostrando os ${MAX_CLIENTES_BUSCA} primeiros. Digite mais do nome.` : '' };
+      return { k, pagamentos, clientes, aviso: ids.length > MAX_CLIENTES_BUSCA ? `Conta ${NOME_CONTA[k]}: muitos clientes com esse nome; mostrando os ${MAX_CLIENTES_BUSCA} primeiros. Digite mais do nome.` : '' };
     } catch (e) {
-      return { k, falhou: true, aviso: `Conta ${k}: ${e.message} Mostrando só o que o app guarda.` };
+      return { k, falhou: true, aviso: `Conta ${NOME_CONTA[k]}: ${e.message} Mostrando só o que o app guarda.` };
     }
   }));
   for (const { k, pagamentos = [], clientes, aviso, falhou } of lidas) {

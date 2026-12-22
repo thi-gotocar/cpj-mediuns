@@ -10,6 +10,7 @@
 import { estado, ehRootReal, acaoAsaas, buscarAsaas, marcarConvite, avisar } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
+import { NOME_CONTA } from '/shared/formato.js';
 import { ICONE_WHATS } from './giraComum.js';
 
 const R = (v) => reais(centavos(v));
@@ -71,7 +72,7 @@ function linha(G, r) {
     : '<span class="badge re">sem celular</span>';
   return `<li class="gw-l${env ? ' enviado' : ''}">
     <span class="as-l1"><b>${esc(r.nome)}</b><span class="muted">${R(r.valor)}</span></span>
-    <span class="as-l2 muted">${r.descricao ? esc(r.descricao) + ' · ' : ''}vencimento ${r.vencimento ? dBR(r.vencimento) : '—'} · conta ${esc(r.conta)}</span>
+    <span class="as-l2 muted">${r.descricao ? esc(r.descricao) + ' · ' : ''}vencimento ${r.vencimento ? dBR(r.vencimento) : '—'} · conta ${esc(NOME_CONTA[r.conta] || r.conta)}</span>
     <span class="gw-acoes"><label class="gw-chk"><input type="checkbox" data-act="gwmarcar" data-k="${ks}" ${env ? 'checked' : ''}> ${env ? `Link enviado · ${quando(env)}` : 'Link enviado'}</label>${wa}</span></li>`;
 }
 

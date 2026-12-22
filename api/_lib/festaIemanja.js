@@ -195,7 +195,7 @@ const situacaoDe = (cs, emDinheiro = false) => (emDinheiro || cs.some((c) => c.s
 
 // Lê o ASAAS a partir do que está guardado. → { novas, varredura, avisos, links }
 async function lerAsaas(leitura, cfg, t0) {
-  if (!varAsaas(PREFIXO.A, 'API_KEY')) throw new HttpError(400, 'A conta A do ASAAS não está configurada na Vercel.');
+  if (!varAsaas(PREFIXO.A, 'API_KEY')) throw new HttpError(400, 'A conta Compras do ASAAS não está configurada na Vercel.');
   const avisos = [];
   let links = leitura.links || {};
   let linksNovos = null;

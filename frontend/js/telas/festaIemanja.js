@@ -82,7 +82,7 @@ function configFesta(F) {
     <div class="as-sub"><button type="button" class="as-sub-h" data-act="festacfg" aria-expanded="${ui.festaCfg}"><b>⚙️ Período, descrições e link para pagar</b>
       <span class="as-sub-x">${data(C.de)} a ${data(C.ate)} <span class="seta" aria-hidden="true">${ui.festaCfg ? '▾' : '▸'}</span></span></button>
     ${ui.festaCfg ? `<form class="as-sub-c" data-form="festacfg" autocomplete="off" style="display:grid;gap:8px;padding-top:10px">
-      <p class="muted" style="margin:0;font-size:.85rem">Período pela data em que a cobrança foi criada no ASAAS. Descrição: o nome do link de pagamento na conta A (vale também o começo da descrição da cobrança). Trocar o período ou uma descrição lê tudo de novo.</p>
+      <p class="muted" style="margin:0;font-size:.85rem">Período pela data em que a cobrança foi criada no ASAAS. Descrição: o nome do link de pagamento na conta Compras (vale também o começo da descrição da cobrança). Trocar o período ou uma descrição lê tudo de novo.</p>
       <div class="as-datas"><label class="field">De<input type="date" name="de" value="${esc(C.de)}" required></label><label class="field">Até<input type="date" name="ate" value="${esc(C.ate)}" required></label></div>
       <label class="field">Descrição do link Integral<input type="text" name="integral" value="${esc(C.nomes.integral)}" maxlength="120" required></label>
       <label class="field">Descrição do link Pagamento Parcial<input type="text" name="parcial" value="${esc(C.nomes.parcial)}" maxlength="120" required></label>

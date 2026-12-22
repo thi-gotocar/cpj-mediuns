@@ -12,6 +12,7 @@
 import { estado, pode, carregarAtrasos, avisar } from '../estado.js';
 import { esc, dShort, hoje, pd, centavos, reais } from '../util.js';
 import { moduloLigado, siglaOu } from '/shared/config.js';
+import { NOME_CONTA } from '/shared/formato.js';
 import { ICONE_WHATS } from './giraComum.js';
 
 const R = (v) => reais(centavos(v));
@@ -71,7 +72,7 @@ function agrupado(modo, k, itens) {
 }
 
 // Root: uma seção por conta, com o total de cada uma (conta desligada avisa qual variável falta).
-const CONTAS = [['B', 'Mensalidades e outras (conta B)', 'ASAAS_MENSALIDADE_API_KEY'], ['A', 'Compras (conta A)', 'ASAAS_COMPRAS_API_KEY']];
+const CONTAS = [['B', NOME_CONTA.B, 'ASAAS_MENSALIDADE_API_KEY'], ['A', NOME_CONTA.A, 'ASAAS_COMPRAS_API_KEY']];
 function secoesRoot(A, lista, modo) {
   return CONTAS.map(([k, nome, variavel]) => {
     const itens = lista.filter((a) => (a.conta || 'B') === k);

@@ -23,3 +23,6 @@ export const diaMesBR = (d) => FMT_DIA_MES.format(comoData(d));
 
 export const soDigitos = (v) => String(v ?? '').replace(/\D/g, '');
 export const telSemDdi = (v) => soDigitos(v).replace(/^55(?=\d{10,11}$)/, '');
+
+// As duas contas do ASAAS, como aparecem nas telas e mensagens (no banco e nas rotas continuam 'A' e 'B').
+export const NOME_CONTA = { A: 'Compras', B: 'Mensalidade' };

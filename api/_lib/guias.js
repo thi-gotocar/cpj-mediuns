@@ -277,7 +277,7 @@ async function gravarAdmin(b) {
       if ('foto' in b) p.foto = foto(b.foto);
       if ('visivel' in b) p.visivel = booleano(b.visivel, 'o item fica visível');
       if ('cpj' in b) p.cpj = booleano(b.cpj, 'o item é só da corrente');
-      if ('doacao' in b) p.doacao = booleano(b.doacao, 'o item é doação (conta B)');
+      if ('doacao' in b) p.doacao = booleano(b.doacao, 'o item é doação (conta Mensalidade)');
       if ('geral' in b) p.geral = booleano(b.geral, 'o item aparece na aba Geral');
       estado = await db.rpc('guia_item_salvar', p);
       break;

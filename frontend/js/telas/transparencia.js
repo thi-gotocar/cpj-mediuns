@@ -44,7 +44,7 @@ function cardBusca(T) {
   return `<div class="card adm root">${cab}
     <form id="f-tr-busca" class="tr-busca" data-rascunho data-id="busca" autocomplete="off">
       <label class="field">Valor da mensalidade (R$)<input type="text" id="tr-mensal" inputmode="decimal" value="${esc(B.mensal)}" required></label>
-      <small class="muted">Mensalidade = cobrança da conta B com esse valor e vencimento no mês.</small>
+      <small class="muted">Mensalidade = cobrança da conta Mensalidade com esse valor e vencimento no mês.</small>
       <label class="field">Descrição das doações<input type="text" id="tr-desc" maxlength="150" value="${esc(B.desc)}" required></label>
       <small class="muted">Doação = cobrança cuja descrição contém esse texto, paga no mês.</small>
       <div class="tr-lins"><b>Pagadores que entram como ${esc(rotuloAporte())}</b>
@@ -56,7 +56,7 @@ function cardBusca(T) {
     </form>
     ${A.configurado ? `<div class="tr-lido"><span class="muted">${A.atualizadoEm ? esc(nomeMes(T.mes)) + ' lido em ' + quando(A.atualizadoEm) : 'Mês ainda não lido'} · sozinho, 1 vez por dia, às 9h</span>
       <button type="button" class="btn small" data-act="tratualizar">⬇️ Puxar dados do ASAAS</button></div>`
-      : '<p class="muted" style="margin:0">A conta B do ASAAS não está ligada no servidor.</p>'}
+      : '<p class="muted" style="margin:0">A conta Mensalidade do ASAAS não está ligada no servidor.</p>'}
   </div>`;
 }
 
@@ -154,7 +154,7 @@ const totalItem = (rot, v, cls = 'tr-pos') => `<div class="tr-tot"><span>${rot}<
 
 function gruposAsaas(T) {
   const A = T.asaas;
-  if (!A.configurado) return '<p class="muted" style="margin:0">Mensalidades e doações: a conta B do ASAAS ainda não está ligada no servidor.</p>';
+  if (!A.configurado) return '<p class="muted" style="margin:0">Mensalidades e doações: a conta Mensalidade do ASAAS ainda não está ligada no servidor.</p>';
   if (!A.mensalidades) return A.erro ? `<p class="erro" style="margin:0">${esc(A.erro)}</p>` : '<p class="muted" style="margin:0">Mensalidades e doações: ainda sem leitura do ASAAS para este mês.</p>';
   const M = A.mensalidades;
   const quad = (k, n, rot, cls) => {
