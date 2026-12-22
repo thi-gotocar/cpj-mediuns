@@ -21,7 +21,7 @@ export function liberadosPara(eu, turmas) {
   return t ? ordenarOrixas(t.orixas) : [];
 }
 
-// → { publicada, liberados, turmaNome?, orixas: [{ k, ervas, velas, pontos, fatores, orientacao }], admin?, turmas? }
+// → { publicada, liberados, turmaNome?, exAluno?, orixas: [{ k, ervas, velas, pontos, fatores, orientacao }], admin?, turmas? }
 export async function amaci(eu, dados) {
   // A presença vai ao banco junto com o estado da aba (uma ida a menos em fila).
   const presenca = presencaAmaci(eu);
@@ -31,9 +31,11 @@ export async function amaci(eu, dados) {
   if (!admin && !d.publicada) throw new HttpError(403, 'A aba Amaci ainda não está liberada.');
   const liberados = liberadosPara(eu, d.turmas);
   const orientacoes = d.orientacoes || {};
-  const turmaNome = eu.grupo === 'alunos' ? (d.turmas.find((x) => x.id === eu.turmaId)?.nome || '') : undefined;
+  const turma = eu.grupo === 'alunos' ? d.turmas.find((x) => x.id === eu.turmaId) : null;
+  const turmaNome = eu.grupo === 'alunos' ? (turma?.nome || '') : undefined;
   return {
     publicada: !!d.publicada, liberados, ...(turmaNome !== undefined ? { turmaNome } : {}),
+    ...(eu.exAluno || turma?.concluida ? { exAluno: true } : {}),
     orixas: liberados.map((k) => ({ k, ...AMACI[k], orientacao: orientacoes[k] || '' })),
     ...(admin ? { admin: true, turmas: d.turmas.map((t) => ({ ...t, orixas: ordenarOrixas(t.orixas) })) } : {}),
     ...(await presenca),
