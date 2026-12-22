@@ -406,36 +406,6 @@ export default [
      return new;
    end;
    $$`],
-  // p = { alunoId } (só o dela, com o Pix pendente) ou {} (admin: todos).
-  [865, `create or replace function amaci_extra_tela(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     with a as (select nullif(p ->> 'alunoId', '')::uuid as id)
-     select jsonb_build_object(
-       'publicada', amaci_publicada(),
-       'config', amaci_extra_config(),
-       'cliente', exists (select 1 from asaas_clientes k, a where k.chave = 'a:' || a.id::text and k.conta = 'A'),
-       'turmas', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'nome', t.nome, 'concluida', coalesce(m.concluida, false)))
-                           from turmas_alunos t left join amaci_turmas m on m.turma_id = t.id), '[]'::jsonb),
-       'eventos', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'data', e.data, 'nome', e.nome, 'turmas', to_jsonb(t.turmas),
-                                              'vagas', g.vagas, 'ocupadas', amaci_extra_ocupadas(e.id)) order by e.data, lower(e.nome))
-                            from eventos e join eventos_tipos t on t.chave = e.tipo left join amaci_extra_vagas g on g.evento_id = e.id
-                           where t.chave = 'amaci' or t.nome ilike '%amaci%'), '[]'::jsonb),
-       'presencas', coalesce((select jsonb_object_agg(x.evento_id, x.status) from amaci_presencas x, a where x.aluno_id = a.id), '{}'::jsonb),
-       'compras', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'tipo', c.tipo, 'status', c.status, 'presente', c.presente,
-                 'eventoId', c.evento_id, 'data', coalesce(e.data, c.evento_data), 'evento', coalesce(e.nome, c.evento_nome), 'ano', c.ano,
-                 'origemId', c.origem_id, 'origem', o.nome, 'valor', c.valor,
-                 'alunoNome', coalesce(al.nome, c.nome), 'turma', tu.nome,
-                 'pix', (select jsonb_build_object('payload', b.pix_payload, 'imagem', b.pix_imagem, 'link', b.link)
-                           from asaas_cobrancas b where (select id from a) is not null and b.amaci_id = c.id and b.status in ('criando', 'pendente')
-                          order by b.criado_em desc limit 1))
-                 order by coalesce(e.data, c.evento_data) nulls first, lower(coalesce(al.nome, c.nome)))
-          from amaci_extra_compras c
-          left join eventos e on e.id = c.evento_id
-          left join eventos o on o.id = c.origem_id
-          left join alunos al on al.id = c.aluno_id
-          left join turmas_alunos tu on tu.id = al.turma_id
-         where c.status <> 'cancelada' and ((select id from a) is null or c.aluno_id = (select id from a))), '[]'::jsonb))
-   $$`],
   [866, `create or replace function amaci_extra_pendentes(p jsonb)
    returns jsonb language sql stable as $$
      select coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'asaasId', b.asaas_id)), '[]'::jsonb)
@@ -467,4 +437,36 @@ export default [
    $$`],
   [952, `create index if not exists amaci_presencas_aluno_idx on amaci_presencas (aluno_id)`],
   [953, `create index if not exists amaci_vou_pessoa_idx on amaci_vou (pessoa_id)`],
+  // ================================================== v244: quem está autorizado a repor sem custo
+  // p = { alunoId } (só o dela, com o Pix pendente) ou {} (admin: todos).
+  [1012, `create or replace function amaci_extra_tela(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     with a as (select nullif(p ->> 'alunoId', '')::uuid as id)
+     select jsonb_build_object(
+       'publicada', amaci_publicada(),
+       'config', amaci_extra_config(),
+       'aluno', (select jsonb_build_object('turmaOrigem', al.turma_origem, 'repor', al.repor_gratis) from alunos al, a where al.id = a.id),
+       'cliente', exists (select 1 from asaas_clientes k, a where k.chave = 'a:' || a.id::text and k.conta = 'A'),
+       'turmas', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'nome', t.nome, 'concluida', coalesce(m.concluida, false)))
+                           from turmas_alunos t left join amaci_turmas m on m.turma_id = t.id), '[]'::jsonb),
+       'eventos', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'data', e.data, 'nome', e.nome, 'turmas', to_jsonb(t.turmas),
+                                              'vagas', g.vagas, 'ocupadas', amaci_extra_ocupadas(e.id)) order by e.data, lower(e.nome))
+                            from eventos e join eventos_tipos t on t.chave = e.tipo left join amaci_extra_vagas g on g.evento_id = e.id
+                           where t.chave = 'amaci' or t.nome ilike '%amaci%'), '[]'::jsonb),
+       'presencas', coalesce((select jsonb_object_agg(x.evento_id, x.status) from amaci_presencas x, a where x.aluno_id = a.id), '{}'::jsonb),
+       'compras', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'tipo', c.tipo, 'status', c.status, 'presente', c.presente,
+                 'eventoId', c.evento_id, 'data', coalesce(e.data, c.evento_data), 'evento', coalesce(e.nome, c.evento_nome), 'ano', c.ano,
+                 'origemId', c.origem_id, 'origem', o.nome, 'valor', c.valor,
+                 'alunoNome', coalesce(al.nome, c.nome), 'turma', tu.nome,
+                 'pix', (select jsonb_build_object('payload', b.pix_payload, 'imagem', b.pix_imagem, 'link', b.link)
+                           from asaas_cobrancas b where (select id from a) is not null and b.amaci_id = c.id and b.status in ('criando', 'pendente')
+                          order by b.criado_em desc limit 1))
+                 order by coalesce(e.data, c.evento_data) nulls first, lower(coalesce(al.nome, c.nome)))
+          from amaci_extra_compras c
+          left join eventos e on e.id = c.evento_id
+          left join eventos o on o.id = c.origem_id
+          left join alunos al on al.id = c.aluno_id
+          left join turmas_alunos tu on tu.id = al.turma_id
+         where c.status <> 'cancelada' and ((select id from a) is null or c.aluno_id = (select id from a))), '[]'::jsonb))
+   $$`],
 ];

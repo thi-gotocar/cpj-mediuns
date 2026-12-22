@@ -53,10 +53,10 @@ export async function comExtras(estado, eu, extrasProntos = null) {
   for (const a of x.dados) {
     let cpf = '';
     if (a.cifrado) { try { cpf = cpfMascarado(decifrar(a.cifrado, a.id)); } catch { cpf = 'guardado'; } }
-    dados[a.id] = { nomeCompleto: a.nomeCompleto, celular: a.celular, email: a.email, temCpf: !!a.cifrado, cpf };
+    dados[a.id] = { nomeCompleto: a.nomeCompleto, celular: a.celular, email: a.email, temCpf: !!a.cifrado, cpf, turmaOrigem: a.turmaOrigem || '', repor: !!a.repor };
   }
   const pendencias = Object.fromEntries(x.pendencias.map((p) => [p.alunoId, p.itens]));
-  return { ...estado, dados, pendencias, pendenciasEm: x.atualizadoEm, exAlunos: x.exAlunos || [] };
+  return { ...estado, dados, pendencias, pendenciasEm: x.atualizadoEm, exAlunos: x.exAlunos || [], turmasOrigem: x.turmasOrigem || [] };
 }
 
 // UP CPJ: o aluno vira pessoa da corrente levando o CPF. O CPF é cifrado com o id do dono, então é decifrado com o

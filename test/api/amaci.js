@@ -215,6 +215,12 @@ caso(126, 'amaci extra: turma concluída, vagas, reposição confirmada pelo adm
   assert.equal(t.concluido, false);
   assert.equal(t.eventos.find((e) => e.id === reposicao).origemId, perdido);
   const doDia = async () => (await ver(aluno)).eventos.find((e) => e.id === reposicao);
+  assert.deepEqual([(await doDia()).podePagar, (await doDia()).podeRepor], [true, false], 'sem autorização, só pagando');
+  assert.equal((await post(aluno, { acao: 'amaciExtra', op: 'repor', eventoId: reposicao })).status, 409);
+  const idExtra = sql(`select id from alunos where nome = 'Aluno Extra'`);
+  const cadastro = (d) => post(ADMIN, { acao: 'aluno', id: idExtra, ...d });
+  assert.equal((await cadastro({ repor: 'sim' })).status, 400);
+  assert.equal((await cadastro({ repor: true })).json.dados[idExtra].repor, true);
   assert.deepEqual([(await doDia()).podePagar, (await doDia()).podeRepor], [true, true]);
   await cfg({ op: 'config', valor: '80', vagas: 1, repor: false });
   assert.deepEqual([(await doDia()).podePagar, (await doDia()).podeRepor], [true, false]);
@@ -262,5 +268,21 @@ caso(126, 'amaci extra: turma concluída, vagas, reposição confirmada pelo adm
   t = await ver(aluno);
   assert.deepEqual([t.visivel, t.concluido, t.eventos.find((e) => e.id === reposicao).podePagar], [true, true, true]);
   sql(`update turmas_alunos set nome = '${nomeA}' where id = '${a}'`);
+
+  // Mudou para a turma Ex-alunos: guarda a turma de origem, e a falta continua valendo para repor.
+  sql(`delete from amaci_presencas where evento_id = '${perdido}'`);
+  const exT = (await turma('Ex-alunos')).turmas.find((x) => x.nome === 'Ex-alunos').id;
+  const origemDe = (r) => r.json.dados[idExtra].turmaOrigem;
+  assert.equal(origemDe(await cadastro({ turmaId: exT })), a);
+  assert.deepEqual([(await doDia()).origemId, (await doDia()).podeRepor], [perdido, true]);
+  // Informada à mão; sem origem, não há falta (mas pode comprar).
+  assert.equal(origemDe(await cadastro({ turmaOrigem: '' })), '');
+  assert.deepEqual([(await doDia()).origemId, (await doDia()).podePagar], [undefined, true]);
+  assert.equal(origemDe(await cadastro({ turmaOrigem: a })), a);
+  assert.equal((await cadastro({ turmaOrigem: '00000000-0000-4000-8000-000000000000' })).status, 400);
+  // A turma de origem removida fica arquivada, com as faltas; voltar para uma turma comum esquece a origem.
+  await post(ADMIN, { acao: 'excluirTurma', id: a });
+  assert.equal((await doDia()).origemId, perdido);
+  assert.equal(origemDe(await cadastro({ turmaId: b })), '');
   await post(ADMIN, { acao: 'amaci', op: 'publicar', publicada: false });
 });

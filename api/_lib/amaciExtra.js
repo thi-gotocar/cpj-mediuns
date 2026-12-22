@@ -9,7 +9,7 @@ import { HttpError, validarId, hojeBR } from './http.js';
 import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
 import { chavePessoa } from '../../shared/ervas.js';
-import { turmaDeExAlunos } from '../../shared/amaci.js';
+import { turmaDeExAlunos, turmaDasFaltas } from '../../shared/amaci.js';
 import { DESCRICAO_AVULSO, DESCRICAO_PLANO, VAGAS_MAX, amacisAbertos, faltasParaRepor, origemDaReposicao, lerValor } from '../../shared/amaciExtra.js';
 import { configurado as asaasConfigurado, cobrarAvulso, conferirPagamento, cancelarNoAsaas, conferirReservas } from './asaas.js';
 import { enviarPush, chavePublicaPush, endpointValido } from './push.js';
@@ -30,16 +30,19 @@ export async function avisarAmaciPago() {
 function doAluno(eu, d) {
   const hoje = hojeBR();
   // Ex-aluno: turma concluída ou chamada Ex-alunos, ou quem está em Pessoas → Ex-alunos.
-  const concluido = !!eu.exAluno || turmaDeExAlunos(d.turmas.find((t) => t.id === eu.turmaId));
+  const turma = d.turmas.find((t) => t.id === eu.turmaId);
+  const concluido = !!eu.exAluno || turmaDeExAlunos(turma);
   const meus = new Set(d.compras.map((c) => c.eventoId));
-  const faltas = faltasParaRepor({ eventos: d.eventos, turmaId: eu.turmaId, presencas: d.presencas, compras: d.compras, hoje });
+  const turmaId = turmaDasFaltas(turma, d.aluno?.turmaOrigem);
+  const faltas = faltasParaRepor({ eventos: d.eventos, turmaId, presencas: d.presencas, compras: d.compras, hoje });
   const abertos = new Set(amacisAbertos(d.eventos, d.turmas).map((e) => e.id));
   const eventos = d.eventos.filter((e) => abertos.has(e.id) || meus.has(e.id)).map((e) => {
-    const origem = e.data >= hoje ? origemDaReposicao(e, faltas, eu.turmaId) : null;
+    const origem = e.data >= hoje ? origemDaReposicao(e, faltas, turmaId) : null;
     const limite = e.vagas ?? d.config.vagas;
-    // Paga o ex-aluno ou quem faltou (o mesmo orixá, em outra turma); o Repor, sem custo, só com o interruptor ligado.
+    // Paga o ex-aluno ou quem faltou (o mesmo orixá, em outra turma); o Repor, sem custo, só quem foi
+    // autorizado no cadastro e com o interruptor geral ligado.
     return { id: e.id, data: e.data, nome: e.nome, livres: Math.max(0, limite - e.ocupadas), podePagar: concluido || !!origem,
-      ...(origem ? { repoe: origem.nome, origemId: origem.id, podeRepor: d.config.repor } : {}) };
+      ...(origem ? { repoe: origem.nome, origemId: origem.id, podeRepor: !!d.config.repor && !!d.aluno?.repor } : {}) };
   });
   return {
     visivel: concluido || eventos.some((e) => e.origemId) || d.compras.length > 0,
@@ -113,7 +116,7 @@ async function acaoAluno(eu, b) {
   else if (b.op === 'repor') {
     const e = evento();
     if (!e.origemId) throw new HttpError(409, 'Você não tem falta deste orixá para repor aqui.');
-    if (!e.podeRepor) throw new HttpError(409, 'A reposição sem custo não está aberta. Dá para pagar pelo amaci.');
+    if (!e.podeRepor) throw new HttpError(409, 'A reposição sem custo não está autorizada para você. Dá para pagar pelo amaci.');
     await db.rpc('amaci_extra_incluir', { ...dados, eventoId: e.id, tipo: 'reposicao', origemId: e.origemId });
   } else if (b.op === 'desistir') {
     const r = await db.rpc('amaci_extra_cancelar', { id: validarId(b.id, 'Pedido'), alunoId: eu.alunoId });

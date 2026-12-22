@@ -7,6 +7,7 @@ import { ICONE_WHATS } from './giraComum.js';
 import { rotuloCorrente, siglaOu } from '/shared/config.js';
 import { soDigitos as soDig } from '/shared/formato.js';
 import { cabDobra, dBR } from './pessoasComum.js';
+import { nomeDeExAlunos } from '/shared/amaci.js';
 
 // ---------- dados do aluno: nome completo, CPF, celular e e-mail (quem edita Alunos) ----------
 const telBR = (n) => {
@@ -85,6 +86,14 @@ function acoesTurma(g, editar, podePromover) {
       <span class="pp-bts"><button class="btn small primary pp-bt" type="submit">Adicionar</button><button class="btn small pp-bt" type="button" data-act="cancelarAddAlunosTurma">Cancelar</button></span></form>` : ''}`;
 }
 
+// Amaci (quem administra a aba): a turma de origem, para quem está na turma Ex-alunos, e a autorização para repor sem custo.
+function camposAmaci(a, d, turmas) {
+  if (!pode('amaci:editar')) return '';
+  const origem = nomeDeExAlunos(turmas.find((t) => t.id === a.turmaId)?.nome)
+    ? `<label class="field">Turma de origem<select id="al-origem"><option value="">Não informada</option>${(estado.alunos?.turmasOrigem || []).map((t) => `<option value="${t.id}" ${t.id === d.turmaOrigem ? 'selected' : ''}>${esc(t.nome)}</option>`).join('')}</select><small class="muted">As faltas de amaci são as desta turma.</small></label>` : '';
+  return `${origem}<label class="of-sw al-bloq"><input type="checkbox" role="switch" id="al-repor" ${d.repor ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><span><b>Pode repor amaci sem custo</b><small class="muted">Desligado, quem faltou só repõe pagando.</small></span></label>`;
+}
+
 function linhaAluno(a, turmas, editar, escolhendo) {
   if (!editar) return `<div class="pp al-l"><div class="pp-l1"><span class="nm">${esc(a.nome)}</span></div></div>`;
   // Escolhendo quem promover: a linha inteira marca/desmarca a caixinha; os outros botões somem.
@@ -101,6 +110,7 @@ function linhaAluno(a, turmas, editar, escolhendo) {
         <label class="field">Turma<select id="al-turma">${!a.turmaId ? '<option value="" selected>Sem turma</option>' : ''}${turmas.map((t) => `<option value="${t.id}" ${t.id === a.turmaId ? 'selected' : ''}>${esc(t.nome)}</option>`).join('')}</select></label>
       </div>
       ${camposAluno('al', d, a.id)}
+      ${camposAmaci(a, d, turmas)}
       <label class="of-sw al-bloq"><input type="checkbox" role="switch" id="al-bloq" ${a.bloqueado ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><span><b>Bloquear acesso ao app</b><small class="muted">Não entra; o cadastro continua.</small></span></label>
       <div class="al-form-bts"><button class="btn small" type="button" data-act="cancelaluno">Cancelar</button><button class="btn small primary" type="submit">Salvar</button></div></form>`;
   }
@@ -150,11 +160,11 @@ function blocoExAlunos(A) {
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   if (!ex.length && !bloqueados.length) return '';
   const linha = (a) => `<div class="pp al-l"><div class="pp-l1"><span class="nm">${esc(a.nome)}${a.nomeCompleto && a.nomeCompleto !== a.nome ? `<small class="muted al-nc">${esc(a.nomeCompleto)}</small>` : ''}<small class="muted al-nc">${esc(a.turmaNome || 'Sem turma')} · ${a.atual ? 'aluno atual' : `saiu em ${dBR(a.saida)}`}</small></span>
-    <span class="pp-bts">${a.bloqueado ? '' : `<button class="btn small pp-bt" type="button" data-act="reativarAluno" data-id="${a.id}" aria-label="Voltar ${esc(a.nome)} para os alunos">↩ Voltar</button>`}<button class="btn small pp-bt" type="button" data-act="bloquearAluno" data-id="${a.id}" data-v="${a.bloqueado ? '' : '1'}" aria-label="${a.bloqueado ? 'Liberar' : 'Bloquear'} o acesso de ${esc(a.nome)}">${a.bloqueado ? 'Liberar' : '🚫 Bloquear'}</button>${a.atual ? '' : `<button class="btn small pp-bt pp-ico pp-del" type="button" data-act="excluirask" data-tipo="exal" data-id="${a.id}" aria-label="Apagar ${esc(a.nome)} de vez" title="Apagar de vez"><span aria-hidden="true">🗑️</span></button>`}</span></div></div>`;
+    <span class="pp-bts">${a.bloqueado ? '' : `<button class="btn small pp-bt" type="button" data-act="reativarAluno" data-id="${a.id}" aria-label="Voltar ${esc(a.nome)} para os alunos">↩ Voltar</button>`}<button class="btn small pp-bt" type="button" data-act="bloquearAluno" data-id="${a.id}" data-v="${a.bloqueado ? '' : '1'}" aria-label="${a.bloqueado ? 'Liberar' : 'Bloquear'} o acesso de ${esc(a.nome)}">${a.bloqueado ? 'Liberar' : '🚫 Bloquear'}</button>${a.bloqueado || !pode('amaci:editar') ? '' : `<button class="btn small pp-bt" type="button" data-act="reporAluno" data-id="${a.id}" data-v="${a.repor ? '' : '1'}" aria-pressed="${!!a.repor}" aria-label="${esc(a.nome)}: ${a.repor ? 'tirar a autorização de' : 'autorizar'} repor amaci sem custo">${a.repor ? '✓ Pode repor' : 'Autorizar repor'}</button>`}${a.atual ? '' : `<button class="btn small pp-bt pp-ico pp-del" type="button" data-act="excluirask" data-tipo="exal" data-id="${a.id}" aria-label="Apagar ${esc(a.nome)} de vez" title="Apagar de vez"><span aria-hidden="true">🗑️</span></button>`}</span></div></div>`;
   const bloco = (lista, aberto, act, titulo, nota) => (lista.length ? `<div class="al-ex"><button type="button" class="btn small" data-act="${act}" aria-expanded="${aberto}">${titulo} (${lista.length})</button>
     ${aberto ? `<p class="nota">${nota}</p>
     <div class="ppl">${lista.map(linha).join('')}</div>` : ''}</div>` : '');
-  return bloco(livres, !!estado.exAlunosAberto, 'exAlunosAbrir', '🗂️ Ex-alunos', 'Fora das listas, mas continuam entrando no app. <b>↩ Voltar</b> devolve para os alunos; <b>🚫 Bloquear</b> tira o acesso; <b>🗑️</b> apaga de vez.')
+  return bloco(livres, !!estado.exAlunosAberto, 'exAlunosAbrir', '🗂️ Ex-alunos', 'Fora das listas, mas continuam entrando no app. <b>↩ Voltar</b> devolve para os alunos; <b>🚫 Bloquear</b> tira o acesso; <b>Autorizar repor</b> deixa repor amaci sem custo; <b>🗑️</b> apaga de vez.')
     + bloco(bloqueados, !!estado.bloqueadosAberto, 'bloqueadosAbrir', '🚫 Bloqueados', 'Não entram no app. <b>Liberar</b> devolve o acesso: o ex-aluno volta para Ex-alunos e o aluno atual segue na turma.');
 }
 
@@ -229,6 +239,12 @@ export async function salvarAluno(form) {
   const patch = lerCamposAluno('al', estado.alunos?.dados?.[id] || {}, id);
   if (!a || nome !== a.nome) patch.nome = nome;
   if (!a || turmaId !== (a.turmaId || '')) patch.turmaId = turmaId;
+  const d = estado.alunos?.dados?.[id] || {};
+  const origem = document.getElementById('al-origem');
+  // Mudou de turma: a origem é a que o servidor guardar.
+  if (origem && !('turmaId' in patch) && origem.value !== (d.turmaOrigem || '')) patch.turmaOrigem = origem.value;
+  const repor = document.getElementById('al-repor');
+  if (repor && repor.checked !== !!d.repor) patch.repor = repor.checked;
   const bloqueado = !!document.getElementById('al-bloq')?.checked;
   if (!!a?.bloqueado !== bloqueado) patch.bloqueado = bloqueado;
   if (!Object.keys(patch).length) { estado.editAluno = null; estado.alunoCpfRemover = null; estado.alunoRasc = null; avisar(); return; }

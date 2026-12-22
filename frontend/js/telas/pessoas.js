@@ -253,6 +253,10 @@ export const cliques = {
     const bloqueado = !!el.dataset.v;
     if (await acaoAlunos('aluno', { id: el.dataset.id, bloqueado })) toast(bloqueado ? 'Acesso ao app bloqueado.' : 'Acesso ao app liberado.');
   },
+  async reporAluno(el) {
+    const repor = !!el.dataset.v;
+    if (await acaoAlunos('aluno', { id: el.dataset.id, repor })) toast(repor ? 'Pode repor amaci sem custo.' : 'Agora só repõe pagando.');
+  },
   async reativarAluno(el) { if (await acaoAlunos('reativarAluno', { id: el.dataset.id })) toast('Voltou para os alunos.'); },
   // Root: nova senha para o aluno que esqueceu, ou em branco para limpar (ele cria outra ao entrar);
   // as sessões abertas dele são encerradas.

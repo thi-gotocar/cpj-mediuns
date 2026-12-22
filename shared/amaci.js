@@ -79,3 +79,5 @@ export function pctAmaci(amacis, hoje) {
 // Turma do cadastro com o nome "Ex-aluno" ou "Ex-alunos": quem está nela é ex-aluno, sem precisar marcar a turma como concluída.
 export const nomeDeExAlunos = (nome) => /^\s*ex[\s-]*alun/i.test(nome || '');
 export const turmaDeExAlunos = (t) => !!t && (!!t.concluida || nomeDeExAlunos(t.nome));
+// As faltas a repor são dos amacis da turma da pessoa; na turma Ex-alunos, da turma de onde ela veio (sem ela, nenhuma).
+export const turmaDasFaltas = (turma, origem) => (turma && nomeDeExAlunos(turma.nome) ? origem || null : turma?.id || null);

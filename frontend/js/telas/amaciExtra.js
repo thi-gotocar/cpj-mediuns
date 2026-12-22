@@ -135,12 +135,13 @@ function eventoAluno(E, ev) {
     if (!ev.livres) corpo = '<p class="muted ax-nota">Vagas esgotadas.</p>';
     else if (!noPlano && !podeComprar && !ev.podeRepor) corpo = ev.podePagar ? '<p class="muted ax-nota">A compra deste amaci ainda não está aberta.</p>' : '';
     else if (E.semSenha) corpo = '<p class="muted ax-nota">Crie a sua senha (botão no topo) para participar.</p>';
-    else if (ui.quero !== ev.id) corpo = `<button type="button" class="btn primary ax-quero" data-act="axquero" data-id="${ev.id}">Quero ir</button>`;
+    else if (ui.quero !== ev.id) corpo = `${ev.podeRepor ? `<p class="ax-ok">Você faltou em ${esc(ev.repoe)} e pode repor aqui sem custo.</p>` : ''}<button type="button" class="btn primary ax-quero" data-act="axquero" data-id="${ev.id}">Quero ir</button>`;
     else {
       corpo = `${podeComprar ? cpfCampo(E) : ''}<div class="ax-opcoes">
+        ${ev.podeRepor ? `<button type="button" class="btn primary" data-act="axrepor" data-id="${ev.id}">Repor sem custo</button>` : ''}
         ${noPlano ? `<button type="button" class="btn primary" data-act="axusarplano" data-id="${ev.id}">Confirmar pelo meu plano</button>` : ''}
-        ${podeComprar ? `<button type="button" class="btn primary" data-act="axpagar" data-id="${ev.id}">Pagar ${moeda(E.config.valor)}</button>` : ''}
-        ${ev.podeRepor ? `<button type="button" class="btn" data-act="axrepor" data-id="${ev.id}">Repor amaci</button>` : ''}</div>
+        ${podeComprar ? `<button type="button" class="btn${ev.podeRepor ? '' : ' primary'}" data-act="axpagar" data-id="${ev.id}">Pagar ${moeda(E.config.valor)}</button>` : ''}
+        </div>
         ${ev.podeRepor ? `<p class="muted ax-nota">Repor: sem custo, no lugar de ${esc(ev.repoe)}. Precisa da confirmação da administração.</p>`
           : ev.repoe ? `<p class="muted ax-nota">No lugar de ${esc(ev.repoe)}, que você perdeu.</p>` : ''}`;
     }
@@ -221,7 +222,7 @@ export function blocoConfig() {
     ${entrada('planoValor', 'Plano anual (R$)', 'decimal', '600,00')}
     <label class="of-sw"><input type="checkbox" role="switch" data-act="axrasc" data-k="planoVisivel" ${R.planoVisivel ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Oferecer o plano anual</b></label>
     <label class="of-sw"><input type="checkbox" role="switch" data-act="axrasc" data-k="repor" ${R.repor ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Botão Repor amaci ativo</b></label>
-    <p class="muted ax-nota">Desligado, quem faltou só pode pagar pelo amaci.</p>
+    <p class="muted ax-nota">Vale só para quem foi autorizado em Perfil → Alunos (<b>Pode repor amaci sem custo</b>). Desligado, ninguém repõe sem pagar.</p>
     <button type="button" class="btn primary" data-act="axsalvar">Salvar</button>
     ${futuros.length ? `<div class="am-adm-t"><h3>Vagas de cada amaci</h3><span class="muted">Vazio usa o padrão (${E.config.vagas}).</span></div>
       <ul class="ax-lista">${futuros.map((e) => `<li><span class="ax-n"><b>${esc(e.nome)}</b><small class="muted">${dDM(e.data)} · ${e.ocupadas} ocupadas</small></span><input class="ax-vagas" type="text" inputmode="numeric" maxlength="3" data-act="axvagas" data-id="${e.id}" value="${e.vagas ?? ''}" placeholder="${E.config.vagas}" aria-label="Vagas de ${esc(e.nome)}"></li>`).join('')}</ul>` : ''}
