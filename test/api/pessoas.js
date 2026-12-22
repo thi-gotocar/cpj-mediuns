@@ -1,7 +1,7 @@
 // Testes de integração da API: cadastro da corrente, alunos, turmas, curimba e licença.
 // Roda pelo test/api.test.js (ordem e banco compartilhados): veja test/api/contexto.js.
 
-import { caso, assert, sql, api, ADMIN, USER, RESP, tokenCorrente, tokenAluno, definirResp, LINHA_KEYS, emitirTokenGrupo } from './contexto.js';
+import { caso, assert, sql, api, base, ADMIN, USER, RESP, tokenCorrente, tokenAluno, definirResp, LINHA_KEYS, emitirTokenGrupo } from './contexto.js';
 
 caso(10, 'excluir pessoa: sai das listas, o histórico fica e cadastrar de novo traz de volta', async () => {
   await api('POST', '/api/pessoas', ADMIN, { nome: 'Pessoa Que Sai', funcao: 'cambone' });
@@ -280,6 +280,10 @@ caso(48, 'alunos da CPJ: turmas 09 a 11, fora da corrente; admin oferendas cadas
   assert.equal(sql(`select orixas::text || ':' || concluida from amaci_turmas where turma_id = '${turma13.id}'`), '["oxala"]:true');
   const ex = async () => (await api('GET', '/api/pessoas?lista=alunos', ADMIN)).json.exAlunos.find((a) => a.id === treze.id);
   assert.deepEqual([(await ex()).turmaNome, (await ex()).bloqueado], ['Turma 13 (removida)', false]);
+  // O root vê o app como o ex-aluno (Ver como).
+  const como = await fetch(base + '/api/auth/me', { headers: { Authorization: 'Bearer ' + ADMIN, 'X-Ver-Como': 'a:' + treze.id } });
+  assert.equal(como.status, 200);
+  assert.equal((await como.json()).nome, treze.nome);
   // Só o bloqueio tira o acesso, também em Ex-alunos.
   await api('POST', '/api/pessoas', ADMIN, { acao: 'aluno', id: treze.id, bloqueado: true });
   assert.equal((await ex()).bloqueado, true);

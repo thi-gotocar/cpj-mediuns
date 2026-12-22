@@ -256,7 +256,9 @@ async function prepararListaVerComo() {
   let alunos = [], consulentes = [];
   try {
     const r = await api('GET', '/pessoas?lista=alunos');
-    alunos = r.alunos.map((a) => ({ chave: 'a:' + a.id, nome: a.nome }));
+    // O ex-aluno entra no app como os alunos; só o bloqueado fica fora da lista.
+    alunos = [...r.alunos.map((a) => ({ chave: 'a:' + a.id, nome: a.nome })),
+      ...(r.exAlunos || []).filter((a) => !a.bloqueado).map((a) => ({ chave: 'a:' + a.id, nome: `${a.nome} (ex-aluno)` }))];
     consulentes = (r.cadastros?.consulentes || []).map((a) => ({ chave: 'a:' + a.id, nome: a.nome }));
   } catch { /* sem a lista */ }
   const ordem = (l) => l.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
