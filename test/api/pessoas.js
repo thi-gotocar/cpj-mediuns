@@ -277,7 +277,7 @@ caso(48, 'alunos da CPJ: turmas 09 a 11, fora da corrente; admin oferendas cadas
   assert.equal(eu.status, 200, 'ex-aluno não perde o acesso');
   assert.ok(!eu.json.aguardando);
   assert.equal(sql(`select nome || ':' || (removida_em is not null) from turmas_alunos where id = '${turma13.id}'`), 'Turma 13 (removida):true');
-  assert.equal(sql(`select orixas || ':' || concluida from amaci_turmas where turma_id = '${turma13.id}'`), '["oxala"]:true');
+  assert.equal(sql(`select orixas::text || ':' || concluida from amaci_turmas where turma_id = '${turma13.id}'`), '["oxala"]:true');
   const ex = async () => (await api('GET', '/api/pessoas?lista=alunos', ADMIN)).json.exAlunos.find((a) => a.id === treze.id);
   assert.deepEqual([(await ex()).turmaNome, (await ex()).bloqueado], ['Turma 13 (removida)', false]);
   // Só o bloqueio tira o acesso, também em Ex-alunos.

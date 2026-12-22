@@ -248,7 +248,8 @@ export const cliques = {
   cancelturma() { estado.editTurma = null; avisar(); },
   delaluno(el) { estado.confirm = null; acaoAlunos('excluirAluno', { id: el.dataset.id }); },
   exAlunosAbrir() { estado.exAlunosAberto = !estado.exAlunosAberto; avisar(); },
-  async bloquearExAluno(el) {
+  bloqueadosAbrir() { estado.bloqueadosAberto = !estado.bloqueadosAberto; avisar(); },
+  async bloquearAluno(el) {
     const bloqueado = !!el.dataset.v;
     if (await acaoAlunos('aluno', { id: el.dataset.id, bloqueado })) toast(bloqueado ? 'Acesso ao app bloqueado.' : 'Acesso ao app liberado.');
   },
