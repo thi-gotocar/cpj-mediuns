@@ -235,6 +235,8 @@ caso(130, 'v242: Oráculo — aviso da consulta marcada e lembrete pelo WhatsApp
     // Conta desligada: nada sai. Ligada: a consulta que acabou de ser marcada recebe uma vez só.
     const id = nova(amanha, '14:00');
     sql(`update oraculo_consultas set status = 'confirmada' where id = '${id}'`);
+    // A ref do aviso usa o segundo da marcação: recua 1 minuto para o reagendamento não cair no mesmo.
+    sql(`update oraculo_consultas set marcada_em = marcada_em - interval '1 minute' where id = '${id}'`);
     await avisarMarcadas();
     assert.equal(enviadas.length, 0);
     assert.equal((await wa(ADMIN, { op: 'ativar', ativo: true })).json.config.ativo, true);
