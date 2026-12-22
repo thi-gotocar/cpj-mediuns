@@ -3,7 +3,7 @@
 //   POST { acao: 'amaciExtra', op, ... }
 //     aluno: pagar { eventoId, cpf? } · plano { cpf? } · usarPlano { eventoId } · repor { eventoId } · desistir { id }
 //     admin da aba: presenca { id, presente } · recusar { id }
-//     root:  config { valor, vagas, planoValor, planoVisivel, repor } · vagas { eventoId, vagas } · push { endpoint, remover? }
+//     root:  visivel { visivel } (a sub-aba para os ex-alunos) · config { valor, vagas, planoValor, planoVisivel, repor } · vagas { eventoId, vagas } · push { endpoint, remover? }
 // A vaga, o valor e a cobrança saem do banco; o pagamento é confirmado pelo webhook do ASAAS (ou pela conferência).
 import { HttpError, validarId, hojeBR } from './http.js';
 import { db } from './db.js';
@@ -45,7 +45,8 @@ function doAluno(eu, d) {
       ...(origem ? { repoe: origem.nome, origemId: origem.id, podeRepor: !!d.config.repor && !!d.aluno?.repor } : {}) };
   });
   return {
-    visivel: concluido || eventos.some((e) => e.origemId) || d.compras.length > 0,
+    // Ex-aluno: o interruptor da Configuração; desligado, só quem já tem pedido (para não perder o Pix nem a confirmação).
+    visivel: concluido ? d.config.visivel !== false || d.compras.length > 0 : eventos.some((e) => e.origemId) || d.compras.length > 0,
     hoje, concluido, eventos,
     compras: d.compras.map(({ alunoNome, turma, ...c }) => ({ ...c, valor: Number(c.valor) })),
     planoAno: d.compras.find((c) => c.tipo === 'plano' && c.status === 'paga' && c.ano === Number(hoje.slice(0, 4)))?.ano || null,
@@ -93,7 +94,7 @@ async function cobrar(eu, b, plano, origemId) {
   if (!r.existe) await cobrarAvulso(eu, chave, r, plano ? DESCRICAO_PLANO : DESCRICAO_AVULSO, b);
 }
 
-const OPS_ADMIN = ['presenca', 'recusar', 'config', 'vagas', 'push'];
+const OPS_ADMIN = ['presenca', 'recusar', 'config', 'visivel', 'vagas', 'push'];
 
 async function acaoAluno(eu, b) {
   if (OPS_ADMIN.includes(b.op)) throw new HttpError(403, 'Só quem administra a aba Amaci pode mudar isso.');
@@ -144,7 +145,11 @@ export async function acaoAmaciExtra(eu, b) {
     const valor = lerValor(b.valor), planoValor = lerValor(b.planoValor), vagas = inteiro(Number(b.vagas || 0));
     if (valor === null || planoValor === null) throw new HttpError(400, 'Valor inválido.');
     if (vagas === null) throw new HttpError(400, `Vagas: de 0 a ${VAGAS_MAX}.`);
-    await db.rpc('amaci_extra_config_salvar', { valor, vagas, planoValor, planoVisivel: !!b.planoVisivel, repor: b.repor !== false });
+    const { visivel } = await db.rpc('amaci_extra_config');   // tem interruptor próprio: fica como está
+    await db.rpc('amaci_extra_config_salvar', { valor, vagas, planoValor, planoVisivel: !!b.planoVisivel, repor: b.repor !== false, visivel: visivel !== false });
+  } else if (b.op === 'visivel') {
+    if (typeof b.visivel !== 'boolean') throw new HttpError(400, 'Informe se a aba fica visível.');
+    await db.rpc('amaci_extra_config_salvar', { ...(await db.rpc('amaci_extra_config')), visivel: b.visivel });
   } else if (b.op === 'vagas') {
     const padrao = b.vagas === '' || b.vagas === null;
     const vagas = padrao ? null : inteiro(Number(b.vagas));

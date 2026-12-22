@@ -210,13 +210,16 @@ export function blocoConfig() {
   const E = dados();
   if (!E?.config) return '';
   const R = rascunho(E.config);
-  const resumo = `${E.config.valor ? moeda(E.config.valor) : 'Sem valor'} · ${E.config.vagas} vagas`;
+  const visivel = E.config.visivel !== false;
+  const resumo = `${visivel ? 'Visível' : 'Escondida'} · ${E.config.valor ? moeda(E.config.valor) : 'Sem valor'} · ${E.config.vagas} vagas`;
   const topo = `<button class="grp-h dobra am-cfg-h" data-act="axcfg" aria-expanded="${ui.cfg}"><span class="am-cfg-t"><h3><span aria-hidden="true">🎟️</span> Ex-alunos</h3>${ui.cfg ? '' : `<small class="am-cfg-sub">${esc(resumo)}</small>`}</span><span class="seta" aria-hidden="true">${ui.cfg ? '▴' : '▾'}</span></button>`;
   if (!ui.cfg) return `<div class="card am-adm-sec">${topo}</div>`;
   const entrada = (k, rotulo, modo, dica) => `<label class="field">${rotulo}<input type="text" inputmode="${modo}" data-act="axrasc" data-k="${k}" value="${esc(R[k])}" placeholder="${dica}"></label>`;
   const futuros = E.eventos.filter((e) => e.data >= E.hoje);
   const ligado = lerAviso();
   return `<div class="card am-adm-sec">${topo}
+    <label class="of-sw"><input type="checkbox" role="switch" data-act="axvisivel" ${visivel ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Visível para os ex-alunos</b></label>
+    <p class="muted ax-nota">Desligado, a sub-aba some para eles. Quem já tem compra ou pedido continua vendo.</p>
     <p class="muted ax-nota">Ex-alunos são os alunos das turmas marcadas como concluídas em Orixás e visibilidade, os da turma Ex-alunos e quem está em Perfil → Alunos → Ex-alunos.</p>
     <div class="ax-campos">${entrada('valor', 'Aula avulsa (R$)', 'decimal', '80,00')}${entrada('vagas', 'Vagas por amaci', 'numeric', '10')}</div>
     ${entrada('planoValor', 'Plano anual (R$)', 'decimal', '600,00')}
@@ -291,6 +294,7 @@ export const cliques = {
 };
 
 export const mudancas = {
+  axvisivel(t) { return acao('visivel', { visivel: t.checked }, t.checked ? 'Visível para os ex-alunos.' : 'Escondida dos ex-alunos.'); },
   axrasc(t) { ui.rasc = { ...rascunho(estado.amaciExtra.config), [t.dataset.k]: t.type === 'checkbox' ? t.checked : t.value }; },
   axvagas(t) { return acao('vagas', { eventoId: t.dataset.id, vagas: t.value.trim() }, 'Vagas salvas.'); },
 };

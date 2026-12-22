@@ -347,7 +347,7 @@ caso(67, 'alunos: dados (CPF cifrado, nome completo, e-mail, celular) e pendênc
     const r = await al({ nome: 'Dados Um', nomeCompleto: '  Dados  Um da Silva ', cpf: '529.982.247-25', email: 'Dados@Exemplo.com', celular: '(11) 98888-7777' });
     assert.equal(r.status, 200, JSON.stringify(r.json));
     const id = r.json.alunos.find((a) => a.nome === 'Dados Um').id;
-    assert.deepEqual(r.json.dados[id], { nomeCompleto: 'Dados Um da Silva', celular: '11988887777', email: 'dados@exemplo.com', temCpf: true, cpf: '•••.•••.•••-25' });
+    assert.deepEqual(r.json.dados[id], { nomeCompleto: 'Dados Um da Silva', celular: '11988887777', email: 'dados@exemplo.com', temCpf: true, turmaOrigem: '', repor: false, cpf: '•••.•••.•••-25' });
     assert.ok(!sql(`select cifrado from alunos_cpf where aluno_id = '${id}'`).includes('52998224725'), 'o CPF fica cifrado');
     assert.equal((await api('POST', '/api/pessoas', ADMIN, { acao: 'alunoCpf', id })).json.cpf, '52998224725');
     assert.equal((await api('POST', '/api/pessoas', USER, { acao: 'alunoCpf', id })).status, 403, 'só quem edita Alunos');

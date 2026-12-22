@@ -267,6 +267,17 @@ caso(126, 'amaci extra: turma concluída, vagas, reposição confirmada pelo adm
   sql(`update turmas_alunos set nome = 'Ex-aluno' where id = '${a}'`);
   t = await ver(aluno);
   assert.deepEqual([t.visivel, t.concluido, t.eventos.find((e) => e.id === reposicao).podePagar], [true, true, true]);
+  // Visível para os ex-alunos: desligado, some para quem não tem pedido; salvar o resto da configuração não mexe nele.
+  assert.equal((await post(aluno, { acao: 'amaciExtra', op: 'visivel', visivel: true })).status, 403);
+  assert.equal((await cfg({ op: 'visivel', visivel: 'nao' })).status, 400);
+  assert.equal((await cfg({ op: 'visivel', visivel: false })).json.config.valor, 80);
+  await cfg({ op: 'config', valor: '80', vagas: 0, planoValor: '500', planoVisivel: true });
+  assert.equal((await ver(aluno)).visivel, false);
+  sql(`insert into amaci_extra_compras (aluno_id, tipo, ano, status) values ('${alunoId}', 'plano', ${hoje.slice(0, 4)}, 'paga')`);
+  assert.equal((await ver(aluno)).visivel, true, 'quem já tem compra continua vendo');
+  sql(`delete from amaci_extra_compras where aluno_id = '${alunoId}'`);
+  await cfg({ op: 'visivel', visivel: true });
+  assert.equal((await ver(aluno)).visivel, true);
   sql(`update turmas_alunos set nome = '${nomeA}' where id = '${a}'`);
 
   // Mudou para a turma Ex-alunos: guarda a turma de origem, e a falta continua valendo para repor.
