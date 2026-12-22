@@ -1,7 +1,7 @@
 // Convite para o grupo: busca por link de pagamento (ASAAS falso, sem banco).
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { cobrancasDoLink } from '../api/_lib/asaas.js';
+import { cobrancasDoLink, inicioDaLeitura } from '../api/_lib/asaas.js';
 import { PREFIXO, varAsaas } from '../api/_lib/asaasEnv.js';
 
 const fetchReal = globalThis.fetch;
@@ -42,6 +42,13 @@ test('link de pagamento: link que não existe e ASAAS fora do ar', async () => {
   await assert.rejects(cobrancasDoLink('abc', ['A', 'B'], '2026-11-01', Date.now() + 9000), { status: 400, message: /Não achei/ });
   asaasFalso([], { linkNaB: false, cai: true });
   await assert.rejects(cobrancasDoLink('abc', ['A', 'B'], '2026-11-01', Date.now() + 9000), { status: 502 });
+});
+
+test('convite: a releitura começa 15 dias antes da última, nunca antes da data inicial', () => {
+  assert.equal(inicioDaLeitura('2026-10-01', null), '2026-10-01');
+  assert.equal(inicioDaLeitura('2026-10-01', '2026-12-22'), '2026-12-07');
+  assert.equal(inicioDaLeitura('2026-12-15', '2026-12-22'), '2026-12-15');
+  assert.equal(inicioDaLeitura('2026-10-01', '2027-01-05'), '2026-12-21');
 });
 
 test('variáveis do ASAAS: o nome novo vale; sem ele, o antigo; sem espaço nem quebra de linha nas pontas', () => {

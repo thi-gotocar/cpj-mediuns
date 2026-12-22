@@ -1,13 +1,13 @@
 // Financeiro → 👥 Convite para o grupo (só o admin root): quem pagou por um link de pagamento do ASAAS
 // (mais rápido) ou um valor (ex.: a turma de desenvolvimento) recebe o
-// link do grupo do WhatsApp. A busca é a mesma do Buscar por valor (buscarAsaas), só com as pagas, sem depender de cadastro
+// link do grupo do WhatsApp. A busca é a mesma do Buscar por valor (no servidor), só com as pagas, sem depender de cadastro
 // no app: o celular é o do cadastro ou o do cliente no ASAAS. Cada botão abre o WhatsApp deste aparelho com a mensagem
 // pronta (quem envia é o número que está nele) e marca a cobrança como enviada; o quadradinho marca ou desmarca à mão.
 // O link de pagamento ou o valor, o período, o link, a mensagem e os enviados ficam no banco (estado.asaas.grupo): valem em qualquer aparelho.
 // A lista busca sozinha quando o bloco abre (cada busca é uma ida ao ASAAS: com ele fechado, entrar no Financeiro não busca);
-// a última fica na tela, e no título, enquanto a nova chega.
+// a última, guardada no servidor, aparece na hora enquanto a nova chega. Cada busca relê só os últimos dias; "Buscar tudo de novo", o período inteiro.
 // Na busca por link, o aparelho pode pedir aviso: quem pagar pelo link gera uma notificação (webhook do ASAAS).
-import { estado, ehRootReal, acaoAsaas, buscarAsaas, marcarConvite, avisar } from '../estado.js';
+import { estado, ehRootReal, acaoAsaas, buscarConvite, marcarConvite, avisar } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
 import { NOME_CONTA } from '/shared/formato.js';
@@ -151,23 +151,31 @@ export function cardGrupo() {
     <form class="as-busca" id="gw-form" data-rascunho data-form="grupowhats" autocomplete="off">${campoMensagem(G)}<button class="btn small" type="submit">Salvar mensagem</button></form>
     <p class="muted as-dica">${G.pagamento ? `Quem pagou pelo link <b>${esc(G.pagamento.replace(/^https:\/\/(www\.)?/, ''))}</b> desde ${dBR(G.de)}` : `Quem pagou <b>R$ ${esc(G.valor)}</b>, com vencimento desde ${dBR(G.de)}${G.ate ? ` até ${dBR(G.ate)}` : ''}${G.descricao ? ` e “${esc(G.descricao)}” na descrição` : ''}`}. O envio sai do WhatsApp aberto neste aparelho.</p>
     <div class="cp-bts"><button class="btn" data-act="gweditar">Editar</button><button class="btn primary" data-act="gwbuscar" ${ui.buscando ? 'disabled' : ''}>${ui.buscando ? 'Buscando…' : '↻ Atualizar'}</button></div>
+    ${atual && ui.resultado.em ? `<p class="muted as-dica gw-copia">Lista de ${quando(ui.resultado.em)}. Atualizar relê os últimos 15 dias. <button type="button" class="btn small" data-act="gwtudo" ${ui.buscando ? 'disabled' : ''}>Buscar tudo de novo</button></p>` : ''}
     ${botaoAviso(G)}
     ${!atual ? '<p class="muted as-dica">Buscando quem pagou…</p>' : ''}
     ${L ? `${ui.resultado.avisos.map((a) => `<p class="muted as-dica"><span aria-hidden="true">⚠️</span> ${esc(a)}</p>`).join('')}
       ${grupo(G, 'faltam', 'Não enviados', L.filter((p) => !p.env))}${grupo(G, 'enviados', 'Enviados', L.filter((p) => p.env))}` : ''}</div>`;
 }
 
-async function buscar() {
+// Primeiro a lista guardada no servidor (na hora); depois a relida no ASAAS (só os últimos dias, ou tudo se pedido).
+async function buscar(tudo = false) {
   const G = estado.asaas?.grupo;
   if (!G?.link || ui.buscando) return;
   ui.buscando = true;
   ui.velho = false;
   const busca = chaveBusca(G);
-  // Sem data final, vai até 30 dias à frente: quem pagou antes do vencimento também entra.
   avisar();
-  try { ui.resultado = await buscarAsaas(G.pagamento ? { tipo: 'pagamento', q: G.pagamento, conta: 'ambas', de: G.de, ate: hoje() } : { tipo: 'valor', q: G.valor, conta: 'ambas', de: G.de, ate: G.ate || dia(30) }); ui.resultado.busca = busca; } catch (e) {
-    // Fica a lista que já estava (ou o erro no lugar dela): sem resultado, o desenho buscaria de novo sem parar.
-    if (ui.resultado?.busca !== busca) ui.resultado = { resultados: [], avisos: ['Não deu para buscar: ' + e.message], busca };
+  try {
+    if (!tudo && ui.resultado?.busca !== busca) {
+      const c = await buscarConvite({ copia: true });
+      if (c.em && c.busca === busca) { ui.resultado = c; avisar(); }
+    }
+    ui.resultado = { ...(await buscarConvite({ tudo })), busca };
+  } catch (e) {
+    // Fica a lista que já estava, com o erro: sem resultado, o desenho buscaria de novo sem parar.
+    const antes = ui.resultado?.busca === busca ? ui.resultado : { resultados: [], busca };
+    ui.resultado = { ...antes, avisos: ['Não deu para buscar agora: ' + e.message] };
     toast(e.message);
   }
   ui.buscando = false;
@@ -213,6 +221,7 @@ export const cliques = {
   gweditar() { ui.editar = !ui.editar; ui.por = null; avisar(); },
   gwpor(el) { ui.por = el.dataset.k; avisar(); },
   gwbuscar() { buscar(); },
+  gwtudo() { buscar(true); },
   gwgrupo(el) { ui[el.dataset.k] = !ui[el.dataset.k]; avisar(); },
   // O link abre o WhatsApp; a marca é gravada por trás (redesenhar agora tiraria o link no meio do toque).
   gwenviar(el, e) {

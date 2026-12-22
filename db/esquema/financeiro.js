@@ -793,26 +793,6 @@ export default [
      return jsonb_build_object('ok', true);
    end;
    $$`],
-  // p = { conta, id, link } (cobrança paga, conferida no ASAAS, e o id do link de pagamento dela)
-  // → {} (nada a fazer) · { codigo } (falta guardar o id do link salvo) · { inscricoes } (avisar; cada cobrança uma vez só)
-  [923, `create or replace function grupo_pago(p jsonb)
-   returns jsonb language plpgsql as $$
-   declare
-     g jsonb;
-     v_codigo text;
-   begin
-     if not exists (select 1 from grupo_push) then return '{}'::jsonb; end if;
-     select valor::jsonb into g from sistema where chave = 'grupo_whats';
-     v_codigo := substring(coalesce(g ->> 'pagamento', '') from '/c/([A-Za-z0-9_-]+)');
-     if v_codigo is null then return '{}'::jsonb; end if;
-     if g ->> 'linkCodigo' is distinct from v_codigo then return jsonb_build_object('codigo', v_codigo); end if;
-     if g ->> 'linkConta' is distinct from p ->> 'conta' or g ->> 'linkId' is distinct from p ->> 'link' then return '{}'::jsonb; end if;
-     insert into grupo_avisos (conta, cobranca) values (p ->> 'conta', p ->> 'id') on conflict do nothing;
-     if not found then return '{}'::jsonb; end if;
-     delete from grupo_avisos where avisado_em < now() - interval '400 days';
-     return jsonb_build_object('inscricoes', coalesce((select jsonb_agg(endpoint) from grupo_push), '[]'::jsonb));
-   end;
-   $$`],
   // p = { codigo, conta, id } — conta e id do link no ASAAS ('' = não existe), enquanto o link salvo for o mesmo.
   [924, `create or replace function grupo_link_guardar(p jsonb)
    returns jsonb language plpgsql as $$
@@ -871,5 +851,100 @@ export default [
          left join pessoas pe on pe.id = a.pessoa_id and pe.saida is null
          left join alunos al on al.id = a.aluno_id and al.apagado_em is null and pe.id is null
          left join turmas_alunos t on t.id = al.turma_id), '[]'::jsonb))
+   $$`],
+  // ================================================== v246: Convite para o grupo — lista de quem pagou guardada
+  // Uma linha por cobrança paga da busca salva. dados = o que a tela mostra (null: o webhook avisou, falta ler no ASAAS);
+  // base = a data que o ASAAS filtra (criação, por link; vencimento, por valor). A busca e a hora da última leitura
+  // ficam em sistema.grupo_copia: { busca, em }.
+  [1014, `create table if not exists grupo_pagos (
+     conta     text not null,
+     cobranca  text not null,
+     dados     jsonb,
+     base      date,
+     lido_em   timestamptz not null default now(),
+     primary key (conta, cobranca)
+   )`],
+  // A busca salva em uma linha: mudou, a lista guardada não vale mais.
+  [1015, `create or replace function grupo_busca()
+   returns text language sql stable as $$
+     select coalesce((select coalesce(valor::jsonb ->> 'pagamento', '') || '|' || coalesce(valor::jsonb ->> 'valor', '') || '|'
+                             || coalesce(valor::jsonb ->> 'de', '') || '|' || coalesce(valor::jsonb ->> 'ate', '')
+                        from sistema where chave = 'grupo_whats'), '')
+   $$`],
+  // → { grupo, busca, agora, em, emDia (em Brasília), lista: [dados], pendentes: [{ conta, id }] (até 20 por vez) }
+  [1016, `create or replace function grupo_copia_ler(p jsonb default '{}'::jsonb)
+   returns jsonb language plpgsql stable as $$
+   declare
+     v_busca text := grupo_busca();
+     c jsonb;
+     r jsonb;
+   begin
+     r := jsonb_build_object('grupo', coalesce((select valor::jsonb from sistema where chave = 'grupo_whats'), '{}'::jsonb),
+                             'busca', v_busca, 'agora', now()::text, 'em', null, 'emDia', null, 'lista', '[]'::jsonb, 'pendentes', '[]'::jsonb);
+     select valor::jsonb into c from sistema where chave = 'grupo_copia';
+     if c ->> 'busca' is distinct from v_busca then return r; end if;
+     return r || jsonb_build_object(
+       'em', to_char((c ->> 'em')::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+       'emDia', to_char((c ->> 'em')::timestamptz at time zone 'America/Sao_Paulo', 'YYYY-MM-DD'),
+       'lista', coalesce((select jsonb_agg(g.dados order by g.dados ->> 'vencimento' desc nulls last, g.dados ->> 'nome') from grupo_pagos g where g.dados is not null), '[]'::jsonb),
+       'pendentes', coalesce((select jsonb_agg(jsonb_build_object('conta', x.conta, 'id', x.cobranca))
+                                from (select conta, cobranca from grupo_pagos where dados is null order by lido_em limit 20) x), '[]'::jsonb));
+   end;
+   $$`],
+  // p = { busca, desde, completa, parcial, inicio, lidos: [ids], lista: [{ base, dados }] } → a lista guardada (grupo_copia_ler)
+  // O que foi relido e não está mais pago sai (estorno), menos o que chegou depois do início da leitura. Leitura parcial só junta.
+  [1017, `create or replace function grupo_copia_guardar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     c jsonb;
+     v_nova boolean;
+     v_parcial boolean := coalesce((p ->> 'parcial')::boolean, false);
+     v_inicio timestamptz := (p ->> 'inicio')::timestamptz;
+   begin
+     perform pg_advisory_xact_lock(hashtext('grupo_copia'));
+     if p ->> 'busca' is distinct from grupo_busca() then return grupo_copia_ler(); end if;
+     select valor::jsonb into c from sistema where chave = 'grupo_copia';
+     v_nova := c ->> 'busca' is distinct from p ->> 'busca';
+     if v_nova then delete from grupo_pagos where true; end if;
+     delete from grupo_pagos g where g.dados is null and p -> 'lidos' ? g.cobranca;
+     if not v_parcial then
+       delete from grupo_pagos g
+        where g.lido_em < v_inicio
+          and ((p ->> 'completa')::boolean or (g.dados is not null and g.base >= (p ->> 'desde')::date))
+          and not exists (select 1 from jsonb_array_elements(p -> 'lista') x where x -> 'dados' ->> 'conta' = g.conta and x -> 'dados' ->> 'id' = g.cobranca);
+     end if;
+     insert into grupo_pagos (conta, cobranca, dados, base)
+       select x -> 'dados' ->> 'conta', x -> 'dados' ->> 'id', x -> 'dados', nullif(x ->> 'base', '')::date from jsonb_array_elements(p -> 'lista') x
+       on conflict (conta, cobranca) do update set dados = excluded.dados, base = excluded.base, lido_em = now();
+     insert into sistema (chave, valor)
+       values ('grupo_copia', jsonb_build_object('busca', p ->> 'busca', 'em', case when not v_parcial then now()::text when v_nova then null else c ->> 'em' end)::text)
+       on conflict (chave) do update set valor = excluded.valor;
+     return grupo_copia_ler();
+   end;
+   $$`],
+  // p = { conta, id, link } (cobrança paga, conferida no ASAAS, e o id do link de pagamento dela)
+  // → {} (nada a fazer) · { codigo } (falta guardar o id do link salvo) · { inscricoes } (avisar; cada cobrança uma vez só)
+  // Paga pelo link salvo, entra na lista guardada para ser lida na próxima abertura, mesmo sem aparelho inscrito.
+  [1018, `create or replace function grupo_pago(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     g jsonb;
+     v_codigo text;
+     v_push boolean := exists (select 1 from grupo_push);
+     v_copia boolean := exists (select 1 from sistema where chave = 'grupo_copia' and valor::jsonb ->> 'busca' = grupo_busca());
+   begin
+     if not v_push and not v_copia then return '{}'::jsonb; end if;
+     select valor::jsonb into g from sistema where chave = 'grupo_whats';
+     v_codigo := substring(coalesce(g ->> 'pagamento', '') from '/c/([A-Za-z0-9_-]+)');
+     if v_codigo is null then return '{}'::jsonb; end if;
+     if g ->> 'linkCodigo' is distinct from v_codigo then return jsonb_build_object('codigo', v_codigo); end if;
+     if g ->> 'linkConta' is distinct from p ->> 'conta' or g ->> 'linkId' is distinct from p ->> 'link' then return '{}'::jsonb; end if;
+     if v_copia then insert into grupo_pagos (conta, cobranca) values (p ->> 'conta', p ->> 'id') on conflict do nothing; end if;
+     if not v_push then return '{}'::jsonb; end if;
+     insert into grupo_avisos (conta, cobranca) values (p ->> 'conta', p ->> 'id') on conflict do nothing;
+     if not found then return '{}'::jsonb; end if;
+     delete from grupo_avisos where avisado_em < now() - interval '400 days';
+     return jsonb_build_object('inscricoes', coalesce((select jsonb_agg(endpoint) from grupo_push), '[]'::jsonb));
+   end;
    $$`],
 ];

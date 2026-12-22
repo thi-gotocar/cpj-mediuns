@@ -156,6 +156,9 @@ export async function pessoasAsaas() {
   return (await api('GET', '/oferendas?lista=asaaspessoas')).grupos;
 }
 
+// Convite para o grupo: quem pagou. copia: só a lista guardada, na hora; tudo: relê desde a data inicial (api/_lib/asaas.js, convitePagos).
+export const buscarConvite = ({ copia, tudo } = {}) => api('GET', `/oferendas?lista=grupopagos${copia ? '&copia=1' : ''}${tudo ? '&tudo=1' : ''}`);
+
 // Convite para o grupo (Financeiro): marca ou desmarca a cobrança ('A:pay_x') como link enviado; aparece quando o servidor grava.
 export async function marcarConvite(chave, enviado) {
   try {

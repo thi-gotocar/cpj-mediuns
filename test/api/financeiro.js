@@ -480,6 +480,88 @@ caso(124, 'v216: Financeiro — pessoas por grupo para a busca por nome e busca 
   assert.equal((await api('GET', '/api/oferendas?lista=asaasbusca&tipo=nome&chave=x:1', ADMIN)).status, 400, 'chave inválida');
 });
 
+caso(133, 'v246: convite para o grupo — a lista fica guardada e a busca seguinte relê só os últimos dias', async () => {
+  const fetchReal = globalThis.fetch;
+  const BASE = 'http://asaas.copia/v3';
+  const hoje = new Date().toISOString().slice(0, 10);
+  const antes = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+  const pg = (id, criada, paymentLink = '77') => ({ id, dateCreated: criada, dueDate: criada, status: 'RECEIVED', value: 97, paymentLink, customer: 'cus_' + id });
+  let pagos = [pg('pay_g1', antes(50)), pg('pay_g2', antes(3)), pg('pay_g3', antes(2), '88')];
+  let desde = [], cai = false;
+  globalThis.fetch = async (url, op = {}) => {
+    if (!String(url).startsWith(BASE)) return fetchReal(url, op);
+    const u = new URL(url), c = u.pathname.replace('/v3', '');
+    const json = (st, j) => new Response(JSON.stringify(j), { status: st, headers: { 'Content-Type': 'application/json' } });
+    if (cai) return json(500, {});
+    if (c === '/paymentLinks/abc') return json(200, { id: '77' });
+    if (c === '/payments') {
+      const de = u.searchParams.get('dateCreated[ge]');
+      desde.push(de);
+      return json(200, { data: pagos.filter((x) => x.status === u.searchParams.get('status') && x.dateCreated >= de), hasMore: false });
+    }
+    if (c.startsWith('/payments/')) { const x = pagos.find((y) => y.id === c.split('/')[2]); return x ? json(200, x) : json(404, {}); }
+    if (c.startsWith('/customers/')) return json(200, { id: c.split('/')[2], name: 'Cliente ' + c.slice(-2), mobilePhone: '11955550000' });
+    return json(404, {});
+  };
+  const nomes = ['ASAAS_COMPRAS_API_KEY', 'ASAAS_COMPRAS_API_URL', 'ASAAS_COMPRAS_WEBHOOK_TOKEN', 'ASAAS_MENSALIDADE_API_KEY'];
+  const env = Object.fromEntries(nomes.map((k) => [k, process.env[k]]));
+  const as = (b) => api('POST', '/api/oferendas', ADMIN, { acao: 'asaas', ...b });
+  const ler = async (q = '') => { desde = []; const r = await api('GET', '/api/oferendas?lista=grupopagos' + q, ADMIN); return { st: r.status, em: r.json.em, ids: (r.json.resultados || []).map((x) => x.id).sort(), r: r.json }; };
+  const hook = (id, pay) => fetchReal(base + '/api/oferendas?webhook=asaas', { method: 'POST', headers: { 'Content-Type': 'application/json', 'asaas-access-token': 'token-a' }, body: JSON.stringify({ id, event: 'PAYMENT_RECEIVED', payment: { id: pay } }) });
+  try {
+    Object.assign(process.env, { ASAAS_COMPRAS_API_KEY: 'chave-a', ASAAS_COMPRAS_API_URL: BASE, ASAAS_COMPRAS_WEBHOOK_TOKEN: 'token-a' });
+    delete process.env.ASAAS_MENSALIDADE_API_KEY;
+    const g = { pagamento: 'https://www.asaas.com/c/abc', de: antes(60), link: 'https://chat.whatsapp.com/XYZ', mensagem: 'Oi {link}' };
+    assert.equal((await api('GET', '/api/oferendas?lista=grupopagos', USER)).status, 403);
+    assert.equal((await ler()).st, 400, 'sem busca salva');
+    await as({ op: 'grupo', ...g });
+
+    // Primeira: o período inteiro. A cópia não vai ao ASAAS.
+    let l = await ler('&copia=1');
+    assert.deepEqual([l.em, l.ids, desde], [null, [], []]);
+    l = await ler();
+    assert.deepEqual([l.st, l.ids, [...new Set(desde)]], [200, ['pay_g1', 'pay_g2'], [antes(60)]], JSON.stringify(l.r));
+    assert.ok(l.em && l.r.resultados[0].telefone && l.r.resultados[0].nome);
+    l = await ler('&copia=1');
+    assert.deepEqual([l.ids, desde], [['pay_g1', 'pay_g2'], []]);
+
+    // Depois: só os últimos dias. Novo entra, estorno recente sai, o antigo continua.
+    pagos = [pg('pay_g1', antes(50)), pg('pay_g4', hoje)];
+    l = await ler();
+    assert.deepEqual(l.ids, ['pay_g1', 'pay_g4']);
+    assert.ok(desde.every((d) => d >= antes(17)), desde.join());
+
+    // Cobrança antiga paga agora: fora do período relido, entra pelo aviso do webhook (sem aparelho inscrito). De outro link, não.
+    pagos.push(pg('pay_g5', antes(40)), pg('pay_g6', antes(40), '88'));
+    assert.deepEqual((await ler()).ids, ['pay_g1', 'pay_g4']);
+    assert.equal((await hook('evt_g5', 'pay_g5')).status, 200);
+    assert.equal((await hook('evt_g6', 'pay_g6')).status, 200);
+    assert.deepEqual((await ler()).ids, ['pay_g1', 'pay_g4', 'pay_g5']);
+
+    // ASAAS fora: erro, e a lista guardada fica. Mudar só a mensagem não apaga; Buscar tudo relê desde o começo.
+    cai = true;
+    assert.equal((await ler()).st, 502);
+    cai = false;
+    await as({ op: 'grupo', ...g, mensagem: 'Outra {link}' });
+    assert.equal((await ler('&copia=1')).ids.length, 3);
+    pagos = pagos.filter((x) => x.id !== 'pay_g1');
+    l = await ler('&tudo=1');
+    assert.deepEqual([l.ids, desde[0]], [['pay_g4', 'pay_g5'], antes(60)]);
+
+    // Mudar o período recomeça a lista.
+    await as({ op: 'grupo', ...g, de: antes(10) });
+    assert.equal((await ler('&copia=1')).em, null);
+    assert.deepEqual((await ler()).ids, ['pay_g4']);
+  } finally {
+    globalThis.fetch = fetchReal;
+    for (const k of nomes) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
+    sql('delete from grupo_pagos');
+    sql(`delete from sistema where chave in ('grupo_whats', 'grupo_copia')`);
+    sql(`delete from asaas_eventos where id like 'evt\\_g%'`);
+    sql(`delete from asaas_clientes_info where id like 'cus\\_pay\\_g%'`);
+  }
+});
+
 caso(125, 'v231: Financeiro — convite para o grupo: só o root, guarda a busca e marca quem recebeu', async () => {
   const as = (t, b) => api('POST', '/api/oferendas', t, { acao: 'asaas', ...b });
   const g = { valor: 'R$ 97', de: '2026-11-01', ate: '2026-12-31', descricao: '', link: 'https://chat.whatsapp.com/AbCdEf123', mensagem: 'Oi, {nome}! {link}' };

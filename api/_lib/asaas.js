@@ -13,6 +13,7 @@
 //        { acao: 'asaas', op: 'credito', chave: 'p:<pessoa>' | 'a:<aluno>', remover? }  — quem gera link com cartão de crédito e Pix
 //        { acao: 'asaas', op: 'contatos', desde? }  — Atualizar contatos: busca de novo no ASAAS os clientes guardados (ver contatosAsaas)
 //        { acao: 'asaas', op: 'grupo', pagamento, valor, de, ate, descricao, link, mensagem } · { op: 'convite', conta, id, enviado } → { em }  — Convite para o grupo (só o root)
+//   GET  ?lista=grupopagos[&copia=1][&tudo=1]    — Convite para o grupo: quem pagou (ver convitePagos; só o root)
 //        { acao: 'asaas', op: 'grupoPush', endpoint, remover? }  — este aparelho avisa (ou para de avisar) quem pagar pelo link do Convite
 // Quem está nessa lista gera, na conta A, a cobrança com a forma "cliente escolhe" (UNDEFINED): Pix ou cartão na fatura.
 //
@@ -485,8 +486,8 @@ async function acharLink(codigo, contas) {
   return link;
 }
 
-// Convite para o grupo: cobrança paga pelo link salvo avisa os aparelhos inscritos, uma vez por cobrança. Sem ninguém
-// inscrito, nem olha o link. O id do link no ASAAS é achado uma vez e fica guardado (até o root trocar o link).
+// Convite para o grupo: cobrança paga pelo link salvo entra na lista guardada (convitePagos) e avisa os aparelhos inscritos,
+// uma vez por cobrança. Sem lista guardada nem ninguém inscrito, nem olha o link. O id do link no ASAAS é achado uma vez e fica guardado (até o root trocar o link).
 export async function avisarConvite(pago) {
   try {
     let r = await db.rpc('grupo_pago', pago);
@@ -562,7 +563,9 @@ export async function cpfDaChave(chave) {
   } catch { return null; }
 }
 
-export async function buscaAsaas(eu, query) {
+// interno (convitePagos): { pendentes: [ids] } lê também essas cobranças do link e devolve tudo, sem o limite da tela, com
+// criada, lidos (os pendentes que o ASAAS respondeu) e parcial (faltou página ou conta).
+export async function buscaAsaas(eu, query, interno = null) {
   exigirVer(eu);
   const tipo = TIPOS_BUSCA.includes(query.tipo) ? query.tipo : 'nome';
   const texto = String(query.q || '').trim().slice(0, 300);
@@ -618,10 +621,20 @@ export async function buscaAsaas(eu, query) {
   const doAsaas = tipo === 'descricao' ? [] : contas;
   const codigo = link.match(/\/i\/([A-Za-z0-9]+)/)?.[1];
   // Cada conta lê o ASAAS ao mesmo tempo; o resultado entra em res depois, na ordem das contas.
+  const lidos = [];
   const doLink = async () => {
-    const { k, lista, cortado } = await cobrancasDoLink(codigoDoLink(link), contas, de, limitePaginas);
+    const [{ k, lista, cortado }, extras] = await Promise.all([
+      cobrancasDoLink(codigoDoLink(link), contas, de, limitePaginas),
+      Promise.all((interno?.pendentes || []).map((p) => chamarAsaas(PREFIXO[p.conta], 'GET', `/payments/${encodeURIComponent(p.id)}`, null, ESPERA_BUSCA_MS.cobrancas).catch(() => null))),
+    ]);
+    const tem = new Set(lista.map((pg) => pg.id));
+    for (const pg of extras) {
+      if (!pg?.id) continue;
+      lidos.push(pg.id);
+      if (!tem.has(pg.id) && !pg.deleted && PAGO.includes(pg.status)) lista.push(pg);
+    }
     const clientes = await clientesAsaas(k, lista.map((pg) => pg.customer), { ms: ESPERA_BUSCA_MS.dados });
-    return [{ k, pagamentos: lista, clientes, aviso: cortado ? `Conta ${NOME_CONTA[k]}: muitas cobranças; a lista pode estar incompleta. Use uma data inicial mais recente.` : '' }];
+    return [{ k, pagamentos: lista, clientes, parcial: cortado, aviso: cortado ? `Conta ${NOME_CONTA[k]}: muitas cobranças; a lista pode estar incompleta. Use uma data inicial mais recente.` : '' }];
   };
   const lidas = tipo === 'pagamento' ? await doLink() : await Promise.all(doAsaas.map(async (k) => {
     if (!varAsaas(PREFIXO[k], 'API_KEY')) return { k, falhou: true, aviso: `Conta ${NOME_CONTA[k]}: sem a chave na Vercel; só o que o app guarda.` };
@@ -629,7 +642,7 @@ export async function buscaAsaas(eu, query) {
       if (tipo === 'valor') {
         const { lista, cortado } = await cobrancasNoPeriodo(k, de, ate, valor, limitePaginas);
         const clientes = await clientesAsaas(k, lista.map((pg) => pg.customer), { ms: ESPERA_BUSCA_MS.dados });
-        return { k, pagamentos: lista, clientes, aviso: cortado ? `Conta ${NOME_CONTA[k]}: período com muitas cobranças; a lista pode estar incompleta. Diminua o período.` : '' };
+        return { k, pagamentos: lista, clientes, parcial: cortado, aviso: cortado ? `Conta ${NOME_CONTA[k]}: período com muitas cobranças; a lista pode estar incompleta. Diminua o período.` : '' };
       }
       let ids = local.clientes.filter((c) => c.conta === k).map((c) => c.id);
       const clientesDe = (r) => (r?.data || []).filter((c) => !c.deleted);
@@ -680,7 +693,7 @@ export async function buscaAsaas(eu, query) {
       const clientes = await clientesAsaas(k, pagamentos.map((pg) => pg.customer), { ms: ESPERA_BUSCA_MS.dados });
       return { k, pagamentos, clientes, aviso: ids.length > MAX_CLIENTES_BUSCA ? `Conta ${NOME_CONTA[k]}: muitos clientes com esse nome; mostrando os ${MAX_CLIENTES_BUSCA} primeiros. Digite mais do nome.` : '' };
     } catch (e) {
-      return { k, falhou: true, aviso: `Conta ${NOME_CONTA[k]}: ${e.message} Mostrando só o que o app guarda.` };
+      return { k, falhou: true, parcial: true, aviso: `Conta ${NOME_CONTA[k]}: ${e.message} Mostrando só o que o app guarda.` };
     }
   }));
   for (const { k, pagamentos = [], clientes, aviso, falhou } of lidas) {
@@ -700,14 +713,50 @@ export async function buscaAsaas(eu, query) {
         status: pg.status, valor: Number(pg.value) || 0, vencimento: pg.dueDate || null,
         descricao: String(pg.description || ant?.descricao || ''),
         link: /^https:\/\//.test(pg.invoiceUrl || '') ? pg.invoiceUrl : (ant?.link || ''),
+        ...(interno ? { criada: pg.dateCreated || null } : {}),
       }));
     }
   }
+  if (interno) return { resultados: [...res.values()], avisos, lidos, parcial: lidas.some((l) => l.parcial) };
   const resultados = [...res.values()]
     .sort((a, b) => String(b.vencimento || '').localeCompare(String(a.vencimento || '')) || a.nome.localeCompare(b.nome, 'pt-BR'))
     .slice(0, MAX_RESULTADOS);
   if (res.size > MAX_RESULTADOS) avisos.push(`Mostrando ${MAX_RESULTADOS} de ${res.size} cobranças (as de vencimento mais recente). Diminua o período.`);
   return { resultados, avisos };
+}
+
+// Convite para o grupo: quem pagou, pela busca salva. A lista fica guardada (grupo_pagos); depois da primeira leitura, o app
+// só lê no ASAAS os últimos dias e junta. A folga existe porque o ASAAS filtra pela criação (link) ou pelo vencimento
+// (valor), não pelo dia do pagamento. Quem paga pelo link mais tarde que isso entra pelo webhook (avisarConvite).
+//   GET /api/oferendas?lista=grupopagos            — a lista guardada com os últimos dias relidos
+//        &copia=1: só a guardada, sem ir ao ASAAS · &tudo=1: lê de novo desde a data inicial
+//     → { busca, em (última leitura completa ou null), resultados: [{ id, conta, nome, telefone, tom, valor, vencimento, descricao }], avisos }
+const FOLGA_CONVITE_DIAS = 15;
+const maisDias = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+export function inicioDaLeitura(de, ultima) {
+  const d = ultima ? maisDias(ultima, -FOLGA_CONVITE_DIAS) : de;
+  return d > de ? d : de;
+}
+export async function convitePagos(eu, query) {
+  if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root vê o convite do grupo.');
+  const c = await db.rpc('grupo_copia_ler');
+  const guardada = { busca: c.busca, em: c.em, resultados: c.lista, avisos: [] };
+  if (query.copia === '1') return guardada;
+  const g = c.grupo;
+  if (!g.link) throw new HttpError(400, 'Salve a busca do convite primeiro.');
+  const completa = query.tudo === '1' || !c.em;
+  const desde = completa ? g.de : inicioDaLeitura(g.de, c.emDia);
+  // Por valor sem a data final, até 30 dias à frente: quem pagou antes do vencimento também entra.
+  const ate = g.pagamento ? '' : g.ate || maisDias(hojeBR(), 30);
+  // Período por valor que já fechou há mais tempo que a folga: não há o que reler.
+  if (ate && desde > ate) return guardada;
+  const r = await buscaAsaas(eu, { tipo: g.pagamento ? 'pagamento' : 'valor', q: g.pagamento || g.valor, conta: 'ambas', de: desde, ate }, { pendentes: c.pendentes });
+  const lista = r.resultados.filter((x) => x.id && x.tom === 'pago').map((x) => ({
+    base: g.pagamento ? x.criada : x.vencimento,
+    dados: { id: x.id, conta: x.conta, nome: x.nome, telefone: x.telefone, tom: x.tom, valor: x.valor, vencimento: x.vencimento, descricao: x.descricao },
+  }));
+  const n = await db.rpc('grupo_copia_guardar', { busca: c.busca, desde, completa, parcial: r.parcial, inicio: c.agora, lidos: r.lidos, lista });
+  return { busca: n.busca, em: n.em, resultados: n.lista, avisos: r.avisos };
 }
 
 // Pessoas do cadastro para a busca por nome, separadas por grupo (corrente, curimba, cada turma e alunos sem turma).
