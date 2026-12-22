@@ -74,7 +74,10 @@
 .eb-card-capa{width:100%;height:auto;aspect-ratio:4/3;border-radius:10px;font-size:3rem;padding:6px;box-sizing:border-box}
 .eb-card-capa img{object-fit:contain;border-radius:6px}
 .gi-tag-ok{background:var(--ok);color:#fff}
-.eb-i-corpo{display:flex;flex-direction:column;gap:8px;min-width:0}
+.eb-item{display:flex;flex-direction:column}
+.eb-item .gi-card-nome{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.5em}
+.eb-i-corpo{display:flex;flex-direction:column;gap:8px;min-width:0;flex:1}
+.eb-i-acao{margin-top:auto;display:flex;flex-direction:column;gap:6px}
 .eb-i-desc{margin:0;font-size:.88rem;color:var(--ink);overflow-wrap:anywhere}
 .eb-i-curta{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .eb-i-mais{align-self:flex-start;background:none;border:0;padding:0;color:var(--accent);font:inherit;font-size:.85rem;cursor:pointer;text-decoration:underline}

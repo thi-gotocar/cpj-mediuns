@@ -215,7 +215,7 @@ function itemPdf(p) {
     <div class="gi-info"><b class="gi-card-nome">${esc(p.titulo)}</b>
       <span class="gi-card-preco">${moeda(p.valor)}</span>
       <span class="muted gi-disp">${paginas(p)}</span></div>
-    <div class="eb-i-corpo">${desc}${quando}${acao}</div></div>`;
+    <div class="eb-i-corpo">${desc}${quando}<div class="eb-i-acao">${acao}</div></div></div>`;
 }
 
 export function cardCompras({ soComprados = false } = {}) {
