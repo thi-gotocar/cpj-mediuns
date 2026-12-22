@@ -61,7 +61,7 @@ const classeVisual = (p) => (tipoDe(p) !== 'pdf' ? ' eb-simples' : temArte(p) ? 
 // segue até o download). janela: o PDF com a janela de compra aberta. confirmar: id do PDF
 // com o "download é uma vez só" à vista. mais: PDFs com a descrição inteira aberta. edit: o PDF em edição (root).
 const ui = { fechado: new Set(), comprando: null, janela: null, enviando: false, baixando: false, confirmar: null, mais: new Set(), ultimo: {},
-  admAberto: false, edit: null, capa: undefined, envio: null, excluir: null };
+  min: false, admAberto: false, edit: null, capa: undefined, envio: null, excluir: null };
 
 // ---------- conferência do pagamento (com o Pix à vista, por até 10 min; ritmo em conferirPagamentoAos) ----------
 let conferindo = null;
@@ -203,13 +203,18 @@ function itemPdf(p) {
   const aberto = ui.mais.has(p.id);
   const desc = texto || topicos.length ? `${longo && aberto ? `<div class="eb-i-texto">${descricaoHtml(p)}</div>` : `<p class="eb-i-desc${longo ? ' eb-i-curta' : ''}">${esc(semMarcas(texto))}</p>`}
       ${longo ? `<button class="eb-i-mais" type="button" data-act="ebmais" data-id="${p.id}" aria-expanded="${aberto}">${aberto ? 'Ver menos' : 'Ver mais'}</button>` : ''}` : '';
-  const selo = c?.status === 'paga' ? '<span class="badge new">Comprado</span>' : c?.status === 'aguardando' ? '<span class="badge eb-esp">Aguardando pagamento</span>' : '';
+  const tag = c?.status === 'paga' ? '<span class="gi-tag gi-tag-ok">Comprado</span>'
+    : c?.status === 'aguardando' ? '<span class="gi-tag gi-tag-ult">Aguardando</span>'
+    : '<span class="gi-tag gi-tag-doa">PDF</span>';
   const acao = c?.status === 'paga' ? botaoBaixar(p)
     : c?.status === 'aguardando' ? `<button class="eb-cta" type="button" data-act="ebabrir" data-id="${p.id}">${pendente(c) ? 'Continuar o pagamento' : 'Gerar o link de pagamento'}</button>`
-    : `<button class="eb-cta" type="button" data-act="ebabrir" data-id="${p.id}">Comprar · ${moeda(p.valor)}</button>`;
+    : `<button class="eb-cta" type="button" data-act="ebabrir" data-id="${p.id}">Comprar</button>`;
   const quando = c?.status === 'paga' ? `<p class="eb-i-q">Pago em ${esc(dataHora(c.pagoEm))} · em nome de ${esc(c.nome)}</p>` : '';
-  return `<div class="eb-item" id="eb-p-${p.id}">${capa(p)}
-    <div class="eb-i-info"><b class="eb-i-tit">${esc(p.titulo)}</b>${selo}<span class="eb-i-meta">${paginas(p)} · ${moeda(p.valor)}</span></div>
+  return `<div class="gi-card eb-item" id="eb-p-${p.id}">
+    <div class="gi-card-midia">${capa(p, 'eb-capa eb-card-capa')}${tag}</div>
+    <div class="gi-info"><b class="gi-card-nome">${esc(p.titulo)}</b>
+      <span class="gi-card-preco">${moeda(p.valor)}</span>
+      <span class="muted gi-disp">${paginas(p)}</span></div>
     <div class="eb-i-corpo">${desc}${quando}${acao}</div></div>`;
 }
 
@@ -221,9 +226,15 @@ export function cardCompras({ soComprados = false } = {}) {
   const lista = (E.produtos || []).filter((p) => tipoDe(p) === 'pdf' && (!soComprados || p.compra));
   if (!lista.length) return janela(E);
   if (lista.some((p) => p.compra?.status === 'aguardando' && pendente(p.compra))) conferir(true);
-  return `<div class="card eb-card" data-tela="ebook" id="eb-pdfs">
-    <div class="grp-h"><h2><span aria-hidden="true">📚</span> PDFs</h2><span class="count">${lista.length}</span></div>
-    <div class="eb-lista">${lista.map(itemPdf).join('')}</div></div>${janela(E)}`;
+  const n = lista.length;
+  const cab = `<button class="grp-h dobra" data-act="ebmin" aria-expanded="${!ui.min}"><h2><span aria-hidden="true">📚</span> PDFs</h2>
+    <span class="count">${n} ${n === 1 ? 'item' : 'itens'} <span class="seta" aria-hidden="true">${ui.min ? '▸' : '▾'}</span></span></button>`;
+  if (ui.min) return `<div class="card eb-card" data-tela="ebook" id="eb-pdfs">${cab}</div>${janela(E)}`;
+  const nav = n > 1 ? `<div class="gi-car-nav"><button type="button" class="btn small" data-act="ebcar" data-d="-1" aria-label="PDF anterior">‹</button>
+    <span class="muted" data-car-n="eb-pdfs">1 de ${n}</span>
+    <button type="button" class="btn small" data-act="ebcar" data-d="1" aria-label="Próximo PDF">›</button></div>` : '';
+  return `<div class="card eb-card" data-tela="ebook" id="eb-pdfs">${cab}
+    <div class="gi-car${n === 1 ? ' gi-car-1' : ''}" data-car="eb-pdfs">${lista.map(itemPdf).join('')}</div>${nav}</div>${janela(E)}`;
 }
 
 // ---------- cadastro (root, na aba Compras) ----------
@@ -371,6 +382,14 @@ export const cliques = {
     }
   },
   ebdenovo: (el) => { const b = ui.ultimo[el.dataset.id]; if (b) baixar(b, arquivoPdf(produto(el.dataset.id)?.titulo, config().casa.nome)); },
+  ebmin: () => { ui.min = !ui.min; avisar(); },
+  ebcar: (el) => {
+    const car = document.querySelector('.gi-car[data-car="eb-pdfs"]');
+    const c = car?.children;
+    if (!c?.length) return;
+    const passo = c.length > 1 ? c[1].offsetLeft - c[0].offsetLeft : car.clientWidth;
+    car.scrollBy({ left: Number(el.dataset.d) * passo, behavior: 'smooth' });
+  },
   // root
   ebadm: () => { ui.admAberto = !ui.admAberto; avisar(); },
   ebnovo: () => { ui.edit = { id: null, tipo: 'pdf', visivel: false, popup: false }; ui.capa = undefined; ui.excluir = null; avisar(); },
