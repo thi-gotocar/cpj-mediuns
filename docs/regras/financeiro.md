@@ -39,6 +39,7 @@ Parte de [regras.md](../regras.md) (índice).
 - **Quem recebe**: a pessoa ou o aluno ligado à cobrança (cliente criado pelo app ou CPF do Perfil), no **celular do cadastro**; sem ligação ou sem celular no cadastro, o celular do cliente no ASAAS. Sem nenhum celular válido, o aviso fica como **Não enviada**.
 - Cada aviso sai **uma vez só** por cobrança (o ASAAS reenviar o evento não repete; "recebida" e "confirmada" viram o mesmo aviso). O lembrete sai uma vez por vencimento.
 - **Quem responde SAIR** (ou PARAR, STOP, CANCELAR) não recebe mais nada da casa. Depende do webhook da Meta ligado.
+- **Últimas mensagens**: um quadradinho por situação, com a quantidade dos últimos 30 dias; tocar abre a lista daquela situação (as 50 mais recentes). Vale também na sub-aba WhatsApp do Oráculo.
 - Falha na Meta fica como **Falhou** com o motivo; o bloco tem **Tentar de novo as que falharam** (até 3 vezes, só nas primeiras 48 h; com o agendamento diário ligado, ele também tenta sozinho). Antes, avisa que as mensagens vão de verdade para todas as pessoas com falha. **Limpar as que falharam** (só no Admin root) tira do painel e da fila de reenvio todas as que falharam, inclusive as do Oráculo; não volta atrás, e o mesmo aviso não sai de novo se o ASAAS repetir o evento. O **Enviar teste** manda o modelo de um aviso, com dados de exemplo, para um celular só, mesmo com o WhatsApp desligado (o `hello_world` só sai pelo número de teste da Meta).
 
 ## Painel da Transparência (aba própria)

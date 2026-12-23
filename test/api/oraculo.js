@@ -283,6 +283,13 @@ caso(130, 'v242: Oráculo — aviso da consulta marcada e lembrete pelo WhatsApp
     assert.equal(comPix[1].parameters[0].action.order_details.total_amount.value, 500);
     assert.deepEqual(semPix.map((x) => x.type), ['body']);
 
+    // Painel: a lista traz as mais recentes de cada situação, mesmo com muitas de outra.
+    sql(`insert into notificacoes (ref, origem, evento, modelo, idioma, status, criado_em) values ('asaas:antiga', 'asaas', 'paga', 'm', 'pt_BR', 'lida', now() - interval '5 days')`);
+    sql(`insert into notificacoes (ref, origem, evento, modelo, idioma, status) select 'asaas:ig' || g, 'asaas', 'paga', 'm', 'pt_BR', 'ignorada' from generate_series(1, 60) g`);
+    const cheio = (await api('GET', '/api/usuarios?lista=whatsapp', ADMIN)).json.painel;
+    const da = (s) => cheio.ultimas.filter((n) => n.status === s).length;
+    assert.deepEqual([da('ignorada'), cheio.contagem.ignorada, da('lida'), cheio.contagem.lida], [50, 60, 1, 1]);
+
     // Limpar as que falharam: somem do painel e da fila de reenvio, mas a linha fica (o aviso repetido não sai de novo).
     sql(`insert into notificacoes (ref, origem, evento, modelo, idioma, telefone, status) values ('asaas:falha', 'asaas', 'vencida', 'm', 'pt_BR', '5511955554444', 'falhou')`);
     const antesLimpar = (await api('GET', '/api/usuarios?lista=whatsapp', ADMIN)).json.painel;

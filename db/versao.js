@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 248;  // v248: WhatsApp — limpar as mensagens que falharam
+export const VERSAO = 249;  // v249: WhatsApp — últimas mensagens separadas por situação

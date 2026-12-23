@@ -116,16 +116,25 @@ export function cardWhatsapp() {
 }
 
 export const resumoWa = (p) => (p?.contagem?.falhou ? `${p.contagem.falhou} com falha` : '30 dias');
+// Um quadradinho por situação, com a quantidade; tocar abre embaixo a lista só daquela, tocar de novo fecha.
 // limpar: com o botão Limpar as que falharam (só no Admin root; na sub-aba do Oráculo não).
+let situacaoAberta = '';
 export function painelWhatsapp(p, limpar = false) {
   if (!p) return '';
-  const cont = Object.entries(p.contagem || {}).map(([s, n]) => `${STATUS_WA[s] || s}: ${n}`).join(' · ');
-  let h = `<p class="muted" style="margin:0;font-size:.85rem">30 dias — ${cont || 'nenhuma'}${p.bloqueados ? ` · ${p.bloqueados} pediram para sair` : ''}</p>
-    <div class="row">${(p.contagem?.falhou ? '<button class="btn small" data-act="wareenviar">Tentar de novo as que falharam</button>' : '')}${p.contagem?.falhou && limpar ? '<button class="btn small" data-act="walimpar">Limpar as que falharam</button>' : ''}<button class="btn small" data-act="waatualizar" aria-label="Atualizar a lista">↻</button></div>`;
-  if (!p.ultimas?.length) return h;
-  return h + `<div class="wa-lista">${p.ultimas.map((n) => `<div class="wa-msg${n.status === 'falhou' ? ' erro' : ''}">
+  const qtd = (s) => p.contagem?.[s] || 0;
+  const quadro = (s) => `<button type="button" class="wa-qd ${s}" data-act="wasituacao" data-s="${s}" aria-expanded="${s === situacaoAberta && qtd(s) > 0}" ${qtd(s) ? '' : 'disabled'}><b>${qtd(s)}</b><span>${STATUS_WA[s]}</span></button>`;
+  return `<p class="muted" style="margin:0;font-size:.85rem">Últimos 30 dias. Toque numa situação para ver as mensagens.${p.bloqueados ? ` ${p.bloqueados} ${p.bloqueados === 1 ? 'pediu' : 'pediram'} para sair.` : ''}</p>
+    <div class="wa-qds">${Object.keys(STATUS_WA).map(quadro).join('')}</div>
+    ${qtd(situacaoAberta) ? listaWa(p, situacaoAberta) : ''}
+    <div class="row">${qtd('falhou') ? '<button class="btn small" data-act="wareenviar">Tentar de novo as que falharam</button>' : ''}${qtd('falhou') && limpar ? '<button class="btn small" data-act="walimpar">Limpar as que falharam</button>' : ''}<button class="btn small" data-act="waatualizar" aria-label="Atualizar a lista">↻</button></div>`;
+}
+
+function listaWa(p, situacao) {
+  const lista = (p.ultimas || []).filter((n) => n.status === situacao);
+  return `<div class="wa-lista"><b>${STATUS_WA[situacao]}</b>${lista.map((n) => `<div class="wa-msg${situacao === 'falhou' ? ' erro' : ''}">
       <span><b>${esc(n.nome || n.telefone || '—')}</b> <span class="muted">· ${esc(ORIGEM_WA[n.evento] || n.evento)} · ${quandoWa(n.criadoEm)}</span></span>
-      <span class="wa-st">${STATUS_WA[n.status] || esc(n.status)}${n.erro ? ` <span class="muted">— ${esc(n.erro)}</span>` : ''}</span></div>`).join('')}</div>`;
+      ${n.erro ? `<span class="wa-st">${esc(n.erro)}</span>` : ''}</div>`).join('')}
+    ${p.contagem[situacao] > lista.length ? `<small class="muted">Mostrando as ${lista.length} mais recentes.</small>` : ''}</div>`;
 }
 
 export async function salvarWhatsapp(form) {
@@ -184,6 +193,7 @@ export function cardVisitas() {
 
 export const cliquesWhatsapp = {
   wacaixa(el) { mexidas.set(el.dataset.k, !el.parentElement.open); },   // o navegador abre e fecha logo depois do clique
+  wasituacao(el) { situacaoAberta = situacaoAberta === el.dataset.s ? '' : el.dataset.s; avisar(); },
   visatualizar() { estado.visitas = null; avisar(); },
   wacopiar(el) {
     const fb = () => toast('Não consegui copiar. Selecione e copie.');

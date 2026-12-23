@@ -602,20 +602,6 @@ export default [
                and (p ->> 'origem' is null or origem = p ->> 'origem')
                and telefone <> '' and criado_em > now() - interval '48 hours' order by criado_em limit coalesce((p ->> 'limite')::int, 30)) n
    $$`],
-  // Bloco do Admin root (todas) e sub-aba WhatsApp do Oráculo (origem): as últimas 50 e quantas de cada situação em 30 dias.
-  [1030, `create or replace function notificacoes_painel(p jsonb)
-   returns jsonb language sql stable as $$
-     select jsonb_build_object(
-       'ultimas', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'evento', n.evento, 'origem', n.origem, 'nome', n.nome,
-                    'telefone', n.telefone, 'modelo', n.modelo, 'status', n.status, 'erro', n.erro, 'tentativas', n.tentativas,
-                    'criadoEm', n.criado_em, 'atualizadoEm', n.atualizado_em) order by n.criado_em desc)
-                  from (select * from notificacoes where casa = p ->> 'casa' and limpa_em is null and (p ->> 'origem' is null or origem = p ->> 'origem')
-                         order by criado_em desc limit 50) n), '[]'::jsonb),
-       'contagem', coalesce((select jsonb_object_agg(s.status, s.n) from (select status, count(*) as n from notificacoes
-                    where casa = p ->> 'casa' and (p ->> 'origem' is null or origem = p ->> 'origem')
-                      and limpa_em is null and criado_em > now() - interval '30 days' group by status) s), '{}'::jsonb),
-       'bloqueados', (select count(*) from notificacoes_bloqueio where casa = p ->> 'casa'))
-   $$`],
   // As que falharam até agora somem do painel e da fila de tentar de novo.
   [1031, `create or replace function notificacoes_limpar_falhas(p jsonb)
    returns jsonb language plpgsql as $$
@@ -625,5 +611,21 @@ export default [
      get diagnostics v_n = row_count;
      return jsonb_build_object('limpas', v_n);
    end;
+   $$`],
+  // ================================================== v249: últimas mensagens separadas por situação
+  // Bloco do Admin root (todas) e sub-aba WhatsApp do Oráculo (origem): em 30 dias, quantas de cada situação e as últimas 50 de cada.
+  [1032, `create or replace function notificacoes_painel(p jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'ultimas', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'evento', n.evento, 'origem', n.origem, 'nome', n.nome,
+                    'telefone', n.telefone, 'modelo', n.modelo, 'status', n.status, 'erro', n.erro, 'tentativas', n.tentativas,
+                    'criadoEm', n.criado_em, 'atualizadoEm', n.atualizado_em) order by n.criado_em desc)
+                  from (select *, row_number() over (partition by status order by criado_em desc) as ordem from notificacoes
+                         where casa = p ->> 'casa' and limpa_em is null and (p ->> 'origem' is null or origem = p ->> 'origem')
+                           and criado_em > now() - interval '30 days') n where n.ordem <= 50), '[]'::jsonb),
+       'contagem', coalesce((select jsonb_object_agg(s.status, s.n) from (select status, count(*) as n from notificacoes
+                    where casa = p ->> 'casa' and (p ->> 'origem' is null or origem = p ->> 'origem')
+                      and limpa_em is null and criado_em > now() - interval '30 days' group by status) s), '{}'::jsonb),
+       'bloqueados', (select count(*) from notificacoes_bloqueio where casa = p ->> 'casa'))
    $$`],
 ];

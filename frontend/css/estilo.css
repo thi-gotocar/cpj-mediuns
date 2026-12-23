@@ -577,8 +577,18 @@ button.eu-avatar{cursor:zoom-in}
 .wa-ev-l .grow{flex:1 1 160px;min-width:0}
 .wa-copia{display:flex;gap:8px;align-items:center}
 .wa-copia code{flex:1;min-width:0;word-break:break-all;font-size:.78rem;padding:6px 8px;border:1px solid var(--line);border-radius:8px}
+.wa-qds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.wa-qd{display:grid;gap:2px;justify-items:center;align-content:center;min-height:64px;padding:8px 4px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;cursor:pointer}
+.wa-qd b{font-size:1.35rem;line-height:1.1}
+.wa-qd span{font-size:.78rem;color:var(--muted)}
+.wa-qd:is(.enviada,.entregue,.lida) b{color:var(--ok)}
+.wa-qd.falhou b{color:var(--warn)}
+.wa-qd[aria-expanded="true"]{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+.wa-qd:disabled{opacity:.5;cursor:default}
+.wa-qd:disabled b{color:var(--muted)}
 .wa-lista{display:grid;gap:6px}
 .wa-msg{display:grid;gap:2px;font-size:.85rem;padding:6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.wa-msg.erro{padding:6px 10px}
 .wa-msg.erro .wa-st{color:var(--warn)}
 .us .sn-form{grid-column:1/-1}
 .nova-versao{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:15;max-width:440px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.35);font-weight:700}
