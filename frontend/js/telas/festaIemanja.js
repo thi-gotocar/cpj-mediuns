@@ -3,7 +3,7 @@
 // também o interruptor e o Período e descrições). Lê estado.festa (GET ?lista=festaIemanja). Os cliques entram pelo iemanja.js;
 // o formulário (data-form="festacfg"), pelo oferendas.js.
 
-import { estado, carregarFesta, salvarFesta, avisar } from '../estado.js';
+import { estado, pode, carregarFesta, salvarFesta, avisar } from '../estado.js';
 import { api } from '../api.js';
 import { esc, toast } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
@@ -227,10 +227,12 @@ export function cardFesta() {
   if (F === null) { carregarFesta(); estado.festa = undefined; }
   // Veio guardada e vencida (pela aba Geral): mostra e busca a nova.
   else if (F?.velha) { estado.festa = { ...F, velha: false, atualizando: true }; carregarFesta(); }
+  // Quem não é admin só vê o bloco depois da resposta: desligada, ele não aparece.
+  if (!F && !pode('asaas:ver')) return '';
   if (!F) return `<div class="card"><div class="grp-h">${titulo}</div><p class="muted" style="margin:0">Consultando…</p></div>`;
   if (F.erro) return `<div class="card"><div class="grp-h">${titulo}</div><p class="erro">${esc(F.erro)}</p><button class="btn" data-act="festaatualizar">Tentar de novo</button></div>`;
-  // Desligada: quem não é admin vê só o botão de pagar (se houver); o admin vê o aviso (e, se edita, o interruptor).
-  if (F.desligado && !F.admin) return !pagarFesta(F) ? '' : `<div class="card"><div class="grp-h">${titulo}</div>${pagarFesta(F)}</div>`;
+  // Desligada: o bloco é só do admin, com o aviso (e, se edita, o interruptor). Nas visões Corrente/Alunos do root, some também.
+  if (F.desligado && (!F.admin || (estado.me?.papel === 'root' && estado.visaoRoot !== 'root'))) return '';
   const { aberto } = ui;
   const root = !!F.root;
   const dobra = (resumo) => `<button class="grp-h dobra" data-act="festadobrar" aria-expanded="${aberto}">${titulo}
@@ -240,7 +242,7 @@ export function cardFesta() {
   if (F.desligado) {
     const cab = dobra('desligado');
     if (!aberto) return fechado(cab);
-    return `<div class="card">${cab}${pagarFesta(F)}<p class="muted" style="margin:0">Consultas ao ASAAS desligadas: ninguém vê a lista até ligar de novo.</p>${swGeral(F)}${configFesta(F)}</div>`;
+    return `<div class="card">${cab}${pagarFesta(F)}<p class="muted" style="margin:0">Consultas ao ASAAS desligadas: só os admins veem este bloco até ligar de novo.</p>${swGeral(F)}${configFesta(F)}</div>`;
   }
   const todas = [...F.pessoas, ...(F.fora || [])];
   const n = (k) => todas.filter((p) => p.situacao === k).length;
