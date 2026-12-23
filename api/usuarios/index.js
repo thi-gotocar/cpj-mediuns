@@ -10,7 +10,7 @@
 //                      { acao: 'pin', pessoaId, senha | limpar: true }  troca ou limpa a senha (PIN) de uma pessoa → senhas
 //                      { acao: 'pinAluno', alunoId, senha }    troca a senha de um aluno
 //                      { acao: 'config', config }              Configurações da casa (shared/config.js) → config completa
-//                      { acao: 'whatsapp', op: 'salvar' | 'teste' | 'reenviar', ... }  WhatsApp (Meta) → como o GET
+//                      { acao: 'whatsapp', op: 'salvar' | 'teste' | 'reenviar' | 'limparFalhas', ... }  WhatsApp (Meta) → como o GET
 //                      { acao: 'casa', casa } · { acao: 'casaLogo', logo: base64 PNG }  Identidade da casa → config completa
 //                      { acao: 'modulosAbrir', senha }         confere a senha dos módulos (variável SENHA_ROOT) → { ok }
 //                      { acao: 'ensaioBanco', senha }          roda a migração e desfaz (db.ensaiarMigracao) → { ok, indice?, detalhe?, … }

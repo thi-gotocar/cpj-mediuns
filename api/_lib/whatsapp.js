@@ -11,7 +11,7 @@
 // Rotas (sem função nova):
 //   GET  /api/usuarios?lista=whatsapp                      — bloco do Admin root (root)
 //        &origem=oraculo: só as mensagens do Oráculo (sub-aba Oráculo → WhatsApp)
-//   POST /api/usuarios { acao: 'whatsapp', op: 'ativar' | 'salvar' | 'oraculo' | 'oraculoTeste' | 'avisoTeste' | 'teste' | 'reenviar', origem?, ... }
+//   POST /api/usuarios { acao: 'whatsapp', op: 'ativar' | 'salvar' | 'oraculo' | 'oraculoTeste' | 'avisoTeste' | 'teste' | 'reenviar' | 'limparFalhas', origem?, ... }
 // Desligado (o padrão), não há pedido nenhum: o webhook do ASAAS sabe disso na mesma ida ao banco que já fazia
 // (asaas_evento_webhook) e o cron dos lembretes não está no vercel.json.
 //   GET  /api/oferendas?webhook=meta[&casa=]               — verificação do webhook pela Meta (hub.verify_token)
@@ -307,6 +307,7 @@ export async function respostaWhatsapp(casa, pedida = null) {
 //   op 'avisoTeste' { telefone, aviso }           manda o modelo salvo desse aviso de cobrança, com dados de exemplo
 //   op 'teste'    { telefone, modelo?, idioma? }  manda um modelo sem variáveis (padrão hello_world / en_US, que toda conta nova tem)
 //   op 'reenviar'                                  tenta de novo as que falharam
+//   op 'limparFalhas'                              tira as que falharam do painel e da fila de tentar de novo
 export async function acaoWhatsapp(casa, b) {
   if (b.op === 'salvar') {
     guardadas.delete(casa);   // o que está no banco agora: a sub-aba do Oráculo também grava aqui
@@ -396,6 +397,10 @@ export async function acaoWhatsapp(casa, b) {
   if (b.op === 'reenviar') {
     const n = await reenviarFalhas(casa, undefined, b.origem === 'oraculo' ? 'oraculo' : null);
     return { reenviadas: n, ...(await respostaWhatsapp(casa, b.origem)) };
+  }
+  if (b.op === 'limparFalhas') {
+    const { limpas } = await db.rpc('notificacoes_limpar_falhas', { casa });
+    return { limpas, ...(await respostaWhatsapp(casa)) };
   }
   throw new HttpError(400, 'Ação inválida.');
 }

@@ -591,28 +591,39 @@ export default [
      return jsonb_build_object('ok', true);
    end;
    $$`],
-  // ================================================== v242: avisos do Oráculo pelo WhatsApp
+  // ================================================== v248: limpar as mensagens que falharam
+  // A linha continua no banco: a ref dela impede que o mesmo aviso saia se o ASAAS repetir o evento.
+  [1028, `alter table notificacoes add column if not exists limpa_em timestamptz`],
+  // Falhas para tentar de novo: até 3 tentativas, só das últimas 48 h (aviso velho não serve mais). origem: só as dela. ref: a cobrança do botão Pix.
+  [1029, `create or replace function notificacoes_reenviar(p jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'ref', n.ref, 'telefone', n.telefone, 'modelo', n.modelo, 'idioma', n.idioma, 'params', n.params)), '[]'::jsonb)
+       from (select * from notificacoes where casa = p ->> 'casa' and status = 'falhou' and tentativas < 3 and limpa_em is null
+               and (p ->> 'origem' is null or origem = p ->> 'origem')
+               and telefone <> '' and criado_em > now() - interval '48 hours' order by criado_em limit coalesce((p ->> 'limite')::int, 30)) n
+   $$`],
   // Bloco do Admin root (todas) e sub-aba WhatsApp do Oráculo (origem): as últimas 50 e quantas de cada situação em 30 dias.
-  [991, `create or replace function notificacoes_painel(p jsonb)
+  [1030, `create or replace function notificacoes_painel(p jsonb)
    returns jsonb language sql stable as $$
      select jsonb_build_object(
        'ultimas', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'evento', n.evento, 'origem', n.origem, 'nome', n.nome,
                     'telefone', n.telefone, 'modelo', n.modelo, 'status', n.status, 'erro', n.erro, 'tentativas', n.tentativas,
                     'criadoEm', n.criado_em, 'atualizadoEm', n.atualizado_em) order by n.criado_em desc)
-                  from (select * from notificacoes where casa = p ->> 'casa' and (p ->> 'origem' is null or origem = p ->> 'origem')
+                  from (select * from notificacoes where casa = p ->> 'casa' and limpa_em is null and (p ->> 'origem' is null or origem = p ->> 'origem')
                          order by criado_em desc limit 50) n), '[]'::jsonb),
        'contagem', coalesce((select jsonb_object_agg(s.status, s.n) from (select status, count(*) as n from notificacoes
                     where casa = p ->> 'casa' and (p ->> 'origem' is null or origem = p ->> 'origem')
-                      and criado_em > now() - interval '30 days' group by status) s), '{}'::jsonb),
+                      and limpa_em is null and criado_em > now() - interval '30 days' group by status) s), '{}'::jsonb),
        'bloqueados', (select count(*) from notificacoes_bloqueio where casa = p ->> 'casa'))
    $$`],
-  // ================================================== v245: botão Pix nos avisos de cobrança
-  // Falhas para tentar de novo: até 3 tentativas, só das últimas 48 h (aviso velho não serve mais). origem: só as dela. ref: a cobrança do botão Pix.
-  [1013, `create or replace function notificacoes_reenviar(p jsonb)
-   returns jsonb language sql stable as $$
-     select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'ref', n.ref, 'telefone', n.telefone, 'modelo', n.modelo, 'idioma', n.idioma, 'params', n.params)), '[]'::jsonb)
-       from (select * from notificacoes where casa = p ->> 'casa' and status = 'falhou' and tentativas < 3
-               and (p ->> 'origem' is null or origem = p ->> 'origem')
-               and telefone <> '' and criado_em > now() - interval '48 hours' order by criado_em limit coalesce((p ->> 'limite')::int, 30)) n
+  // As que falharam até agora somem do painel e da fila de tentar de novo.
+  [1031, `create or replace function notificacoes_limpar_falhas(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_n int;
+   begin
+     update notificacoes set limpa_em = now() where casa = p ->> 'casa' and status = 'falhou' and limpa_em is null;
+     get diagnostics v_n = row_count;
+     return jsonb_build_object('limpas', v_n);
+   end;
    $$`],
 ];

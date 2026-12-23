@@ -282,6 +282,18 @@ caso(130, 'v242: Oráculo — aviso da consulta marcada e lembrete pelo WhatsApp
     assert.deepEqual(comPix.map((x) => x.sub_type || x.type), ['body', 'order_details']);
     assert.equal(comPix[1].parameters[0].action.order_details.total_amount.value, 500);
     assert.deepEqual(semPix.map((x) => x.type), ['body']);
+
+    // Limpar as que falharam: somem do painel e da fila de reenvio, mas a linha fica (o aviso repetido não sai de novo).
+    sql(`insert into notificacoes (ref, origem, evento, modelo, idioma, telefone, status) values ('asaas:falha', 'asaas', 'vencida', 'm', 'pt_BR', '5511955554444', 'falhou')`);
+    const antesLimpar = (await api('GET', '/api/usuarios?lista=whatsapp', ADMIN)).json.painel;
+    assert.equal(antesLimpar.contagem.falhou, 1);
+    assert.equal((await wa(USER, { op: 'limparFalhas' })).status, 403);
+    r = await wa(ADMIN, { op: 'limparFalhas' });
+    assert.deepEqual([r.json.limpas, r.json.painel.contagem.falhou, r.json.painel.ultimas.length], [1, undefined, antesLimpar.ultimas.length - 1], JSON.stringify(r.json));
+    const enviadasAntes = enviadas.length;
+    assert.equal((await wa(ADMIN, { op: 'reenviar' })).json.reenviadas, 0);
+    assert.equal(enviadas.length, enviadasAntes);
+    assert.equal(sql(`select count(*) from notificacoes where ref = 'asaas:falha'`), '1');
   } finally {
     globalThis.fetch = fetchReal;
     await wa(ADMIN, { op: 'ativar', ativo: false });

@@ -111,16 +111,17 @@ export function cardWhatsapp() {
     <div class="row"><input id="wa-tel" type="tel" inputmode="tel" placeholder="Celular com DDD" class="grow" aria-label="Celular para o teste"><button class="btn" data-act="wateste">Enviar teste</button></div>
     <small class="muted">Manda o modelo salvo do aviso, com dados de exemplo, só para esse celular. Funciona mesmo com o WhatsApp desligado.</small>
 `, true)}
-    ${caixaWa('msgs', '📨', 'Últimas mensagens', resumoWa(w.painel), w.painel?.contagem?.falhou ? false : null, painelWhatsapp(w.painel))}`;
+    ${caixaWa('msgs', '📨', 'Últimas mensagens', resumoWa(w.painel), w.painel?.contagem?.falhou ? false : null, painelWhatsapp(w.painel, true))}`;
   return h + '</div>';
 }
 
 export const resumoWa = (p) => (p?.contagem?.falhou ? `${p.contagem.falhou} com falha` : '30 dias');
-export function painelWhatsapp(p) {
+// limpar: com o botão Limpar as que falharam (só no Admin root; na sub-aba do Oráculo não).
+export function painelWhatsapp(p, limpar = false) {
   if (!p) return '';
   const cont = Object.entries(p.contagem || {}).map(([s, n]) => `${STATUS_WA[s] || s}: ${n}`).join(' · ');
   let h = `<p class="muted" style="margin:0;font-size:.85rem">30 dias — ${cont || 'nenhuma'}${p.bloqueados ? ` · ${p.bloqueados} pediram para sair` : ''}</p>
-    <div class="row">${(p.contagem?.falhou ? '<button class="btn small" data-act="wareenviar">Tentar de novo as que falharam</button>' : '')}<button class="btn small" data-act="waatualizar" aria-label="Atualizar a lista">↻</button></div>`;
+    <div class="row">${(p.contagem?.falhou ? '<button class="btn small" data-act="wareenviar">Tentar de novo as que falharam</button>' : '')}${p.contagem?.falhou && limpar ? '<button class="btn small" data-act="walimpar">Limpar as que falharam</button>' : ''}<button class="btn small" data-act="waatualizar" aria-label="Atualizar a lista">↻</button></div>`;
   if (!p.ultimas?.length) return h;
   return h + `<div class="wa-lista">${p.ultimas.map((n) => `<div class="wa-msg${n.status === 'falhou' ? ' erro' : ''}">
       <span><b>${esc(n.nome || n.telefone || '—')}</b> <span class="muted">· ${esc(ORIGEM_WA[n.evento] || n.evento)} · ${quandoWa(n.criadoEm)}</span></span>
@@ -199,6 +200,11 @@ export const cliquesWhatsapp = {
     if (!confirm('Tentar de novo manda mensagem de verdade para todas as pessoas com falha nas últimas 48 horas (até 3 tentativas), não só para você. Continuar?')) return;
     const r = await acaoWhatsapp('reenviar');
     if (r) toast(r.reenviadas ? `${r.reenviadas} reenviada(s).` : 'Nenhuma saiu desta vez. Veja o erro de cada uma.');
+  },
+  async walimpar() {
+    if (!confirm('Limpar todas as mensagens que falharam? Elas saem da lista e não podem mais ser reenviadas.')) return;
+    const r = await acaoWhatsapp('limparFalhas');
+    if (r) toast(r.limpas === 1 ? '1 mensagem limpa.' : `${r.limpas} mensagens limpas.`);
   },
   waatualizar() { estado.whatsapp = undefined; avisar(); },
 };
