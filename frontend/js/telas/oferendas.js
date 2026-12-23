@@ -72,14 +72,14 @@ function cardPorPessoa() {
 // Tocar no nome abre a oferenda lá embaixo.
 function cardMeusCompromissos() {
   const eu = veLista() ? estado.oferendas.eu || {} : {};
-  const iem = veIemanja() ? iemanja.compromisso() : null;
-  if (!eu.chave && !iem) return '';
+  const iem = veIemanja() ? iemanja.compromissos() : [];
+  if (!eu.chave && !iem.length) return '';
   const grupos = eu.chave ? compromissosDe(estado.oferendas.oferendas, eu.chave, hoje()) : [];
   const blocos = [...grupos.map(({ of, itens, linha }) => ({ data: of.data, html: `<div class="of-meus-g">
       <span class="of-meus-data"><span class="eyebrow">${dataBR(of.data)}</span><span class="ent">${esc(Dia(of.data))}</span></span>
       <button class="btn link of-meus-tit" data-act="vercomp" data-id="${of.id}">${esc(of.titulo)} ›</button>
       ${linha ? `<div class="of-meus-med"><span><span class="muted">Pagamento:</span> ${etqMed(linha.pagamento)}</span><span><span class="muted">Entrega:</span> ${etqMed(linha.entrega)}</span></div>` : ''}
-      ${itens.length ? `<ul>${itens.map(({ i, q, todos }) => `<li><b>${qtdAntes(q, i.unidade)}</b> ${esc(i.nome)} <span class="muted">· ${todos ? 'com todos da lista · ' : ''}entrega ${textoEntrega(i)}</span></li>`).join('')}</ul>` : ''}</div>` })), ...(iem ? [iem] : [])].sort((a, b) => a.data.localeCompare(b.data));
+      ${itens.length ? `<ul>${itens.map(({ i, q, todos }) => `<li><b>${qtdAntes(q, i.unidade)}</b> ${esc(i.nome)} <span class="muted">· ${todos ? 'com todos da lista · ' : ''}entrega ${textoEntrega(i)}</span></li>`).join('')}</ul>` : ''}</div>` })), ...iem].sort((a, b) => a.data.localeCompare(b.data));
   const h = `<div class="card of-meus"><div class="grp-h"><h2><span aria-hidden="true">🙋</span> Seus compromissos</h2>${blocos.length ? `<span class="count">${blocos.length}</span>` : ''}</div>`;
   if (!blocos.length) return h + `<p class="muted" style="margin:0;font-size:.9rem">Você não tem nada para levar.${pode('oferendas:doar') ? ' Para doar, abra a oferenda e toque em + no item.' : ''}</p></div>`;
   return h + blocos.map((b) => b.html).join('') + '</div>';
@@ -134,7 +134,7 @@ function cardOferenda(of, admin) {
       <label class="field grow">Título<input type="text" name="titulo" maxlength="120" required value="${esc(of.titulo)}"></label>
       <label class="field" style="flex:0 1 170px">Data<input type="date" name="data" required value="${of.data}"></label>
       <label class="field grow">Responsável<select name="resp" required>${opcoesPessoas(of.responsavelId)}</select></label>
-      <label class="field grow">Sub-aba<select name="aba">${estado.oferendas.abas.filter((a) => !a.iemanja && !a.convites).map((a) => `<option value="${a.id}" ${a.id === of.abaId ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></label>
+      <label class="field grow">Sub-aba<select name="aba">${estado.oferendas.abas.filter((a) => !a.iemanja && !a.convites && !a.modelo).map((a) => `<option value="${a.id}" ${a.id === of.abaId ? 'selected' : ''}>${esc(a.nome)}</option>`).join('')}</select></label>
       <button class="btn small primary" type="submit">Salvar</button><button class="btn small" type="button" data-act="cancelarof">Cancelar</button></form>`;
   } else {
     const pend = of.itens.filter((i) => !situacao(i).completo).length;
@@ -240,7 +240,7 @@ export function render() {
   if (estado.ofAbaConvites) { estado.ofAbaConvites = false; const a = subabas().find((x) => x.convites); if (a) U().aba = a.id; }
   const aba = abaAtiva();
   if (!aba) return `<section class="panel"><div class="card empty"><p class="muted">Nenhuma oferenda disponível.</p></div></section>`;
-  return `<section class="panel">${cardMeusCompromissos()}${veLista() ? cardPorPessoa() : ''}${barraAbas(aba)}${aba.iemanja ? iemanja.conteudo() : aba.convites ? convites.conteudo() : listaDaAba(aba)}${janelaEntregue()}${janelaAba()}${janelaNova()}</section>`;
+  return `<section class="panel">${cardMeusCompromissos()}${veLista() ? cardPorPessoa() : ''}${barraAbas(aba)}${aba.iemanja ? iemanja.conteudo() : aba.modelo ? iemanja.conteudo(aba.id, aba.nome) : aba.convites ? convites.conteudo() : listaDaAba(aba)}${janelaEntregue()}${janelaAba()}${janelaNova()}</section>`;
 }
 
 // Janela "Confirmar entrega" da caixinha de entregue da linha do item: OK marca, Cancelar deixa como está.
@@ -262,7 +262,7 @@ export const cliques = {
   ...iemanja.cliques,
   ...convites.cliques,
   catdobra: dobrarCategoria,
-  iemver(el) { U().aba = subabas().find((a) => a.iemanja)?.id; iemanja.cliques.iemver(el); },
+  iemver(el) { U().aba = el.dataset.aba || subabas().find((a) => a.iemanja)?.id; iemanja.cliques.iemver(el); },
   ofnovanao() { U().novaConfirma = false; avisar(); },
   async ofnovasim() {
     const { titulo, data, responsavelId, porMedium, grupos } = U().novaRascunho;

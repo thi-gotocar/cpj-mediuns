@@ -284,20 +284,6 @@ export default [
    end;
    $$`],
   [272, `alter table oferendas alter column aba_id set not null`],
-  [273, `create or replace function oferenda_aba_salvar(p jsonb)
-   returns jsonb language plpgsql as $$
-   begin
-     if nullif(p ->> 'id', '') is null then
-       insert into oferenda_abas (nome, ordem) select btrim(p ->> 'nome'), coalesce(max(ordem), 0) + 1 from oferenda_abas;
-     else
-       update oferenda_abas set nome = btrim(p ->> 'nome') where id = (p ->> 'id')::uuid and not iemanja;
-       if not found then raise exception 'Sub-aba não encontrada.'; end if;
-     end if;
-     return oferenda_abas_listar();
-   exception when unique_violation then
-     raise exception 'Já existe uma sub-aba com esse nome.';
-   end;
-   $$`],
   // Igual à v32, com a sub-aba: sem escolha, vai para a primeira; ao editar, sem escolha, fica onde está.
   [274, `create or replace function oferenda_salvar(p jsonb)
    returns jsonb language plpgsql as $$
@@ -639,15 +625,38 @@ export default [
        insert into sistema (chave, valor) values ('v185_convites', 'ok');
      end if;
    end $$`],
-  // Substitui a da v101: leva a marca da sub-aba Eventos.
-  [699, `create or replace function oferenda_abas_listar(p jsonb default '{}'::jsonb)
+  [950, `create index if not exists oferendas_aba_idx on oferendas (aba_id) where aba_id is not null`],
+  // ================================================== v253: sub-aba nova no modelo da Iemanjá (modelo)
+  // Os eventos dela ficam em iemanja_eventos (aba_id), com o próprio Visível para todos: aqui, visivel diz se há algum visível.
+  [1049, `alter table oferenda_abas add column if not exists modelo boolean not null default false`],
+  [1050, `create or replace function oferenda_abas_listar(p jsonb default '{}'::jsonb)
    returns jsonb language sql stable as $$
-     select coalesce(jsonb_agg(jsonb_build_object('id', id, 'nome', nome, 'iemanja', iemanja, 'convites', convites, 'visivel', visivel, 'detalhes', detalhes) order by ordem), '[]'::jsonb) from oferenda_abas
+     select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'nome', a.nome, 'iemanja', a.iemanja, 'convites', a.convites, 'modelo', a.modelo,
+       'visivel', case when a.modelo then exists (select 1 from iemanja_eventos e where e.aba_id = a.id and e.visivel) else a.visivel end,
+       'detalhes', a.detalhes) order by a.ordem), '[]'::jsonb) from oferenda_abas a
    $$`],
-  // Substitui a da v89: a sub-aba Eventos, como a Iemanjá, não é excluída nem conta como sub-aba de lista.
-  [700, `create or replace function oferenda_aba_excluir(p jsonb)
+  // p = { id?, nome, data } — sem id, cria no modelo da Iemanjá, com o primeiro evento (oculto) na data.
+  [1051, `create or replace function oferenda_aba_salvar(p jsonb)
    returns jsonb language plpgsql as $$
-   declare v_id uuid := (p ->> 'id')::uuid;
+   declare v_id uuid;
+   begin
+     if nullif(p ->> 'id', '') is null then
+       insert into oferenda_abas (nome, ordem, modelo) select btrim(p ->> 'nome'), coalesce(max(ordem), 0) + 1, true from oferenda_abas returning id into v_id;
+       perform iemanja_evento_novo(jsonb_build_object('data', p ->> 'data', 'nome', p ->> 'nome', 'abaId', v_id));
+     else
+       update oferenda_abas set nome = btrim(p ->> 'nome') where id = (p ->> 'id')::uuid;
+       if not found then raise exception 'Sub-aba não encontrada.'; end if;
+     end if;
+     return oferenda_abas_listar();
+   exception when unique_violation then
+     raise exception 'Já existe uma sub-aba com esse nome.';
+   end;
+   $$`],
+  // A sub-aba Eventos é fixa; a Iemanjá e as do modelo só saem vazias (sem pessoas, itens, transportes nem histórico).
+  // Os eventos da Iemanjá têm aba_id nulo: saem aqui; os do modelo, em cascata.
+  [1052, `create or replace function oferenda_aba_excluir(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_id uuid := (p ->> 'id')::uuid; v_modelo boolean; v_iemanja boolean;
    begin
      if exists (select 1 from oferendas where aba_id = v_id) then
        raise exception 'Mova ou exclua as oferendas desta sub-aba antes.';
@@ -655,13 +664,21 @@ export default [
      if exists (select 1 from oferenda_abas where id = v_id and convites) then
        raise exception 'A sub-aba Eventos é fixa: não pode ser excluída.';
      end if;
-     if (select count(*) from oferenda_abas where not iemanja and not convites) <= 1 then
+     select modelo, iemanja into v_modelo, v_iemanja from oferenda_abas where id = v_id;
+     if v_modelo or v_iemanja then
+       if exists (select 1 from iemanja_eventos e where (e.aba_id = v_id or (v_iemanja and e.aba_id is null)) and (e.encerrado_em is not null
+            or exists (select 1 from iemanja_transportes t where t.evento_id = e.id)
+            or exists (select 1 from iemanja_grupos g where g.evento_id = e.id
+                 and (exists (select 1 from iemanja_membros m where m.grupo_id = g.id) or exists (select 1 from iemanja_itens i where i.grupo_id = g.id))))) then
+         raise exception 'Esta sub-aba já tem pessoas, itens, transportes ou histórico. Desligue Visível para todos para escondê-la.';
+       end if;
+       if v_iemanja then delete from iemanja_eventos where aba_id is null; end if;
+     elsif (select count(*) from oferenda_abas where not iemanja and not convites and not modelo) <= 1 then
        raise exception 'É preciso manter pelo menos uma sub-aba de oferendas.';
      end if;
-     delete from oferenda_abas where id = v_id and not iemanja and not convites;
+     delete from oferenda_abas where id = v_id and not convites;
      if not found then raise exception 'Sub-aba não encontrada.'; end if;
      return oferenda_abas_listar();
    end;
    $$`],
-  [950, `create index if not exists oferendas_aba_idx on oferendas (aba_id) where aba_id is not null`],
 ];

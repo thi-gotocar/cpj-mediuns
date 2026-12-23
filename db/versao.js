@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 252;  // v252: Webhooks recebidos do ASAAS por conta e dia
+export const VERSAO = 253;  // v253: sub-aba nova de Oferendas no modelo da Iemanjá

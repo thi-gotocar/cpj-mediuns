@@ -218,3 +218,57 @@ caso(127, 'Festa de Iemanjá com ?guardado=1: responde do banco, sem chamar o AS
     for (const k of nomes) if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k];
   }
 });
+
+caso(137, 'v253: sub-aba nova nasce no modelo da Iemanjá — vazia, oculta e com o próprio evento', async () => {
+  const of = (b, t = ADMIN) => api('POST', '/api/oferendas', t, b);
+  const iem = (b, t = ADMIN) => of({ acao: 'iemanja', ...b }, t);
+  const ler = async (t = ADMIN) => (await api('GET', '/api/oferendas?lista=iemanja', t)).json.eventos;
+  const antes = await ler();
+  assert.equal((await of({ acao: 'abaSalvar', nome: 'Festa de Ogum' })).status, 400, 'sem a data');
+  assert.equal((await of({ acao: 'abaSalvar', nome: 'Festa de Ogum', data: '2027-04-23' }, USER)).status, 403);
+  const criada = await of({ acao: 'abaSalvar', nome: 'Festa de Ogum', data: '2027-04-23' });
+  assert.equal(criada.status, 200, JSON.stringify(criada.json));
+  const aba = criada.json.abas.find((a) => a.nome === 'Festa de Ogum');
+  assert.deepEqual([aba.modelo, aba.iemanja, aba.visivel], [true, false, false]);
+  assert.notEqual((await of({ acao: 'abaSalvar', nome: 'festa de ogum', data: '2027-04-23' })).status, 200, 'nome repetido');
+
+  const depois = await ler();
+  const ev = depois.find((e) => e.abaId === aba.id);
+  assert.deepEqual([ev.nome, ev.abaNome, ev.data, ev.visivel, ev.grupos.length], ['Festa de Ogum', 'Festa de Ogum', '2027-04-23', false, 5]);
+  assert.ok(ev.grupos.every((g) => !g.nome && !g.membros.length && !g.itens.length));
+  assert.deepEqual(ev.categorias, antes.find((e) => !e.abaId)?.categorias ?? []);
+  assert.deepEqual(depois.filter((e) => !e.abaId), antes, 'a Iemanjá não muda');
+
+  // Um evento em andamento por sub-aba; sub-aba que não é do modelo não recebe evento nem o modelo recebe lista de oferenda.
+  assert.notEqual((await iem({ op: 'novo', abaId: aba.id, data: '2027-04-24' })).status, 200);
+  const lista = criada.json.abas.find((a) => !a.modelo && !a.iemanja && !a.convites);
+  assert.equal((await iem({ op: 'novo', abaId: lista.id, data: '2027-04-24' })).status, 400);
+  assert.equal((await of({ acao: 'salvar', titulo: 'X', data: '2027-04-23', responsavelId: RESP(), abaId: aba.id })).status, 400);
+
+  // Oculta: a corrente não recebe nem o nome. Visível: recebe os dois.
+  const doUser = async () => [(await ler(USER)).some((e) => e.abaId === aba.id), (await api('GET', '/api/oferendas', USER)).json.abas.some((a) => a.id === aba.id)];
+  assert.deepEqual(await doUser(), [false, false]);
+  await iem({ op: 'visivel', id: ev.id, visivel: true });
+  assert.deepEqual(await doUser(), [true, true]);
+
+  // Com item, não sai; vazia de novo, sai com o evento dela.
+  const comItem = await iem({ op: 'item', grupoId: ev.grupos[0].id, nome: 'Vela', quantidade: 1, unidade: '' });
+  assert.equal(comItem.status, 200, JSON.stringify(comItem.json));
+  assert.notEqual((await of({ acao: 'abaExcluir', id: aba.id })).status, 200);
+  await iem({ op: 'excluirItem', itemId: comItem.json.eventos.find((e) => e.id === ev.id).grupos[0].itens[0].id });
+  const renomeada = await of({ acao: 'abaSalvar', id: aba.id, nome: 'Ogum' });
+  assert.equal(renomeada.json.abas.find((a) => a.id === aba.id).nome, 'Ogum');
+  assert.equal((await of({ acao: 'abaExcluir', id: aba.id })).status, 200);
+  assert.deepEqual(await ler(), antes);
+
+  // A Iemanjá também muda de nome (o evento leva o nome novo) e não sai enquanto tem algo dentro.
+  const iemAba = criada.json.abas.find((a) => a.iemanja);
+  assert.equal((await of({ acao: 'abaSalvar', id: iemAba.id, nome: 'Mãe Iemanjá' })).json.abas.find((a) => a.iemanja).nome, 'Mãe Iemanjá');
+  assert.ok((await ler()).filter((e) => !e.abaId).every((e) => e.abaNome === 'Mãe Iemanjá'));
+  await of({ acao: 'abaSalvar', id: iemAba.id, nome: iemAba.nome });
+  const g = antes.find((e) => !e.abaId && !e.encerradoEm).grupos[0];
+  const cheio = (await iem({ op: 'item', grupoId: g.id, nome: 'Rosa do teste', quantidade: 1, unidade: '' })).json.eventos.flatMap((e) => e.grupos).find((x) => x.id === g.id);
+  assert.notEqual((await of({ acao: 'abaExcluir', id: iemAba.id })).status, 200);
+  await iem({ op: 'excluirItem', itemId: cheio.itens.find((i) => i.nome === 'Rosa do teste').id });
+  assert.deepEqual(await ler(), antes);
+});
