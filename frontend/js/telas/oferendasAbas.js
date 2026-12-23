@@ -25,9 +25,11 @@ export function janelaAba() {
   const j = U().abaJanela;
   if (!j) return '';
   const rodape = (bt, act, cor) => `<div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-act="ofabajanelanao">Voltar</button><button class="btn ${cor}" data-act="${act}">${bt}</button></div>`;
-  if (j.t === 'excluir') return `<div class="modal-fundo" role="dialog" aria-modal="true" aria-labelledby="aba-t"><div class="modal"><h3 id="aba-t">Excluir esta sub-aba?</h3><p style="margin:0"><b>${esc(j.nome)}</b> sai da aba Oferendas.${j.iemanja ? ' O bloco 🌊 Festa de Iemanjá sai junto e não dá para criar de novo.' : ''}</p>${rodape('Excluir', 'ofabaconfirma', 'danger')}</div></div>`;
+  if (j.t === 'excluir') return `<div class="modal-fundo" role="dialog" aria-modal="true" aria-labelledby="aba-t"><div class="modal"><h3 id="aba-t">Excluir esta sub-aba?</h3><p style="margin:0"><b>${esc(j.nome)}</b> sai da aba Oferendas.${j.iemanja ? ' O bloco 🌊 Festa de Iemanjá sai junto e não dá para criar de novo.' : j.ultima ? ' É a última sub-aba de lista: as novas nascem no modelo da Iemanjá, então não dá para criar outra igual.' : ''}</p>${rodape('Excluir', 'ofabaconfirma', 'danger')}</div></div>`;
   return `<div class="modal-fundo" role="dialog" aria-modal="true" aria-labelledby="aba-t"><div class="modal"><h3 id="aba-t">${j.t === 'nova' ? 'Nova sub-aba' : 'Renomear sub-aba'}</h3><label class="field">Nome<input type="text" id="ofaba-nome" maxlength="40" value="${esc(j.nome)}"></label>${j.t === 'nova' ? `<label class="field">Data do evento<input type="date" id="ofaba-data" value="${esc(j.data || '')}"></label><p class="muted" style="margin:0;font-size:.88rem">Começa vazia, no modelo da Iemanjá: 5 oferendas em branco, sorteio, itens e transporte.</p>` : ''}${rodape('Salvar', 'ofabasalvar', 'primary')}</div></div>`;
 }
+
+const ehLista = (a) => !a.iemanja && !a.convites && !a.modelo;
 
 export const cliquesAbas = {
   ofaba(el) { U().aba = el.dataset.id; U().novaAberta = undefined; U().novaRascunho = null; avisar(); },
@@ -37,7 +39,7 @@ export const cliquesAbas = {
     const a = abaAtiva();
     const n = daAba(a).length + anterioresFora(a);
     if (n) { toast(`Esta sub-aba tem ${n} ${n === 1 ? 'oferenda' : 'oferendas'}, contando as anteriores. Mova ou exclua antes.`); return; }
-    U().abaJanela = { t: 'excluir', id: a.id, nome: a.nome, iemanja: a.iemanja }; avisar();
+    U().abaJanela = { t: 'excluir', id: a.id, nome: a.nome, iemanja: a.iemanja, ultima: ehLista(a) && estado.oferendas.abas.filter(ehLista).length === 1 }; avisar();
   },
   ofabajanelanao() { U().abaJanela = null; avisar(); },
   async ofabasalvar() {
