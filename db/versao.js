@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 250;  // v250: WhatsApp — aviso de cobrança sem celular diz o motivo
+export const VERSAO = 251;  // v251: Reformas — lista de materiais no item

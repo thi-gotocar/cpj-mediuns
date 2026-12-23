@@ -30,23 +30,6 @@ export default [
        'admin', coalesce(p ->> 'pessoaId', '') <> '' and coalesce(c.v -> 'admins', '[]'::jsonb) ? (p ->> 'pessoaId'))
      from c
    $$`],
-  // Tudo numa ida: configuração, administradores (com nome), aportes (mais recente primeiro), itens e a corrente ativa (combos).
-  [970, `create or replace function reformas_estado(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     with c as (select coalesce((select valor::jsonb from sistema where chave = 'reformas'), '{}'::jsonb) as v)
-     select jsonb_build_object(
-       'config', c.v,
-       'admins', coalesce((select jsonb_agg(jsonb_build_object('id', pe.id, 'nome', pe.nome) order by lower(pe.nome))
-                   from pessoas pe where coalesce(c.v -> 'admins', '[]'::jsonb) ? pe.id::text), '[]'::jsonb),
-       'aportes', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'valor', a.valor::float8, 'nome', a.nome, 'data', to_char(a.data, 'YYYY-MM-DD'))
-                   order by a.data desc, a.criado_em desc) from reformas_aportes a), '[]'::jsonb),
-       'itens', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'nome', i.nome, 'valor', i.valor::float8, 'data', to_char(i.data, 'YYYY-MM-DD'),
-                   'status', i.status, 'responsavelId', i.responsavel_id, 'responsavelNome', pe.nome) order by i.data desc, i.criado_em desc)
-                   from reformas_itens i left join pessoas pe on pe.id = i.responsavel_id), '[]'::jsonb),
-       'pessoas', coalesce((select jsonb_agg(jsonb_build_object('id', pe.id, 'nome', pe.nome) order by lower(pe.nome))
-                   from pessoas pe where pe.saida is null and (pe.funcao <> 'curimba' or pe.limpeza is not null)), '[]'::jsonb))
-     from c
-   $$`],
   // p = { config }: troca a configuração inteira (o backend já conferiu os campos).
   [971, `create or replace function reformas_config_salvar(p jsonb)
    returns jsonb language plpgsql as $$
@@ -89,6 +72,56 @@ export default [
    returns jsonb language plpgsql as $$
    begin
      delete from reformas_itens where id = (p ->> 'id')::uuid;
+     return reformas_estado();
+   end;
+   $$`],
+  // Lista de materiais de um item: o custo do item passa a ser a soma de quantidade × valor unitário.
+  [1034, `create table if not exists reformas_materiais (
+     id          uuid primary key default gen_random_uuid(),
+     item_id     uuid not null references reformas_itens (id) on delete cascade,
+     nome        text not null,
+     quantidade  numeric(10, 2) not null check (quantidade > 0),
+     valor_unit  numeric(10, 2) not null check (valor_unit >= 0),
+     criado_em   timestamptz not null default now()
+   )`],
+  // Tudo numa ida: configuração, administradores (com nome), aportes (mais recente primeiro), itens (com os materiais)
+  // e a corrente ativa (combos). valor é o digitado no cadastro; a soma dos materiais é feita no backend (shared/reformas.js).
+  [1035, `create or replace function reformas_estado(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     with c as (select coalesce((select valor::jsonb from sistema where chave = 'reformas'), '{}'::jsonb) as v)
+     select jsonb_build_object(
+       'config', c.v,
+       'admins', coalesce((select jsonb_agg(jsonb_build_object('id', pe.id, 'nome', pe.nome) order by lower(pe.nome))
+                   from pessoas pe where coalesce(c.v -> 'admins', '[]'::jsonb) ? pe.id::text), '[]'::jsonb),
+       'aportes', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'valor', a.valor::float8, 'nome', a.nome, 'data', to_char(a.data, 'YYYY-MM-DD'))
+                   order by a.data desc, a.criado_em desc) from reformas_aportes a), '[]'::jsonb),
+       'itens', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'nome', i.nome, 'valor', i.valor::float8, 'data', to_char(i.data, 'YYYY-MM-DD'),
+                   'status', i.status, 'responsavelId', i.responsavel_id, 'responsavelNome', pe.nome,
+                   'materiais', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'nome', m.nome, 'quantidade', m.quantidade::float8,
+                     'valorUnit', m.valor_unit::float8) order by m.criado_em, m.id) from reformas_materiais m where m.item_id = i.id), '[]'::jsonb)) order by i.data desc, i.criado_em desc)
+                   from reformas_itens i left join pessoas pe on pe.id = i.responsavel_id), '[]'::jsonb),
+       'pessoas', coalesce((select jsonb_agg(jsonb_build_object('id', pe.id, 'nome', pe.nome) order by lower(pe.nome))
+                   from pessoas pe where pe.saida is null and (pe.funcao <> 'curimba' or pe.limpeza is not null)), '[]'::jsonb))
+     from c
+   $$`],
+  // p = { id?, itemId, nome, quantidade, valorUnit }: sem id, inclui no item; com id, troca o material (o backend já conferiu).
+  [1036, `create or replace function reformas_material_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if coalesce(p ->> 'id', '') = '' then
+       insert into reformas_materiais (item_id, nome, quantidade, valor_unit)
+       values ((p ->> 'itemId')::uuid, p ->> 'nome', (p ->> 'quantidade')::numeric, (p ->> 'valorUnit')::numeric);
+     else
+       update reformas_materiais set nome = p ->> 'nome', quantidade = (p ->> 'quantidade')::numeric, valor_unit = (p ->> 'valorUnit')::numeric
+        where id = (p ->> 'id')::uuid;
+     end if;
+     return reformas_estado();
+   end;
+   $$`],
+  [1037, `create or replace function reformas_material_rem(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     delete from reformas_materiais where id = (p ->> 'id')::uuid;
      return reformas_estado();
    end;
    $$`],

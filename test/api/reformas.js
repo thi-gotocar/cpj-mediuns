@@ -87,3 +87,72 @@ caso(128, 'reformas: visibilidade, root x administrador da aba, itens, aportes e
     sql('delete from reformas_itens');
   }
 });
+
+caso(135, 'reformas: lista de materiais, soma no custo do item e no saldo', async () => {
+  const ler = (tok) => api('GET', '/api/giras?lista=reformas', tok);
+  const op = (tok, corpo) => api('POST', '/api/giras', tok, { acao: 'reformas', ...corpo });
+  const ana = await tokenCorrente('Ana');
+  const anaId = cadastroPorNome('pessoas', 'Ana')[0];
+  const dona = await tokenCorrente('Dona Maria');
+  const SEM = '00000000-0000-4000-8000-000000000000';
+  try {
+    await op(ADMIN, { op: 'publicar', publicada: true });
+    await op(ADMIN, { op: 'adminAdd', pessoaId: anaId });
+    // Item sem valor digitado (custa a soma) e item antigo, com valor.
+    let r = await op(ana, { op: 'itemAdd', nome: 'Arrumar as telhas', data: '2026-03-01', status: 'andamento' });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    const item = r.json.itens[0].id;
+    assert.deepEqual([r.json.itens[0].valor, r.json.itens[0].materiais], [0, []]);
+    r = await op(ana, { op: 'itemAdd', nome: 'Pintura', valor: 300, data: '2026-02-01', status: 'backlog' });
+    const antigo = r.json.itens.find((i) => i.nome === 'Pintura').id;
+    const de = (id) => r.json.itens.find((i) => i.id === id);
+
+    // Só quem edita mexe; os campos são conferidos.
+    const novo = { op: 'materialAdd', itemId: item, nome: 'Telha', quantidade: 10, valorUnit: '5,50' };
+    assert.equal((await op(dona, novo)).status, 403);
+    assert.equal((await op(ana, { ...novo, itemId: SEM })).status, 404);
+    assert.equal((await op(ana, { ...novo, nome: ' ' })).status, 400);
+    assert.equal((await op(ana, { ...novo, quantidade: 0 })).status, 400);
+    assert.equal((await op(ana, { ...novo, quantidade: 0.001 })).status, 400);
+    assert.equal((await op(ana, { ...novo, valorUnit: '' })).status, 400);
+    assert.equal((await op(ana, { ...novo, valorUnit: -1 })).status, 400);
+
+    r = await op(ana, novo);
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    r = await op(ana, { ...novo, nome: 'Prego (kg)', quantidade: 2.5, valorUnit: 3.33 });
+    assert.deepEqual(de(item).materiais.map((m) => [m.nome, m.quantidade, m.valorUnit]), [['Telha', 10, 5.5], ['Prego (kg)', 2.5, 3.33]]);
+    assert.deepEqual([de(item).valor, de(antigo).valor, r.json.totalItens, r.json.saldo], [63.33, 300, 363.33, -363.33]);
+    assert.equal((await op(ana, { op: 'itemEditar', id: item, valor: 1 })).status, 400, 'com materiais, o valor não é digitado');
+
+    // Quem só vê recebe a lista e o total, mas não edita nem remove.
+    const telha = de(item).materiais[0].id;
+    const visto = (await ler(dona)).json.itens.find((i) => i.id === item);
+    assert.deepEqual([visto.valor, visto.materiais.length], [63.33, 2]);
+    assert.equal((await op(dona, { op: 'materialEditar', id: telha, quantidade: 1 })).status, 403);
+    assert.equal((await op(dona, { op: 'materialRem', id: telha })).status, 403);
+
+    // Editar muda só o que vem; remover recalcula.
+    assert.equal((await op(ana, { op: 'materialEditar', id: SEM, nome: 'X' })).status, 404);
+    r = await op(ana, { op: 'materialEditar', id: telha, quantidade: 20 });
+    assert.deepEqual([de(item).materiais[0].nome, de(item).materiais[0].valorUnit, de(item).valor], ['Telha', 5.5, 118.33]);
+    r = await op(ana, { op: 'materialRem', id: telha });
+    assert.deepEqual([de(item).materiais.length, de(item).valor], [1, 8.33]);
+
+    // Item com valor digitado: a soma vale enquanto houver material, mesmo mudando o status; sem nenhum, o digitado volta.
+    r = await op(ana, { ...novo, itemId: antigo, nome: 'Tinta', quantidade: 2, valorUnit: 80 });
+    assert.equal(de(antigo).valor, 160);
+    r = await op(ana, { op: 'itemEditar', id: antigo, status: 'concluido' });
+    assert.deepEqual([de(antigo).status, de(antigo).valor], ['concluido', 160]);
+    r = await op(ana, { op: 'materialRem', id: de(antigo).materiais[0].id });
+    assert.equal(de(antigo).valor, 300);
+
+    // Remover o item leva os materiais junto.
+    r = await op(ana, { op: 'itemRem', id: item });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(r.json.totalItens, 300);
+    assert.equal((await op(ana, { op: 'materialAdd', itemId: item, nome: 'Telha', quantidade: 1, valorUnit: 1 })).status, 404);
+  } finally {
+    sql(`update sistema set valor = '{"publicada":false,"mensagem":"","admins":[]}' where chave = 'reformas'`);
+    sql('delete from reformas_itens');
+  }
+});
