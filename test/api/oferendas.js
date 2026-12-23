@@ -386,3 +386,27 @@ caso(103, 'v161: oferendas encerradas de antes de hoje só vêm com ?anteriores=
   await of({ acao: 'excluir', id: o.id });
   await api('DELETE', '/api/pessoas/' + nova.id, ADMIN);
 });
+
+caso(138, 'v254: a última sub-aba de lista pode ser excluída, e a oferenda não cai na Eventos nem na do modelo', () => {
+  // Numa transação desfeita: as outras áreas usam as oferendas e a sub-aba Gerais.
+  const lista = 'not iemanja and not convites and not modelo';
+  const saida = sql(`begin;
+    delete from oferendas;
+    do $$
+    declare v_id uuid;
+    begin
+      for v_id in select id from oferenda_abas where ${lista} loop
+        perform oferenda_aba_excluir(jsonb_build_object('id', v_id));
+      end loop;
+      begin
+        perform oferenda_salvar('{"titulo": "Sem lugar", "data": "2027-01-10"}'::jsonb);
+        raise exception 'salvou sem sub-aba';
+      exception when others then
+        if sqlerrm not like 'Não há sub-aba de lista%' then raise; end if;
+      end;
+    end $$;
+    select count(*) filter (where ${lista}) || '|' || count(*) filter (where convites) || '|' || count(*) filter (where iemanja) from oferenda_abas;
+    rollback;`);
+  assert.equal(saida, '0|1|1');
+  assert.notEqual(sql(`select count(*) from oferenda_abas where ${lista}`), '0', 'nada mudou de verdade');
+});

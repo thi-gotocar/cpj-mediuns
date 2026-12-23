@@ -284,31 +284,6 @@ export default [
    end;
    $$`],
   [272, `alter table oferendas alter column aba_id set not null`],
-  // Igual à v32, com a sub-aba: sem escolha, vai para a primeira; ao editar, sem escolha, fica onde está.
-  [274, `create or replace function oferenda_salvar(p jsonb)
-   returns jsonb language plpgsql as $$
-   declare v_id uuid; v_aba uuid := nullif(p ->> 'abaId', '')::uuid;
-   begin
-     if nullif(p ->> 'id', '') is null then
-       insert into oferendas (titulo, data, responsavel_id, por_medium, aba_id)
-       values (btrim(p ->> 'titulo'), (p ->> 'data')::date, nullif(p ->> 'responsavelId', '')::uuid,
-               coalesce((p ->> 'porMedium')::boolean, false),
-               coalesce(v_aba, (select id from oferenda_abas where not iemanja order by ordem limit 1)))
-       returning id into v_id;
-       if coalesce((p ->> 'porMedium')::boolean, false) then
-         insert into oferenda_mediuns (oferenda_id, pessoa_id)
-         select v_id, id from pessoas where saida is null;
-       end if;
-     else
-       update oferendas set titulo = btrim(p ->> 'titulo'), data = (p ->> 'data')::date,
-              responsavel_id = case when p ? 'responsavelId' then nullif(p ->> 'responsavelId', '')::uuid else responsavel_id end,
-              aba_id = coalesce(v_aba, aba_id)
-       where id = (p ->> 'id')::uuid;
-       if not found then raise exception 'Oferenda não encontrada.'; end if;
-     end if;
-     return oferendas_estado();
-   end;
-   $$`],
   // ================================================== v90: sub-aba de Oferendas com Visível para todos
   // As que já existem continuam visíveis; as criadas daqui em diante nascem ocultas.
   [275, `alter table oferenda_abas add column if not exists visivel boolean not null default true`],
@@ -652,9 +627,10 @@ export default [
      raise exception 'Já existe uma sub-aba com esse nome.';
    end;
    $$`],
+  // ================================================== v254: a última sub-aba de lista também pode sair (se vazia)
   // A sub-aba Eventos é fixa; a Iemanjá e as do modelo só saem vazias (sem pessoas, itens, transportes nem histórico).
   // Os eventos da Iemanjá têm aba_id nulo: saem aqui; os do modelo, em cascata.
-  [1052, `create or replace function oferenda_aba_excluir(p jsonb)
+  [1053, `create or replace function oferenda_aba_excluir(p jsonb)
    returns jsonb language plpgsql as $$
    declare v_id uuid := (p ->> 'id')::uuid; v_modelo boolean; v_iemanja boolean;
    begin
@@ -673,12 +649,37 @@ export default [
          raise exception 'Esta sub-aba já tem pessoas, itens, transportes ou histórico. Desligue Visível para todos para escondê-la.';
        end if;
        if v_iemanja then delete from iemanja_eventos where aba_id is null; end if;
-     elsif (select count(*) from oferenda_abas where not iemanja and not convites and not modelo) <= 1 then
-       raise exception 'É preciso manter pelo menos uma sub-aba de oferendas.';
      end if;
      delete from oferenda_abas where id = v_id and not convites;
      if not found then raise exception 'Sub-aba não encontrada.'; end if;
      return oferenda_abas_listar();
+   end;
+   $$`],
+  // Sem escolha, vai para a primeira sub-aba de lista (pode não haver nenhuma); ao editar, sem escolha, fica onde está.
+  [1054, `create or replace function oferenda_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_id uuid; v_aba uuid := nullif(p ->> 'abaId', '')::uuid;
+   begin
+     if nullif(p ->> 'id', '') is null then
+       v_aba := coalesce(v_aba, (select id from oferenda_abas where not iemanja and not convites and not modelo order by ordem limit 1));
+       if v_aba is null then raise exception 'Não há sub-aba de lista para receber a oferenda.'; end if;
+       insert into oferendas (titulo, data, responsavel_id, por_medium, aba_id)
+       values (btrim(p ->> 'titulo'), (p ->> 'data')::date, nullif(p ->> 'responsavelId', '')::uuid,
+               coalesce((p ->> 'porMedium')::boolean, false),
+               v_aba)
+       returning id into v_id;
+       if coalesce((p ->> 'porMedium')::boolean, false) then
+         insert into oferenda_mediuns (oferenda_id, pessoa_id)
+         select v_id, id from pessoas where saida is null;
+       end if;
+     else
+       update oferendas set titulo = btrim(p ->> 'titulo'), data = (p ->> 'data')::date,
+              responsavel_id = case when p ? 'responsavelId' then nullif(p ->> 'responsavelId', '')::uuid else responsavel_id end,
+              aba_id = coalesce(v_aba, aba_id)
+       where id = (p ->> 'id')::uuid;
+       if not found then raise exception 'Oferenda não encontrada.'; end if;
+     end if;
+     return oferendas_estado();
    end;
    $$`],
 ];
