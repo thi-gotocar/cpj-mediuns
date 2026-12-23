@@ -47,14 +47,16 @@ function admins(F) {
   const ab = ui.admAberto;
   const cab = `<button class="grp-h dobra" data-act="rfadm" aria-expanded="${ab}" aria-label="${ab ? 'Minimizar' : 'Expandir'} Administradores"><h3>👥 Administradores</h3>
     <span class="count">${F.admins.length} <span class="seta" aria-hidden="true">${ab ? '▾' : '▸'}</span></span></button>`;
-  if (!ab) return `<div class="card adm rf-adm">${cab}</div>`;
+  // O ＋ Item fica à vista mesmo com o bloco minimizado.
+  const novo = `<div class="rf-novo">${formItem(F)}</div>`;
+  if (!ab) return `<div class="card adm rf-adm">${cab}${novo}</div>`;
   const chips = F.admins.length
     ? `<div class="rf-chips">${F.admins.map((a) => `<span class="rf-chip">${esc(a.nome)}${F.ehRoot ? `<button type="button" class="rf-chip-x" data-act="rfadmrem" data-id="${esc(a.id)}" aria-label="Tirar ${esc(a.nome)}">−</button>` : ''}</span>`).join('')}</div>`
     : '<p class="muted" style="margin:0">Só o root edita por enquanto.</p>';
   const livres = (F.pessoas || []).filter((p) => !F.admins.some((a) => String(a.id) === String(p.id)));
   const add = F.ehRoot ? `<div class="rf-add"><select id="rf-adm-sel" aria-label="Pessoa para administrar"><option value="">Escolher pessoa…</option>${livres.map((p) => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join('')}</select>
     <button type="button" class="btn small primary pp-ico" data-act="rfadmadd" aria-label="Adicionar administrador">＋</button></div>` : '';
-  return `<div class="card adm rf-adm">${cab}${chips}${add}</div>`;
+  return `<div class="card adm rf-adm">${cab}${chips}${add}${novo}</div>`;
 }
 
 function saldo(F) {
@@ -174,13 +176,13 @@ function formItem(F) {
     <div class="pp-bts"><button type="button" class="btn small" data-act="rfformfechar">Cancelar</button><button class="btn small primary" type="submit">Salvar item</button></div></form>`;
 }
 
-// Visão por item: quanto custa cada situação (tocar filtra) e uma lista única, em andamento primeiro e do mais caro ao mais barato.
+// Visão por item: quanto custa cada situação (tocar filtra) e uma lista única, em ordem alfabética.
 function porItem(F) {
   const soma = (lista) => reais(lista.reduce((s, i) => s + centavos(i.valor), 0));
-  const de = (k) => F.itens.filter((i) => i.status === k).sort((a, b) => b.valor - a.valor);
+  const de = (k) => F.itens.filter((i) => i.status === k);
   const resumo = GRUPOS.map(([k, ico, nome]) => `<button type="button" class="rf-res rf-g-${k}" data-act="rffiltro" data-k="${k}" aria-pressed="${ui.filtro === k}">
     <span>${ico} ${nome}</span><b>${soma(de(k))}</b><small class="muted">${de(k).length} ${de(k).length === 1 ? 'item' : 'itens'}</small></button>`).join('');
-  const lista = GRUPOS.filter(([k]) => !ui.filtro || ui.filtro === k).flatMap(([k]) => de(k));
+  const lista = (ui.filtro ? de(ui.filtro) : [...F.itens]).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
   const linhas = lista.map((i) => `<div class="rf-g-${i.status}">${cartao(F, i, { porItem: true })}</div>`).join('') || '<p class="muted" style="margin:0">Nada aqui.</p>';
   const rotulo = ui.filtro ? GRUPOS.find(([k]) => k === ui.filtro)[2] : 'Todos os itens';
   return `<div class="rf-ress" role="group" aria-label="Filtrar por situação">${resumo}</div>
@@ -200,7 +202,7 @@ function pendencias(F) {
       <span class="count">${lista.length} <span class="seta" aria-hidden="true">${ab ? '▾' : '▸'}</span></span></button>
       ${corpo}</div>`;
   }).join('');
-  return `<div class="rf-sec-h"><h3 class="rf-sec">Pendências</h3>${visoes}</div>${F.podeEditar ? `<div class="card rf-novo">${formItem(F)}</div>` : ''}${grupos}`;
+  return `<div class="rf-sec-h"><h3 class="rf-sec">Pendências</h3>${visoes}</div>${grupos}`;
 }
 
 export function render() {
