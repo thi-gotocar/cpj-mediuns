@@ -9,6 +9,7 @@
 //   POST { acao: 'guias', op: 'pix', pedido, cpf? } — a pessoa gera o Pix do que pediu (cpf só na 1ª vez)
 //   GET  ?lista=asaas                            — aba ASAAS (root e quem tem a aba no perfil): situação e cobranças
 //   GET  ?lista=asaaswebhooks[&conta=A|B&dia=AAAA-MM-DD] — Financeiro → Webhooks recebidos (ver webhooksAsaas)
+//   GET  ?lista=asaaslinks                       — Financeiro → Links do ASAAS (ver linksAsaas)
 //   GET  ?lista=asaasbusca&q=&conta=             — aba ASAAS → Buscar (ver buscaAsaas)
 //   POST { acao: 'asaas', op: 'ativar', ativo } · { acao: 'asaas', op: 'cancelar', id }   (root)
 //        { acao: 'asaas', op: 'credito', chave: 'p:<pessoa>' | 'a:<aluno>', remover? }  — quem gera link com cartão de crédito e Pix
@@ -504,8 +505,11 @@ export async function avisarConvite(pago) {
 }
 
 // Páginas de GET /payments com o filtro, só as cobranças que passam em aceita. → { lista, cortado }
-async function lerCobrancas(conta, filtro, aceita, limite) {
-  const base = `/payments?${filtro}&limit=${POR_PAGINA}`;
+const lerCobrancas = (conta, filtro, aceita, limite) => lerPaginas(conta, `/payments?${filtro}`, aceita, limite);
+
+// Páginas de uma lista do ASAAS (caminho já com o ?), só o que não foi excluído e passa em aceita. → { lista, cortado }
+async function lerPaginas(conta, caminho, aceita, limite) {
+  const base = `${caminho}&limit=${POR_PAGINA}`;
   const pagina = (n) => chamarAsaas(PREFIXO[conta], 'GET', `${base}&offset=${n * POR_PAGINA}`, null, ESPERA_BUSCA_MS.cobrancas);
   const lista = [];
   const juntar = (r) => lista.push(...(r?.data || []).filter((pg) => !pg.deleted && aceita(pg)));
@@ -790,6 +794,28 @@ export async function webhooksAsaas(eu, query) {
   if (!dataValida(dia)) throw new HttpError(400, 'Dia inválido.');
   if (conta && !Object.hasOwn(PREFIXO, conta)) throw new HttpError(400, 'Conta inválida.');
   return { eventos: await db.rpc('asaas_webhooks_dia', { conta, dia }) };
+}
+
+// Links do ASAAS (Financeiro): os links de pagamento cadastrados nas duas contas, direto do ASAAS (nada fica guardado).
+// As contas correm juntas; a que falhar vem com o erro e não derruba a outra.
+//   → { contas: [{ conta, links: [{ id, nome, valor (null = quem paga escolhe), tipo, ativo, link }], cortado }  ou  { conta, erro }] }
+const TEMPO_LINKS_MS = 6000;
+export async function linksAsaas(eu) {
+  exigirVer(eu);
+  const limite = Date.now() + TEMPO_LINKS_MS;
+  return { contas: await Promise.all(Object.keys(PREFIXO).map(async (conta) => {
+    if (!varAsaas(PREFIXO[conta], 'API_KEY')) return { conta, erro: 'Sem a chave desta conta na Vercel.' };
+    try {
+      const { lista, cortado } = await lerPaginas(conta, '/paymentLinks?includeDeleted=false', () => true, limite);
+      return { conta, cortado, links: lista.map((l) => ({
+        id: String(l.id), nome: String(l.name || ''), valor: Number(l.value) || null, tipo: String(l.chargeType || ''),
+        ativo: l.active !== false, link: /^https:\/\//.test(l.url || '') ? l.url : '',
+      })) };
+    } catch (e) {
+      if (!(e instanceof HttpError)) throw e;
+      return { conta, erro: e.message };
+    }
+  })) };
 }
 
 // Convite para o grupo (Financeiro): o que o root salva para achar quem pagou e mandar o link.
