@@ -9,7 +9,7 @@
 //   POST { acao: 'guias', op: 'pix', pedido, cpf? } — a pessoa gera o Pix do que pediu (cpf só na 1ª vez)
 //   GET  ?lista=asaas                            — aba ASAAS (root e quem tem a aba no perfil): situação e cobranças
 //   GET  ?lista=asaaswebhooks[&conta=A|B&dia=AAAA-MM-DD] — Financeiro → Webhooks recebidos (ver webhooksAsaas)
-//   GET  ?lista=asaaslinks                       — Financeiro → Links do ASAAS (ver linksAsaas)
+//   GET  ?lista=asaaslinks[&ver=cobrancas|nomes] — Financeiro → Links do ASAAS (ver linksAsaas)
 //   GET  ?lista=asaasbusca&q=&conta=             — aba ASAAS → Buscar (ver buscaAsaas)
 //   POST { acao: 'asaas', op: 'ativar', ativo } · { acao: 'asaas', op: 'cancelar', id }   (root)
 //        { acao: 'asaas', op: 'credito', chave: 'p:<pessoa>' | 'a:<aluno>', remover? }  — quem gera link com cartão de crédito e Pix
@@ -796,21 +796,49 @@ export async function webhooksAsaas(eu, query) {
   return { eventos: await db.rpc('asaas_webhooks_dia', { conta, dia }) };
 }
 
-// Links do ASAAS (Financeiro): os links de pagamento cadastrados nas duas contas, direto do ASAAS (nada fica guardado).
-// As contas correm juntas; a que falhar vem com o erro e não derruba a outra.
-//   → { contas: [{ conta, links: [{ id, nome, valor (null = quem paga escolhe), tipo, ativo, link }], cortado }  ou  { conta, erro }] }
+// Links do ASAAS (Financeiro): direto do ASAAS, em três leituras para a tela não esperar pela mais lenta (nada fica guardado,
+// só o nome de cliente novo). As contas correm juntas; a que falhar vem com o erro e não derruba a outra.
+//   (sem ver)      os links de pagamento cadastrados
+//                  → { contas: [{ conta, cortado, links: [{ id, nome, valor (null = quem paga escolhe), tipo, ativo, link }] }  ou  { conta, erro }] }
+//   ver=cobrancas  as cobranças dos links criadas nos últimos 30 dias (o ASAAS não filtra por link: lê as da conta e separa)
+//                  → { contas: [{ conta, cortado, cobrancas: [{ id, linkId, situacao, valor, criada, paga, vencimento, fatura, cliente }] }  ou  { conta, erro }] }
+//   ver=nomes&conta=A&ids=cus_1,cus_2  → { nomes: { cus_1: 'Fulana' } }  (até 20 por vez)
 const TEMPO_LINKS_MS = 6000;
-export async function linksAsaas(eu) {
+const DIAS_LINKS = 30;
+const MAX_NOMES_LINKS = 20;
+const situacaoDoLink = (s) => (PAGO.includes(s) ? 'paga' : s === 'OVERDUE' ? 'vencida' : /REFUND|CHARGEBACK/.test(s) ? 'estornada' : 'pendente');
+const httpsOuVazio = (u) => (/^https:\/\//.test(u || '') ? u : '');
+const linkDaTela = (l) => ({
+  id: String(l.id), nome: String(l.name || ''), valor: Number(l.value) || null, tipo: String(l.chargeType || ''),
+  ativo: l.active !== false, link: httpsOuVazio(l.url),
+});
+const cobrancaDaTela = (pg) => ({
+  id: String(pg.id), linkId: String(pg.paymentLink), situacao: situacaoDoLink(String(pg.status)), valor: Number(pg.value) || 0,
+  criada: pg.dateCreated || null, paga: pg.clientPaymentDate || pg.paymentDate || null, vencimento: pg.dueDate || null,
+  fatura: httpsOuVazio(pg.invoiceUrl), cliente: String(pg.customer || ''),
+});
+export async function linksAsaas(eu, query = {}) {
   exigirVer(eu);
+  if (query.ver === 'nomes') {
+    const conta = String(query.conta || '');
+    const ids = [...new Set(String(query.ids || '').split(','))];
+    if (!Object.hasOwn(PREFIXO, conta)) throw new HttpError(400, 'Conta inválida.');
+    if (ids.length > MAX_NOMES_LINKS || !ids.every((id) => /^cus_\w{1,60}$/.test(id))) throw new HttpError(400, 'Cliente inválido.');
+    const clientes = await clientesAsaas(conta, ids, { ms: ESPERA_BUSCA_MS.dados });
+    return { nomes: Object.fromEntries([...clientes.values()].map((c) => [c.id, c.nome])) };
+  }
   const limite = Date.now() + TEMPO_LINKS_MS;
+  const cobrancas = query.ver === 'cobrancas';
+  const desde = maisDias(hojeBR(), -DIAS_LINKS);
   return { contas: await Promise.all(Object.keys(PREFIXO).map(async (conta) => {
     if (!varAsaas(PREFIXO[conta], 'API_KEY')) return { conta, erro: 'Sem a chave desta conta na Vercel.' };
     try {
+      if (cobrancas) {
+        const { lista, cortado } = await lerCobrancas(conta, `${encodeURIComponent('dateCreated[ge]')}=${desde}`, (pg) => !!pg.paymentLink, limite);
+        return { conta, cortado, cobrancas: lista.map(cobrancaDaTela) };
+      }
       const { lista, cortado } = await lerPaginas(conta, '/paymentLinks?includeDeleted=false', () => true, limite);
-      return { conta, cortado, links: lista.map((l) => ({
-        id: String(l.id), nome: String(l.name || ''), valor: Number(l.value) || null, tipo: String(l.chargeType || ''),
-        ativo: l.active !== false, link: /^https:\/\//.test(l.url || '') ? l.url : '',
-      })) };
+      return { conta, cortado, links: lista.map(linkDaTela) };
     } catch (e) {
       if (!(e instanceof HttpError)) throw e;
       return { conta, erro: e.message };

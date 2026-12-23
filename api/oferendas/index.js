@@ -150,7 +150,7 @@ export default rota({
     if (req.query.lista === 'asaasbusca') return buscaAsaas(await exigir(req), req.query);
     if (req.query.lista === 'grupopagos') return convitePagos(await exigir(req), req.query);
     if (req.query.lista === 'asaaswebhooks') return webhooksAsaas(await exigir(req), req.query);
-    if (req.query.lista === 'asaaslinks') return linksAsaas(await exigir(req));
+    if (req.query.lista === 'asaaslinks') return linksAsaas(await exigir(req), req.query);
     if (req.query.lista === 'asaaspessoas') return pessoasAsaas(await exigir(req));
     if (req.query.lista === 'festaIemanja') return festaIemanja(await exigir(req), req.query);   // sub-aba Iemanjá (api/_lib/festaIemanja.js)
     if (req.query.lista === 'pedidos') return respostaPedidos(await exigir(req));

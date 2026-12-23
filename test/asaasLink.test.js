@@ -97,3 +97,22 @@ test('Links do ASAAS: todas as páginas das duas contas, sem os excluídos; cont
   assert.ok(r[1].erro);
   await assert.rejects(linksAsaas({ permissoes: [] }), { status: 403 });
 });
+
+test('Links do ASAAS: cobranças dos últimos 30 dias, só as de link, com a situação', async () => {
+  const ver = { permissoes: ['asaas:ver'] };
+  process.env.ASAAS_COMPRAS_API_KEY = 'a';
+  globalThis.fetch = async (url) => {
+    const u = new URL(url);
+    assert.ok(u.pathname.endsWith('/payments'));
+    const dias = (Date.now() - Date.parse(u.searchParams.get('dateCreated[ge]') + 'T12:00:00Z')) / 86400000;
+    assert.ok(dias > 28 && dias < 32, `${dias} dias`);
+    const status = ['RECEIVED', 'CONFIRMED', 'PENDING', 'OVERDUE', 'REFUNDED', 'CHARGEBACK_REQUESTED'];
+    return new Response(JSON.stringify({ data: [...status.map((s, i) => ({ ...pg('pay_' + i, '77'), status: s })), pg('pay_x', null)], hasMore: false }));
+  };
+  const [a, b] = (await linksAsaas(ver, { ver: 'cobrancas' })).contas;
+  assert.deepEqual(a.cobrancas.map((c) => c.situacao), ['paga', 'paga', 'pendente', 'vencida', 'estornada', 'estornada']);
+  assert.ok(a.cobrancas.every((c) => c.linkId === '77' && c.cliente === 'cus_1'));
+  assert.ok(b.erro, 'conta sem chave avisa');
+  await assert.rejects(linksAsaas(ver, { ver: 'nomes', conta: 'C', ids: 'cus_1' }), { status: 400 });
+  await assert.rejects(linksAsaas(ver, { ver: 'nomes', conta: 'A', ids: '../x' }), { status: 400 });
+});
