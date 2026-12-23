@@ -13,7 +13,6 @@ export default [
      encerrado_em timestamptz,
      criado_em    timestamptz not null default now()
    )`],
-  [248, `create unique index if not exists iemanja_um_aberto on iemanja_eventos ((true)) where encerrado_em is null`],
   [249, `create table if not exists iemanja_grupos (
      id             uuid primary key default gen_random_uuid(),
      evento_id      uuid not null references iemanja_eventos (id) on delete cascade,
@@ -170,21 +169,6 @@ export default [
   // A tela agrupa os itens do grupo na ordem da lista. Evento novo herda a lista do último evento.
   [307, `alter table iemanja_eventos add column if not exists categorias text[] not null default '{}'`],
   [308, `alter table iemanja_itens add column if not exists categoria text not null default ''`],
-  [309, `create or replace function iemanja_evento_novo(p jsonb)
-   returns jsonb language plpgsql as $$
-   declare v_id uuid;
-   begin
-     if exists (select 1 from iemanja_eventos where encerrado_em is null) then
-       raise exception 'Já existe um evento em andamento. Encerre antes de criar outro.';
-     end if;
-     insert into iemanja_eventos (data, nome, categorias)
-       values ((p ->> 'data')::date, coalesce(nullif(btrim(p ->> 'nome'), ''), 'Oferenda de Iemanjá'),
-               coalesce((select categorias from iemanja_eventos order by data desc, criado_em desc limit 1), '{}'))
-       returning id into v_id;
-     insert into iemanja_grupos (evento_id, ordem) select v_id, n from generate_series(1, 5) n;
-     return iemanja_estado();
-   end;
-   $$`],
   // Oferenda de Iemanjá: membros e doações já guardam o nome; o responsável do grupo fica guardado ao encerrar.
   [318, `alter table iemanja_grupos add column if not exists responsavel_nome text`],
   [319, `create or replace function iemanja_encerrar_trg()
@@ -201,14 +185,6 @@ export default [
    for each row execute function iemanja_encerrar_trg()`],
   [322, `update iemanja_grupos g set responsavel_nome = (select nome from pessoas where id = g.responsavel_id)
    from iemanja_eventos e where e.id = g.evento_id and e.encerrado_em is not null and g.responsavel_nome is null`],
-  // Iemanjá para decidir a aba (sem ler grupos, itens e doações): visível e quem é responsável em cada evento.
-  [328, `create or replace function iemanja_resumo(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     select coalesce(jsonb_agg(jsonb_build_object('visivel', e.visivel,
-       'responsaveis', coalesce((select jsonb_agg(g.responsavel_id) from iemanja_grupos g
-                                 where g.evento_id = e.id and g.responsavel_id is not null), '[]'::jsonb))), '[]'::jsonb)
-     from iemanja_eventos e
-   $$`],
   // ================================================== v101: Detalhes de cada evento da Iemanjá (evento novo começa vazio)
   [331, `alter table iemanja_eventos add column if not exists detalhes text not null default ''`],
   [332, `create or replace function iemanja_evento_salvar(p jsonb)
@@ -598,11 +574,49 @@ export default [
      return iemanja_estado();
    end;
    $$`],
-  // iemanja_estado com o vai de cada pessoa.
-  [871, `create or replace function iemanja_estado(p jsonb default '{}'::jsonb)
+  // ================================================== v227: Festa de Iemanjá desligada em casa nova
+  // Sem nada gravado, vale o padrão do código (os links e o período da CPJ). Só em banco novo (sem usuários).
+  [908, `insert into festa_leitura (festa, ativo, nomes)
+   select 'iemanja2026', false, '{"integral": "Festa de Iemanjá - Integral", "parcial": "Festa de Iemanjá - Parcial"}'::jsonb
+    where not exists (select 1 from usuarios)
+   on conflict (festa) do nothing`],
+  [958, `create index if not exists iemanja_itens_grupo_idx on iemanja_itens (grupo_id)`],
+  [959, `create index if not exists iemanja_transportes_evento_idx on iemanja_transportes (evento_id)`],
+  // ================================================== v253: sub-aba nova de Oferendas no modelo da Iemanjá
+  // aba_id: a sub-aba do evento (oferenda_abas.modelo); nulo = a própria Iemanjá. Um evento em andamento por sub-aba.
+  // Sub-aba só sai se os eventos dela estão vazios (oferenda_aba_excluir); aí eles vão junto.
+  [1043, `alter table iemanja_eventos add column if not exists aba_id uuid references oferenda_abas (id) on delete cascade`],
+  [1044, `drop index if exists iemanja_um_aberto`],
+  [1045, `create unique index if not exists iemanja_um_aberto_aba on iemanja_eventos ((coalesce(aba_id, '00000000-0000-0000-0000-000000000000'::uuid))) where encerrado_em is null`],
+  // p = { data, nome?, abaId? }. Herda as categorias do último evento da sub-aba; sem nenhum, as do último da Iemanjá.
+  [1046, `create or replace function iemanja_evento_novo(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_id uuid; v_aba uuid := nullif(p ->> 'abaId', '')::uuid;
+   begin
+     if exists (select 1 from iemanja_eventos where encerrado_em is null and aba_id is not distinct from v_aba) then
+       raise exception 'Já existe um evento em andamento. Encerre antes de criar outro.';
+     end if;
+     insert into iemanja_eventos (data, nome, aba_id, categorias)
+       values ((p ->> 'data')::date, coalesce(nullif(btrim(p ->> 'nome'), ''), 'Oferenda de Iemanjá'), v_aba,
+               coalesce((select categorias from iemanja_eventos where aba_id is not distinct from v_aba order by data desc, criado_em desc limit 1),
+                        (select categorias from iemanja_eventos where aba_id is null order by data desc, criado_em desc limit 1), '{}'))
+       returning id into v_id;
+     insert into iemanja_grupos (evento_id, ordem) select v_id, n from generate_series(1, 5) n;
+     return iemanja_estado();
+   end;
+   $$`],
+  // Iemanjá para decidir a aba (sem ler grupos, itens e doações): visível e quem é responsável em cada evento.
+  [1047, `create or replace function iemanja_resumo(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(jsonb_build_object('abaId', e.aba_id, 'visivel', e.visivel,
+       'responsaveis', coalesce((select jsonb_agg(g.responsavel_id) from iemanja_grupos g
+                                 where g.evento_id = e.id and g.responsavel_id is not null), '[]'::jsonb))), '[]'::jsonb)
+     from iemanja_eventos e
+   $$`],
+  [1048, `create or replace function iemanja_estado(p jsonb default '{}'::jsonb)
    returns jsonb language sql stable as $$
      select coalesce(jsonb_agg(jsonb_build_object(
-       'id', e.id, 'nome', e.nome, 'data', e.data, 'visivel', e.visivel, 'sorteado', e.sorteado, 'encerradoEm', e.encerrado_em, 'fora', to_jsonb(e.fora), 'listas', to_jsonb(e.listas), 'categorias', to_jsonb(e.categorias),
+       'id', e.id, 'abaId', e.aba_id, 'abaNome', (select a.nome from oferenda_abas a where a.id = e.aba_id or (e.aba_id is null and a.iemanja) limit 1), 'nome', e.nome, 'data', e.data, 'visivel', e.visivel, 'sorteado', e.sorteado, 'encerradoEm', e.encerrado_em, 'fora', to_jsonb(e.fora), 'listas', to_jsonb(e.listas), 'categorias', to_jsonb(e.categorias),
        'detalhes', e.detalhes,
        'grupos', (select coalesce(jsonb_agg(jsonb_build_object(
            'id', g.id, 'ordem', g.ordem, 'nome', g.nome, 'responsavelId', g.responsavel_id,
@@ -622,12 +636,4 @@ export default [
      ) order by (e.encerrado_em is not null), e.encerrado_em desc nulls first, e.data desc), '[]'::jsonb)
      from iemanja_eventos e
    $$`],
-  // ================================================== v227: Festa de Iemanjá desligada em casa nova
-  // Sem nada gravado, vale o padrão do código (os links e o período da CPJ). Só em banco novo (sem usuários).
-  [908, `insert into festa_leitura (festa, ativo, nomes)
-   select 'iemanja2026', false, '{"integral": "Festa de Iemanjá - Integral", "parcial": "Festa de Iemanjá - Parcial"}'::jsonb
-    where not exists (select 1 from usuarios)
-   on conflict (festa) do nothing`],
-  [958, `create index if not exists iemanja_itens_grupo_idx on iemanja_itens (grupo_id)`],
-  [959, `create index if not exists iemanja_transportes_evento_idx on iemanja_transportes (evento_id)`],
 ];

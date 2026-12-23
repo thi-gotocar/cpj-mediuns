@@ -210,7 +210,7 @@ export default rota({
       case 'abaExcluir':
         if (!pode(eu, 'usuarios:gerenciar')) throw new HttpError(403, 'Só o admin root altera as sub-abas.');
         if (b.acao === 'abaVisivel') await db.rpc('oferenda_aba_visivel', { id: validarId(b.id, 'Sub-aba'), visivel: b.visivel === true });
-        else if (b.acao === 'abaSalvar') await db.rpc('oferenda_aba_salvar', { id: b.id ? validarId(b.id, 'Sub-aba') : null, nome: texto(b.nome, 'o nome da sub-aba', 40) });
+        else if (b.acao === 'abaSalvar') await db.rpc('oferenda_aba_salvar', { id: b.id ? validarId(b.id, 'Sub-aba') : null, nome: texto(b.nome, 'o nome da sub-aba', 40), ...(b.id ? {} : { data: validarData(String(b.data || '')) }) });
         else await db.rpc('oferenda_aba_excluir', { id: validarId(b.id, 'Sub-aba') });
         estado = await db.rpc('oferendas_estado');
         break;
@@ -232,7 +232,7 @@ export default rota({
         const grupos = porMedium && b.grupos !== undefined ? validarGrupos(b.grupos) : null;
         const antes = grupos ? new Set((await db.rpc('oferendas_estado')).map((o) => o.id)) : null;
         const abaId = b.abaId ? validarId(b.abaId, 'Sub-aba') : null;
-        if (abaId && !(await db.rpc('oferenda_abas_listar')).some((a) => a.id === abaId && !a.iemanja && !a.convites)) throw new HttpError(400, 'Sub-aba inválida.');
+        if (abaId && !(await db.rpc('oferenda_abas_listar')).some((a) => a.id === abaId && !a.iemanja && !a.convites && !a.modelo)) throw new HttpError(400, 'Sub-aba inválida.');
         estado = await db.rpc('oferenda_salvar', { id: b.id ? validarId(b.id, 'Oferenda') : null, titulo: texto(b.titulo, 'o título', 120), data: validarData(String(b.data || '')), responsavelId: resp.id, porMedium, abaId });
         // Uma linha por pessoa só dos grupos escolhidos (funções da corrente e/ou alunos).
         const nova = grupos && estado.find((o) => !antes.has(o.id));

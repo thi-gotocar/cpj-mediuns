@@ -1,5 +1,6 @@
 // Aba Iemanjá (rota: GET /api/oferendas?lista=iemanja · POST /api/oferendas { acao: 'iemanja', op, ... }).
 // Admin de cada evento: os roots e os responsáveis dos grupos daquele evento.
+// Vale para a Iemanjá e para as sub-abas criadas no modelo dela: o evento leva abaId (nulo = Iemanjá), um em andamento em cada.
 // Item com todos: cada pessoa do grupo é responsável (op 'itemTodos' ou todos em op 'item'); ninguém assume.
 
 import { db } from './db.js';
@@ -45,10 +46,10 @@ export async function candidatos() {
   };
 }
 
-function nomeEvento(v) {
+function nomeEvento(v, padrao = NOME_EVENTO_PADRAO) {
   const nome = String(v ?? '').replace(/\s+/g, ' ').trim();
   if (nome.length > 80) throw new HttpError(400, 'O nome do evento pode ter até 80 letras.');
-  return nome || NOME_EVENTO_PADRAO;
+  return nome || padrao;
 }
 
 export async function respostaIemanja(eu, eventos = null) {
@@ -90,7 +91,9 @@ export async function acaoIemanja(eu, b) {
 
   if (b.op === 'novo') {
     if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root cria um novo evento.');
-    return devolver(await db.rpc('iemanja_evento_novo', { data: validarData(String(b.data || '')), nome: nomeEvento(b.nome) }));
+    const aba = b.abaId ? (await db.rpc('oferenda_abas_listar')).find((a) => a.modelo && a.id === b.abaId) : null;
+    if (b.abaId && !aba) throw new HttpError(400, 'Sub-aba inválida.');
+    return devolver(await db.rpc('iemanja_evento_novo', { data: validarData(String(b.data || '')), nome: nomeEvento(b.nome, aba?.nome), ...(aba ? { abaId: aba.id } : {}) }));
   }
 
   // Localiza o evento pelo id dele, de um grupo ou de um item.

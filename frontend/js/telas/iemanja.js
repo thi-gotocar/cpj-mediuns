@@ -1,4 +1,4 @@
-// Sub-aba "Iemanjá" de Oferendas: as oferendas (grupos) do evento, o sorteio das pessoas e o histórico dos eventos.
+// Sub-aba "Iemanjá" de Oferendas e as criadas no modelo dela (ui.abaId): as oferendas (grupos) do evento, o sorteio das pessoas e o histórico dos eventos.
 
 import { estado, avisar, acaoIemanja } from '../estado.js';
 import { esc, toast } from '../util.js';
@@ -8,7 +8,7 @@ import { dataBR, faixaPct, qtdTxt, qtdAntes, situacao, arred, passoLevar, respon
 import { U, Dia, camposItem, listaItens, blocoDetalhes, salvarDetalhes } from './oferendaComum.js';
 import { ICONE_WHATS } from './giraComum.js';
 import { cardFesta, enviar as enviarFesta, cliques as cliquesFesta, mudancas as mudancasFesta } from './festaIemanja.js';
-import { ui, val, comoAdmin, souRoot, seta, moeda, icone, nomeGrupo, categoriasDe, TODOS_GRUPO, itensDe, temItemNo, paraCompartilhar, sitFesta, seloFesta, grupoDe, eventoAberto, itemDe } from './iemanjaComum.js';
+import { ui, val, comoAdmin, souRoot, seta, moeda, icone, nomeGrupo, categoriasDe, TODOS_GRUPO, itensDe, temItemNo, paraCompartilhar, sitFesta, seloFesta, grupoDe, eventosDaAba, eventoAberto, itemDe } from './iemanjaComum.js';
 import { janelaTodas, janelaEscolha, janelaPresenca, janelaItens, janelaResumo, cliquesCompartilhar } from './iemanjaCompartilhar.js';
 import { blocoTransporte, formTransporte, cliquesTransporte } from './iemanjaTransporte.js';
 
@@ -182,15 +182,15 @@ function totaisItens(ev) {
     ${nomes('comitem', com, 'Com itens')}${nomes('semitem', sem, 'Sem itens')}`;
 }
 
-// Entrada em "Seus compromissos": nasce do grupo em que a pessoa foi escalada.
-export function compromisso() {
-  const ev = estado.iemanja?.eventos?.find((e) => !e.encerradoEm);
-  const g = ev?.grupos.find((x) => x.meu);
+// Entradas em "Seus compromissos": nascem dos grupos em que a pessoa foi escalada (um evento em andamento por sub-aba).
+export const compromissos = () => (estado.iemanja?.eventos || []).filter((e) => !e.encerradoEm).map(compromisso).filter(Boolean);
+function compromisso(ev) {
+  const g = ev.grupos.find((x) => x.meu);
   if (!g) return null;
   const eu = estado.iemanja.eu?.chave;
   const meus = g.itens.flatMap((i) => { const q = i.todos ? i.quantidade : i.doacoes.find((d) => d.chave === eu)?.quantidade; return q && !i.entregue ? [{ i, q }] : []; });
   return { data: ev.data, html: `<div class="of-meus-g"><span class="of-meus-data"><span class="eyebrow">${dataBR(ev.data)}</span><span class="ent">${esc(Dia(ev.data))}</span></span>
-      <button class="btn link of-meus-tit" data-act="iemver" data-g="${g.id}">${esc(ev.nome)} ›</button>
+      <button class="btn link of-meus-tit" data-act="iemver" data-g="${g.id}" data-aba="${ev.abaId || ''}">${esc(ev.nome)} ›</button>
       <div class="of-meus-med"><span><span class="muted">Grupo:</span> <b>${esc(nomeGrupo(g))}</b></span><span><span class="muted">Responsável:</span> <b>${g.responsavel ? esc(g.responsavel) : '—'}</b></span></div>
       ${meus.length ? `<ul>${meus.map(({ i, q }) => `<li><b>${qtdAntes(q, i.unidade)}</b> ${esc(i.nome)}${i.todos ? ' <span class="muted">· com todos do grupo</span>' : ''}</li>`).join('')}</ul>` : '<p class="muted" style="margin:0;font-size:.9rem">Nenhum item assumido. Abra o grupo e toque em + no item.</p>'}</div>` };
 }
@@ -214,6 +214,7 @@ function blocoEvento(ev) {
 }
 
 // Bloco ADMIN OFERENDAS (⚙️ Configurações do evento): começa minimizado; abre sozinho enquanto edita ou cria um transporte.
+// O root liga o Visível para todos na barra da sub-aba (oferendasAbas.js); o responsável, que não vê a barra, aqui.
 function blocoConfig(ev) {
   const k = 'cfg';
   const editando = ui.edit?.id === ev.id;
@@ -228,7 +229,7 @@ function blocoConfig(ev) {
   const wa = (act, rotulo) => `<button class="btn wa-bt" data-act="${act}"><span class="wa-ico" aria-hidden="true">${ICONE_WHATS}</span> ${rotulo}</button>`;
   return `<div class="card adm adm-oferendas iem-cfg">${cab}
     ${quadradinhos(ev)}
-    <label class="of-sw"><input type="checkbox" role="switch" data-act="iemvisivel" data-id="${ev.id}" ${ev.visivel ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Visível para todos</b></label>
+    ${souRoot() ? '' : `<label class="of-sw"><input type="checkbox" role="switch" data-act="iemvisivel" data-id="${ev.id}" ${ev.visivel ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Visível para todos</b></label>`}
     <div class="cp-bts">${editando ? `<button class="btn" data-act="iemcancelar">${icone('✕', 'Cancelar')}</button><button class="btn primary" data-act="iemsalvar">${icone('✓', 'Salvar')}</button>` : `<button class="btn" data-act="iemeditar">${icone('✎', 'Editar')}</button>`}
       <button class="btn" data-act="iemjanela" data-t="encerrar">${icone('🔒', 'Encerrar')}</button></div>
     ${dados}
@@ -357,26 +358,35 @@ function janelaAlerta() {
     <div class="row" style="justify-content:flex-end"><button class="btn" data-act="iemalertafechar">Fechar</button></div></div></div>`;
 }
 
-// Ao abrir a aba, a oferenda (grupo) de quem está logado já vem expandida; uma vez por abertura,
+// Ao abrir a aba, a oferenda (grupo) de quem está logado já vem expandida; uma vez por abertura (em cada sub-aba),
 // para não reabrir se a pessoa fechar.
-let abriuMeu = false;
-export function aoAbrirAba() { abriuMeu = false; }
+let abriuMeu = new Set();
+export function aoAbrirAba() { abriuMeu = new Set(); }
 
-export function conteudo() {
+// Trocar de sub-aba descarta o que estava aberto pela metade (edição, janelas e escolhas são do evento da outra).
+function mudarAba(abaId) {
+  if (ui.abaId === abaId) return;
+  Object.assign(ui, { abaId, edit: null, janela: null, rascunho: {}, sel: {}, escolha: null, novoTransp: null, todas: null, compItens: null, presenca: null, resumo: null, alerta: null, comStatus: false });
+  ['cfg', 'hist'].forEach((k) => ui.abertos.delete(k));
+}
+
+// abaId: nulo = a Iemanjá; senão, uma sub-aba criada no modelo dela (sem o bloco da Festa).
+export function conteudo(abaId = null, nomeAba = '') {
+  mudarAba(abaId);
   const I = estado.iemanja;
   if (I.erro) return `<div class="card"><p class="muted" style="margin:0">${esc(I.erro)}</p></div>`;
-  const aberto = I.eventos.find((e) => !e.encerradoEm);
-  if (!abriuMeu && aberto) {
+  const aberto = eventoAberto();
+  if (!abriuMeu.has(abaId) && aberto) {
     const meu = aberto.grupos.find((g) => g.meu && g.abre);
     if (meu) ui.abertos.add('g:' + meu.id);
-    abriuMeu = true;
+    abriuMeu.add(abaId);
   }
-  const novo = !aberto && souRoot() ? `<div class="card adm"><div class="grp-h"><h2>Novo evento</h2></div><label class="field">Nome do evento<input type="text" id="iem-nova-nome" maxlength="80" placeholder="Oferenda de Iemanjá"></label><label class="field">Data do evento<input type="date" id="iem-nova-data"></label>
+  const novo = !aberto && souRoot() ? `<div class="card adm"><div class="grp-h"><h2>Novo evento</h2></div><label class="field">Nome do evento<input type="text" id="iem-nova-nome" maxlength="80" placeholder="${esc(nomeAba || 'Oferenda de Iemanjá')}"></label><label class="field">Data do evento<input type="date" id="iem-nova-data"></label>
     <div class="cp-bts"><button class="btn primary" data-act="iemnovo">${icone('＋', 'Novo evento')}</button></div></div>` : '';
   // Detalhes do evento em andamento, acima do bloco do evento (ADMIN).
   const det = aberto ? blocoDetalhes(aberto.id, aberto.detalhes, comoAdmin(aberto), 'iemdetsalvar') : '';
   // No topo: quem já pagou a festa (lista dos links do ASAAS; festaIemanja.js).
-  return `${cardFesta()}${novo}${det}${aberto ? blocoEvento(aberto) : ''}${blocoHistorico(I.eventos.filter((e) => e.encerradoEm))}${janela()}${janelaEscolha()}${janelaItens()}${janelaPresenca()}${janelaTodas()}${janelaResumo()}${janelaAlerta()}`;
+  return `${abaId ? '' : cardFesta()}${novo}${det}${aberto ? blocoEvento(aberto) : ''}${blocoHistorico(eventosDaAba().filter((e) => e.encerradoEm))}${janela()}${janelaEscolha()}${janelaItens()}${janelaPresenca()}${janelaTodas()}${janelaResumo()}${janelaAlerta()}`;
 }
 
 // Oferenda criada ou excluída durante a edição: mantém o que já foi escolhido nas outras.
@@ -461,7 +471,7 @@ export const cliques = {
   async iemnovo() {
     const data = val('iem-nova-data');
     if (!data) { toast('Escolha a data do evento.'); return; }
-    if (await acaoIemanja('novo', { data, nome: val('iem-nova-nome') })) toast('Evento criado.');
+    if (await acaoIemanja('novo', { data, nome: val('iem-nova-nome'), ...(ui.abaId ? { abaId: ui.abaId } : {}) })) toast('Evento criado.');
   },
   // Seus compromissos → abre o grupo já com os itens à mostra.
   iemver(el) {

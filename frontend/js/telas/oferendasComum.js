@@ -13,9 +13,26 @@ export const souRoot = () => estado.me?.papel === 'root' && estado.visaoRoot ===
 
 const ABA_IEMANJA = { id: 'iemanja', nome: 'Iemanjá', iemanja: true };
 
+// Eventos da Iemanjá e das sub-abas no modelo dela que a visão atual enxerga (nas visões CPJ/Alunos do root, só os visíveis).
+const eventosVistos = () => (veIemanja() && estado.iemanja?.eventos || []).filter((e) => e.visivel || estado.me?.papel !== 'root' || estado.visaoRoot === 'root');
+
+// A Iemanjá e as do modelo aparecem para quem vê algum evento delas (o root, sempre). Quem não recebe a lista de sub-abas
+// (alunos, responsável de evento oculto) monta as do modelo pelos próprios eventos.
 export function subabas() {
-  if (!veLista()) return veIemanja() ? [ABA_IEMANJA] : [];
-  return (estado.oferendas.abas || []).filter((a) => (a.iemanja ? veIemanja() : a.visivel || pode('oferendas:gerenciar')));
+  const evs = eventosVistos();
+  const comEvento = new Map(evs.filter((e) => e.abaId).map((e) => [e.abaId, { id: e.abaId, nome: e.abaNome, modelo: true }]));
+  const veAba = (a) => {
+    if (a.iemanja) return veIemanja() && (souRoot() || !estado.iemanja?.eventos || evs.some((e) => !e.abaId));
+    return a.modelo ? souRoot() || comEvento.has(a.id) : a.visivel || pode('oferendas:gerenciar');
+  };
+  const l = (veLista() ? estado.oferendas.abas || [] : [ABA_IEMANJA]).filter(veAba)
+    .map((a) => {
+      if (!a.modelo && !(a.iemanja && estado.iemanja?.eventos)) return a;
+      const meus = evs.filter((e) => (e.abaId || null) === (a.iemanja ? null : a.id));
+      return { ...a, nome: meus[0]?.abaNome || a.nome, visivel: meus.some((e) => e.visivel) };
+    });
+  const ja = new Set(l.map((a) => a.id));
+  return [...l, ...[...comEvento.values()].filter((a) => !ja.has(a.id)).map((a) => ({ ...a, visivel: true }))];
 }
 
 export const abaAtiva = () => { const l = subabas(); return l.find((a) => a.id === U().aba) || l[0]; };

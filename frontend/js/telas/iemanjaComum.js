@@ -5,7 +5,8 @@ import { estado } from '../estado.js';
 // sel: o que está escolhido nos combos de Associar e Trocar (para um redesenho não apagar);
 // escolha: janela "de qual oferenda?" das listas de pessoas ou de itens.
 // novoTransp: formulário do transporte aberto ({ id?, descricao, responsavelId, vagas, valor, detalhes }); com id, edita aquele transporte.
-export const ui = { abertos: new Set(), edit: null, janela: null, rascunho: {}, sel: {}, escolha: null, novoTransp: null };
+// abaId: a sub-aba aberta (nulo = Iemanjá; senão, uma criada no modelo dela); quem muda é o conteudo() do iemanja.js.
+export const ui = { abaId: null, abertos: new Set(), edit: null, janela: null, rascunho: {}, sel: {}, escolha: null, novoTransp: null };
 
 export const val = (id) => document.getElementById(id)?.value ?? '';
 
@@ -35,12 +36,12 @@ export const temItemNo = (g, chave) => g.itens.some((i) => i.todos || i.doacoes.
 
 export const paraCompartilhar = (ev, g) => ({ id: g.id, titulo: `${ev.nome} · ${nomeGrupo(g)}`, data: ev.data, responsavel: g.responsavel, porMedium: false, itens: itensDe(g), categorias: categoriasDe(ev), detalhes: ev.detalhes || '', semEntrega: true });
 
-// Situação na Festa de Iemanjá, junto do nome (admins do evento). Sem a leitura da festa (ou desligada), não aparece nada.
+// Situação na Festa de Iemanjá, junto do nome (admins do evento), só na sub-aba Iemanjá. Sem a leitura da festa (ou desligada), não aparece nada.
 const FESTA_SELO = { pago: ['pago', '✅ Pago'], diferenca: ['pendente', '🟠 Falta diferença'], pendente: ['pendente', '⏳ Pendente'], sem: ['nao_vai', '⬜ Sem link'] };
 
-export const sitFesta = (chave) => (estado.festa && !estado.festa.desligado ? estado.festa.pessoas?.find((p) => p.chave === chave)?.situacao : null);
+export const sitFesta = (chave) => (!ui.abaId && estado.festa && !estado.festa.desligado ? estado.festa.pessoas?.find((p) => p.chave === chave)?.situacao : null);
 
-export const temFesta = () => !!(estado.festa && !estado.festa.desligado && estado.festa.pessoas?.some((p) => p.chave));
+export const temFesta = () => !!(!ui.abaId && estado.festa && !estado.festa.desligado && estado.festa.pessoas?.some((p) => p.chave));
 
 export function seloFesta(chave) {
   const s = FESTA_SELO[sitFesta(chave)];
@@ -52,6 +53,8 @@ export const grupoDe = (id) => {
   return { ev, g: ev?.grupos.find((x) => x.id === id) };
 };
 
-export const eventoAberto = () => estado.iemanja.eventos.find((e) => !e.encerradoEm);
+export const eventosDaAba = () => estado.iemanja.eventos.filter((e) => (e.abaId || null) === ui.abaId);
+
+export const eventoAberto = () => eventosDaAba().find((e) => !e.encerradoEm);
 
 export const itemDe = (id) => eventoAberto()?.grupos.flatMap((g) => g.itens).find((i) => i.id === id);

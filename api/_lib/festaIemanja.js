@@ -283,7 +283,7 @@ export async function festaIemanja(eu, query = {}) {
   } : null;
   if (!admin) {
     // O responsável por uma oferenda recebe também a chave, para a situação aparecer junto do nome nos grupos.
-    const responsavel = !!eu.pessoaId && (await db.rpc('iemanja_resumo')).some((ev) => ev.responsaveis.includes(eu.pessoaId));
+    const responsavel = !!eu.pessoaId && (await db.rpc('iemanja_resumo')).some((ev) => !ev.abaId && ev.responsaveis.includes(eu.pessoaId));
     return { ...base, ...velha, periodo, minha, completo: varredura.completo, atualizadoEm, pessoas: gente.map(({ chave, grupo, turma, nome }) => {
       const sit = situacaoDe(deQuem.get(chave) || [], dinheiro.has(chave));
       return { ...(responsavel ? { chave } : {}), grupo,...(grupo === 'alunos' ? { turma: turma || '' } : {}), nome, situacao: sit === 'diferenca' ? 'pendente' : sit };

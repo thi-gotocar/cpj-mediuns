@@ -145,7 +145,7 @@ export function janelaEscolha() {
   const itens = ui.escolha === 'itens';
   const com = gruposPara(ev, ui.escolha);
   const opStatus = (v, rotulo) => `<button class="btn ${!!ui.comStatus === v ? 'primary' : ''}" data-act="iemcomstatus" data-v="${v ? 1 : 0}" aria-pressed="${!!ui.comStatus === v}" ${v && !temFesta() ? 'disabled' : ''}>${rotulo}</button>`;
-  const status = itens ? '' : `<span class="ofg-tit">Pagamento da festa nas oferendas</span><div class="cp-bts">${opStatus(false, 'Sem status')}${opStatus(true, 'Com status')}</div>
+  const status = itens || ui.abaId ? '' : `<span class="ofg-tit">Pagamento da festa nas oferendas</span><div class="cp-bts">${opStatus(false, 'Sem status')}${opStatus(true, 'Com status')}</div>
     ${temFesta() ? '' : '<p class="muted" style="margin:0;font-size:.85rem">Com status indisponível: a lista da festa ainda não foi lida ou está desligada.</p>'}`;
   const n = (g) => (itens ? `${g.itens.length} ${g.itens.length === 1 ? 'item' : 'itens'}` : `${g.membros.length} ${g.membros.length === 1 ? 'pessoa' : 'pessoas'}`);
   return `<div class="modal-fundo" role="dialog" aria-modal="true" aria-labelledby="iem-esc-t"><div class="modal">
