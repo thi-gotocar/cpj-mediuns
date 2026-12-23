@@ -631,15 +631,6 @@ export default [
              from asaas_cobrancas c where c.chave = p ->> 'chave' and c.status <> 'criando' and c.oraculo_id is null and c.ebook_id is null and c.amaci_id is null
             order by (c.status = 'pendente') desc, c.criado_em desc limit 10) x), '[]'::jsonb))
    $$`],
-  // Webhook do ASAAS: processa o evento e, na mesma ida ao banco, diz se o WhatsApp da casa está ligado. Desligado,
-  // o aviso não custa nenhum pedido a mais.
-  [884, `create or replace function asaas_evento_webhook(p jsonb)
-   returns jsonb language plpgsql as $$
-   begin
-     return asaas_evento_processar(p) || jsonb_build_object('whatsapp', coalesce((select (i.config ->> 'ativo')::boolean
-       from integracoes i where i.casa = coalesce(p ->> 'casa', 'cpj') and i.tipo = 'whatsapp'), false));
-   end;
-   $$`],
   // ================================================== v228: Links de pagamento (Financeiro) com todos os links do app
   // Sem o corte dos últimos 100; os links do Oráculo, dos PDFs e do Amaci (sem pedido) vêm com grupo e descrição.
   [909, `create or replace function asaas_estado(p jsonb default '{}'::jsonb)
@@ -680,14 +671,7 @@ export default [
              left join ebook_compras ec on ec.id = c.ebook_id
              left join ebook_produtos ep on ep.id = ec.produto_id
              left join amaci_extra_compras am on am.id = c.amaci_id
-            where c.status <> 'criando') x), '[]'::jsonb),
-       'eventos', coalesce((select jsonb_agg(x.j order by x.recebido_em desc) from (
-           select e.recebido_em, jsonb_build_object('id', e.id, 'evento', e.evento, 'recebidoEm', e.recebido_em, 'resultado', e.resultado,
-                    'paymentId', e.dados -> 'payment' ->> 'id', 'valor', e.dados -> 'payment' ->> 'value',
-                    'status', e.dados -> 'payment' ->> 'status', 'descricao', e.dados -> 'payment' ->> 'description',
-                    'nome', c.nome, 'pedido', c.pedido, 'conta', c.conta,
-                    'itens', coalesce((select jsonb_agg(l.quantidade || 'x ' || l.descricao order by l.criado_em) from guias_linhas l where l.cobranca_id = c.id), c.itens_cancelados, '[]'::jsonb)) as j
-             from asaas_eventos e left join asaas_cobrancas c on c.id = e.cobranca_id order by e.recebido_em desc limit 50) x), '[]'::jsonb))
+            where c.status <> 'criando') x), '[]'::jsonb))
    $$`],
   // ================================================== v229: aviso de cobrança a vencer (aba Geral)
   // A mesma leitura do ASAAS guarda também as pendentes que vencem nos próximos dias (pendente = true). Elas não são
@@ -946,5 +930,46 @@ export default [
      delete from grupo_avisos where avisado_em < now() - interval '400 days';
      return jsonb_build_object('inscricoes', coalesce((select jsonb_agg(endpoint) from grupo_push), '[]'::jsonb));
    end;
+   $$`],
+  // ================================================== v252: Webhooks recebidos (Financeiro), por conta e dia
+  [1038, `alter table asaas_eventos add column if not exists conta text`],
+  // Eventos de antes da coluna: a conta sai da cobrança do app ou do cliente guardado; sem nenhum dos dois, fica sem conta.
+  [1039, `update asaas_eventos e set conta = x.conta
+     from (select ev.id, coalesce((select c.conta from asaas_cobrancas c where c.id = ev.cobranca_id),
+                    (select min(i.conta) from asaas_clientes_info i where i.id = ev.dados -> 'payment' ->> 'customer')) as conta
+             from asaas_eventos ev where ev.conta is null) x
+    where x.id = e.id and x.conta is not null`],
+  // Webhook do ASAAS: processa o evento, guarda de que conta ele veio e, na mesma ida ao banco, diz se o WhatsApp da casa
+  // está ligado. Desligado, o aviso não custa nenhum pedido a mais.
+  [1040, `create or replace function asaas_evento_webhook(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_r jsonb;
+   begin
+     v_r := asaas_evento_processar(p);
+     update asaas_eventos set conta = p ->> 'conta' where id = p ->> 'id' and conta is distinct from p ->> 'conta';
+     return v_r || jsonb_build_object('whatsapp', coalesce((select (i.config ->> 'ativo')::boolean
+       from integracoes i where i.casa = coalesce(p ->> 'casa', 'cpj') and i.tipo = 'whatsapp'), false));
+   end;
+   $$`],
+  // 'conferido:<pagamento>' é o próprio app que grava (conferirPagamento), não veio do ASAAS: fica fora das duas.
+  // → [{ conta ('' = não identificada), dia, total }], do dia mais novo para o mais antigo
+  [1041, `create or replace function asaas_webhooks_dias(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(jsonb_build_object('conta', x.conta, 'dia', x.dia, 'total', x.total) order by x.dia desc, x.conta), '[]'::jsonb)
+       from (select coalesce(e.conta, '') as conta, (e.recebido_em at time zone 'America/Sao_Paulo')::date as dia, count(*) as total
+               from asaas_eventos e where e.id not like 'conferido:%' group by 1, 2) x
+   $$`],
+  // p = { conta, dia } → os eventos daquele dia, do mais novo para o mais antigo
+  [1042, `create or replace function asaas_webhooks_dia(p jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'evento', e.evento, 'recebidoEm', e.recebido_em, 'resultado', e.resultado,
+              'paymentId', e.dados -> 'payment' ->> 'id', 'valor', e.dados -> 'payment' ->> 'value', 'status', e.dados -> 'payment' ->> 'status',
+              'descricao', e.dados -> 'payment' ->> 'description', 'link', e.dados -> 'payment' ->> 'invoiceUrl', 'pedido', c.pedido,
+              'nome', coalesce(c.nome, (select nullif(i.nome, '') from asaas_clientes_info i where i.conta = e.conta and i.id = e.dados -> 'payment' ->> 'customer')))
+              order by e.recebido_em desc, e.id), '[]'::jsonb)
+       from asaas_eventos e left join asaas_cobrancas c on c.id = e.cobranca_id
+      where e.id not like 'conferido:%' and coalesce(e.conta, '') = coalesce(p ->> 'conta', '')
+        and e.recebido_em >= (p ->> 'dia')::date::timestamp at time zone 'America/Sao_Paulo'
+        and e.recebido_em < ((p ->> 'dia')::date + 1)::timestamp at time zone 'America/Sao_Paulo'
    $$`],
 ];
