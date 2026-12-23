@@ -48,7 +48,7 @@ export async function avisoDoWebhook(req, conta) {
     const cfg = await configWhatsapp(casa);
     const ev = cfg.eventos[tipo];
     if (!cfg.ativo || !ev.modelo || !ev.contas.includes(conta)) return;
-    const cli = typeof pg.customer === 'string' ? (await clientesAsaas(conta, [pg.customer], { ms: 4000 })).get(pg.customer) : null;
+    const cli = typeof pg.customer === 'string' ? (await clientesAsaas(conta, [pg.customer], { ms: 4000, semTelefone: true })).get(pg.customer) : null;
     await avisar(casa, cfg, conta, tipo, pg, cli);
   } catch (e) { console.error('[whatsapp] aviso do ASAAS', conta, e?.message || e); }
 }

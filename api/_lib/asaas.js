@@ -77,6 +77,7 @@ export const leituraDoDia = (atualizadoEm) => !!atualizadoEm && Date.parse(atual
 
 // Clientes de uma conta ('A' = Compras, 'B' = mensalidades): nome, telefone, hash do CPF (o CPF aberto não é guardado) e referência.
 // Os já guardados (asaas_clientes_info) não são buscados de novo: nome e CPF quase nunca mudam; o ASAAS só é lido para cliente novo.
+// semTelefone: busca de novo o guardado sem telefone (pode ter sido preenchido lá depois); sem resposta, vale o guardado.
 // → Map(id → { id, nome, telefone, cpfHash, referencia }); cliente que o ASAAS não devolveu fica de fora.
 const LOTE_CLIENTES = 10;
 export async function clientesAsaas(conta, ids, opcoes) {
@@ -84,7 +85,7 @@ export async function clientesAsaas(conta, ids, opcoes) {
   const unicos = [...new Set(ids.filter(Boolean))];
   if (!unicos.length) return clientes;
   (await db.rpc('asaas_clientes_info_ler', { conta, ids: unicos })).forEach((c) => clientes.set(c.id, c));
-  const { lidos } = await buscarClientes(conta, unicos.filter((id) => !clientes.has(id)), opcoes);
+  const { lidos } = await buscarClientes(conta, unicos.filter((id) => !clientes.has(id) || (opcoes?.semTelefone && !clientes.get(id).telefone)), opcoes);
   lidos.forEach((c) => clientes.set(c.id, c));
   return clientes;
 }

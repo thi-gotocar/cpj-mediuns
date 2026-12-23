@@ -383,66 +383,6 @@ export default [
      return integracao_ler(p);
    end;
    $$`],
-  // Põe o aviso na fila numa ida só: acha a pessoa (chave 'p:'/'a:' dada, a referência do cliente no ASAAS ou o hash do
-  // CPF), escolhe o celular (o do cadastro; sem ele, o telefoneReserva) e confere o bloqueio.
-  // Repetido (mesma casa e ref): { repetido: true }. Sem celular ou bloqueado: grava como 'ignorada', com o motivo.
-  [883, `create or replace function notificacao_criar(p jsonb)
-   returns jsonb language plpgsql as $$
-   declare
-     v_casa text := coalesce(p ->> 'casa', 'cpj');
-     v_ref text := nullif(p ->> 'referencia', '');
-     v_hash text := nullif(p ->> 'cpfHash', '');
-     v_chave text := nullif(p ->> 'chave', '');
-     v_nome text := coalesce(p ->> 'nome', '');
-     v_cel text := '';
-     v_tel text;
-     v_status text := 'pendente';
-     v_erro text;
-     v_id uuid;
-     v_achou boolean := false;
-     v_params jsonb;
-   begin
-     if v_chave is null and v_ref ~ '^[pa]:[0-9a-f-]{36}$' then v_chave := v_ref; end if;
-     if v_chave is null and v_hash is not null then
-       select 'p:' || pc.pessoa_id::text into v_chave from pessoas_cpf pc join pessoas pe on pe.id = pc.pessoa_id
-        where pc.hash = v_hash and pe.saida is null limit 1;
-       if v_chave is null then
-         select 'a:' || ac.aluno_id::text into v_chave from alunos_cpf ac join alunos al on al.id = ac.aluno_id
-          where ac.hash = v_hash and al.saida is null limit 1;
-       end if;
-     end if;
-     if v_chave like 'p:%' then
-       select pe.nome, coalesce(pe.perfil -> 'info' ->> 'celular', '') into v_nome, v_cel from pessoas pe
-        where pe.id::text = substr(v_chave, 3) and pe.saida is null;
-       v_achou := found;
-     elsif v_chave like 'a:%' then
-       select al.nome, coalesce(al.perfil -> 'info' ->> 'celular', '') into v_nome, v_cel from alunos al
-        where al.id::text = substr(v_chave, 3) and al.saida is null;
-       v_achou := found;
-     end if;
-     if not v_achou then v_chave := null; v_nome := coalesce(p ->> 'nome', ''); v_cel := ''; end if;
-     v_tel := regexp_replace(coalesce(nullif(regexp_replace(coalesce(v_cel, ''), '[^0-9]', '', 'g'), ''), coalesce(p ->> 'telefoneReserva', '')), '[^0-9]', '', 'g');
-     if length(v_tel) in (10, 11) then v_tel := '55' || v_tel; end if;
-     if v_tel !~ '^[1-9][0-9]{9,14}$' then
-       v_status := 'ignorada'; v_erro := 'sem celular';
-     elsif exists (select 1 from notificacoes_bloqueio b where b.casa = v_casa and b.telefone = v_tel) then
-       v_status := 'ignorada'; v_erro := 'pediu para não receber';
-     end if;
-     -- O parâmetro '{{nome}}' vira o primeiro nome de quem recebe (do cadastro, senão o do cliente no ASAAS).
-     select coalesce(jsonb_agg(case when e = '"{{nome}}"'::jsonb
-                                    then to_jsonb(coalesce(nullif(split_part(btrim(coalesce(v_nome, '')), ' ', 1), ''), 'tudo bem'))
-                                    else e end order by o), '[]'::jsonb)
-       into v_params from jsonb_array_elements(coalesce(p -> 'params', '[]'::jsonb)) with ordinality t(e, o);
-     insert into notificacoes (casa, ref, origem, evento, chave, nome, telefone, modelo, idioma, params, status, erro)
-     values (v_casa, p ->> 'ref', p ->> 'origem', p ->> 'evento', v_chave, coalesce(v_nome, ''), coalesce(v_tel, ''),
-             p ->> 'modelo', p ->> 'idioma', v_params, v_status, v_erro)
-     on conflict (casa, ref) do nothing
-     returning id into v_id;
-     if v_id is null then return jsonb_build_object('repetido', true); end if;
-     delete from notificacoes where casa = v_casa and criado_em < now() - interval '180 days';
-     return jsonb_build_object('id', v_id, 'status', v_status, 'erro', v_erro, 'telefone', v_tel, 'nome', coalesce(v_nome, ''), 'params', v_params);
-   end;
-   $$`],
   // Resultado do envio à Meta: { id, ok, wamid?, erro? }.
   [885, `create or replace function notificacao_resultado(p jsonb)
    returns jsonb language sql as $$
@@ -627,5 +567,72 @@ export default [
                     where casa = p ->> 'casa' and (p ->> 'origem' is null or origem = p ->> 'origem')
                       and limpa_em is null and criado_em > now() - interval '30 days' group by status) s), '{}'::jsonb),
        'bloqueados', (select count(*) from notificacoes_bloqueio where casa = p ->> 'casa'))
+   $$`],
+  // ================================================== v250: aviso de cobrança sem celular diz o motivo
+  // Põe o aviso na fila numa ida só: acha a pessoa (chave 'p:'/'a:' dada, a referência do cliente no ASAAS ou o hash do
+  // CPF), escolhe o celular (o do cadastro; sem ele, o telefoneReserva) e confere o bloqueio.
+  // Repetido (mesma casa e ref): { repetido: true }. Sem celular ou bloqueado: grava como 'ignorada', com o motivo.
+  [1033, `create or replace function notificacao_criar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v_casa text := coalesce(p ->> 'casa', 'cpj');
+     v_ref text := nullif(p ->> 'referencia', '');
+     v_hash text := nullif(p ->> 'cpfHash', '');
+     v_chave text := nullif(p ->> 'chave', '');
+     v_nome text := coalesce(p ->> 'nome', '');
+     v_cel text := '';
+     v_tel text;
+     v_status text := 'pendente';
+     v_erro text;
+     v_id uuid;
+     v_achou boolean := false;
+     v_params jsonb;
+   begin
+     if v_chave is null and v_ref ~ '^[pa]:[0-9a-f-]{36}$' then v_chave := v_ref; end if;
+     if v_chave is null and v_hash is not null then
+       select 'p:' || pc.pessoa_id::text into v_chave from pessoas_cpf pc join pessoas pe on pe.id = pc.pessoa_id
+        where pc.hash = v_hash and pe.saida is null limit 1;
+       if v_chave is null then
+         select 'a:' || ac.aluno_id::text into v_chave from alunos_cpf ac join alunos al on al.id = ac.aluno_id
+          where ac.hash = v_hash and al.saida is null limit 1;
+       end if;
+     end if;
+     if v_chave like 'p:%' then
+       select pe.nome, coalesce(pe.perfil -> 'info' ->> 'celular', '') into v_nome, v_cel from pessoas pe
+        where pe.id::text = substr(v_chave, 3) and pe.saida is null;
+       v_achou := found;
+     elsif v_chave like 'a:%' then
+       select al.nome, coalesce(al.perfil -> 'info' ->> 'celular', '') into v_nome, v_cel from alunos al
+        where al.id::text = substr(v_chave, 3) and al.saida is null;
+       v_achou := found;
+     end if;
+     if not v_achou then v_chave := null; v_nome := coalesce(p ->> 'nome', ''); v_cel := ''; end if;
+     v_tel := regexp_replace(coalesce(nullif(regexp_replace(coalesce(v_cel, ''), '[^0-9]', '', 'g'), ''), coalesce(p ->> 'telefoneReserva', '')), '[^0-9]', '', 'g');
+     if length(v_tel) in (10, 11) then v_tel := '55' || v_tel; end if;
+     if v_tel !~ '^[1-9][0-9]{9,14}$' then
+       v_status := 'ignorada';
+       v_erro := case
+         when p ->> 'origem' is distinct from 'asaas' then 'sem celular'
+         when v_achou then 'sem celular no cadastro e no ASAAS'
+         when v_ref ~ '^[pa]:[0-9a-f-]{36}$' then 'sem celular: a pessoa não está mais ativa no cadastro e o ASAAS não tem o número'
+         when coalesce(p ->> 'nome', '') = '' then 'sem celular: não foi possível ler o cliente no ASAAS'
+         else 'sem celular: cliente do ASAAS não ligado ao cadastro (confira se o CPF é o mesmo nos dois) e sem número no ASAAS' end;
+     elsif exists (select 1 from notificacoes_bloqueio b where b.casa = v_casa and b.telefone = v_tel) then
+       v_status := 'ignorada'; v_erro := 'pediu para não receber';
+     end if;
+     -- O parâmetro '{{nome}}' vira o primeiro nome de quem recebe (do cadastro, senão o do cliente no ASAAS).
+     select coalesce(jsonb_agg(case when e = '"{{nome}}"'::jsonb
+                                    then to_jsonb(coalesce(nullif(split_part(btrim(coalesce(v_nome, '')), ' ', 1), ''), 'tudo bem'))
+                                    else e end order by o), '[]'::jsonb)
+       into v_params from jsonb_array_elements(coalesce(p -> 'params', '[]'::jsonb)) with ordinality t(e, o);
+     insert into notificacoes (casa, ref, origem, evento, chave, nome, telefone, modelo, idioma, params, status, erro)
+     values (v_casa, p ->> 'ref', p ->> 'origem', p ->> 'evento', v_chave, coalesce(v_nome, ''), coalesce(v_tel, ''),
+             p ->> 'modelo', p ->> 'idioma', v_params, v_status, v_erro)
+     on conflict (casa, ref) do nothing
+     returning id into v_id;
+     if v_id is null then return jsonb_build_object('repetido', true); end if;
+     delete from notificacoes where casa = v_casa and criado_em < now() - interval '180 days';
+     return jsonb_build_object('id', v_id, 'status', v_status, 'erro', v_erro, 'telefone', v_tel, 'nome', coalesce(v_nome, ''), 'params', v_params);
+   end;
    $$`],
 ];

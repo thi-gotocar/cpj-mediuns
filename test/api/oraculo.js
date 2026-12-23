@@ -207,11 +207,13 @@ caso(130, 'v242: Oráculo — aviso da consulta marcada e lembrete pelo WhatsApp
   const fetchReal = globalThis.fetch;
   const enviadas = [];
   globalThis.fetch = async (url, op = {}) => {
+    const cus = String(url).match(/^http:\/\/asaasb\.teste\/v3\/customers\/(cus_wa_\w+)$/)?.[1];
+    if (cus) return new Response(JSON.stringify({ id: cus, name: 'Cliente Teste', mobilePhone: cus === 'cus_wa_novo' ? '11933332222' : null }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     if (!String(url).startsWith('https://graph.facebook.com/')) return fetchReal(url, op);
     enviadas.push(JSON.parse(op.body));
     return new Response(JSON.stringify({ messages: [{ id: 'wamid.' + enviadas.length }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   };
-  const nomes = ['SEGREDOS_CHAVE', 'CRON_SECRET'];
+  const nomes = ['SEGREDOS_CHAVE', 'CRON_SECRET', 'ASAAS_MENSALIDADE_API_KEY', 'ASAAS_MENSALIDADE_API_URL'];
   const env = Object.fromEntries(nomes.map((k) => [k, process.env[k]]));
   Object.assign(process.env, { SEGREDOS_CHAVE: 's'.repeat(40), CRON_SECRET: 'cron-teste' });
   const wa = (tok, b) => api('POST', '/api/usuarios', tok, { acao: 'whatsapp', origem: 'oraculo', ...b });
@@ -301,11 +303,25 @@ caso(130, 'v242: Oráculo — aviso da consulta marcada e lembrete pelo WhatsApp
     assert.equal((await wa(ADMIN, { op: 'reenviar' })).json.reenviadas, 0);
     assert.equal(enviadas.length, enviadasAntes);
     assert.equal(sql(`select count(*) from notificacoes where ref = 'asaas:falha'`), '1');
+
+    // Aviso de cobrança: o cliente guardado sem telefone é buscado de novo no ASAAS; sem número nenhum, o histórico diz o motivo.
+    const { avisoDoWebhook } = await import('../../api/_lib/avisosCobranca.js');
+    Object.assign(process.env, { ASAAS_MENSALIDADE_API_KEY: 'chave-b', ASAAS_MENSALIDADE_API_URL: 'http://asaasb.teste/v3' });
+    r = await wa(ADMIN, { op: 'salvar', config: { phoneNumberId: '123', versao: 'v22.0', eventos: { paga: { modelo: 'pago', variaveis: 1, contas: ['B'] } } } });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    sql(`insert into asaas_clientes_info (conta, id, nome, telefone, cpf_hash, referencia) values ('B', 'cus_wa_novo', 'Caio Teste', '', '', ''), ('B', 'cus_wa_sem', 'Davi Teste', '', '', '')`);
+    const paga = (id) => avisoDoWebhook({ query: {}, body: { event: 'PAYMENT_RECEIVED', payment: { id: 'pay_' + id, customer: id, value: 10, dueDate: '2026-12-10' } } }, 'B');
+    await paga('cus_wa_novo');
+    assert.deepEqual([enviadas.length, enviadas.at(-1).to], [enviadasAntes + 1, '5511933332222']);
+    await paga('cus_wa_sem');
+    assert.equal(enviadas.length, enviadasAntes + 1);
+    assert.match(sql(`select erro from notificacoes where ref = 'asaas:B:pay_cus_wa_sem:paga'`), /não ligado ao cadastro/);
   } finally {
     globalThis.fetch = fetchReal;
     await wa(ADMIN, { op: 'ativar', ativo: false });
     for (const k of nomes) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
     sql(`delete from oraculo_consultas where chave = 'p:teste-wa'`);
     sql('delete from notificacoes'); sql('delete from integracoes');
+    sql(`delete from asaas_clientes_info where id in ('cus_wa_novo', 'cus_wa_sem')`);
   }
 });
