@@ -18,9 +18,9 @@ const GRUPOS = [['andamento', '🔨', 'Em andamento'], ['backlog', '📋', 'Back
 // editaMsg: textarea da mensagem aberto · admAberto/saldoAberto: blocos abertos · form: 'aporte' | 'item' | null
 // fechado: grupos de pendências minimizados · itemAberto: itens de backlog expandidos
 // pessoaFechada: responsáveis minimizados em Em andamento ('' = sem responsável)
-// visao: 'status' (três grupos) | 'item' (lista única com situação e custo) · filtro: situação escolhida na visão por item ('' = todas)
+// visao: 'item' (lista única com situação e custo) | 'status' (três grupos) · filtro: situação escolhida na visão por item ('' = todas)
 // matAberto: itens com a lista de materiais aberta · mat: formulário de material aberto { itemId, id (null = novo), n (muda a cada um salvo) }
-const PADRAO = () => ({ editaMsg: false, admAberto: false, saldoAberto: false, form: null, fechado: {}, itemAberto: {}, pessoaFechada: {}, matAberto: {}, mat: null, visao: 'status', filtro: '', salvando: false });
+const PADRAO = () => ({ editaMsg: false, admAberto: false, saldoAberto: false, form: null, fechado: {}, itemAberto: {}, pessoaFechada: {}, matAberto: {}, mat: null, visao: 'item', filtro: '', salvando: false });
 const ui = PADRAO();
 export function limpar() { Object.assign(ui, PADRAO()); }
 
@@ -106,7 +106,7 @@ function materiais(F, it) {
   const emForm = ed && ui.mat?.itemId === it.id ? ui.mat : null;
   const linhas = lista.map((m) => (emForm?.id === m.id ? `<li class="editando">${formMaterial(it, m)}</li>`
     : `<li><div><b>${esc(m.nome)}</b><small class="muted">${contaMaterial(m)}</small></div><span class="rf-mat-v">${reais(centavosMaterial(m))}</span>
-      ${ed ? `<span class="rf-mat-bts"><button type="button" class="btn small pp-ico" data-act="rfmateditar" data-id="${esc(it.id)}" data-mat="${esc(m.id)}" aria-label="Editar ${esc(m.nome)}">✎</button><button type="button" class="btn small pp-ico pp-del" data-act="rfmatrem" data-id="${esc(it.id)}" data-mat="${esc(m.id)}" aria-label="Remover ${esc(m.nome)}">−</button></span>` : ''}</li>`)).join('');
+      ${ed ? `<span class="rf-mat-bts"><button type="button" class="btn small pp-ico" data-act="rfmateditar" data-id="${esc(it.id)}" data-mat="${esc(m.id)}" aria-label="Editar ${esc(m.nome)}">✎</button><button type="button" class="btn small pp-ico pp-del" data-act="rfmatrem" data-id="${esc(it.id)}" data-mat="${esc(m.id)}" aria-label="Remover ${esc(m.nome)}">✕</button></span>` : ''}</li>`)).join('');
   const corpo = lista.length
     ? `<ul class="rf-mats-l"${emForm?.id ? '' : ' data-rolar="5.4"'}>${linhas}</ul><div class="rf-mats-t"><span>Total dos materiais</span><b>${R(it.valor)}</b></div>`
     : '<p class="muted" style="margin:0">Nenhum material ainda. Com materiais, o custo do item é a soma deles.</p>';
@@ -137,7 +137,7 @@ function cartao(F, it, { compacto = false, semResp = false, porItem = false } = 
   const ctl = !ed ? '' : `<div class="rf-ctl">
     <select data-act="rfstatus" data-id="${esc(it.id)}" aria-label="Status de ${esc(it.nome)}">${GRUPOS.map(([k, , n]) => `<option value="${k}"${k === it.status ? ' selected' : ''}>${n}</option>`).join('')}</select>
     <select data-act="rfresp" data-id="${esc(it.id)}" aria-label="Responsável por ${esc(it.nome)}">${opcoesResp(F, resp)}</select></div>`;
-  return `<div class="rf-item"><div class="rf-item-h">${titulo}${ed ? `<button type="button" class="btn small pp-ico pp-del" data-act="rfitemrem" data-id="${esc(it.id)}" aria-label="Remover ${esc(it.nome)}">−</button>` : ''}</div>${meta}${ctl}${materiais(F, it)}</div>`;
+  return `<div class="rf-item"><div class="rf-item-h">${titulo}${ed ? `<button type="button" class="btn small pp-ico pp-del" data-act="rfitemrem" data-id="${esc(it.id)}" aria-label="Remover ${esc(it.nome)}">✕</button>` : ''}</div>${meta}${ctl}${materiais(F, it)}</div>`;
 }
 
 function porPessoa(F, lista) {
@@ -188,7 +188,7 @@ function porItem(F) {
 }
 
 function pendencias(F) {
-  const visoes = `<div class="seg" role="group" aria-label="Como ver as pendências">${[['status', 'Por status'], ['item', 'Por item']].map(([k, t]) => `<button type="button" data-act="rfvisao" data-v="${k}" aria-pressed="${ui.visao === k}">${t}</button>`).join('')}</div>`;
+  const visoes = `<div class="seg" role="group" aria-label="Como ver as pendências">${[['item', 'Por item'], ['status', 'Por status']].map(([k, t]) => `<button type="button" data-act="rfvisao" data-v="${k}" aria-pressed="${ui.visao === k}">${t}</button>`).join('')}</div>`;
   const grupos = ui.visao === 'item' ? porItem(F) : GRUPOS.map(([k, ico, nome]) => {
     const lista = F.itens.filter((i) => i.status === k);
     const ab = !ui.fechado[k];
