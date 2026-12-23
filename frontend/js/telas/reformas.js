@@ -18,8 +18,9 @@ const GRUPOS = [['andamento', '🔨', 'Em andamento'], ['backlog', '📋', 'Back
 // editaMsg: textarea da mensagem aberto · admAberto/saldoAberto: blocos abertos · form: 'aporte' | 'item' | null
 // fechado: grupos de pendências minimizados · itemAberto: itens de backlog expandidos
 // pessoaFechada: responsáveis minimizados em Em andamento ('' = sem responsável)
+// visao: 'status' (três grupos) | 'item' (lista única com situação e custo) · filtro: situação escolhida na visão por item ('' = todas)
 // matAberto: itens com a lista de materiais aberta · mat: formulário de material aberto { itemId, id (null = novo), n (muda a cada um salvo) }
-const PADRAO = () => ({ editaMsg: false, admAberto: false, saldoAberto: false, form: null, fechado: {}, itemAberto: {}, pessoaFechada: {}, matAberto: {}, mat: null, salvando: false });
+const PADRAO = () => ({ editaMsg: false, admAberto: false, saldoAberto: false, form: null, fechado: {}, itemAberto: {}, pessoaFechada: {}, matAberto: {}, mat: null, visao: 'status', filtro: '', salvando: false });
 const ui = PADRAO();
 export function limpar() { Object.assign(ui, PADRAO()); }
 
@@ -114,7 +115,13 @@ function materiais(F, it) {
   return `<div class="rf-mats">${cab}${corpo}${add}</div>`;
 }
 
-function cartao(F, it, { compacto = false, semResp = false } = {}) {
+function cartao(F, it, { compacto = false, semResp = false, porItem = false } = {}) {
+  const [, ico, situacao] = GRUPOS.find(([k]) => k === it.status);
+  if (porItem && !ui.itemAberto[it.id]) {
+    return `<button type="button" class="rf-item rf-item-lin" data-act="rfitem" data-id="${esc(it.id)}" aria-expanded="false">
+      <b class="rf-lin-n">${esc(it.nome)}</b><b class="rf-lin-v">${R(it.valor)}</b>
+      <span class="rf-lin-s"><span class="rf-sit">${ico} ${situacao}</span>${it.responsavelId ? `<span>👤 ${esc(it.responsavelNome)}</span>` : ''}</span><span class="seta" aria-hidden="true">▸</span></button>`;
+  }
   if (compacto && !ui.itemAberto[it.id]) {
     return `<button type="button" class="rf-item rf-item-mini" data-act="rfitem" data-id="${esc(it.id)}" aria-expanded="false">
       <b class="rf-item-mini-n">${esc(it.nome)}</b>
@@ -123,10 +130,10 @@ function cartao(F, it, { compacto = false, semResp = false } = {}) {
   }
   const ed = F.podeEditar;
   const resp = it.responsavelId ? { id: it.responsavelId, nome: it.responsavelNome } : null;
-  const titulo = compacto
+  const titulo = compacto || porItem
     ? `<button type="button" class="rf-item-tog" data-act="rfitem" data-id="${esc(it.id)}" aria-expanded="true"><b>${esc(it.nome)}</b><span class="seta" aria-hidden="true">▾</span></button>`
     : `<b>${esc(it.nome)}</b>`;
-  const meta = `<div class="rf-meta"><span>${R(it.valor)}</span><span>${esc(dShort(it.data))}</span>${!ed && !semResp ? `<span>${resp ? '👤 ' + esc(resp.nome) : 'Sem responsável'}</span>` : ''}</div>`;
+  const meta = `<div class="rf-meta"><span>${R(it.valor)}</span><span>${esc(dShort(it.data))}</span>${porItem && !ed ? `<span>${ico} ${situacao}</span>` : ''}${!ed && !semResp ? `<span>${resp ? '👤 ' + esc(resp.nome) : 'Sem responsável'}</span>` : ''}</div>`;
   const ctl = !ed ? '' : `<div class="rf-ctl">
     <select data-act="rfstatus" data-id="${esc(it.id)}" aria-label="Status de ${esc(it.nome)}">${GRUPOS.map(([k, , n]) => `<option value="${k}"${k === it.status ? ' selected' : ''}>${n}</option>`).join('')}</select>
     <select data-act="rfresp" data-id="${esc(it.id)}" aria-label="Responsável por ${esc(it.nome)}">${opcoesResp(F, resp)}</select></div>`;
@@ -167,8 +174,22 @@ function formItem(F) {
     <div class="pp-bts"><button type="button" class="btn small" data-act="rfformfechar">Cancelar</button><button class="btn small primary" type="submit">Salvar item</button></div></form>`;
 }
 
+// Visão por item: quanto custa cada situação (tocar filtra) e uma lista única, em andamento primeiro e do mais caro ao mais barato.
+function porItem(F) {
+  const soma = (lista) => reais(lista.reduce((s, i) => s + centavos(i.valor), 0));
+  const de = (k) => F.itens.filter((i) => i.status === k).sort((a, b) => b.valor - a.valor);
+  const resumo = GRUPOS.map(([k, ico, nome]) => `<button type="button" class="rf-res rf-g-${k}" data-act="rffiltro" data-k="${k}" aria-pressed="${ui.filtro === k}">
+    <span>${ico} ${nome}</span><b>${soma(de(k))}</b><small class="muted">${de(k).length} ${de(k).length === 1 ? 'item' : 'itens'}</small></button>`).join('');
+  const lista = GRUPOS.filter(([k]) => !ui.filtro || ui.filtro === k).flatMap(([k]) => de(k));
+  const linhas = lista.map((i) => `<div class="rf-g-${i.status}">${cartao(F, i, { porItem: true })}</div>`).join('') || '<p class="muted" style="margin:0">Nada aqui.</p>';
+  const rotulo = ui.filtro ? GRUPOS.find(([k]) => k === ui.filtro)[2] : 'Todos os itens';
+  return `<div class="rf-ress" role="group" aria-label="Filtrar por situação">${resumo}</div>
+    <div class="card rf-lista">${linhas}<div class="rf-mats-t rf-lista-t"><span>Custo estimado · ${rotulo}</span><b>${soma(lista)}</b></div></div>`;
+}
+
 function pendencias(F) {
-  const grupos = GRUPOS.map(([k, ico, nome]) => {
+  const visoes = `<div class="seg" role="group" aria-label="Como ver as pendências">${[['status', 'Por status'], ['item', 'Por item']].map(([k, t]) => `<button type="button" data-act="rfvisao" data-v="${k}" aria-pressed="${ui.visao === k}">${t}</button>`).join('')}</div>`;
+  const grupos = ui.visao === 'item' ? porItem(F) : GRUPOS.map(([k, ico, nome]) => {
     const lista = F.itens.filter((i) => i.status === k);
     const ab = !ui.fechado[k];
     const corpo = !ab ? ''
@@ -179,7 +200,7 @@ function pendencias(F) {
       <span class="count">${lista.length} <span class="seta" aria-hidden="true">${ab ? '▾' : '▸'}</span></span></button>
       ${corpo}</div>`;
   }).join('');
-  return `<h3 class="rf-sec">Pendências</h3>${F.podeEditar ? `<div class="card rf-novo">${formItem(F)}</div>` : ''}${grupos}`;
+  return `<div class="rf-sec-h"><h3 class="rf-sec">Pendências</h3>${visoes}</div>${F.podeEditar ? `<div class="card rf-novo">${formItem(F)}</div>` : ''}${grupos}`;
 }
 
 export function render() {
@@ -214,6 +235,8 @@ export const cliques = {
   rfgrupo(el) { ui.fechado[el.dataset.k] = !ui.fechado[el.dataset.k]; avisar(); },
   rfpessoa(el) { ui.pessoaFechada[el.dataset.id] = !ui.pessoaFechada[el.dataset.id]; avisar(); },
   rfitem(el) { ui.itemAberto[el.dataset.id] = !ui.itemAberto[el.dataset.id]; avisar(); },
+  rfvisao(el) { ui.visao = el.dataset.v; avisar(); },
+  rffiltro(el) { ui.filtro = ui.filtro === el.dataset.k ? '' : el.dataset.k; avisar(); },
   rfmats(el) {
     const id = el.dataset.id;
     ui.matAberto[id] = !ui.matAberto[id];
@@ -304,6 +327,7 @@ export async function enviar(form) {
       const novo = semValor && estado.reformas.itens.find((i) => !antes.has(i.id));
       if (novo) {
         ui.fechado[novo.status] = false;
+        ui.filtro = '';
         ui.pessoaFechada[novo.responsavelId || ''] = false;
         ui.itemAberto[novo.id] = ui.matAberto[novo.id] = true;
         ui.mat = { itemId: novo.id, id: null, n: 0 };
