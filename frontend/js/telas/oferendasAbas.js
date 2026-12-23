@@ -4,7 +4,7 @@ import { estado, acaoOferendas, carregarIemanja, avisar } from '../estado.js';
 import { esc, toast } from '../util.js';
 import { rotuloCorrente } from '/shared/config.js';
 import { U } from './oferendaComum.js';
-import { veLista, souRoot, subabas, abaAtiva, daAba } from './oferendasComum.js';
+import { veLista, souRoot, subabas, abaAtiva, daAba, anterioresFora } from './oferendasComum.js';
 
 // Sub-abas; o + e Renomear/Excluir são só do root. A nova nasce no modelo da Iemanjá (modelo), com o próprio evento;
 // nela e na Iemanjá, o Visível para todos é o do evento em andamento (sem evento, não aparece).
@@ -35,7 +35,8 @@ export const cliquesAbas = {
   ofabaeditar() { const a = abaAtiva(); U().abaJanela = { t: 'renomear', id: a.id, nome: a.nome }; avisar(); },
   ofabaexcluir() {
     const a = abaAtiva();
-    if (daAba(a).length) { toast('Mova ou exclua as oferendas desta sub-aba antes.'); return; }
+    const n = daAba(a).length + anterioresFora(a);
+    if (n) { toast(`Esta sub-aba tem ${n} ${n === 1 ? 'oferenda' : 'oferendas'}, contando as anteriores. Mova ou exclua antes.`); return; }
     U().abaJanela = { t: 'excluir', id: a.id, nome: a.nome, iemanja: a.iemanja }; avisar();
   },
   ofabajanelanao() { U().abaJanela = null; avisar(); },

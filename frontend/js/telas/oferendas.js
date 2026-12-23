@@ -10,7 +10,7 @@ export { atualizarPrevia };
 export const aoAbrirAba = () => { iemanja.aoAbrirAba(); if (estado.convites) estado.convites = null; convites.limpar(); };
 import * as iemanja from './iemanja.js';
 import * as convites from './convites.js';
-import { veLista, subabas, abaAtiva, daAba, grupoOferendaLivres, optGrupoOferenda, achar } from './oferendasComum.js';
+import { veLista, subabas, abaAtiva, daAba, anterioresFora, grupoOferendaLivres, optGrupoOferenda, achar } from './oferendasComum.js';
 import { barraAbas, janelaAba, cliquesAbas, mudancasAbas } from './oferendasAbas.js';
 import { etqMed, chipsGrupos, blocoMediuns, pctMediuns, barrasMediuns, cliquesMediuns, mudancasMediuns } from './oferendasMediuns.js';
 import { cliquesCompartilhar } from './oferendasCompartilhar.js';
@@ -210,12 +210,12 @@ function listaDaAba(aba) {
       <button class="btn primary" type="submit">Criar</button></form>`;
     h += `</div>`;
   }
-  if (!lista.length) return h + `<div class="card empty"><p class="muted">${admin ? 'Nenhuma oferenda nesta sub-aba. Crie a primeira acima.' : 'Nenhuma oferenda aberta para doação nesta sub-aba.'}</p></div>`;
+  // Encerradas antigas que ainda não baixaram (só o admin as vê): contam no título e baixam ao abrir.
+  const faltam = admin ? anterioresFora(aba) : 0;
+  if (!lista.length && !faltam) return h + `<div class="card empty"><p class="muted">${admin ? 'Nenhuma oferenda nesta sub-aba. Crie a primeira acima.' : 'Nenhuma oferenda aberta para doação nesta sub-aba.'}</p></div>`;
   h += `<div class="of-sec"><h2><span aria-hidden="true">🕯️</span> Próximas oferendas</h2><span class="of-sec-n">${proximas.length}</span></div>`;
   h += proximas.map((o) => cardOferenda(o, admin)).join('');
   if (!proximas.length) h += `<div class="card empty"><p class="muted">Nenhuma oferenda marcada para os próximos dias.</p></div>`;
-  // Encerradas antigas que ainda não baixaram (só o admin as vê): contam no título e baixam ao abrir.
-  const faltam = admin && !estado.oferendasAnteriores ? Number(estado.oferendas.anterioresTotal?.[aba?.id || ''] || 0) : 0;
   if (faltam && U().anteriores) abrirOferendasAnteriores();
   if (anteriores.length || faltam) {
     h += `<details class="anteriores"${U().anteriores ? ' open' : ''}><summary>Oferendas anteriores (${anteriores.length + faltam})</summary>${anteriores.map((o) => cardOferenda(o, admin)).join('')}${faltam ? '<div class="loading">Carregando…</div>' : ''}</details>`;

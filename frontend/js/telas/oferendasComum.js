@@ -38,6 +38,8 @@ export function subabas() {
 export const abaAtiva = () => { const l = subabas(); return l.find((a) => a.id === U().aba) || l[0]; };
 
 export const daAba = (aba) => estado.oferendas.oferendas.filter((o) => o.abaId === aba?.id);
+// Quantas encerradas antigas da sub-aba ainda não baixaram.
+export const anterioresFora = (aba) => (estado.oferendasAnteriores ? 0 : Number(estado.oferendas.anterioresTotal?.[aba?.id || ''] || 0));
 
 // Grupo Oferenda (cadastros pelo login que o admin pôs no grupo): fora da lista de alunos, só entra pelo admin.
 export const grupoOferendaLivres = (ja) => (estado.alunos?.grupoOferenda || []).filter((a) => !ja.has('a:' + a.id));
