@@ -17,7 +17,7 @@ export { pedirNaGeral, atualizarAoAbrir, registrarVisita, carregarVisitas, atual
 import { rotaOferendas, juntarOferendas, timersDoacao } from './estadoOferendas.js';
 export { abrirOferendasAnteriores, carregarOferendas, carregarIemanja, acaoIemanja, acaoOferendas, doarItem } from './estadoOferendas.js';
 // As chamadas de cada área ficam em estado<Área>.js; as telas continuam importando tudo daqui.
-export { carregarUsuarios, acaoUsuarios, salvarRecadoCorrente, salvarDiaGira, salvarConfigCasa, salvarCasa, salvarRegrasCasa, montarBackup, importarBackup, carregarAsaas, carregarFesta, salvarFesta, buscarAsaas, pessoasAsaas, buscarConvite, marcarConvite, acaoAsaas, carregarWhatsapp, acaoWhatsapp, carregarOraculoWhats, acaoOraculoWhats } from './estadoAdmin.js';
+export { carregarUsuarios, acaoUsuarios, salvarRecadoCorrente, salvarDiaGira, salvarConfigCasa, salvarCasa, salvarRegrasCasa, montarBackup, importarBackup, carregarAsaas, carregarFesta, salvarFesta, buscarAsaas, pessoasAsaas, webhooksAsaas, buscarConvite, marcarConvite, acaoAsaas, carregarWhatsapp, acaoWhatsapp, carregarOraculoWhats, acaoOraculoWhats } from './estadoAdmin.js';
 export { carregarAusPrevias, acaoAusPrevia, acaoOracoes, carregarConduta, carregarFila, acaoFila, carregarAtrasos, acaoConduta, carregarEventosTipos, salvarEventoTipo, cadastrarAmaciPassado, acaoEventos, salvarApelidosEntidade } from './estadoCasa.js';
 export { carregarCurimba, acaoCurimba, carregarStPerfis, carregarAlunos, revelarCpfAluno, acaoAlunos, criarUsuario, atualizarUsuario, excluirUsuario, veAmaci, carregarAmaci, confirmarPresencaAmaci, acaoAmaci } from './estadoAlunos.js';
 export { carregarVideos, publicarVideos, acaoVideos, carregarFotos, acaoFotos } from './estadoMidia.js';

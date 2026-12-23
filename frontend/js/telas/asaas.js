@@ -1,6 +1,6 @@
 // Tela "ASAAS" (o root e quem tem a aba no perfil, como o Admin financeiro; sem "Editar", só olha): liga o Pix na aba Compras
 // (cada Pedir gera um link de pagamento) e mostra se a Vercel está configurada.
-// Buscar por valor, Cartão de crédito e Retorno do ASAAS (ADMIN FINANCEIRO) são desenhados pela aba Financeiro, mas
+// Buscar por valor e Cartão de crédito (ADMIN FINANCEIRO) são desenhados pela aba Financeiro, mas
 // moram aqui (o estado, os toques e os formulários continuam nesta tela). Os pedidos pagos e por pagar ficam na sub-aba
 // Pedidos (Pedidos e pagamentos); os links, com o Cancelar, na aba Financeiro.
 
@@ -14,18 +14,17 @@ import { config } from '/shared/config.js';
 import { mesBR as mesHoje, telSemDdi as soDigitos, NOME_CONTA } from '/shared/formato.js';
 
 const R = (v) => reais(centavos(v));
-const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 export const URL_WEBHOOK = location.origin + '/api/oferendas?webhook=asaas';
 // Conta B: o Pix dos itens de doação das Compras.
 export const URL_WEBHOOK_B = location.origin + '/api/oferendas?webhook=asaas2';
 const editar = () => pode('asaas:editar');
 
-// Todos os blocos e sub-blocos começam minimizados.
+// Todos os blocos começam minimizados.
 // Mês atual (AAAA-MM, Brasília) e último dia de um mês: usados já no estado inicial da busca.
 const ultimoDiaMes = (m) => { const [a, mm] = m.split('-').map(Number); return new Date(Date.UTC(a, mm, 0)).toISOString().slice(0, 10); };
 const buscaVazia = () => ({ modo: 'valor', chave: '', q: '', conta: 'ambas', periodo: 'mes', mes: mesHoje(), de: '', ate: '', buscando: false, gerando: false, resultado: null, feita: null });   // feita: a busca da lista mostrada
-const ui = { conexao: false, buscaAberta: false, credito: false, eventos: false, evValores: new Set(), contatos: '', busca: buscaVazia(), pessoas: null };   // contatos: andamento do Atualizar contatos; pessoas: os grupos da busca por nome ('…' = carregando)
-export function limpar() { ui.conexao = false; ui.buscaAberta = false; ui.credito = false; ui.eventos = false; ui.evValores.clear(); ui.busca = buscaVazia(); ui.pessoas = null; }
+const ui = { conexao: false, buscaAberta: false, credito: false, contatos: '', busca: buscaVazia(), pessoas: null };   // contatos: andamento do Atualizar contatos; pessoas: os grupos da busca por nome ('…' = carregando)
+export function limpar() { ui.conexao = false; ui.buscaAberta = false; ui.credito = false; ui.busca = buscaVazia(); ui.pessoas = null; }
 
 // Primeiro bloco, minimizado: o toggle do Pix e a configuração. Minimizado, mostra se o Pix está ligado e o ambiente.
 function cardConexao(A) {
@@ -200,56 +199,11 @@ export function cardCredito(A) {
     ${L.length ? `<ul class="as-lista">${L.map(linha).join('')}</ul>` : '<p class="muted" style="margin:0">Ninguém cadastrado: todos pagam só com Pix.</p>'}</div>`;
 }
 
-// Sub-bloco que abre e fecha (começa minimizado), dentro de Retorno do ASAAS.
-function sub(conjunto, k, titulo, resumo, corpo) {
-  const aberto = ui[conjunto].has(k);
-  return `<div class="as-sub"><button class="as-sub-h" data-act="asaassub" data-c="${conjunto}" data-k="${esc(k)}" aria-expanded="${aberto}">
-    <b>${titulo}</b><span class="as-sub-x">${resumo}<span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>
-    ${aberto ? `<div class="as-sub-c">${corpo()}</div>` : ''}</div>`;
-}
 // Junta em grupos mantendo a ordem em que aparecem (a lista já vem da mais nova para a mais antiga).
 function juntar(lista, chave) {
   const m = new Map();
   lista.forEach((x) => { const k = chave(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); });
   return [...m.entries()];
-}
-
-// Do que se trata: os itens da cobrança (quando é do app) ou a descrição que veio do ASAAS.
-function linhaEvento(e) {
-  const oque = e.itens?.length ? e.itens.join(', ') : e.descricao || '';
-  return `<li>
-      <span class="as-l1"><b>${esc(e.evento)}</b><span class="muted">${quando(e.recebidoEm)}</span></span>
-      <span class="as-l2">${e.nome ? `${esc(e.nome)} · pedido nº ${e.pedido}` : esc(e.paymentId || '—')}${e.status ? ` · <span class="muted">${esc(e.status)}</span>` : ''}</span>
-      ${oque ? `<span class="as-l2">${esc(oque)}</span>` : ''}
-      <span class="as-l2 muted">→ ${esc(e.resultado || '—')}</span></li>`;
-}
-
-// Situação do pagamento no ASAAS, como vem no evento.
-const SIT_ASAAS = { RECEIVED: 'Recebido', CONFIRMED: 'Confirmado', RECEIVED_IN_CASH: 'Recebido em dinheiro', PENDING: 'Aguardando pagamento',
-  OVERDUE: 'Vencido', REFUNDED: 'Estornado', REFUND_REQUESTED: 'Estorno pedido', CHARGEBACK_REQUESTED: 'Contestação', DELETED: 'Excluído' };
-const ORDEM_SIT = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH', 'PENDING', 'OVERDUE', 'REFUNDED', 'REFUND_REQUESTED', 'CHARGEBACK_REQUESTED', 'DELETED'];
-const descricaoEvento = (e) => e.descricao || (e.itens?.length ? e.itens.join(', ') : '') || 'Sem descrição';
-
-// Retorno do ASAAS: separado pela situação do pagamento; dentro de cada uma, um sub-bloco por descrição e valor
-// ("CPJ · Compras · pedido nº 7 · R$ 50,00"), minimizado, com quantos eventos.
-export function cardEventos(A) {
-  const L = A.eventos;
-  const cab = `<button class="grp-h dobra" data-act="asaasdobrar" data-k="eventos" aria-expanded="${ui.eventos}"><h2>Retorno do ASAAS</h2>
-    <span class="count">${L.length} <span class="seta" aria-hidden="true">${ui.eventos ? '▾' : '▸'}</span></span></button>`;
-  if (!ui.eventos) return `<div class="card adm adm-financeiro">${cab}</div>`;
-  const porSit = juntar(L, (e) => e.status || '')
-    .sort(([a], [b]) => (ORDEM_SIT.indexOf(a) + 1 || 99) - (ORDEM_SIT.indexOf(b) + 1 || 99));
-  const corpo = L.length ? porSit.map(([sit, es]) => {
-    const grupos = juntar(es, (e) => `${descricaoEvento(e)}${e.valor ?? ''}`);
-    return `<div class="as-sit"><div class="as-sit-h"><h3>${esc(sit ? SIT_ASAAS[sit] || sit : 'Sem situação')}</h3><span class="muted">${es.length}</span></div>
-      <div class="as-subs">${grupos.map(([k, gs]) => {
-        const valor = gs[0].valor != null && gs[0].valor !== '' ? R(Number(gs[0].valor)) : 'sem valor';
-        return sub('evValores', `${sit}${k}`, `${esc(descricaoEvento(gs[0]))} · ${esc(valor)}`, `${gs.length} ${gs.length === 1 ? 'evento' : 'eventos'} `, () => `<ul class="as-lista">${gs.map(linhaEvento).join('')}</ul>`);
-      }).join('')}</div></div>`;
-  }).join('')
-    : '<p class="muted" style="margin:0">Nenhum evento recebido ainda.</p>';
-  return `<div class="card adm adm-financeiro">${cab}${corpo}
-    <div class="cp-bts"><button class="btn" data-act="asaasatualizar"><span aria-hidden="true">↻</span> Atualizar</button></div></div>`;
 }
 
 export function render() {
@@ -275,7 +229,6 @@ function guardarForm() {
 
 export const cliques = {
   asaasdobrar(el) { ui[el.dataset.k] = !ui[el.dataset.k]; avisar(); },
-  asaassub(el) { const s = ui[el.dataset.c]; const k = el.dataset.k; if (s.has(k)) s.delete(k); else s.add(k); avisar(); },
   asaasatualizar() { estado.asaas = null; avisar(); },
   // Valor ou nome: guarda o que já foi digitado antes de redesenhar.
   // Tocar de novo em Nome depois de um erro tenta carregar as pessoas outra vez.

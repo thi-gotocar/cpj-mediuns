@@ -1734,7 +1734,7 @@ section.panel.gi-tela{gap:12px}
 .gp-pessoa-v b{white-space:nowrap;font-variant-numeric:tabular-nums}
 .gx-sel{gap:8px;flex-wrap:wrap}
 .gx-sel .field{flex:1 1 140px;min-width:0}
-/* Aba ASAAS: sub-blocos (grupo nas cobranças, valor no retorno) que abrem e fecham. */
+/* Aba ASAAS: sub-blocos (dia nos webhooks recebidos) que abrem e fecham. */
 .as-subs{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .as-sub{border:1px solid var(--line);border-radius:10px;background:var(--bg);overflow:hidden}
 .as-sub-h{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 12px;background:none;border:0;color:var(--ink);font:inherit;text-align:left;cursor:pointer}

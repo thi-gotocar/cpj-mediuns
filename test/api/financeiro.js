@@ -204,7 +204,7 @@ caso(84, 'ASAAS: Pedir gera o link de pagamento; só o webhook conferido no ASAA
     const cancelada = (await as(ADMIN, { op: 'cancelar', id: c2.id })).json.cobrancas.find((x) => x.id === c2.id);
     assert.deepEqual([cancelada.status, cancelada.itens, cancelada.grupos], ['cancelada', ['1x Pix teste · Guia Pix'], ['Pix teste']]);
     assert.ok(falso.pedidos.some((x) => x[0] === 'DELETE' && x[1] === '/payments/pay_2'));
-    assert.deepEqual(A.eventos.map((e) => [e.id, e.resultado]), [['evt_2', 'paga'], ['evt_1', 'não liberado: no ASAAS está PENDING']]);
+    assert.equal(sql("select string_agg(id || '=' || resultado, ', ' order by recebido_em desc) from asaas_eventos"), 'evt_2=paga, evt_1=não liberado: no ASAAS está PENDING');
     const umaGuia = () => G.meus.find((l) => l.pedido === n && l.descricao === 'Pix teste · Guia Pix' && l.quantidade === 1);
     G = (await api('GET', '/api/oferendas?lista=guias', ADMIN)).json;
     assert.equal(umaGuia(), undefined, 'o item saiu do pedido');
@@ -584,4 +584,40 @@ caso(125, 'v231: Financeiro — convite para o grupo: só o root, guarda a busca
   assert.equal((await as(ADMIN, { op: 'convite', conta: 'A', id: 'pay_x1', enviado: false })).json.em, null);
   assert.deepEqual(await ler(), {});
   sql("delete from sistema where chave = 'grupo_whats'");
+});
+
+caso(136, 'v252: Financeiro — webhooks recebidos por conta e dia', async () => {
+  const nomes = ['ASAAS_COMPRAS_API_KEY', 'ASAAS_COMPRAS_WEBHOOK_TOKEN', 'ASAAS_MENSALIDADE_API_KEY', 'ASAAS_MENSALIDADE_WEBHOOK_TOKEN'];
+  const env = Object.fromEntries(nomes.map((k) => [k, process.env[k]]));
+  const hook = (rota, token, id, customer) => fetch(base + '/api/oferendas?webhook=' + rota, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'asaas-access-token': token },
+    body: JSON.stringify({ id, event: 'PAYMENT_CREATED', payment: { id: 'pay_' + id, customer, value: 30, status: 'PENDING', description: 'Mensalidade' } }),
+  }).then((r) => r.status);
+  const ler = async (extra = '', t = ADMIN) => api('GET', '/api/oferendas?lista=asaaswebhooks' + extra, t);
+  try {
+    sql(`delete from asaas_eventos`);
+    delete process.env.ASAAS_COMPRAS_API_KEY; delete process.env.ASAAS_MENSALIDADE_API_KEY;
+    process.env.ASAAS_COMPRAS_WEBHOOK_TOKEN = 'token-a'; process.env.ASAAS_MENSALIDADE_WEBHOOK_TOKEN = 'token-b';
+    sql(`insert into asaas_clientes_info (conta, id, nome) values ('B', 'cus_wh1', 'Cliente Webhook')`);
+    assert.equal(await hook('asaas', 'token-a', 'evt_w1', 'cus_x'), 200);
+    assert.equal(await hook('asaas2', 'token-b', 'evt_w2', 'cus_wh1'), 200);
+    assert.equal(await hook('asaas2', 'token-b', 'evt_w2', 'cus_wh1'), 200, 'o reenvio não conta de novo');
+    assert.equal(await hook('asaas2', 'errado', 'evt_w3', 'cus_wh1'), 401);
+    // 23h30 de Brasília (já é outro dia em UTC) fica no dia de Brasília; o que o próprio app gravou não entra.
+    sql(`insert into asaas_eventos (id, evento, dados, recebido_em) values ('evt_w4', 'PAYMENT_CREATED', '{}', '2026-12-02T02:30:00Z'), ('conferido:pay_w', 'PAYMENT_RECEIVED', '{}', '2026-12-02T02:30:00Z')`);
+
+    assert.equal((await ler('', USER)).status, 403);
+    const { dias } = (await ler()).json;
+    assert.deepEqual(dias.map((d) => [d.conta, d.total]).sort(), [['', 1], ['A', 1], ['B', 1]]);
+    assert.equal(dias.find((d) => d.conta === '').dia, '2026-12-01');
+    const { eventos } = (await ler(`&conta=B&dia=${dias.find((d) => d.conta === 'B').dia}`)).json;
+    assert.deepEqual(eventos.map((e) => [e.id, e.nome, Number(e.valor), e.paymentId]), [['evt_w2', 'Cliente Webhook', 30, 'pay_evt_w2']]);
+    assert.deepEqual((await ler('&dia=2026-12-01')).json.eventos.map((e) => e.id), ['evt_w4']);
+    assert.equal((await ler('&dia=2026-13-01')).status, 400);
+    assert.equal((await ler('&dia=2026-12-01&conta=C')).status, 400);
+  } finally {
+    for (const k of nomes) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
+    sql(`delete from asaas_eventos`);
+    sql(`delete from asaas_clientes_info where id = 'cus_wh1'`);
+  }
 });

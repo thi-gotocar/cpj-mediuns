@@ -156,6 +156,9 @@ export async function pessoasAsaas() {
   return (await api('GET', '/oferendas?lista=asaaspessoas')).grupos;
 }
 
+// Webhooks recebidos (Financeiro): sem dia, { dias: [{ conta, dia, total }] }; com dia, { eventos }. A tela guarda o resultado.
+export const webhooksAsaas = ({ conta = '', dia = '' } = {}) => api('GET', `/oferendas?lista=asaaswebhooks${dia ? `&dia=${dia}&conta=${conta}` : ''}`);
+
 // Convite para o grupo: quem pagou. copia: só a lista guardada, na hora; tudo: relê desde a data inicial (api/_lib/asaas.js, convitePagos).
 export const buscarConvite = ({ copia, tudo } = {}) => api('GET', `/oferendas?lista=grupopagos${copia ? '&copia=1' : ''}${tudo ? '&tudo=1' : ''}`);
 

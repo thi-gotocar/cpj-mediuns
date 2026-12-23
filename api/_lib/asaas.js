@@ -7,7 +7,8 @@
 // Rotas (todas em api/oferendas, para não criar função nova):
 //   POST ?webhook=asaas                          — o ASAAS avisa (token no cabeçalho asaas-access-token)
 //   POST { acao: 'guias', op: 'pix', pedido, cpf? } — a pessoa gera o Pix do que pediu (cpf só na 1ª vez)
-//   GET  ?lista=asaas                            — aba ASAAS (root e quem tem a aba no perfil): situação, cobranças e eventos recebidos
+//   GET  ?lista=asaas                            — aba ASAAS (root e quem tem a aba no perfil): situação e cobranças
+//   GET  ?lista=asaaswebhooks[&conta=A|B&dia=AAAA-MM-DD] — Financeiro → Webhooks recebidos (ver webhooksAsaas)
 //   GET  ?lista=asaasbusca&q=&conta=             — aba ASAAS → Buscar (ver buscaAsaas)
 //   POST { acao: 'asaas', op: 'ativar', ativo } · { acao: 'asaas', op: 'cancelar', id }   (root)
 //        { acao: 'asaas', op: 'credito', chave: 'p:<pessoa>' | 'a:<aluno>', remover? }  — quem gera link com cartão de crédito e Pix
@@ -356,7 +357,7 @@ export async function webhookAsaas(req, conta = 'A') {
   if (!id || !evento || id.length > 100 || evento.length > 100) throw new HttpError(400, 'Evento inválido.');
   const paymentId = typeof b.payment?.id === 'string' ? b.payment.id : null;
   const referencia = typeof b.payment?.externalReference === 'string' ? b.payment.externalReference : null;
-  const p = { id, evento, dados: b, paymentId, referencia };
+  const p = { id, evento, conta, dados: b, paymentId, referencia };
   let pago = null;
   // Pagamento: confere direto no ASAAS antes de liberar. Se o ASAAS não responder, devolve erro
   // e o evento não é gravado, para o ASAAS reenviar depois.
@@ -372,7 +373,7 @@ export async function webhookAsaas(req, conta = 'A') {
 }
 
 // ---------- aba ASAAS (root e quem tem a aba no perfil, como o Admin financeiro) ----------
-// Ver: a situação, as cobranças e o retorno. Editar: ligar o Pix e cancelar links.
+// Ver: a situação, as cobranças e os webhooks recebidos. Editar: ligar o Pix e cancelar links.
 function exigirVer(eu) {
   if (!pode(eu, 'asaas:ver')) throw new HttpError(403, 'Seu perfil não tem a aba ASAAS.');
 }
@@ -777,6 +778,18 @@ export async function pessoasAsaas(eu) {
 export async function respostaAsaas(eu) {
   exigirVer(eu);
   return respostaRoot(eu);
+}
+
+// Webhooks recebidos (Financeiro): sem dia, quantos chegaram por conta e dia; com dia, os eventos daquela conta (sem conta = os
+// antigos, de antes de o app guardar de qual conta vieram).
+export async function webhooksAsaas(eu, query) {
+  exigirVer(eu);
+  if (!query.dia) return { dias: await db.rpc('asaas_webhooks_dias') };
+  const dia = String(query.dia);
+  const conta = String(query.conta || '');
+  if (!dataValida(dia)) throw new HttpError(400, 'Dia inválido.');
+  if (conta && !Object.hasOwn(PREFIXO, conta)) throw new HttpError(400, 'Conta inválida.');
+  return { eventos: await db.rpc('asaas_webhooks_dia', { conta, dia }) };
 }
 
 // Convite para o grupo (Financeiro): o que o root salva para achar quem pagou e mandar o link.
