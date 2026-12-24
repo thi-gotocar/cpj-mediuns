@@ -141,7 +141,7 @@ export default rota({
     // Doação pelo bloco da fila na Geral: qualquer pessoa logada (sem senha e sem a aba Compras).
     if (req.query.lista === 'doacoes') return respostaDoacoes(await exigir(req));
     if (req.query.lista === 'guiaFoto') return fotoGuia(req, res);
-    if (req.query.lista === 'asaas') return respostaAsaas(await exigir(req));
+    if (req.query.lista === 'asaas') return respostaAsaas(await exigir(req), req.query);
     if (req.query.lista === 'oraculo') return respostaOraculo(await exigir(req), req.query);
     if (req.query.lista === 'oraculo-ics') return agendaIcs(req, res);
     if (req.query.lista === 'convites') return respostaConvites(await exigir(req), req.query);

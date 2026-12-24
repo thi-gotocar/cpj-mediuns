@@ -91,6 +91,18 @@ export async function carregarAsaas() {
   avisar();
 }
 
+// Cobranças do app (Financeiro) de um mês: só elas são lidas; o resto da aba fica como está. Vale o último mês pedido.
+export async function carregarCobrancasMes(mes) {
+  if (!estado.asaas || estado.asaas.erro) return;
+  estado.asaas.lendoMes = mes;
+  avisar();
+  let r = null;
+  try { r = await api('GET', '/oferendas?lista=asaas&mes=' + mes); } catch (e) { toast(e.message); }
+  if (estado.asaas?.lendoMes !== mes) return;
+  Object.assign(estado.asaas, r, { lendoMes: null });
+  avisar();
+}
+
 // Festa de Iemanjá (sub-aba Iemanjá): a leitura do ASAAS é feita em pedaços. Para o admin, enquanto não
 // vier completo (e sem erro), pede de novo, até 15 vezes seguidas; o que já foi lido aparece no meio do caminho.
 // forcar (Atualizar do admin): lê o ASAAS na hora, sem esperar a leitura guardada vencer (10 min).
@@ -178,7 +190,7 @@ export async function marcarConvite(chave, enviado) {
 
 export async function acaoAsaas(op, dados = {}) {
   try {
-    estado.asaas = await api('POST', '/oferendas', { acao: 'asaas', op, ...dados });
+    estado.asaas = await api('POST', '/oferendas', { acao: 'asaas', op, mesCobrancas: estado.asaas?.lendoMes || estado.asaas?.mes, ...dados });
     avisar();
     return true;
   } catch (e) {

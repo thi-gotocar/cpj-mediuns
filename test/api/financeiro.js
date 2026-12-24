@@ -621,3 +621,40 @@ caso(136, 'v252: Financeiro — webhooks recebidos por conta e dia', async () =>
     sql(`delete from asaas_clientes_info where id = 'cus_wh1'`);
   }
 });
+
+caso(139, 'v255: Financeiro — Cobranças do app por mês, no horário de Brasília', async () => {
+  const ler = async (mes = '', t = ADMIN) => api('GET', '/api/oferendas?lista=asaas' + (mes && '&mes=' + mes), t);
+  try {
+    // 1º/03 às 01h UTC ainda é 28/02 em Brasília.
+    sql(`insert into asaas_cobrancas (chave, nome, pedido, valor, status, criado_em) values
+      ('p:teste-mes', 'Mes Fev', 1, 10.5, 'pendente', '2020-03-01T01:00:00Z'),
+      ('p:teste-mes', 'Mes Mar', 1, 20, 'paga', '2020-03-01T03:00:00Z'),
+      ('p:teste-mes', 'Mes Reserva', 1, 30, 'criando', '2020-03-05T12:00:00Z'),
+      ('p:teste-mes', 'Mes Hoje', 1, 40, 'paga', now())`);
+    assert.equal((await ler('2020-02', USER)).status, 403);
+    assert.equal((await ler('2020-13')).status, 400);
+
+    const fev = (await ler('2020-02')).json;
+    assert.deepEqual(Object.keys(fev).sort(), ['cobrancas', 'mes', 'meses'], 'trocar o mês não relê a aba toda');
+    assert.deepEqual([fev.mes, fev.cobrancas.map((c) => [c.nome, c.valor])], ['2020-02', [['Mes Fev', 10.5]]]);
+    assert.deepEqual((await ler('2020-03')).json.cobrancas.map((c) => c.nome), ['Mes Mar']);
+    const vazio = (await ler('2020-04')).json;
+    assert.deepEqual([vazio.cobrancas, vazio.meses.find((m) => m.mes === '2020-04')], [[], { mes: '2020-04', total: 0, pendentes: 0 }]);
+
+    // Sem mês, a aba toda com as cobranças do mês atual, e os meses do mais novo para o mais antigo.
+    const A = (await ler()).json;
+    assert.ok(A.config && A.credito);
+    assert.equal(A.mes, sql(`select to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM')`));
+    assert.equal(A.meses[0].mes, A.mes);
+    assert.deepEqual(A.meses.slice(-2), [{ mes: '2020-03', total: 1, pendentes: 0 }, { mes: '2020-02', total: 1, pendentes: 1 }]);
+    const nomes = A.cobrancas.map((c) => c.nome);
+    assert.ok(nomes.includes('Mes Hoje') && !nomes.includes('Mes Fev') && !nomes.includes('Mes Mar'));
+
+    // Cancelar num mês antigo devolve aquele mês.
+    const id = sql(`select id from asaas_cobrancas where nome = 'Mes Fev'`);
+    const r = (await api('POST', '/api/oferendas', ADMIN, { acao: 'asaas', op: 'cancelar', id, mesCobrancas: '2020-02' })).json;
+    assert.deepEqual([r.mes, r.cobrancas.map((c) => c.status)], ['2020-02', ['cancelada']]);
+  } finally {
+    sql(`delete from asaas_cobrancas where chave = 'p:teste-mes'`);
+  }
+});

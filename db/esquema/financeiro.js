@@ -631,48 +631,6 @@ export default [
              from asaas_cobrancas c where c.chave = p ->> 'chave' and c.status <> 'criando' and c.oraculo_id is null and c.ebook_id is null and c.amaci_id is null
             order by (c.status = 'pendente') desc, c.criado_em desc limit 10) x), '[]'::jsonb))
    $$`],
-  // ================================================== v228: Links de pagamento (Financeiro) com todos os links do app
-  // Sem o corte dos últimos 100; os links do Oráculo, dos PDFs e do Amaci (sem pedido) vêm com grupo e descrição.
-  [909, `create or replace function asaas_estado(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     select jsonb_build_object(
-       'ativo', asaas_ativo(),
-       -- Quem gera link com cartão de crédito e Pix (conta A), com o CPF cifrado para a API mostrar só o final.
-       'credito', coalesce((select jsonb_agg(jsonb_build_object('chave', k.chave, 'nome', coalesce(pe.nome, al.nome, k.nome),
-                       'aluno', k.chave like 'a:%', 'em', k.em, 'por', k.por,
-                       'cifrado', case when pe.id is not null then (select pc.cifrado from pessoas_cpf pc where pc.pessoa_id = pe.id)
-                                       else (select ac.cifrado from alunos_cpf ac where ac.aluno_id = al.id) end) order by lower(coalesce(pe.nome, al.nome, k.nome)))
-                   from asaas_credito k
-                   left join pessoas pe on k.chave = 'p:' || pe.id::text and pe.saida is null
-                   left join alunos al on k.chave = 'a:' || al.id::text and al.saida is null), '[]'::jsonb),
-       -- Para escolher no cadastro: a corrente e os alunos (sem os grupos escondidos), quem ainda não está na lista.
-       'candidatos', coalesce((select jsonb_agg(x.j order by x.grupo, lower(x.nome)) from (
-           select 1 as grupo, pe.nome, jsonb_build_object('chave', 'p:' || pe.id::text, 'nome', pe.nome, 'aluno', false) as j
-             from pessoas pe where pe.saida is null and not exists (select 1 from asaas_credito k where k.chave = 'p:' || pe.id::text)
-           union all
-           select 2, al.nome, jsonb_build_object('chave', 'a:' || al.id::text, 'nome', al.nome, 'aluno', true)
-             from alunos al where al.saida is null and al.turma_id is distinct from (select turma_consulentes_id())
-              and al.turma_id is distinct from (select turma_oferenda_id())
-              and not exists (select 1 from asaas_credito k where k.chave = 'a:' || al.id::text)) x), '[]'::jsonb),
-       'cobrancas', coalesce((select jsonb_agg(x.j order by x.criado_em desc) from (
-           select c.criado_em, jsonb_build_object('id', c.id, 'conta', c.conta, 'nome', c.nome, 'pedido', c.pedido, 'valor', c.valor, 'status', c.status, 'forma', c.forma,
-                    'asaasId', c.asaas_id, 'link', c.link, 'vencimento', c.vencimento, 'criadoEm', c.criado_em, 'pagoEm', c.pago_em,
-                    'grupos', coalesce((select jsonb_agg(distinct g.descricao) from guias_linhas l join guias_grupos g on g.id = l.grupo_id where l.cobranca_id = c.id), c.grupos_cancelados,
-                                       case when c.oraculo_tipo is not null then '["Oráculo"]'::jsonb when c.ebook_id is not null then '["PDFs"]'::jsonb when c.amaci_id is not null then '["Amaci"]'::jsonb end,
-                                       -- Link vencido trocado por outro: os itens foram para o novo; o grupo é o do mesmo pedido.
-                                       (select jsonb_agg(distinct g.descricao) from guias_linhas l join guias_grupos g on g.id = l.grupo_id where l.pedido = c.pedido and l.chave = c.chave), '[]'::jsonb),
-                    'itens', coalesce((select jsonb_agg(l.quantidade || 'x ' || l.descricao order by l.criado_em) from guias_linhas l where l.cobranca_id = c.id), c.itens_cancelados,
-                                      case when c.oraculo_tipo is not null then jsonb_build_array(case c.oraculo_tipo when 'presencial' then 'Atendimento presencial' else 'Consulta' end || coalesce(' · ' || to_char(oc.data, 'DD/MM/YYYY'), ''))
-                                           when ep.id is not null then jsonb_build_array(ep.titulo)
-                                           when am.id is not null then jsonb_build_array(case when am.tipo = 'plano' then 'Plano anual ' || coalesce(am.ano::text, '') else coalesce(am.evento_nome, 'Aula avulsa') || coalesce(' · ' || to_char(am.evento_data, 'DD/MM/YYYY'), '') end) end,
-                                      '[]'::jsonb)) as j
-             from asaas_cobrancas c
-             left join oraculo_consultas oc on oc.id = c.oraculo_id
-             left join ebook_compras ec on ec.id = c.ebook_id
-             left join ebook_produtos ep on ep.id = ec.produto_id
-             left join amaci_extra_compras am on am.id = c.amaci_id
-            where c.status <> 'criando') x), '[]'::jsonb))
-   $$`],
   // ================================================== v229: aviso de cobrança a vencer (aba Geral)
   // A mesma leitura do ASAAS guarda também as pendentes que vencem nos próximos dias (pendente = true). Elas não são
   // atraso: atrasos_validos() continua só com as vencidas (Financeiro, Pedidos, selo do aluno e busca), e as pendentes
@@ -971,5 +929,69 @@ export default [
       where e.id not like 'conferido:%' and coalesce(e.conta, '') = coalesce(p ->> 'conta', '')
         and e.recebido_em >= (p ->> 'dia')::date::timestamp at time zone 'America/Sao_Paulo'
         and e.recebido_em < ((p ->> 'dia')::date + 1)::timestamp at time zone 'America/Sao_Paulo'
+   $$`],
+  // ================================================== v255: Cobranças do app (Financeiro) por mês
+  // p = { mes: 'AAAA-MM' } (sem mês, o atual), pelo dia em que a cobrança foi gerada, no horário de Brasília. Todas as do mês,
+  // sem corte; as do Oráculo, dos PDFs e do Amaci (sem pedido) vêm com grupo e descrição.
+  // meses: os que têm cobrança (e sempre o atual e o escolhido), do mais novo para o mais antigo.
+  [1055, `create or replace function asaas_cobrancas_mes(p jsonb)
+   returns jsonb language sql stable as $$
+     with par as (
+       select coalesce(nullif(p ->> 'mes', ''), to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM')) as mes
+     )
+     select jsonb_build_object(
+       'mes', par.mes,
+       'meses', (select jsonb_agg(jsonb_build_object('mes', m.mes, 'total', m.total, 'pendentes', m.pendentes) order by m.mes desc) from (
+           select u.mes, sum(u.total) as total, sum(u.pendentes) as pendentes from (
+             select to_char(c.criado_em at time zone 'America/Sao_Paulo', 'YYYY-MM') as mes, count(*) as total, count(*) filter (where c.status = 'pendente') as pendentes
+               from asaas_cobrancas c where c.status <> 'criando' group by 1
+             union all select par.mes, 0, 0
+             union all select to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM'), 0, 0) u
+            group by u.mes) m),
+       'cobrancas', coalesce((select jsonb_agg(x.j order by x.criado_em desc) from (
+           select c.criado_em, jsonb_build_object('id', c.id, 'conta', c.conta, 'nome', c.nome, 'pedido', c.pedido, 'valor', c.valor, 'status', c.status, 'forma', c.forma,
+                    'asaasId', c.asaas_id, 'link', c.link, 'vencimento', c.vencimento, 'criadoEm', c.criado_em, 'pagoEm', c.pago_em,
+                    'grupos', coalesce((select jsonb_agg(distinct g.descricao) from guias_linhas l join guias_grupos g on g.id = l.grupo_id where l.cobranca_id = c.id), c.grupos_cancelados,
+                                       case when c.oraculo_tipo is not null then '["Oráculo"]'::jsonb when c.ebook_id is not null then '["PDFs"]'::jsonb when c.amaci_id is not null then '["Amaci"]'::jsonb end,
+                                       -- Link vencido trocado por outro: os itens foram para o novo; o grupo é o do mesmo pedido.
+                                       (select jsonb_agg(distinct g.descricao) from guias_linhas l join guias_grupos g on g.id = l.grupo_id where l.pedido = c.pedido and l.chave = c.chave), '[]'::jsonb),
+                    'itens', coalesce((select jsonb_agg(l.quantidade || 'x ' || l.descricao order by l.criado_em) from guias_linhas l where l.cobranca_id = c.id), c.itens_cancelados,
+                                      case when c.oraculo_tipo is not null then jsonb_build_array(case c.oraculo_tipo when 'presencial' then 'Atendimento presencial' else 'Consulta' end || coalesce(' · ' || to_char(oc.data, 'DD/MM/YYYY'), ''))
+                                           when ep.id is not null then jsonb_build_array(ep.titulo)
+                                           when am.id is not null then jsonb_build_array(case when am.tipo = 'plano' then 'Plano anual ' || coalesce(am.ano::text, '') else coalesce(am.evento_nome, 'Aula avulsa') || coalesce(' · ' || to_char(am.evento_data, 'DD/MM/YYYY'), '') end) end,
+                                      '[]'::jsonb)) as j
+             from asaas_cobrancas c
+             left join oraculo_consultas oc on oc.id = c.oraculo_id
+             left join ebook_compras ec on ec.id = c.ebook_id
+             left join ebook_produtos ep on ep.id = ec.produto_id
+             left join amaci_extra_compras am on am.id = c.amaci_id
+            where c.status <> 'criando'
+              and c.criado_em >= (par.mes || '-01')::date::timestamp at time zone 'America/Sao_Paulo'
+              and c.criado_em < ((par.mes || '-01')::date + interval '1 month') at time zone 'America/Sao_Paulo') x), '[]'::jsonb))
+       from par
+   $$`],
+  [1056, `create or replace function asaas_estado(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'ativo', asaas_ativo(),
+       -- Quem gera link com cartão de crédito e Pix (conta A), com o CPF cifrado para a API mostrar só o final.
+       'credito', coalesce((select jsonb_agg(jsonb_build_object('chave', k.chave, 'nome', coalesce(pe.nome, al.nome, k.nome),
+                       'aluno', k.chave like 'a:%', 'em', k.em, 'por', k.por,
+                       'cifrado', case when pe.id is not null then (select pc.cifrado from pessoas_cpf pc where pc.pessoa_id = pe.id)
+                                       else (select ac.cifrado from alunos_cpf ac where ac.aluno_id = al.id) end) order by lower(coalesce(pe.nome, al.nome, k.nome)))
+                   from asaas_credito k
+                   left join pessoas pe on k.chave = 'p:' || pe.id::text and pe.saida is null
+                   left join alunos al on k.chave = 'a:' || al.id::text and al.saida is null), '[]'::jsonb),
+       -- Para escolher no cadastro: a corrente e os alunos (sem os grupos escondidos), quem ainda não está na lista.
+       'candidatos', coalesce((select jsonb_agg(x.j order by x.grupo, lower(x.nome)) from (
+           select 1 as grupo, pe.nome, jsonb_build_object('chave', 'p:' || pe.id::text, 'nome', pe.nome, 'aluno', false) as j
+             from pessoas pe where pe.saida is null and not exists (select 1 from asaas_credito k where k.chave = 'p:' || pe.id::text)
+           union all
+           select 2, al.nome, jsonb_build_object('chave', 'a:' || al.id::text, 'nome', al.nome, 'aluno', true)
+             from alunos al where al.saida is null and al.turma_id is distinct from (select turma_consulentes_id())
+              and al.turma_id is distinct from (select turma_oferenda_id())
+              and not exists (select 1 from asaas_credito k where k.chave = 'a:' || al.id::text)) x), '[]'::jsonb)
+       -- As cobranças de um mês só (mes, meses e cobrancas).
+       ) || asaas_cobrancas_mes(p)
    $$`],
 ];
