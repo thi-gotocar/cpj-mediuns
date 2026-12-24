@@ -390,15 +390,19 @@ function mascarar(k) {
   return { ...resto, cpf };
 }
 const ehRoot = (eu) => pode(eu, 'usuarios:gerenciar');
-async function respostaRoot(eu) {
-  const [e, grupo] = await Promise.all([db.rpc('asaas_estado'), ehRoot(eu) ? db.rpc('asaas_grupo_ler') : undefined]);
+const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
+const mesValido = (m) => { if (m && !MES.test(String(m))) throw new HttpError(400, 'Mês inválido.'); return m ? String(m) : ''; };
+const cobrancasDaTela = (cs) => cs.map((c) => ({ ...c, valor: Number(c.valor) }));
+// mes: o das Cobranças do app (sem ele, o atual).
+async function respostaRoot(eu, mes = '') {
+  const [e, grupo] = await Promise.all([db.rpc('asaas_estado', { mes }), ehRoot(eu) ? db.rpc('asaas_grupo_ler') : undefined]);
   return {
     ...e,
     grupo: grupo && { ...grupo, push: chavePublicaPush() },
     credito: e.credito.map(mascarar),
     // A lista para escolher só vai para quem pode mexer nela.
     candidatos: pode(eu, 'asaas:editar') ? e.candidatos : [],
-    cobrancas: e.cobrancas.map((c) => ({ ...c, valor: Number(c.valor) })),
+    cobrancas: cobrancasDaTela(e.cobrancas),
     config: {
       chave: !!varAsaas(PREFIXO.A, 'API_KEY'),
       token: !!varAsaas(PREFIXO.A, 'WEBHOOK_TOKEN'),
@@ -779,9 +783,13 @@ export async function pessoasAsaas(eu) {
   ].filter((g) => g.pessoas.length) };
 }
 
-export async function respostaAsaas(eu) {
+// Com ?mes=AAAA-MM, só as Cobranças do app daquele mês ({ mes, meses, cobrancas }); sem, a aba toda, com as do mês atual.
+export async function respostaAsaas(eu, query = {}) {
   exigirVer(eu);
-  return respostaRoot(eu);
+  const mes = mesValido(query.mes);
+  if (!mes) return respostaRoot(eu);
+  const r = await db.rpc('asaas_cobrancas_mes', { mes });
+  return { ...r, cobrancas: cobrancasDaTela(r.cobrancas) };
 }
 
 // Webhooks recebidos (Financeiro): sem dia, quantos chegaram por conta e dia; com dia, os eventos daquela conta (sem conta = os
@@ -863,8 +871,10 @@ function dadosGrupo(b) {
   return g;
 }
 
+// mesCobrancas: o mês aberto nas Cobranças do app, para a resposta não trocar o que está na tela.
 export async function acaoAsaas(eu, b) {
   exigirEditar(eu);
+  const mes = mesValido(b.mesCobrancas);
   if (b.op === 'ativar') {
     if (typeof b.ativo !== 'boolean') throw new HttpError(400, 'Informe se o Pix fica ligado.');
     if (b.ativo && !configurado()) throw new HttpError(400, 'Configure ASAAS_COMPRAS_API_KEY e ASAAS_COMPRAS_WEBHOOK_TOKEN na Vercel antes de ligar.');
@@ -875,7 +885,7 @@ export async function acaoAsaas(eu, b) {
     validarId(chave.slice(2), 'Pessoa');
     await db.rpc('asaas_credito_salvar', b.remover === true ? { chave, remover: true } : { chave, por: eu.nome || '' });
   } else if (b.op === 'contatos') {
-    return { ...(await respostaRoot(eu)), contatos: await contatosAsaas(b) };
+    return { ...(await respostaRoot(eu, mes)), contatos: await contatosAsaas(b) };
   } else if (b.op === 'grupo' || b.op === 'convite' || b.op === 'grupoPush') {
     if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root envia o convite do grupo.');
     if (b.op === 'grupo') await db.rpc('asaas_grupo_salvar', dadosGrupo(b));
@@ -897,5 +907,5 @@ export async function acaoAsaas(eu, b) {
   } else {
     throw new HttpError(400, 'Ação inválida.');
   }
-  return respostaRoot(eu);
+  return respostaRoot(eu, mes);
 }

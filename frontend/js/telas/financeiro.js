@@ -1,11 +1,12 @@
 // Aba "Financeiro" (o root e quem tem a aba ASAAS no perfil, como o Admin financeiro): os blocos ADMIN FINANCEIRO —
-// CPJ - Pgto atrasado (veio da aba Geral), Cobranças do app (todas as criadas pelo app, por grupo, com o Cancelar) e, da
+// CPJ - Pgto atrasado (veio da aba Geral), Cobranças do app (as criadas pelo app, por mês e por grupo, com o Cancelar) e, da
 // sub-aba ASAAS, Buscar por valor ou nome e Cartão de crédito (o código e o estado deles ficam em asaas.js;
 // os formulários vão para lá pelo main.js, pelo data-form).
-// Sem chamada nova: os atrasos vêm na abertura do app e o resto na mesma leitura da aba ASAAS (estado.asaas). Só os Links do
-// ASAAS (financeiroLinks.js), o Webhooks recebidos (financeiroWebhooks.js) e o Convite para o grupo leem à parte, quando abrem.
+// Sem chamada nova: os atrasos vêm na abertura do app e o resto na mesma leitura da aba ASAAS (estado.asaas), que traz as
+// Cobranças do mês atual; trocar o mês lê só as daquele mês. Só os Links do ASAAS (financeiroLinks.js),
+// o Webhooks recebidos (financeiroWebhooks.js) e o Convite para o grupo leem à parte, quando abrem.
 
-import { estado, pode, carregarAsaas, acaoAsaas, avisar } from '../estado.js';
+import { estado, pode, carregarAsaas, carregarCobrancasMes, acaoAsaas, avisar } from '../estado.js';
 import { esc, toast } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
 import { cardAtrasos, cardAVencer, cliquesAtrasos } from './giraAtrasos.js';
@@ -65,7 +66,21 @@ function grupoCobrancas(nome, cs) {
     ${aberto && lista.length ? `<ul class="as-lista">${lista.map(linhaCobranca).join('')}</ul>` : ''}</div>`;
 }
 
-// Cobranças do app: todas as criadas pelo app (Compras, Oráculo, PDFs e Amaci), um grupo por vez, cada um com os seus quadradinhos.
+const nomeMes = (m) => { const t = new Date(m + '-15T12:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); return t.charAt(0).toUpperCase() + t.slice(1); };
+// Cada mês diz quantas pendentes tem, para a de um mês antigo não ficar esquecida.
+function seletorMes(A) {
+  if (!A.meses) return '';
+  const mes = A.lendoMes || A.mes;
+  const i = A.meses.findIndex((m) => m.mes === mes);
+  return `<div class="tr-mes">
+      <button class="btn small pp-ico" data-act="finmesir" data-d="1" aria-label="Mês anterior"${i >= A.meses.length - 1 ? ' disabled' : ''}>‹</button>
+      <select data-act="finmes" aria-label="Escolher o mês">${A.meses.map((m) => `<option value="${m.mes}"${m.mes === mes ? ' selected' : ''}>${nomeMes(m.mes)}${m.pendentes ? ` · ${plural(m.pendentes, 'pendente', 'pendentes')}` : ''}</option>`).join('')}</select>
+      <button class="btn small pp-ico" data-act="finmesir" data-d="-1" aria-label="Próximo mês"${i <= 0 ? ' disabled' : ''}>›</button>
+    </div>`;
+}
+function irParaMes(mes) { ui.sel = {}; carregarCobrancasMes(mes); }
+
+// Cobranças do app: as criadas pelo app no mês escolhido (Compras, Oráculo, PDFs e Amaci), um grupo por vez, cada um com os seus quadradinhos.
 function cardLinks() {
   const A = estado.asaas;
   const titulo = '<h2><span aria-hidden="true">🧾</span> Cobranças do app</h2>';
@@ -75,10 +90,12 @@ function cardLinks() {
   const cab = `<button class="grp-h dobra" data-act="findobrar" aria-expanded="${ui.links}">${titulo}
     <span class="count">${plural(L.filter((c) => c.status === 'pendente').length, 'pendente', 'pendentes')} · ${L.length} <span class="seta" aria-hidden="true">${ui.links ? '▾' : '▸'}</span></span></button>`;
   if (!ui.links) return `<div class="card adm adm-financeiro">${cab}</div>`;
-  if (!L.length) return `<div class="card adm adm-financeiro">${cab}<p class="muted" style="margin:0">Nenhuma cobrança gerada ainda.</p></div>`;
   const grupos = juntar(L, (c) => (c.grupos?.length ? c.grupos.join(' + ') : 'Sem grupo'));
-  return `<div class="card adm adm-financeiro">${cab}<div class="as-grupos">${grupos.map(([nome, cs]) => grupoCobrancas(nome, cs)).join('')}</div>
-    <div class="cp-bts"><button class="btn" data-act="finatualizar"><span aria-hidden="true">↻</span> Atualizar</button></div></div>`;
+  const lista = A.lendoMes && A.lendoMes !== A.mes ? '<p class="muted" style="margin:0">Carregando…</p>'
+    : L.length ? `<div class="as-grupos">${grupos.map(([nome, cs]) => grupoCobrancas(nome, cs)).join('')}</div>`
+      : `<p class="muted" style="margin:0">${A.meses ? 'Nenhuma cobrança gerada neste mês.' : 'Nenhuma cobrança gerada ainda.'}</p>`;
+  return `<div class="card adm adm-financeiro">${cab}${seletorMes(A)}${lista}
+    <div class="cp-bts"><button class="btn" data-act="finatualizar" ${A.lendoMes ? 'disabled' : ''}><span aria-hidden="true">↻</span> ${A.lendoMes ? 'Lendo…' : 'Atualizar'}</button></div></div>`;
 }
 
 export function render() {
@@ -95,7 +112,16 @@ export const cliques = {
   ...cliquesLinks,
   findobrar() { ui.links = !ui.links; avisar(); },
   finquadro(el) { const g = el.dataset.g; ui.sel[g] = ui.sel[g] === el.dataset.k ? null : el.dataset.k; avisar(); },
-  finatualizar() { estado.asaas = null; avisar(); },
+  finmesir(el) {
+    const A = estado.asaas;
+    const novo = A.meses[A.meses.findIndex((m) => m.mes === (A.lendoMes || A.mes)) + Number(el.dataset.d)];
+    if (novo) irParaMes(novo.mes);
+  },
+  // Só relê o mês aberto; sem a aba lida (erro), lê tudo.
+  finatualizar() {
+    if (estado.asaas?.mes) carregarCobrancasMes(estado.asaas.mes);
+    else { estado.asaas = null; avisar(); }
+  },
   async fincancelar(el) {
     const id = el.dataset.id;
     const comPedido = estado.asaas?.cobrancas?.find((c) => c.id === id)?.pedido;   // Oráculo, PDFs e Amaci não têm pedido nem estoque
@@ -103,4 +129,4 @@ export const cliques = {
   },
 };
 
-export const mudancas = { ...mudancasAsaas, ...mudancasGrupo };
+export const mudancas = { finmes(t) { irParaMes(t.value); }, ...mudancasAsaas, ...mudancasGrupo };

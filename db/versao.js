@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 254;  // v254: a última sub-aba de lista de Oferendas pode ser excluída
+export const VERSAO = 255;  // v255: Cobranças do app (Financeiro) lidas por mês
