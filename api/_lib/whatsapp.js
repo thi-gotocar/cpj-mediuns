@@ -12,8 +12,8 @@
 //   GET  /api/usuarios?lista=whatsapp                      — bloco do Admin root (root)
 //        &origem=oraculo: só as mensagens do Oráculo (sub-aba Oráculo → WhatsApp)
 //   POST /api/usuarios { acao: 'whatsapp', op: 'ativar' | 'salvar' | 'oraculo' | 'oraculoTeste' | 'avisoTeste' | 'teste' | 'reenviar' | 'limparFalhas', origem?, ... }
-// Desligado (o padrão), não há pedido nenhum: o webhook do ASAAS sabe disso na mesma ida ao banco que já fazia
-// (asaas_evento_webhook) e o cron dos lembretes não está no vercel.json.
+// Desligado (o padrão), nada vai à Meta: o webhook do ASAAS sabe disso na mesma ida ao banco que já fazia
+// (asaas_evento_webhook) e o cron dos lembretes só lê a configuração e termina.
 //   GET  /api/oferendas?webhook=meta[&casa=]               — verificação do webhook pela Meta (hub.verify_token)
 //   POST /api/oferendas?webhook=meta[&casa=]               — situação das mensagens e respostas (X-Hub-Signature-256)
 import { createHmac, randomBytes } from 'node:crypto';
@@ -67,7 +67,8 @@ export function normalizarConfig(c = {}) {
     wabaId: String(c.wabaId || '').replace(/\D/g, ''),
     versao: String(c.versao || '').trim(),
     verifyToken: String(c.verifyToken || ''),
-    lembreteDias: inteiro(c.lembreteDias, 1, 10, 2),
+    // Por conta: { A, B }. Antes era um número só, que valia para as duas.
+    lembreteDias: Object.fromEntries(CONTAS.map((k) => [k, inteiro(c.lembreteDias?.[k] ?? c.lembreteDias, 1, 10, 5)])),
     imagemUrl: String(c.imagemUrl || '').trim(),
     eventos,
     oraculo: normalizarOraculoWhats(c.oraculo),

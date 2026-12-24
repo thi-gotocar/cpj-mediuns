@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { telefoneMeta, corpoModelo, imagemDoAviso, imagemDoModelo, pixDoModelo, normalizarConfig, assinaturaValida, casaValida, urlMensagens, validarOraculoWhats } from '../api/_lib/whatsapp.js';
 import { campoPix, pedidoPix, pedidoTeste, pedidoDaCobranca, pedidoDaRef } from '../api/_lib/whatsappPix.js';
-import { variaveisCobranca, somarDias } from '../api/_lib/avisosCobranca.js';
+import { variaveisCobranca, somarDias, cabeLembrete, cronLembretes } from '../api/_lib/avisosCobranca.js';
+import { db } from '../api/_lib/db.js';
+import { hojeBR } from '../shared/formato.js';
 import { definirConfig } from '../shared/config.js';
 import { variaveisConsulta, textoModelo } from '../shared/oraculoWhats.js';
 import { cifrarSegredos, decifrarSegredos } from '../api/_lib/segredos.js';
@@ -83,7 +85,9 @@ test('pedido da cobrança: código e chave do ASAAS; sem o código, o link da fa
 test('configuração: padrão do que falta, contas só A e B', () => {
   const c = normalizarConfig({ ativo: true, eventos: { vencida: { modelo: 'x', contas: ['B', 'Z'], variaveis: 9 } } });
   assert.equal(c.ativo, true);
-  assert.equal(c.lembreteDias, 2);
+  assert.deepEqual(c.lembreteDias, { A: 5, B: 5 });
+  assert.deepEqual(normalizarConfig({ lembreteDias: 2 }).lembreteDias, { A: 2, B: 2 }, 'configuração antiga: um número para as duas');
+  assert.deepEqual(normalizarConfig({ lembreteDias: { A: 3, B: 4 } }).lembreteDias, { A: 3, B: 4 });
   assert.deepEqual(c.eventos.vencida.contas, ['B']);
   assert.equal(c.eventos.vencida.variaveis, 5);
   assert.equal(c.eventos.criada.modelo, '');
@@ -156,5 +160,53 @@ test('avisos do Oráculo: variáveis na ordem do texto do modelo', () => {
   for (const k of ['marcada', 'lembrete']) {
     assert.deepEqual(textoModelo(k).match(/\{\{\d\}\}/g), ['{{1}}', '{{2}}', '{{3}}', '{{4}}']);
     assert.doesNotMatch(textoModelo(k), /^\{\{|\}\}$/);
+  }
+});
+
+test('lembrete: só a cobrança criada com pelo menos N dias até o vencimento', () => {
+  assert.equal(cabeLembrete({ dateCreated: '2030-01-05', dueDate: '2030-01-10' }, 5), true);
+  assert.equal(cabeLembrete({ dateCreated: '2030-01-09', dueDate: '2030-01-10' }, 5), false);
+  assert.equal(cabeLembrete({ dueDate: '2030-01-10' }, 5), true);
+});
+
+test('lembretes: 250 no mesmo dia saem em mais de uma rodada, das duas contas, sem repetir nem perder', async () => {
+  const antes = { fetch: globalThis.fetch, rpc: db.rpc, now: Date.now, env: { ...process.env } };
+  Object.assign(process.env, { SEGREDOS_CHAVE: 'x'.repeat(40), CRON_SECRET: 'cron', ASAAS_COMPRAS_API_KEY: 'a', ASAAS_MENSALIDADE_API_KEY: 'b' });
+  // Compras 3 dias antes, Mensalidade 4. A que vence um dia depois do prazo da conta ainda não sai.
+  const vence = { A: somarDias(hojeBR(), 3), B: somarDias(hojeBR(), 4) };
+  const pagamentos = (conta, n) => Array.from({ length: n }, (_, i) => ({ id: conta + i, customer: 'cus' + conta + i, value: 10, dueDate: vence[conta], dateCreated: '2020-01-01' }));
+  const contas = { a: [...pagamentos('A', 10), { id: 'novo', customer: 'cusn', value: 1, dueDate: somarDias(hojeBR(), 1), dateCreated: hojeBR() },
+    { id: 'cedo', customer: 'cusc', value: 1, dueDate: vence.B, dateCreated: '2020-01-01' }], b: pagamentos('B', 240) };
+  const refs = new Set(); let relogio = 0; let mensagens = 0; let falhaCliente = 'cusB3';
+  Date.now = () => antes.now() + relogio;
+  db.rpc = async (nome, p) => {
+    if (nome === 'integracao_ler') return { config: { ativo: true, phoneNumberId: '1', versao: 'v22.0', lembreteDias: { A: 3, B: 4 }, eventos: { lembrete: { modelo: 'vence', contas: ['A', 'B'] } } }, segredos: cifrarSegredos({ token: 't' }, 'cpj:whatsapp') };
+    if (nome === 'asaas_clientes_info_ler') return p.ids.filter((id) => id !== falhaCliente).map((id) => ({ id, nome: 'Ana', telefone: '11987654321' }));
+    if (nome === 'notificacao_criar') { if (refs.has(p.ref)) return { repetido: true }; refs.add(p.ref); return { id: p.ref, status: 'pendente', telefone: '5511987654321', params: [] }; }
+    if (nome === 'notificacoes_reenviar') return [];
+    return {};
+  };
+  globalThis.fetch = async (url, o) => {
+    const u = new URL(url);
+    if (u.hostname === 'graph.facebook.com') { mensagens++; relogio += 80; return Response.json({ messages: [{ id: 'w' + mensagens }] }); }
+    if (u.pathname.includes('/customers/')) return Response.json({}, { status: 500 });
+    const de = u.searchParams.get('dueDate[ge]'); const ate = u.searchParams.get('dueDate[le]'); const ini = Number(u.searchParams.get('offset'));
+    const l = contas[o.headers.access_token].filter((pg) => pg.dueDate >= de && pg.dueDate <= ate);
+    return Response.json({ data: l.slice(ini, ini + 100), hasMore: l.length > ini + 100 });
+  };
+  try {
+    const rodar = () => cronLembretes({ headers: { authorization: 'Bearer cron' } });
+    const r1 = await rodar();
+    assert.ok(r1.enviados > 0 && r1.enviados < 249, 'a primeira rodada para no tempo: ' + r1.enviados);
+    await rodar();
+    assert.equal(mensagens, 249, 'todas, menos a do cliente que o ASAAS não devolveu');
+    falhaCliente = '';
+    assert.equal((await rodar()).enviados, 1);
+    assert.equal((await rodar()).enviados, 0);
+    assert.deepEqual([mensagens, refs.size], [250, 250]);
+    assert.ok(![...refs].some((r) => r.includes('novo') || r.includes('cedo')));
+  } finally {
+    globalThis.fetch = antes.fetch; db.rpc = antes.rpc; Date.now = antes.now;
+    for (const k of ['SEGREDOS_CHAVE', 'CRON_SECRET', 'ASAAS_COMPRAS_API_KEY', 'ASAAS_MENSALIDADE_API_KEY']) { if (antes.env[k] === undefined) delete process.env[k]; else process.env[k] = antes.env[k]; }
   }
 });

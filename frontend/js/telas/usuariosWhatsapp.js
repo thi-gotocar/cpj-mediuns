@@ -96,8 +96,8 @@ export function cardWhatsapp() {
           <div class="wa-ev-l">${conta(k, 'Compras (e Oráculo, PDFs, Amaci extra)', e, 'A')}${conta(k, 'Mensalidade (e doações)', e, 'B')}</div>
           <label class="check small"><input type="checkbox" name="ev-${k}-imagem" ${e.imagem ? 'checked' : ''}> Imagem no topo (marque se o modelo na Meta tem imagem)</label>
           <label class="check small"><input type="checkbox" name="ev-${k}-pix" ${e.pix ? 'checked' : ''}> Botão Pix (marque se o modelo na Meta tem o botão de copiar o código Pix)</label>
-          ${k === 'lembrete' ? `<label class="field">Quantos dias antes do vencimento<select name="lembreteDias">${opcoesNum(1, 10, c.lembreteDias)}</select>
-            <small class="muted">Precisa do agendamento diário da Vercel, que ainda não está ligado: por enquanto o lembrete não sai.</small></label>` : ''}`);
+          ${k === 'lembrete' ? `<div class="wa-ev-l">${[['A', 'Compras'], ['B', 'Mensalidade']].map(([x, r]) => `<label class="field">${r}: dias antes<select name="lembreteDias-${x}">${opcoesNum(1, 10, c.lembreteDias[x])}</select></label>`).join('')}</div>
+            <small class="muted">${w.cronOk ? 'Sai todo dia entre 9h e 12h; o que não couber num dia sai no seguinte, até a véspera.' : 'Falta a variável CRON_SECRET na Vercel: sem ela o lembrete não sai.'} Cobrança criada com menos dias que isso até o vencimento não recebe lembrete.</small>` : ''}`);
     }).join('')}
     ${caixaWa('imagem', '🖼️', 'Imagem do topo', c.imagemUrl ? 'definida' : 'não definida', null, `
       <label class="field">Imagem do topo<input type="url" id="wa-imagem" name="imagemUrl" maxlength="500" placeholder="https://…" value="${esc(c.imagemUrl || imagemSugerida())}">
@@ -146,7 +146,7 @@ export async function salvarWhatsapp(form) {
   }]));
   const config = {
     phoneNumberId: el.phoneNumberId.value, wabaId: el.wabaId.value, versao: el.versao.value.trim(),
-    lembreteDias: Number(el.lembreteDias.value), imagemUrl: el.imagemUrl.value.trim(), eventos,
+    lembreteDias: { A: Number(el['lembreteDias-A'].value), B: Number(el['lembreteDias-B'].value) }, imagemUrl: el.imagemUrl.value.trim(), eventos,
   };
   if (await acaoWhatsapp('salvar', { config, token: el.token.value, appSecret: el.appSecret.value })) toast('WhatsApp salvo.');
 }

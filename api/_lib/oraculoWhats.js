@@ -1,7 +1,7 @@
 // Avisos automáticos das consultas do Oráculo pelo WhatsApp (serviço em whatsapp.js; config em shared/oraculoWhats.js).
 //   marcada  — na hora: depois do pagamento confirmado (webhook ou a tela esperando) e do Reagendar;
 //   lembrete — cron diário da Vercel (vercel.json): GET /api/oferendas?cron=oraculo, com o CRON_SECRET. É separado do
-//              cron=lembretes (cobranças), que continua desligado.
+//              cron=lembretes (cobranças).
 // Vai para o WhatsApp que a pessoa informou na consulta, não o do cadastro.
 import { HttpError, hojeBR } from './http.js';
 import { db } from './db.js';

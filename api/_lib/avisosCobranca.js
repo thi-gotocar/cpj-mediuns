@@ -4,11 +4,9 @@
 //
 //   criada / vencida / paga — pelo webhook de cada conta (PAYMENT_CREATED, PAYMENT_OVERDUE, PAYMENT_RECEIVED ou
 //                             PAYMENT_CONFIRMED: os dois viram o mesmo aviso 'paga', que sai uma vez só);
-//   lembrete               — o ASAAS não avisa antes do vencimento: um cron diário da Vercel chamaria
-//                             GET /api/oferendas?cron=lembretes com o CRON_SECRET, leria as pendentes que vencem daqui a
-//                             N dias e mandaria; no mesmo pedido, tentaria de novo as que falharam. O cron NÃO está no
-//                             vercel.json (desligado, zero pedidos): para ligar, acrescentar em "crons"
-//                             { "path": "/api/oferendas?cron=lembretes", "schedule": "0 12 * * *" } (9h de Brasília).
+//   lembrete               — o webhook do ASAAS não avisa antes do vencimento: os crons da Vercel (vercel.json: 9h, 10h e
+//                             11h de Brasília) chamam GET /api/oferendas?cron=lembretes com o CRON_SECRET, que lê as
+//                             pendentes a N dias do vencimento (N de cada conta) e manda; no mesmo pedido, tenta de novo as que falharam.
 // Quem recebe: a pessoa ou o aluno do cadastro (referência do cliente que o app criou ou hash do CPF), com o celular do
 // cadastro; sem cadastro ligado, o celular do cliente no ASAAS. Variáveis do modelo: nome, valor, vencimento, descrição, link.
 import { HttpError, hojeBR } from './http.js';
@@ -60,9 +58,13 @@ export function somarDias(dia, n) {
   return d.toISOString().slice(0, 10);
 }
 
-// Cron diário (GET /api/oferendas?cron=lembretes). A Vercel manda Authorization: Bearer <CRON_SECRET>.
-// Termina antes dos 15 s da função: o que não deu tempo fica para o dia seguinte (o ref do lembrete leva o vencimento,
-// então não repete).
+// Crons (GET /api/oferendas?cron=lembretes). A Vercel manda Authorization: Bearer <CRON_SECRET>.
+// Termina antes dos 15 s da função; o que não deu tempo sai na hora seguinte ou nos outros dias, até a véspera do
+// vencimento: por isso lê de amanhã até N dias à frente, e não só o dia exato (o ref do lembrete leva o vencimento,
+// então não repete). Cobrança criada já com menos de N dias até o vencimento não entra: o aviso dela é o de criada.
+const LOTE_LEMBRETES = 20;   // o ASAAS aceita até 50 leituras ao mesmo tempo por conta
+const MAX_LEMBRETES = 1000;
+export const cabeLembrete = (pg, dias) => !pg.dateCreated || pg.dateCreated <= somarDias(pg.dueDate, -dias);
 export async function cronLembretes(req) {
   const segredo = process.env.CRON_SECRET;
   if (!segredo) throw new HttpError(503, 'Falta a variável CRON_SECRET na Vercel.');
@@ -73,21 +75,26 @@ export async function cronLembretes(req) {
   const cfg = await configWhatsapp(casa);
   if (!cfg.ativo) return { ok: true, desligado: true };
   const ev = cfg.eventos.lembrete;
-  const dia = somarDias(hojeBR(), cfg.lembreteDias);
+  const amanha = somarDias(hojeBR(), 1);
   let enviados = 0;
   if (ev.modelo) {
     for (const conta of ev.contas.filter((k) => varAsaas(PREFIXO[k], 'API_KEY'))) {
       if (Date.now() > ate) break;
+      const dias = cfg.lembreteDias[conta];
+      const dia = somarDias(hojeBR(), dias);
       try {
         const lista = [];
-        for (let offset = 0; offset < 500 && Date.now() < ate; offset += 100) {
-          const r = await chamarAsaas(PREFIXO[conta], 'GET', `/payments?status=PENDING&${encodeURIComponent('dueDate[ge]')}=${dia}&${encodeURIComponent('dueDate[le]')}=${dia}&limit=100&offset=${offset}`, null, 5000);
-          lista.push(...(r?.data || []));
+        for (let offset = 0; offset < MAX_LEMBRETES && Date.now() < ate; offset += 100) {
+          const r = await chamarAsaas(PREFIXO[conta], 'GET', `/payments?status=PENDING&${encodeURIComponent('dueDate[ge]')}=${amanha}&${encodeURIComponent('dueDate[le]')}=${dia}&limit=100&offset=${offset}`, null, 5000);
+          lista.push(...(r?.data || []).filter((pg) => cabeLembrete(pg, dias)));
           if (!r?.hasMore) break;
         }
-        const clientes = await clientesAsaas(conta, lista.map((pg) => pg.customer), { ms: 3000, ate: ate - 4000 });
-        for (let i = 0; i < lista.length && Date.now() < ate; i += 10) {
-          const rs = await Promise.all(lista.slice(i, i + 10).map((pg) => avisar(casa, cfg, conta, 'lembrete', pg, clientes.get(pg.customer))
+        lista.sort((a, b) => a.dueDate.localeCompare(b.dueDate));   // quem vence antes sai primeiro
+        for (let i = 0; i < lista.length && Date.now() < ate; i += LOTE_LEMBRETES) {
+          const lote = lista.slice(i, i + LOTE_LEMBRETES);
+          const clientes = await clientesAsaas(conta, lote.map((pg) => pg.customer), { ms: 3000 });
+          // Cliente que o ASAAS não devolveu agora: tenta na próxima vez; na véspera, vai assim mesmo e fica registrado.
+          const rs = await Promise.all(lote.filter((pg) => clientes.has(pg.customer) || pg.dueDate === amanha).map((pg) => avisar(casa, cfg, conta, 'lembrete', pg, clientes.get(pg.customer))
             .catch((e) => { console.error('[whatsapp] lembrete', pg.id, e?.message || e); return null; })));
           enviados += rs.filter((r) => r?.ok).length;
         }
@@ -95,5 +102,5 @@ export async function cronLembretes(req) {
     }
   }
   const reenviadas = Date.now() < ate ? await reenviarFalhas(casa, ate) : 0;
-  return { ok: true, dia, enviados, reenviadas };
+  return { ok: true, enviados, reenviadas };
 }
