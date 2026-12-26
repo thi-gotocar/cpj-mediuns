@@ -94,7 +94,7 @@ caso(59, 'perfil: afinidade com as entidades por função (extra, passe, cambone
 });
 
 caso(64, 'anamnese: o admin do perfil cadastra perguntas; cada pessoa responde as suas', async () => {
-  const pq = (t, b) => api('POST', '/api/auth/anamnese', t, b);
+  const pq = (t, b) => api('POST', '/api/auth/anamnese', t, b.acao === 'responder' ? { consentimento: true, ...b } : b);
   assert.equal((await pq(USER, { acao: 'pergunta', texto: 'Tem alergia?', tipo: 'simnao' })).status, 403);
   assert.equal((await pq(ADMIN, { acao: 'pergunta', texto: 'x'.repeat(501), tipo: 'texto' })).status, 400, 'limite de 500 letras');
   assert.equal((await pq(ADMIN, { acao: 'pergunta', texto: 'Tem alergia?', tipo: 'outro' })).status, 400);
@@ -306,7 +306,7 @@ caso(85, 'CPF do Perfil: cifrado, só a própria pessoa e o root', async () => {
 });
 
 caso(140, 'anamnese: pergunta casada abre com a resposta, limpa ao fechar e sai junto', async () => {
-  const pq = (t, b) => api('POST', '/api/auth/anamnese', t, b);
+  const pq = (t, b) => api('POST', '/api/auth/anamnese', t, b.acao === 'responder' ? { consentimento: true, ...b } : b);
   const P0 = (await api('GET', '/api/auth/anamnese', ADMIN)).json.perguntas;
   const de = (P, texto) => P.find((q) => q.texto === texto);
   // A migração casou o formulário da casa.
@@ -357,4 +357,30 @@ caso(141, 'anamnese: pergunta ligada ao Perfil', async () => {
   assert.equal(await editar({ doPerfil: 'email' }), 'email');
   assert.equal(await editar({ doPerfil: null }), null);
   await pq({ acao: 'excluirPergunta', id: q.id });
+});
+
+caso(142, 'anamnese: perguntas de saúde novas e consentimento', async () => {
+  const pq = (t, b) => api('POST', '/api/auth/anamnese', t, b);
+  const { perguntas } = (await api('GET', '/api/auth/anamnese', ADMIN)).json;
+  const alergia = perguntas.find((q) => q.texto === 'Tem alergia a ervas, alimentos, fumaça ou perfume?');
+  const qual = perguntas.find((q) => q.dependeDe === alergia.id);
+  assert.deepEqual([alergia.tipo, alergia.obrigatoria, qual.tipo, qual.quando], ['simnao', true, 'texto', ['sim']]);
+  assert.equal(perguntas.find((q) => q.texto === 'Está grávida ou pode estar?').obrigatoria, false);
+  assert.equal(perguntas.filter((q) => q.texto === 'Tem diabetes?').length, 1);
+  // Quem ainda não autorizou não salva; autoriza uma vez e fica guardado.
+  const C = await entrarComSenha('Ana');
+  await pq(C, { acao: 'retirarConsentimento' });
+  assert.equal((await pq(C, { acao: 'responder', respostas: { [alergia.id]: 'nao' } })).status, 400);
+  assert.equal((await pq(C, { acao: 'responder', respostas: { [alergia.id]: 'nao' }, consentimento: 'sim' })).status, 400);
+  let m = (await pq(C, { acao: 'responder', respostas: { [alergia.id]: 'sim', [qual.id]: 'arruda' }, consentimento: true })).json;
+  assert.equal(m.minhas[qual.id], 'arruda');
+  assert.ok(m.consentimento.em && m.consentimento.versao >= 1);
+  assert.equal(m.consentimentos, undefined, 'a corrente não vê a autorização dos outros');
+  assert.equal((await pq(C, { acao: 'responder', respostas: { [alergia.id]: 'nao' } })).status, 200, 'não pede de novo');
+  const id = m.consentimento.pessoaId;
+  assert.ok((await api('GET', '/api/auth/anamnese', ADMIN)).json.consentimentos.some((c) => c.pessoaId === id));
+  // Retirar apaga as respostas só dela.
+  m = (await pq(C, { acao: 'retirarConsentimento' })).json;
+  assert.deepEqual([m.minhas, m.consentimento], [{}, null]);
+  assert.ok(!(await api('GET', '/api/auth/anamnese', ADMIN)).json.todas.some((r) => r.pessoaId === id));
 });

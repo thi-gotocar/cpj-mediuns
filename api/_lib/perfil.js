@@ -3,7 +3,7 @@
 import { corpo, validarId, HttpError } from './http.js';
 import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
-import { normalizarPerfil, perfilDaFuncao, blocosAfinidade, ANAMNESE_TIPOS, ANAMNESE_PERGUNTA_MAX, ANAMNESE_TEXTO_MAX, ANAMNESE_SIMNAO, ANAMNESE_OPCOES_MAX, ANAMNESE_OPCAO_MAX, limparRespostaTexto, limparRespostaData, perguntaAberta, respostasQueAbrem, quandoPadrao, camposDoPerfil } from '../../shared/perfil.js';
+import { normalizarPerfil, perfilDaFuncao, blocosAfinidade, ANAMNESE_TIPOS, ANAMNESE_PERGUNTA_MAX, ANAMNESE_TEXTO_MAX, ANAMNESE_SIMNAO, ANAMNESE_OPCOES_MAX, ANAMNESE_OPCAO_MAX, limparRespostaTexto, limparRespostaData, perguntaAberta, respostasQueAbrem, quandoPadrao, camposDoPerfil, consentiu, ANAMNESE_CONSENTIMENTO } from '../../shared/perfil.js';
 import { LINHA_KEYS } from '../../shared/regras.js';
 
 // Aplica as informações do bloco Perfil; recusa data ou telefone inválidos.
@@ -149,7 +149,8 @@ export async function rotaAnamnese(req, eu) {
     minhas: eu.pessoaId && (admin || E.visivel !== false)
       ? Object.fromEntries(E.respostas.filter((r) => r.pessoaId === eu.pessoaId).map((r) => [r.perguntaId, r.resposta]))
       : null,
-    ...(admin ? { todas: E.respostas } : {}),
+    consentimento: E.consentimentos.find((c) => c.pessoaId === eu.pessoaId) || null,
+    ...(admin ? { todas: E.respostas, consentimentos: E.consentimentos } : {}),
   });
   if (req.method === 'GET') return resposta(await db.rpc('anamnese_estado'));
   if (req.method !== 'POST') throw new HttpError(405, 'Método não permitido.');
@@ -189,11 +190,18 @@ export async function rotaAnamnese(req, eu) {
     return resposta(await db.rpc('anamnese_pergunta_salvar', { texto, tipo: b.tipo, opcoes: [], obrigatoria: true, ...obrigatoria, doPerfil: validarDoPerfil(b.doPerfil, b.tipo),
       ...(b.casada ? { casada: validarCasada(b.casada, { tipo: b.tipo }) } : {}) }));
   }
+  // Retirar vale mesmo com a Anamnese oculta: é direito da pessoa.
+  if (b.acao === 'retirarConsentimento') {
+    if (!eu.pessoaId) throw new HttpError(400, 'Seu usuário não está ligado a uma pessoa da corrente.');
+    return resposta(await db.rpc('anamnese_retirar', { pessoaId: eu.pessoaId }));
+  }
   if (b.acao !== 'responder') throw new HttpError(400, 'Ação inválida.');
   if (!eu.pessoaId) throw new HttpError(400, 'Seu usuário não está ligado a uma pessoa da corrente.');
   if (!b.respostas || typeof b.respostas !== 'object' || Array.isArray(b.respostas)) throw new HttpError(400, 'Respostas inválidas.');
   const E = await db.rpc('anamnese_estado');
   if (E.visivel === false && !admin) throw new HttpError(409, 'A Anamnese está temporariamente indisponível.');
+  const aceitou = consentiu(E.consentimentos.find((c) => c.pessoaId === eu.pessoaId));
+  if (!aceitou && b.consentimento !== true) throw new HttpError(400, 'Marque a autorização para salvar. Se ela não aparecer, feche e abra o app.');
   const { perguntas } = E;
   const respostas = {};
   for (const [id, v] of Object.entries(b.respostas)) {
@@ -227,5 +235,5 @@ export async function rotaAnamnese(req, eu) {
   // Casada fechada não guarda resposta: quem troca "Sim" por "Não" não deixa a descrição antiga para trás.
   const todas = { ...Object.fromEntries(E.respostas.filter((r) => r.pessoaId === eu.pessoaId).map((r) => [r.perguntaId, r.resposta])), ...respostas };
   perguntas.forEach((q) => { if (!perguntaAberta(q, perguntas, todas)) respostas[q.id] = ''; });
-  return resposta(await db.rpc('anamnese_responder', { pessoaId: eu.pessoaId, respostas }));
+  return resposta(await db.rpc('anamnese_responder', { pessoaId: eu.pessoaId, respostas, ...(aceitou ? {} : { consentimento: ANAMNESE_CONSENTIMENTO }) }));
 }

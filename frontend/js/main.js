@@ -393,8 +393,7 @@ tabs.addEventListener('click', (e) => {
   }
   // Reformas: sempre busca de novo; os blocos voltam ao padrão.
   if (b.dataset.tab === 'reformas') { estado.reformas = null; TELAS.reformas?.limpar(); }
-  // Perfil: o bloco Pessoas volta aberto, mostrando até o "Ver mais" (o resto recolhido).
-  if (b.dataset.tab === 'perfil') { if (pode('perfil:ver')) atualizarAoAbrir('perfil', '/auth/perfil'); estado.pessoasMais = false; if (estado.pfUi) delete estado.pfUi.abertos.pessoas; }
+  if (b.dataset.tab === 'perfil') { if (pode('perfil:ver')) atualizarAoAbrir('perfil', '/auth/perfil'); }
   // Curimba: fecha as janelas abertas.
   if (b.dataset.tab === 'curimba') { atualizarAoAbrir('curimba', '/pessoas?lista=curimba'); if (estado.curUi) estado.curUi.confirmar = null; }
   // Vídeos: todos voltam fechados.

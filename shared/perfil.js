@@ -242,6 +242,12 @@ export function respostasComPerfil(perguntas, respostas, info) {
   return R;
 }
 
+// ---------- consentimento ----------
+// Mudou o sentido do texto: aumente a versão, e cada pessoa autoriza de novo antes de salvar.
+export const ANAMNESE_CONSENTIMENTO = 1;
+export const textoConsentimento = () => `Autorizo a casa (${config().casa.nome}) a guardar os dados pessoais e de saúde desta ficha, para me apoiar e me socorrer em emergências. Só eu e os administradores do Perfil vemos as respostas. Posso retirar esta autorização quando quiser, e as respostas são apagadas.`;
+export const consentiu = (c) => !!c && c.versao >= ANAMNESE_CONSENTIMENTO;
+
 // [{ q, casadas }] na ordem do cadastro, com cada casada junto da sua pergunta.
 export function gruposAnamnese(perguntas) {
   const ids = new Set(perguntas.map((q) => q.id));

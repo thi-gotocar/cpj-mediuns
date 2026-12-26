@@ -140,32 +140,37 @@ export function cardAlunos({ secao = false } = {}) {
   const aberta = grupos.some((g) => g.id === estado.alunosTurmaAberta) ? estado.alunosTurmaAberta : null;
   let h = `${cab}
     <div class="pf-of-totais auto">${grupos.map((g) => `<button type="button" class="pf-of-total fn-alunos${aberta === g.id ? ' selecionado' : ''}" data-act="alunosTurma" data-t="${esc(g.id)}" aria-expanded="${aberta === g.id}" aria-label="${esc(g.nome)}: ${g.lista.length} ${g.lista.length === 1 ? 'aluno' : 'alunos'}${aberta === g.id ? ', recolher lista' : ', expandir lista'}"${g.id === 'sem' && !g.lista.length ? ' disabled' : ''}><b>${g.lista.length}</b><span>${esc(g.nome)}</span></button>`).join('')}</div>`;
-  const pendencias = editar ? blocoExAlunos(A) : '';
-  if (!aberta) return h + pendencias + '</div>';
+  if (!aberta) return h + '</div>';
   const g = grupos.find((x) => x.id === aberta);
   h += `<div class="lista-aberta">${acoesTurma(g, editar, podePromover)}
       ${g.lista.length ? `<div class="ppl">${g.lista.map((a) => linhaAluno(a, A.turmas, editar, promovendo(g))).join('')}</div>` : '<p class="nota">Nenhum aluno nesta turma.</p>'}</div>`;
-  return h + pendencias + '</div>';
+  return h + '</div>';
 }
 
-// Ex-alunos e Bloqueados (quem edita Alunos). Ex-aluno: quem saiu, com o cadastro guardado, e continua entrando no app.
+// Bloco Ex-alunos, com os quadradinhos Ex-alunos e Bloqueados (quem edita Alunos). Ex-aluno: quem saiu, com o cadastro guardado, e continua entrando no app.
 // Bloqueados: todos os que estão sem acesso. O ex-aluno bloqueado aparece só aqui; o aluno atual, aqui e na turma dele.
 // ↩ Voltar devolve para os alunos; 🚫 bloqueia ou libera o acesso; 🗑️ apaga de vez (pede confirmação).
-function blocoExAlunos(A) {
+export function cardExAlunos({ secao = false } = {}) {
+  const A = estado.alunos;
+  if (!A || !pode('alunos:editar')) return '';
   const ex = A.exAlunos || [];
   const livres = ex.filter((a) => !a.bloqueado);
   const turma = (id) => A.turmas.find((t) => t.id === id)?.nome || '';
   const bloqueados = [...ex.filter((a) => a.bloqueado),
     ...A.alunos.filter((a) => a.bloqueado).map((a) => ({ ...a, atual: true, turmaNome: turma(a.turmaId), nomeCompleto: A.dados?.[a.id]?.nomeCompleto }))]
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  if (!ex.length && !bloqueados.length) return '';
-  const linha = (a) => `<div class="pp al-l"><div class="pp-l1"><span class="nm">${esc(a.nome)}${a.nomeCompleto && a.nomeCompleto !== a.nome ? `<small class="muted al-nc">${esc(a.nomeCompleto)}</small>` : ''}<small class="muted al-nc">${esc(a.turmaNome || 'Sem turma')} · ${a.atual ? 'aluno atual' : `saiu em ${dBR(a.saida)}`}</small></span>
+  const linha = (a) => `<div class="pp al-l${a.bloqueado ? '' : ' al-ex-l'}"><div class="pp-l1"><span class="nm">${esc(a.nome)}${a.nomeCompleto && a.nomeCompleto !== a.nome ? `<small class="muted al-nc">${esc(a.nomeCompleto)}</small>` : ''}<small class="muted al-nc">${esc(a.turmaNome || 'Sem turma')} · ${a.atual ? 'aluno atual' : `saiu em ${dBR(a.saida)}`}</small></span>
     <span class="pp-bts">${a.bloqueado ? '' : `<button class="btn small pp-bt" type="button" data-act="reativarAluno" data-id="${a.id}" aria-label="Voltar ${esc(a.nome)} para os alunos">↩ Voltar</button>`}<button class="btn small pp-bt" type="button" data-act="bloquearAluno" data-id="${a.id}" data-v="${a.bloqueado ? '' : '1'}" aria-label="${a.bloqueado ? 'Liberar' : 'Bloquear'} o acesso de ${esc(a.nome)}">${a.bloqueado ? 'Liberar' : '🚫 Bloquear'}</button>${a.bloqueado || !pode('amaci:editar') ? '' : `<button class="btn small pp-bt" type="button" data-act="reporAluno" data-id="${a.id}" data-v="${a.repor ? '' : '1'}" aria-pressed="${!!a.repor}" aria-label="${esc(a.nome)}: ${a.repor ? 'tirar a autorização de' : 'autorizar'} repor amaci sem custo">${a.repor ? '✓ Pode repor' : 'Autorizar repor'}</button>`}${a.atual ? '' : `<button class="btn small pp-bt pp-ico pp-del" type="button" data-act="excluirask" data-tipo="exal" data-id="${a.id}" aria-label="Apagar ${esc(a.nome)} de vez" title="Apagar de vez"><span aria-hidden="true">🗑️</span></button>`}</span></div></div>`;
-  const bloco = (lista, aberto, act, titulo, nota) => (lista.length ? `<div class="al-ex"><button type="button" class="btn small" data-act="${act}" aria-expanded="${aberto}">${titulo} (${lista.length})</button>
-    ${aberto ? `<p class="nota">${nota}</p>
-    <div class="ppl">${lista.map(linha).join('')}</div>` : ''}</div>` : '');
-  return bloco(livres, !!estado.exAlunosAberto, 'exAlunosAbrir', '🗂️ Ex-alunos', 'Fora das listas, mas continuam entrando no app. <b>↩ Voltar</b> devolve para os alunos; <b>🚫 Bloquear</b> tira o acesso; <b>Autorizar repor</b> deixa repor amaci sem custo; <b>🗑️</b> apaga de vez.')
-    + bloco(bloqueados, !!estado.bloqueadosAberto, 'bloqueadosAbrir', '🚫 Bloqueados', 'Não entram no app. <b>Liberar</b> devolve o acesso: o ex-aluno volta para Ex-alunos e o aluno atual segue na turma.');
+  const quadros = [
+    ['ex', 'Ex-alunos', 'fn-alunos', livres, 'Fora das listas, mas continuam entrando no app. <b>↩ Voltar</b> devolve para os alunos; <b>🚫 Bloquear</b> tira o acesso; <b>Autorizar repor</b> deixa repor amaci sem custo; <b>🗑️</b> apaga de vez.'],
+    ['bloq', 'Bloqueados', 'fn-bloqueados', bloqueados, 'Não entram no app. <b>Liberar</b> devolve o acesso: o ex-aluno volta para Ex-alunos e o aluno atual segue na turma.'],
+  ];
+  // Quadradinho que ficou vazio (liberou o último) fecha sozinho.
+  const sel = quadros.find(([k, , , lista]) => k === estado.exAlunosQuadro && lista.length);
+  return `<div class="card pp-card fn-alunos${secao ? ' pf-sec-corrente' : ''}"><div class="grp-h"><h2>🗂️ Ex-alunos</h2></div>
+    <div class="pf-of-totais auto">${quadros.map(([k, t, cls, lista]) => `<button type="button" class="pf-of-total ${cls}${sel?.[0] === k ? ' selecionado' : ''}" data-act="exAlunosQuadro" data-q="${k}" aria-expanded="${sel?.[0] === k}" aria-label="${t}: ${lista.length}"${lista.length ? '' : ' disabled'}><b>${lista.length}</b><span>${t}</span></button>`).join('')}</div>
+    ${sel ? `<p class="nota">${sel[4]}</p>
+    <div class="ppl">${sel[3].map(linha).join('')}</div>` : ''}</div>`;
 }
 
 // ---------- Cadastros pelo login ----------

@@ -8,27 +8,25 @@ import { POSICOES_ORIXA, POSICOES_GUIA, GUIAS, NOME_GUIA_MAX, respondeu, blocosA
 import { estado, pode, visaoAtiva, vePessoas, avisar, carregarPerfil, mudarPerfil, salvarAfinidade, carregarAnamnese } from '../estado.js';
 import { esc, toast } from '../util.js';
 import { emDemo } from '../auth.js';
-import { GUIA_LABEL, ROT_ORIXA, U, admin, soAluno, temCorrente, cab, card, naCorrente, selo } from './perfilComum.js';
+import { GUIA_LABEL, ROT_ORIXA, U, admin, soAluno, temCorrente, card, naCorrente, selo } from './perfilComum.js';
 export { renderAjustesPerfil, formSenha } from './perfilAjustes.js';
 import { blocoFoto, janelaFoto, cardInfo, C, mascaraCpf, janelaCpf, cliquesCpf, fecharEdicaoInfo, janelaInfo, cliquesInfo, mudancasInfo } from './perfilInfo.js';
 export { buscarInfo } from './perfilInfo.js';
 import { cardAnamnese, cardAnamneseDe, janelaAnamnese, anamneseAdmin, cliquesAnamnese, mudancasAnamnese } from './perfilAnamnese.js';
 export { salvarOrdemAnamnese } from './perfilAnamnese.js';
 
-// ---------- Pessoas (abaixo da moldura ADMIN PERFIL) ----------
-// A antiga aba Pessoas (saiu do menu) dentro de um bloco que começa aberto, com a Corrente e as Oferendas pendentes
-// (o resto no "Ver mais" da própria tela); aparece para quem tem permissão de ver Pessoas ou Alunos (vePessoas).
+// ---------- Pessoas (sub-aba Corrente) ----------
+// A antiga aba Pessoas (saiu do menu) dentro de um bloco sempre aberto; aparece para quem tem permissão de ver Pessoas ou Alunos (vePessoas).
 // Os toques e as mudanças dentro dele vão para a tela Pessoas (main.js, pelo data-tela).
 let telaPessoas = null;
 function cardPessoas() {
   if (!vePessoas()) return '';
-  const aberto = U().abertos.pessoas ?? true;
-  let corpo = '';
-  if (aberto && !telaPessoas) {
+  let corpo;
+  if (!telaPessoas) {
     import('./pessoas.js').then((m) => { telaPessoas = m; avisar(); });
     corpo = '<div class="loading">Carregando…</div>';
-  } else if (aberto) corpo = `<div class="pf-pessoas" data-tela="pessoas">${telaPessoas.render({ embutida: true })}</div>`;
-  return `<div class="card pf-c-pessoas">${cab('pessoas', '<span aria-hidden="true">👥</span> Pessoas', '', aberto, true)}${corpo}</div>`;
+  } else corpo = `<div class="pf-pessoas" data-tela="pessoas">${telaPessoas.render({ embutida: true })}</div>`;
+  return `<div class="card pf-c-pessoas"><div class="grp-h"><h2><span aria-hidden="true">👥</span> Pessoas</h2></div>${corpo}</div>`;
 }
 
 // ---------- Admin root: Ajustes perfil ----------
@@ -207,6 +205,16 @@ function renderSemSenha() {
   return `<section class="panel pf-tela"><div class="card"><div class="grp-h"><h2><span aria-hidden="true">🔒</span> Perfil</h2></div><p class="muted" style="margin:0">Para abrir o seu perfil, crie a sua senha no botão <b>🔒 Criar senha</b>, no topo da tela.</p></div>${aviso}</section>`;
 }
 
+// Moldura ADMIN PERFIL, no fim do Meu perfil: a Anamnese de todos (começa minimizada).
+function areaAdmin(todos) {
+  const ana = anamneseAdmin(todos);
+  const aberta = !!U().abertos['anamnese-adm'];
+  return `<div class="pf-adm-area" role="group" aria-label="Só para admin"><span class="pf-adm-rot">ADMIN PERFIL</span>
+    <button class="grp-h dobra" data-act="pfdobra" data-k="anamnese-adm" aria-expanded="${aberta}"><h2><span aria-hidden="true">🩺</span> Anamnese de todos${ana ? ` <span class="pf-cab-pct">${ana.pct}%</span>` : ''}</h2>
+      <span class="count">${ana ? `${ana.n} de ${ana.total} ` : ''}<span class="seta" aria-hidden="true">${aberta ? '▾' : '▸'}</span></span></button>
+    ${aberta ? (ana ? ana.corpo() : '<div class="loading">Carregando a anamnese…</div>') : ''}</div>`;
+}
+
 export function render() {
   if (soAluno()) return renderAluno();
   if (estado.me?.corrente && !estado.me.temSenha && visaoAtiva() !== 'root') return renderSemSenha();
@@ -221,7 +229,7 @@ export function render() {
   const barra = corrente ? `<div class="subabas pf-subabas" role="tablist" aria-label="Perfil"><button class="subaba" role="tab" data-act="pfsub" data-v="meu" aria-selected="${!naC}">Meu perfil</button><button class="subaba" role="tab" data-act="pfsub" data-v="corrente" aria-selected="${naC}">Corrente</button></div>` : '';
   let h = barra;
   if (naC) {
-    // Corrente: o Adicionar (primeiro), ver o perfil (ou o contato) de alguém, o bloco Pessoas e a Anamnese de todos.
+    // Corrente: o Adicionar (primeiro), ver o perfil (ou o contato) de alguém, o bloco Pessoas.
     if (vePessoas() && telaPessoas) {
       const add = telaPessoas.renderAdicionar();
       if (add) h += `<div class="pessoas-tela pf-pessoas pf-add" data-tela="pessoas">${add}</div>`;
@@ -230,21 +238,13 @@ export function render() {
     const outra = admin() && estado.infoPessoa && estado.infoPessoa !== eu?.pessoaId ? todos.find((x) => x.pessoaId === estado.infoPessoa) : null;
     if (outra) h += cardsDeOutra(outra);
     h += cardPessoas();
-    if (admin()) {
-      const ana = anamneseAdmin(todos);
-      const abertaAdm = !!U().abertos['anamnese-adm'];
-      h += `<div class="pf-adm-area" role="group" aria-label="Só para admin"><span class="pf-adm-rot">ADMIN PERFIL</span>
-        <button class="grp-h dobra" data-act="pfdobra" data-k="anamnese-adm" aria-expanded="${abertaAdm}"><h2><span aria-hidden="true">🩺</span> Anamnese de todos${ana ? ` <span class="pf-cab-pct">${ana.pct}%</span>` : ''}</h2>
-          <span class="count">${ana ? `${ana.n} de ${ana.total} ` : ''}<span class="seta" aria-hidden="true">${abertaAdm ? '▾' : '▸'}</span></span></button>
-        ${abertaAdm ? (ana ? ana.corpo() : '<div class="loading">Carregando a anamnese…</div>') : ''}</div>`;
-    }
   } else if (eu) {
     const blocos = [...meusBlocos(eu), cardAnamnese()];
     h += cabecalho(eu) + cardInfo(eu) + listaBlocos(blocos);
   } else {
     h += `<div class="card"><p class="muted" style="margin:0">Seu usuário não está ligado a uma pessoa da corrente, então não tem perfil próprio.${corrente ? ' Use a sub-aba Corrente.' : ''}</p></div>`;
   }
-  if (!naC) h += cardGuiasCorrente(estado.perfil.guias || []);
+  if (!naC) h += cardGuiasCorrente(estado.perfil.guias || []) + (admin() ? areaAdmin(todos) : '');
   return `<section class="panel pf-tela">${h}${janelaAnamnese()}${janelaInfo()}${janelaCpf()}${janelaFoto()}</section>`;
 }
 

@@ -332,6 +332,7 @@ export default [
      if not found then return jsonb_build_object('ok', false); end if;
      delete from pessoas_fotos where pessoa_id = v_id;
      delete from anamnese_respostas where pessoa_id = v_id;
+     delete from anamnese_consentimentos where pessoa_id = v_id;
      delete from ausencias_previas where pessoa_id = v_id;
      update usuarios set pessoa_id = null where pessoa_id = v_id;
      update curimba_alunos set pessoa_id = null where pessoa_id = v_id;
