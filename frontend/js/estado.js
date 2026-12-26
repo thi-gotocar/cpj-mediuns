@@ -77,7 +77,7 @@ export const estado = {
   limpezaPessoaEditando: null, // aba Pessoas: pessoa com turma da limpeza em edição
   stPerfis: null,      // Histórico → Estatísticas: contagens do Perfil { total, chefe, frente, orixa } (undefined = carregando)
   eventos: [],         // eventos da casa (aba Eventos e "Eventos da semana")
-  eventosTipos: null,  // GET /api/giras?lista=eventosTipos (só o root): { tipos, turmas }
+  eventosTipos: null,  // GET /api/giras?lista=eventosTipos (só o root): { tipos, turmas, perfis }
   entidadesApelidos: [], // apelidos opcionais das entidades, configurados pelo Admin root
   oracoes: [],         // aba Gira: orações dos últimos 7 dias
   fila: null,          // aba Gira: painel da fila de senhas { data, aberta, limite, emitidas, aguardando, chamadas, senhas }

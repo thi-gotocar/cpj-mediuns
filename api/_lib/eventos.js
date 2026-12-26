@@ -1,7 +1,7 @@
-// Eventos da casa que cada acesso vê. A corrente vê todos os tipos.
-// Alunos: gira e evento sempre; os outros tipos, só se a turma do aluno estiver marcada no tipo (filtro no banco).
+// Eventos da casa que cada acesso vê. O root vê todos os tipos; os outros, os tipos com o perfil
+// deles marcado e, os alunos, também os que têm a turma marcada (filtro no banco: eventos_listar).
 //
-// Calendário do celular: cada público (a corrente, cada turma de alunos) tem um link fixo para assinar. O calendário não
+// Calendário do celular: cada público (a corrente, cada perfil, cada turma de alunos) tem um link fixo para assinar. O calendário não
 // manda login, então a chave do link é um HMAC do público com o segredo das sessões: não precisa guardar nada no banco,
 // e quem tem o link vê só o que aquele público já vê no app.
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -11,7 +11,9 @@ import { rotuloTipo } from '../../shared/eventos.js';
 import { calendarioIcs, escIcs, stampIcs } from '../../shared/ics.js';
 import { dadosCasa } from '../../shared/config.js';
 
-const chamada = (pub) => ({ funcao: 'eventos_listar', p: pub === 'c' ? {} : { aluno: true, turmaId: pub.slice(1) } });
+const PAPEL_ALUNO = { a: 'aluno', x: 'ex_aluno', s: 'consulente' };
+const chamada = (pub) => ({ funcao: 'eventos_listar', p: pub === 'c' ? { papel: 'corrente' }
+  : pub.startsWith('u-') ? { papel: pub.slice(2) } : { papel: PAPEL_ALUNO[pub[0]], turmaId: pub.slice(1) } });
 const listar = (pub) => { const { funcao, p } = chamada(pub); return db.rpc(funcao, p); };
 
 export async function eventosDe(eu) {
@@ -20,9 +22,11 @@ export async function eventosDe(eu) {
 // A mesma leitura, para ir num db.lote com outras.
 export const chamadaEventos = (eu) => chamada(publicoDe(eu));
 
-// 'c' (corrente, curimba, admins) ou 'a' + id da turma (alunos; 'a' sozinho = aluno sem turma).
-const publicoDe = (eu) => (eu.grupo === 'alunos' ? 'a' + (eu.turmaId || '') : 'c');
-const PUBLICO = /^(c|a([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?)$/;
+// 'c' (corrente e curimba), 'u-' + perfil (usuários) ou a letra do aluno (a = aluno e grupo Oferenda, x = ex-aluno,
+// s = consulente) + id da turma (sem ele, sem turma).
+const letraAluno = (eu) => (eu.consulente ? 's' : eu.exAluno ? 'x' : 'a');
+const publicoDe = (eu) => (eu.grupo === 'alunos' ? letraAluno(eu) + (eu.turmaId || '') : eu.papel === 'corrente' ? 'c' : 'u-' + eu.papel);
+const PUBLICO = /^(c|u-[a-z0-9_]{2,40}|[axs]([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?)$/;
 const chaveDe = async (pub) => createHmac('sha256', await db.segredo()).update('eventos-ics:' + pub).digest('base64url').slice(0, 32);
 
 // O link de quem está logado: ?lista=eventos-ics&p=<público>&chave=<chave>.

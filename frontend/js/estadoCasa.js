@@ -122,11 +122,11 @@ export async function acaoConduta(acao, dados = {}, { redesenhar = true } = {}) 
   } catch (e) { toast(e.message); avisar(); return false; }
 }
 
-// Tipos de evento (só o root): { tipos, turmas, eventos }.
+// Tipos de evento (só o root): { tipos, turmas, perfis, eventos }.
 export async function carregarEventosTipos() {
   try {
     const r = await api('GET', '/giras?lista=eventosTipos');
-    estado.eventosTipos = { tipos: r.tipos, turmas: r.turmas };
+    estado.eventosTipos = { tipos: r.tipos, turmas: r.turmas, perfis: r.perfis };
     estado.eventos = r.eventos;
   } catch (e) { toast(e.message); estado.eventosTipos = { tipos: [], turmas: [] }; }
   avisar();
@@ -135,7 +135,7 @@ export async function carregarEventosTipos() {
 export async function salvarEventoTipo(dados, acao = 'eventoTipo') {
   try {
     const r = await api('POST', '/giras', { acao, ...dados });
-    estado.eventosTipos = { tipos: r.tipos, turmas: r.turmas };
+    estado.eventosTipos = { tipos: r.tipos, turmas: r.turmas, perfis: r.perfis };
     estado.eventos = r.eventos;
     avisar();
     return true;

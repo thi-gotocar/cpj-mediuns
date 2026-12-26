@@ -41,36 +41,6 @@ export default [
          or e.tipo in ('gira', 'evento')
          or nullif(p ->> 'turmaId', '')::uuid = any(t.turmas)
    $$`],
-  // Para o root: os tipos (os quatro de sempre primeiro), as turmas de alunos e os eventos (o selo muda ao renomear).
-  [410, `create or replace function eventos_tipos_estado(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     select jsonb_build_object(
-       'tipos', coalesce((select jsonb_agg(jsonb_build_object('chave', t.chave, 'nome', t.nome,
-           'turmas', coalesce((select jsonb_agg(ta.id order by lower(ta.nome)) from turmas_alunos ta where ta.id = any(t.turmas)), '[]'::jsonb))
-           order by array_position(array['gira', 'amaci', 'aviso', 'evento'], t.chave) nulls last, lower(t.nome))
-         from eventos_tipos t), '[]'::jsonb),
-       'turmas', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'nome', nome) order by lower(nome)) from turmas_alunos), '[]'::jsonb),
-       'eventos', eventos_listar())
-   $$`],
-  // p = { chave?, nome, turmas: [id..] } — sem chave cria. Turma que não existe é ignorada.
-  [411, `create or replace function evento_tipo_salvar(p jsonb)
-   returns jsonb language plpgsql as $$
-   declare
-     v_turmas uuid[] := array(select ta.id from turmas_alunos ta
-                               where ta.id::text in (select jsonb_array_elements_text(coalesce(p -> 'turmas', '[]'::jsonb))));
-   begin
-     if coalesce(p ->> 'chave', '') = '' then
-       insert into eventos_tipos (chave, nome, turmas)
-       values ('t' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 10), btrim(p ->> 'nome'), v_turmas);
-     else
-       update eventos_tipos set nome = btrim(p ->> 'nome'), turmas = v_turmas where chave = p ->> 'chave';
-       if not found then raise exception 'Tipo não encontrado.'; end if;
-     end if;
-     return eventos_tipos_estado();
-   exception when unique_violation then
-     raise exception 'Esse tipo já existe.';
-   end;
-   $$`],
   // ================================================== v117: excluir tipo de evento
   // Os quatro de sempre ficam (o app usa as chaves); tipo com eventos só sai depois de os eventos mudarem de tipo.
   [412, `create or replace function evento_tipo_excluir(p jsonb)
@@ -303,17 +273,6 @@ export default [
   [955, `create index if not exists eventos_tipo_idx on eventos (tipo)`],
   // ---------- v241: evento com presença — a corrente marca ✓ presença / ✕ falta (como o Vou ao amaci) ----------
   [982, `alter table eventos add column if not exists presenca boolean not null default false`],
-  [983, `create or replace function eventos_listar(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'data', e.data, 'nome', e.nome, 'tipo', e.tipo, 'tipoNome', t.nome)
-                     || case when e.foto = '' then '{}'::jsonb else jsonb_build_object('foto', e.foto) end
-                     || case when e.presenca then jsonb_build_object('presenca', true) else '{}'::jsonb end
-                     order by e.data, lower(e.nome)), '[]'::jsonb)
-       from eventos e join eventos_tipos t on t.chave = e.tipo
-      where not coalesce((p ->> 'aluno')::boolean, false)
-         or e.tipo in ('gira', 'evento')
-         or nullif(p ->> 'turmaId', '')::uuid = any(t.turmas)
-   $$`],
   // p.presenca: true/false liga ou desliga; sem ela, fica como está (como a foto).
   [984, `create or replace function evento_salvar(p jsonb)
    returns jsonb language plpgsql as $$
@@ -364,6 +323,70 @@ export default [
        on conflict (evento_id, pessoa_id) do update set vou = excluded.vou;
      end if;
      return amaci_vou_listar(p);
+   end;
+   $$`],
+  // ---------- v261: os perfis que veem cada tipo de evento ----------
+  // Guarda os perfis que NÃO veem: perfil criado depois já vê os eventos. Começa como era: gira e evento, todos; os outros
+  // tipos, sem Alunos, Ex-alunos e Consulentes. A turma marcada no tipo vê mesmo com o perfil dela desmarcado.
+  [1075, `do $$ begin
+     if not exists (select 1 from information_schema.columns
+                     where table_schema = current_schema() and table_name = 'eventos_tipos' and column_name = 'perfis_ocultos') then
+       alter table eventos_tipos add column perfis_ocultos text[] not null default '{aluno,ex_aluno,consulente}';
+       update eventos_tipos set perfis_ocultos = '{}' where chave in ('gira', 'evento');
+     end if;
+   end $$`],
+  // p = { papel?, turmaId? } — sem papel (ou root), todos. p.aluno é de quem chamava antes da v261.
+  [1076, `create or replace function eventos_listar(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     with q as (select coalesce(nullif(p ->> 'papel', ''), case when (p ->> 'aluno')::boolean then 'aluno' end, 'root') as papel)
+     select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'data', e.data, 'nome', e.nome, 'tipo', e.tipo, 'tipoNome', t.nome)
+                     || case when e.foto = '' then '{}'::jsonb else jsonb_build_object('foto', e.foto) end
+                     || case when e.presenca then jsonb_build_object('presenca', true) else '{}'::jsonb end
+                     order by e.data, lower(e.nome)), '[]'::jsonb)
+       from q, eventos e join eventos_tipos t on t.chave = e.tipo
+      where q.papel = 'root'
+         or q.papel <> all(t.perfis_ocultos)
+         or nullif(p ->> 'turmaId', '')::uuid = any(t.turmas)
+   $$`],
+  // Para o root: os tipos (os quatro de sempre primeiro) com os perfis e as turmas que veem, os perfis (menos o root, que
+  // vê tudo), as turmas de alunos e os eventos (o selo muda ao renomear).
+  [1077, `create or replace function eventos_tipos_estado(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'tipos', coalesce((select jsonb_agg(jsonb_build_object('chave', t.chave, 'nome', t.nome,
+           'perfis', coalesce((select jsonb_agg(f.chave order by f.ordem, lower(f.nome)) from perfis f
+                                where f.chave <> 'root' and f.chave <> all(t.perfis_ocultos)), '[]'::jsonb),
+           'turmas', coalesce((select jsonb_agg(ta.id order by lower(ta.nome)) from turmas_alunos ta where ta.id = any(t.turmas)), '[]'::jsonb))
+           order by array_position(array['gira', 'amaci', 'aviso', 'evento'], t.chave) nulls last, lower(t.nome))
+         from eventos_tipos t), '[]'::jsonb),
+       'perfis', coalesce((select jsonb_agg(jsonb_build_object('chave', chave, 'nome', nome) order by chave <> 'corrente', ordem, lower(nome))
+         from perfis where chave <> 'root'), '[]'::jsonb),
+       'turmas', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'nome', nome) order by lower(nome)) from turmas_alunos), '[]'::jsonb),
+       'eventos', eventos_listar())
+   $$`],
+  // p = { chave?, nome, turmas: [id..], perfis?: [chave..] } — sem chave cria. Turma que não existe é ignorada.
+  // perfis são os que veem; sem a lista, ficam como estão (no tipo novo, o padrão da coluna).
+  [1078, `create or replace function evento_tipo_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v_chave text := coalesce(p ->> 'chave', '');
+     v_turmas uuid[] := array(select ta.id from turmas_alunos ta
+                               where ta.id::text in (select jsonb_array_elements_text(coalesce(p -> 'turmas', '[]'::jsonb))));
+   begin
+     if v_chave = '' then
+       v_chave := 't' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 10);
+       insert into eventos_tipos (chave, nome, turmas) values (v_chave, btrim(p ->> 'nome'), v_turmas);
+     else
+       update eventos_tipos set nome = btrim(p ->> 'nome'), turmas = v_turmas where chave = v_chave;
+       if not found then raise exception 'Tipo não encontrado.'; end if;
+     end if;
+     if jsonb_typeof(p -> 'perfis') = 'array' then
+       update eventos_tipos set perfis_ocultos = array(select f.chave from perfis f where f.chave <> 'root' and not (p -> 'perfis') ? f.chave)
+        where chave = v_chave;
+     end if;
+     return eventos_tipos_estado();
+   exception when unique_violation then
+     raise exception 'Esse tipo já existe.';
    end;
    $$`],
 ];

@@ -1,7 +1,7 @@
 // Tela "Eventos": o admin cadastra os eventos da casa (data "31/10", tipo, nome, presença e foto).
 // Todos veem os dos próximos 7 dias no topo da aba Gira.
 
-import { lerDataCurta, dataCurta, TIPOS_EVENTO, TIPOS_TODOS_ALUNOS, rotuloTipo } from '/shared/eventos.js';
+import { lerDataCurta, dataCurta, TIPOS_EVENTO, rotuloTipo } from '/shared/eventos.js';
 import { estado, pode, acaoEventos, carregarEventosTipos, salvarEventoTipo, avisar } from '../estado.js';
 import { ORIXAS } from '/shared/amaci.js';
 import { api } from '../api.js';
@@ -131,15 +131,16 @@ export function blocosEventos(embutido = false) {
   return h + fim;
 }
 
-// Tipos de evento (no cadastro de eventos da aba Geral): o root cria e edita o nome e as turmas de alunos que veem.
-// A corrente vê todos os tipos; gira e evento, todos os alunos.
+// Tipos de evento (no cadastro de eventos da aba Geral): o root cria e edita o nome, os perfis e as turmas de
+// alunos que veem. A turma marcada vê mesmo com o perfil Alunos desmarcado.
 function formTipo(t) {
-  const todos = t && TIPOS_TODOS_ALUNOS.includes(t.chave);
-  const turmas = estado.eventosTipos?.turmas || [];
+  const { turmas = [], perfis = [] } = estado.eventosTipos || {};
   const marcadas = new Set(t?.turmas || []);
-  const escolha = todos ? '<p class="muted evt-nota">Todos os alunos veem este tipo.</p>'
-    : turmas.length ? `<fieldset class="evt-turmas"><legend>Turmas de alunos que veem</legend>${turmas.map((x) => `<label class="evt-ck"><input type="checkbox" name="turma" value="${x.id}" ${marcadas.has(x.id) ? 'checked' : ''}> ${esc(x.nome)}</label>`).join('')}</fieldset>`
-      : '<p class="muted evt-nota">Nenhuma turma de alunos cadastrada: só a corrente vê este tipo.</p>';
+  // Tipo novo: começa com a corrente e os admins; Alunos, Ex-alunos e Consulentes o root marca.
+  const veem = new Set(t ? t.perfis || [] : perfis.map((x) => x.chave).filter((k) => !['aluno', 'ex_aluno', 'consulente'].includes(k)));
+  const caixas = (nome, legenda, itens) => (itens.length ? `<fieldset class="evt-turmas"><legend>${legenda}</legend>${itens.map(([v, rotulo, on]) => `<label class="evt-ck"><input type="checkbox" name="${nome}" value="${v}" ${on ? 'checked' : ''}> ${esc(rotulo)}</label>`).join('')}</fieldset>` : '');
+  const escolha = caixas('perfil', 'Perfis que veem', perfis.map((x) => [x.chave, x.nome, veem.has(x.chave)]))
+    + caixas('turma', 'Só algumas turmas (veem mesmo sem marcar Alunos acima)', turmas.map((x) => [x.id, x.nome, marcadas.has(x.id)]));
   return `<form id="f-evtipo" class="ev-form" data-chave="${t?.chave || ''}" autocomplete="off">
     <label class="field grow">Nome do tipo<input type="text" name="nome" maxlength="40" required value="${esc(t?.nome || '')}" placeholder="Ex.: Festa"></label>
     ${escolha}
@@ -147,9 +148,12 @@ function formTipo(t) {
 }
 
 function quemVe(t) {
-  if (TIPOS_TODOS_ALUNOS.includes(t.chave)) return 'Todos os alunos';
-  const nomes = (estado.eventosTipos?.turmas || []).filter((x) => t.turmas.includes(x.id)).map((x) => x.nome);
-  return nomes.length ? 'Alunos: ' + nomes.join(', ') : 'Só a corrente';
+  const { turmas = [], perfis = [] } = estado.eventosTipos || {};
+  const nomes = (l) => l.map((x) => x.nome).join(', ');
+  const sim = perfis.filter((x) => t.perfis?.includes(x.chave)), nao = perfis.filter((x) => !t.perfis?.includes(x.chave));
+  const quem = !nao.length ? 'Todos os perfis' : !sim.length ? 'Só o Admin root' : nao.length < sim.length ? `Todos, menos ${nomes(nao)}` : nomes(sim);
+  const daTurma = nomes(turmas.filter((x) => t.turmas.includes(x.id)));
+  return quem + (daTurma ? ` · Turmas: ${daTurma}` : '');
 }
 
 // Os quatro de sempre não têm Excluir (o app usa as chaves); o servidor também recusa tipo com eventos.
@@ -170,7 +174,7 @@ export function blocoTipos() {
     <span class="count">${et ? et.tipos.length : ''} <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>`;
   if (!aberto) return h;
   if (!et) return h + '<p class="muted" style="margin:0">Carregando…</p>';
-  h += '<p class="muted evt-nota">A corrente vê todos os tipos. Gira e Evento aparecem para todos os alunos; os outros, só para as turmas marcadas no tipo.</p>';
+  h += '<p class="muted evt-nota">Toque em Editar para escolher os perfis e as turmas de alunos que veem cada tipo. O Admin root vê todos.</p>';
   h += `<div class="ev-lista">${et.tipos.map((t) => (u.tipoEd === t.chave ? formTipo(t)
     : `<div class="ev-l evt-l"><span class="ev-nome"><span class="evs-tipo ${t.chave}">${esc(t.nome)}</span></span><span class="muted evt-quem">${esc(quemVe(t))}</span>
       <span class="ev-acts"><button class="btn small" data-act="evtipoeditar" data-k="${t.chave}">Editar</button>${botaoExcluirTipo(t)}</span></div>`)).join('')}</div>`;
@@ -182,8 +186,10 @@ export async function enviarTipo(form) {
   const nome = form.elements.nome.value.replace(/\s+/g, ' ').trim();
   if (!nome) { toast('Digite o nome do tipo.'); form.elements.nome.focus(); return; }
   const chave = form.dataset.chave || '';
-  const turmas = [...form.querySelectorAll('input[name="turma"]:checked')].map((x) => x.value);
-  if (await salvarEventoTipo({ chave, nome, turmas })) {
+  const marcados = (campo) => [...form.querySelectorAll(`input[name="${campo}"]:checked`)].map((x) => x.value);
+  // Sem a lista de perfis na tela (não carregou), o servidor deixa os do tipo como estão.
+  const perfis = form.querySelector('input[name="perfil"]') ? { perfis: marcados('perfil') } : {};
+  if (await salvarEventoTipo({ chave, nome, turmas: marcados('turma'), ...perfis })) {
     U().tipoEd = null;
     toast(chave ? 'Tipo alterado.' : 'Tipo criado.');
     avisar();

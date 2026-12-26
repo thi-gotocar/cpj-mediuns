@@ -202,6 +202,7 @@ export default [
      v_desde date := case when v_parcial then ((now() at time zone 'America/Sao_Paulo')::date - interval '12 months')::date end;
      v_pessoa text := coalesce(nullif(p ->> 'pessoaId', ''),
                                (select u.pessoa_id::text from usuarios u where u.id = nullif(p ->> 'usuarioId', '')::uuid));
+     v_papel text := coalesce((select u.papel from usuarios u where u.id = nullif(p ->> 'usuarioId', '')::uuid), 'corrente');
      r jsonb;
    begin
      if v_cli = v_versao then
@@ -216,7 +217,7 @@ export default [
      end if;
      if v_resto_mudou then
        r := r || jsonb_build_object('config', config_casa('{}'::jsonb));
-       begin r := r || jsonb_build_object('eventos', eventos_listar('{}'::jsonb)); exception when others then null; end;
+       begin r := r || jsonb_build_object('eventos', eventos_listar(jsonb_build_object('papel', v_papel))); exception when others then null; end;
        begin r := r || jsonb_build_object('oracoes', oracoes_listar('{}'::jsonb)); exception when others then null; end;
        begin r := r || jsonb_build_object('entidadesApelidos', entidades_apelidos_listar('{}'::jsonb)); exception when others then null; end;
        if v_pessoa is not null then
