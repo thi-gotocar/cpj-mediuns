@@ -1089,6 +1089,13 @@ section.panel.pf-tela{gap:14px}
 .pessoas-tela .fn-cadnovos{--fn:var(--warn)}
 .pessoas-tela .fn-cadcons{--fn:var(--accent)}
 .pessoas-tela .fn-cadof{--fn:var(--ok)}
+.pessoas-tela .fn-bloqueados{--fn:var(--off)}
+/* Ex-aluno: são quatro botões; a lixeira fica no canto, ao lado do nome, e os outros na linha de baixo */
+.pessoas-tela .al-ex-l{position:relative}
+.pessoas-tela .al-ex-l .pp-l1{flex-wrap:wrap}
+.pessoas-tela .al-ex-l .pp-l1>.nm{flex:1 0 100%;max-width:100%;padding-right:44px}
+.pessoas-tela .al-ex-l .pp-bts{flex:1 0 100%;flex-wrap:wrap;margin-left:0}
+.pessoas-tela .al-ex-l .pp-del{position:absolute;top:8px;right:8px}
 .cad-lista{display:grid;gap:6px}
 .cad-l{display:grid;gap:6px;border:1px solid var(--line);border-radius:10px;padding:0;background:var(--bg);overflow:hidden}
 .cad-l.aberta{padding:0 10px 10px}
@@ -1565,6 +1572,12 @@ button.eu-av{cursor:zoom-in}
 .pf-blocos:has(.ana-bts){overflow:clip}
 .ana-doperfil{font-size:1rem;overflow-wrap:anywhere;white-space:pre-line}
 .ana-item small{font-size:.82rem}
+/* Autorização da pessoa para a casa guardar a ficha */
+.ana-cons{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font-size:.88rem;line-height:1.4}
+.ana-cons.falta{border-color:var(--warn);background:var(--warn-soft)}
+.ana-cons p{flex:1;min-width:0;margin:0}
+.ana-cons input{flex:none;width:20px;height:20px;margin:2px 0 0}
+.ana-cons .btn{flex:none}
 .ana-bts{position:sticky;bottom:0;z-index:2;padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--line)}
 .ana-adm-h{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .ana-vis-toggle{align-self:flex-start;margin-bottom:4px}
@@ -2011,8 +2024,6 @@ div.pf-of-total{cursor:default}
 .pf-pessoas .pf-of-total b{font-size:1.05rem}
 .pf-pessoas .pf-of-total span{font-size:.56rem;letter-spacing:0;overflow-wrap:normal;word-break:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .pf-pessoas .corrente-card .pf-c-corrente-oferendas{padding-top:10px;gap:8px}
-.pf-pessoas .pp-vermais{padding:4px 12px}
-.pp-vermais{justify-self:center}
 
 /* Sub-aba Gira nova (layout em avaliação): faixa da semana, cabeçalho, Compartilhar, os 4 passos do admin e a parte da corrente */
 .gn{gap:16px}

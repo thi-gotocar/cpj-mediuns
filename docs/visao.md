@@ -50,6 +50,7 @@ PWA da **Casa do Pai João (CPJ)** para organizar a corrente e as giras:
 - **Aba Fotos está desligada no código** (`FOTOS_ATIVA = false` em `shared/fotos.js`). Para ligar: criar o bucket no Cloudflare R2 e pôr as 4 variáveis `R2_*` na Vercel (ver `.env.example`) e trocar para `true`. O R2 de verdade nunca foi usado: os testes foram com R2 falso (a assinatura confere com os exemplos da AWS). O Guia da Corrente (PDF) ainda não fala da aba.
 - **Preço estimado das ervas não tem teste.** A migração v61 roda no CI; a regra (sugestão na Compra, ≈ Usar estimados) foi conferida só na tela, com banco falso.
 - **Foto da pessoa no Perfil não tem teste.** A migração v63 roda no CI; tela e permissões foram conferidas com banco falso.
+- **Anamnese: o texto do consentimento não passou por um advogado.** Se mudar o sentido, aumentar a versão (ver docs/regras/perfil.md).
 - **Anamnese: o compartilhar do arquivo (.txt) no WhatsApp não foi testado num celular.**
 - **Guia da Corrente (PDF) desatualizado:** ainda fala de "Sua presença no ano" (saiu da aba Gira) e não fala das Orações.
 - **Aba Vídeos não tem teste.** A migração v58 roda no CI; a tela foi conferida com uma API falsa.

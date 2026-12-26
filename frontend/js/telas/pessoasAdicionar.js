@@ -67,10 +67,7 @@ function conteudoAdicionar(ps) {
   return h;
 }
 
-// embutida: dentro do bloco Pessoas da aba Perfil (a aba Pessoas saiu do menu). Ali aparecem a Corrente (as funções)
-// e as Oferendas pendentes; Turmas da limpeza, licenças, Adicionar, Alunos e Cadastros ficam atrás do "Ver mais"
-// (estado.pessoasMais).
-// Perfil → Corrente: o Adicionar em bloco próprio, o primeiro da sub-aba (fora do Ver mais).
+// Perfil → Corrente: o Adicionar em bloco próprio, o primeiro da sub-aba (fora do bloco Pessoas).
 export function renderAdicionar() {
   if (!pode('pessoas:editar') && !pode('alunos:editar')) return '';
   return cardAdicionar(pessoasOrd().filter((p) => !ehCurimba(p)));

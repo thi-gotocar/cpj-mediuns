@@ -6,7 +6,7 @@ import { estado, prefs, salvarPrefs, pode, pessoasOrd, adicionarPessoas, atualiz
 import { esc, toast } from '../util.js';
 import { PIN_NOVO, PIN_NOVO_MSG } from '/shared/permissoes.js';
 import { cardOferendasPendentes, cliques as cliquesPerfil } from './perfil.js';
-import { cardAlunos, cardCadastrosLogin, confirmarPromover } from './pessoasAlunos.js';
+import { cardAlunos, cardExAlunos, cardCadastrosLogin, confirmarPromover } from './pessoasAlunos.js';
 export { cabDobra, dBR } from './pessoasComum.js';
 import { listaLicencas, cliquesLicencas, mudancasLicencas } from './pessoasLicencas.js';
 export { enviarLicenca } from './pessoasLicencas.js';
@@ -96,12 +96,14 @@ function renderPessoas(embutida = false) {
   if (verAlunos && estado.alunos === null) { estado.alunos = undefined; carregarAlunos(); }
   let h = `<section class="panel pessoas-tela">`;
   const podeAdd = editar || pode('alunos:editar');
+  // Alunos, Ex-alunos e Cadastros pelo login: no Perfil, seções do bloco principal; fora dele, blocos próprios.
+  const dosAlunos = () => (verAlunos ? cardAlunos({ secao: embutida }) + cardExAlunos({ secao: embutida }) : '') + cardCadastrosLogin({ secao: embutida });
   // Perfil que só cuida dos alunos (ex.: Admin oferendas): só o Adicionar e o bloco Alunos.
-  if (!pode('pessoas:ver')) return h + (podeAdd ? cardAdicionar(ps) : '') + (verAlunos ? cardAlunos() : '') + cardCadastrosLogin() + '</section>';
+  if (!pode('pessoas:ver')) return h + (podeAdd ? cardAdicionar(ps) : '') + dosAlunos() + '</section>';
   if (!editar) h += `<p class="leitura" style="margin:0">Lista da corrente, só para consulta.</p>`;
   const add = podeAdd ? blocoAdicionar(ps) : '';
   if (!ps.length) {
-    return h + `<div class="card empty"><p class="muted">${editar ? 'Ninguém cadastrado ainda. Digite os nomes abaixo; pode colar uma lista inteira separada por vírgulas.' : 'Ninguém cadastrado ainda.'}</p>${add}</div>${verAlunos ? cardAlunos() : ''}${cardCadastrosLogin()}</section>`;
+    return h + `<div class="card empty"><p class="muted">${editar ? 'Ninguém cadastrado ainda. Digite os nomes abaixo; pode colar uma lista inteira separada por vírgulas.' : 'Ninguém cadastrado ainda.'}</p>${add}</div>${dosAlunos()}</section>`;
   }
   const funcaoCorrenteAberta = estado.correnteFuncaoAberta;
   const pessoasPorFuncao = Object.fromEntries(QUADROS_CORRENTE.map((f) => [f.k, todas.filter((p) => p.funcao === f.k)]));
@@ -120,21 +122,16 @@ function renderPessoas(embutida = false) {
     }).join('')}</div>
     ${correnteListaAberta === CURIMBA ? '<p class="nota">A curimba não conta presença nem falta, não entra no sorteio nem no total da corrente.</p>' : ''}
     ${correnteListaAberta ? `<div class="ppl">${pessoasPorFuncao[correnteListaAberta].map(linhaCorrente).join('')}</div>` : ''}
-${cardOferendasPendentes()}${embutida ? (verAlunos ? cardAlunos({ secao: true }) : '') + cardCadastrosLogin({ secao: true }) : ''}`;
+${cardOferendasPendentes()}${embutida ? dosAlunos() : ''}`;
   // licença: só a corrente; no Perfil, o Adicionar é o primeiro bloco da sub-aba Corrente (renderAdicionar).
   const resto = `${blocoTurmas(todas, editar)}${listaLicencas(ps, editar)}${embutida ? '' : add}`;
-  // Fora do Perfil: Alunos e Cadastros pelo login em blocos próprios, no fim (no Perfil já estão no bloco principal).
-  const fim = embutida ? '' : (verAlunos ? cardAlunos() : '') + cardCadastrosLogin();
-  if (embutida && !estado.pessoasMais) return h + `<button type="button" class="btn small pp-vermais" data-act="pessoasmais">Ver mais ▾</button></div></section>`;
-  h += resto + (embutida ? '<button type="button" class="btn small pp-vermais" data-act="pessoasmais">Ver menos ▴</button>' : '') + '</div>' + fim;
-  return h + '</section>';
+  return `${h}${resto}</div>${embutida ? '' : dosAlunos()}</section>`;
 }
 
 export const cliques = {
   ...cliquesLicencas,
   ...cliquesAdicionar,
   ...cliquesExcluir,
-  pessoasmais() { estado.pessoasMais = !estado.pessoasMais; avisar(); },
   cadquadro(el) { estado.cadQuadro = estado.cadQuadro === el.dataset.q ? null : el.dataset.q; estado.cadEditar = null; estado.cadAberto = null; avisar(); },
   cadpessoa(el) { estado.cadAberto = estado.cadAberto === el.dataset.id ? null : el.dataset.id; avisar(); },
   cadeditar(el) { estado.cadEditar = el.dataset.id; estado.alunoCpfRemover = null; estado.alunoCpfVisto = null; estado.alunoRasc = null; avisar(); document.getElementById('cad-nc')?.focus(); },
@@ -247,8 +244,7 @@ export const cliques = {
   editturma(el) { estado.editTurma = el.dataset.id; estado.alunosTurmaAberta = el.dataset.id; avisar(); document.getElementById('turma-nome')?.select(); },
   cancelturma() { estado.editTurma = null; avisar(); },
   delaluno(el) { estado.confirm = null; acaoAlunos('excluirAluno', { id: el.dataset.id }); },
-  exAlunosAbrir() { estado.exAlunosAberto = !estado.exAlunosAberto; avisar(); },
-  bloqueadosAbrir() { estado.bloqueadosAberto = !estado.bloqueadosAberto; avisar(); },
+  exAlunosQuadro(el) { estado.exAlunosQuadro = estado.exAlunosQuadro === el.dataset.q ? null : el.dataset.q; avisar(); },
   async bloquearAluno(el) {
     const bloqueado = !!el.dataset.v;
     if (await acaoAlunos('aluno', { id: el.dataset.id, bloqueado })) toast(bloqueado ? 'Acesso ao app bloqueado.' : 'Acesso ao app liberado.');

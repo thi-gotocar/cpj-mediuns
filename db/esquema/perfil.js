@@ -91,20 +91,6 @@ export default [
      return anamnese_estado();
    end;
    $$`],
-  // p = { pessoaId, respostas: { perguntaId: resposta } } — resposta vazia apaga.
-  [205, `create or replace function anamnese_responder(p jsonb)
-   returns jsonb language plpgsql as $$
-   declare v_p uuid := (p ->> 'pessoaId')::uuid;
-   begin
-     delete from anamnese_respostas r using jsonb_each_text(coalesce(p -> 'respostas', '{}'::jsonb)) e
-      where r.pessoa_id = v_p and r.pergunta_id = e.key::uuid and btrim(e.value) = '';
-     insert into anamnese_respostas (pessoa_id, pergunta_id, resposta)
-     select v_p, e.key::uuid, e.value from jsonb_each_text(coalesce(p -> 'respostas', '{}'::jsonb)) e
-      where btrim(e.value) <> '' and exists (select 1 from anamnese_perguntas q where q.id = e.key::uuid)
-     on conflict (pessoa_id, pergunta_id) do update set resposta = excluded.resposta, atualizado_em = now();
-     return anamnese_estado();
-   end;
-   $$`],
   // ================================================== v76: questionário da anamnese (opções, obrigatoriedade e respostas longas)
   [213, `alter table anamnese_perguntas add column if not exists opcoes jsonb not null default '[]'::jsonb`],
   [214, `alter table anamnese_perguntas add column if not exists obrigatoria boolean not null default true`],
@@ -375,17 +361,6 @@ export default [
      end if;
    end;
    $$`],
-  [1065, `create or replace function anamnese_estado(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     select jsonb_build_object(
-       'perguntas', coalesce((select jsonb_agg(jsonb_build_object(
-         'id', id, 'texto', texto, 'tipo', tipo, 'opcoes', opcoes, 'obrigatoria', obrigatoria,
-         'dependeDe', depende_de, 'quando', quando, 'doPerfil', do_perfil) order by ordem, criado_em, id)
-         from anamnese_perguntas), '[]'::jsonb),
-       'respostas', coalesce((select jsonb_agg(jsonb_build_object('pessoaId', pessoa_id, 'perguntaId', pergunta_id, 'resposta', resposta))
-         from anamnese_respostas), '[]'::jsonb),
-       'visivel', coalesce((select valor = 'true' from sistema where chave = 'anamnese_visivel'), true));
-   $$`],
   // p = { texto, tipo, obrigatoria?, doPerfil?, casada?: { texto, quando } } — a casada é criada junto, como descrição.
   [1066, `create or replace function anamnese_pergunta_salvar(p jsonb)
    returns jsonb language plpgsql as $$
@@ -443,6 +418,87 @@ export default [
          values (btrim(p #>> '{casada,texto}'), 'texto', coalesce((p ->> 'obrigatoria')::boolean, v_q.obrigatoria), v_q.ordem, v_q.id, p #> '{casada,quando}');
        end if;
      end if;
+     return anamnese_estado();
+   end;
+   $$`],
+  // ================================================== v258: perguntas de saúde que faltavam e o consentimento
+  // Uma vez só: entram depois da pergunta dos medicamentos de uso contínuo (sem ela, no fim), cada uma com a sua casada.
+  [1068, `do $$
+   declare
+     r record;
+     v_id uuid;
+     v_ordem integer;
+   begin
+     if not exists (select 1 from sistema where chave = 'v258_anamnese_saude') then
+       select max(q.ordem) into v_ordem from anamnese_perguntas q
+        where q.texto ilike 'utiliza algum medicamento%'
+           or q.depende_de in (select id from anamnese_perguntas where texto ilike 'utiliza algum medicamento%');
+       if v_ordem is null then select coalesce(max(ordem), 0) into v_ordem from anamnese_perguntas; end if;
+       update anamnese_perguntas set ordem = ordem + 100 where ordem > v_ordem;
+       for r in select * from (values
+         (1, 'Tem alergia a ervas, alimentos, fumaça ou perfume?', 'A quê? O que acontece?', true),
+         (2, 'Tem alguma restrição alimentar?', 'Qual (quais)?', true),
+         (3, 'Tem asma ou outro problema respiratório?', 'Qual? O que costuma provocar a crise?', true),
+         (4, 'Tem epilepsia ou já teve convulsão?', 'Quando foi a última? Como podemos ajudar?', true),
+         (5, 'Tem diabetes?', 'Qual o tipo? Usa insulina?', true),
+         (6, 'Costuma ter dor no peito, tontura ou desmaio?', 'Conte quando acontece:', true),
+         (7, 'Carrega algum remédio de emergência (bombinha, insulina ou outro)?', 'Qual? Onde fica guardado?', true),
+         (8, 'Está grávida ou pode estar?', 'De quanto tempo? Precisa de algum cuidado?', false)
+       ) as v(n, texto, casada, obrigatoria) order by n loop
+         if not exists (select 1 from anamnese_perguntas q where lower(btrim(q.texto)) = lower(r.texto)) then
+           insert into anamnese_perguntas (texto, tipo, obrigatoria, ordem)
+           values (r.texto, 'simnao', r.obrigatoria, v_ordem + r.n * 2 - 1) returning id into v_id;
+           insert into anamnese_perguntas (texto, tipo, obrigatoria, ordem, depende_de, quando)
+           values (r.casada, 'texto', r.obrigatoria, v_ordem + r.n * 2, v_id, '["sim"]'::jsonb);
+         end if;
+       end loop;
+       insert into sistema (chave, valor) values ('v258_anamnese_saude', 'ok') on conflict (chave) do nothing;
+     end if;
+   end;
+   $$`],
+  // Autorização da pessoa para a casa guardar a ficha (dado de saúde e de religião). versao: a do texto que ela aceitou.
+  [1069, `create table if not exists anamnese_consentimentos (
+     pessoa_id uuid primary key references pessoas (id) on delete cascade,
+     versao    integer not null,
+     aceito_em timestamptz not null default now()
+   )`],
+  [1070, `create or replace function anamnese_estado(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'perguntas', coalesce((select jsonb_agg(jsonb_build_object(
+         'id', id, 'texto', texto, 'tipo', tipo, 'opcoes', opcoes, 'obrigatoria', obrigatoria,
+         'dependeDe', depende_de, 'quando', quando, 'doPerfil', do_perfil) order by ordem, criado_em, id)
+         from anamnese_perguntas), '[]'::jsonb),
+       'respostas', coalesce((select jsonb_agg(jsonb_build_object('pessoaId', pessoa_id, 'perguntaId', pergunta_id, 'resposta', resposta))
+         from anamnese_respostas), '[]'::jsonb),
+       'consentimentos', coalesce((select jsonb_agg(jsonb_build_object('pessoaId', pessoa_id, 'versao', versao, 'em', aceito_em))
+         from anamnese_consentimentos), '[]'::jsonb),
+       'visivel', coalesce((select valor = 'true' from sistema where chave = 'anamnese_visivel'), true));
+   $$`],
+  // p = { pessoaId, respostas: { perguntaId: resposta }, consentimento?: versão aceita agora } — resposta vazia apaga.
+  [1071, `create or replace function anamnese_responder(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_p uuid := (p ->> 'pessoaId')::uuid;
+   begin
+     if p ->> 'consentimento' is not null then
+       insert into anamnese_consentimentos (pessoa_id, versao) values (v_p, (p ->> 'consentimento')::integer)
+       on conflict (pessoa_id) do update set versao = excluded.versao, aceito_em = now();
+     end if;
+     delete from anamnese_respostas r using jsonb_each_text(coalesce(p -> 'respostas', '{}'::jsonb)) e
+      where r.pessoa_id = v_p and r.pergunta_id = e.key::uuid and btrim(e.value) = '';
+     insert into anamnese_respostas (pessoa_id, pergunta_id, resposta)
+     select v_p, e.key::uuid, e.value from jsonb_each_text(coalesce(p -> 'respostas', '{}'::jsonb)) e
+      where btrim(e.value) <> '' and exists (select 1 from anamnese_perguntas q where q.id = e.key::uuid)
+     on conflict (pessoa_id, pergunta_id) do update set resposta = excluded.resposta, atualizado_em = now();
+     return anamnese_estado();
+   end;
+   $$`],
+  // p = { pessoaId } — retira a autorização e apaga as respostas da pessoa.
+  [1072, `create or replace function anamnese_retirar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     delete from anamnese_respostas where pessoa_id = (p ->> 'pessoaId')::uuid;
+     delete from anamnese_consentimentos where pessoa_id = (p ->> 'pessoaId')::uuid;
      return anamnese_estado();
    end;
    $$`],

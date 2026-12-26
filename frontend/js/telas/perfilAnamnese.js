@@ -1,6 +1,6 @@
 // Perfil: Anamnese (perguntas do admin, respostas de cada pessoa e a visão de todos).
 
-import { ANAMNESE_TIPOS, ANAMNESE_PERGUNTA_MAX, ANAMNESE_TEXTO_MAX, ANAMNESE_SIMNAO, ANAMNESE_TIPO_LABEL, anamnesePreenchida, camposDoPerfil, gruposAnamnese, obrigatoriasAnamnese, perguntaAberta, quandoPadrao, respostasComPerfil, respostasPorPessoa, respostasQueAbrem, temResposta, textoAnamnese, travadaPeloPerfil, valorAnamnese, valorDoPerfil } from '/shared/perfil.js';
+import { ANAMNESE_TIPOS, ANAMNESE_PERGUNTA_MAX, ANAMNESE_TEXTO_MAX, ANAMNESE_SIMNAO, ANAMNESE_TIPO_LABEL, anamnesePreenchida, camposDoPerfil, consentiu, gruposAnamnese, obrigatoriasAnamnese, perguntaAberta, quandoPadrao, respostasComPerfil, respostasPorPessoa, respostasQueAbrem, temResposta, textoAnamnese, textoConsentimento, travadaPeloPerfil, valorAnamnese, valorDoPerfil } from '/shared/perfil.js';
 import { estado, avisar, acaoAnamnese } from '../estado.js';
 import { esc, toast, baixar, hoje } from '../util.js';
 import { U, admin, selo } from './perfilComum.js';
@@ -50,12 +50,21 @@ function andamento(perguntas, R) {
   return `<span>${n} de ${xs.length} obrigatórias respondidas</span><progress max="${xs.length || 1}" value="${n}" aria-hidden="true"></progress>`;
 }
 
+// Autorização da pessoa: marcada uma vez na edição; depois, só a data e o Retirar.
+const dataBR = (iso) => new Date(iso).toLocaleDateString('pt-BR');
+function blocoConsentimento(ed) {
+  const c = estado.anamnese.consentimento;
+  if (consentiu(c)) return `<div class="ana-cons"><p>✓ Você autorizou a casa a guardar esta ficha em ${dataBR(c.em)}.</p>${ed ? '' : '<button class="btn link small" data-act="anaretirar">Retirar a autorização</button>'}</div>`;
+  if (!ed) return '<div class="ana-cons falta"><p><b>Falta a sua autorização</b> para a casa guardar esta ficha. Toque em Editar para ler e marcar.</p></div>';
+  return `<label class="ana-cons falta"><input type="checkbox" data-act="anaconsentir" ${U().anaConsente ? 'checked' : ''}><span>${esc(textoConsentimento())}</span></label>`;
+}
+
 export function cardAnamnese() {
   const A = estado.anamnese;
   if (A?.visivel === false && !admin()) return null;
   if (!A || A.erro) return { k: 'anamnese', titulo: 'Anamnese', resumo: A?.erro ? 'Não carregou' : 'Carregando…', selo: '', corpo: () => `<p class="muted" style="margin:0">${A?.erro ? esc(A.erro) : 'Carregando…'}</p>` };
   const minhas = minhasRespostas();
-  const ok = anamnesePreenchida(A.perguntas, minhas);
+  const ok = consentiu(A.consentimento) && anamnesePreenchida(A.perguntas, minhas);
   const ed = !!U().anaEdit;
   const vals = ed ? U().anaRasc || {} : minhas;
   return { k: 'anamnese', titulo: 'Anamnese', resumo: 'Ficha para apoio em emergências', selo: A.perguntas.length ? selo(ok ? true : 'apreencher') : '', corpo: () => (!A.perguntas.length
@@ -63,17 +72,22 @@ export function cardAnamnese() {
     : `<p class="ana-instr">Contém dados pessoais e de saúde: só você e os administradores do Perfil veem as respostas.${ed ? ' As perguntas com <b class="ana-obrig">*</b> são obrigatórias.' : ''}</p>
       <div class="ana-topo"><div class="ana-and" id="ana-and">${andamento(A.perguntas, vals)}</div>${ed ? '' : '<button class="btn small" data-act="anaeditar">Editar</button>'}</div>
       ${ed ? `${fichaEdicao(A.perguntas, vals)}
-      <div class="pf-bts ana-bts"><button class="btn" data-act="anacancelar">Cancelar</button><button class="btn primary" data-act="anasalvar">Salvar</button></div>` : fichaLeitura(A.perguntas, vals)}`) };
+      ${blocoConsentimento(true)}
+      <div class="pf-bts ana-bts"><button class="btn" data-act="anacancelar">Cancelar</button><button class="btn primary" data-act="anasalvar">Salvar</button></div>` : `${blocoConsentimento(false)}${fichaLeitura(A.perguntas, vals)}`}`) };
 }
+
+const consentimentoDe = (pessoaId) => (estado.anamnese.consentimentos || []).find((c) => c.pessoaId === pessoaId);
+const situacaoConsentimento = (c) => `<p class="ana-instr">${consentiu(c) ? `Autorizou a casa a guardar a ficha em ${dataBR(c.em)}.` : '<span class="pf-falta">Ainda não autorizou a casa a guardar a ficha.</span>'}</p>`;
 
 // Anamnese de outra pessoa (admin): as respostas dela, travadas, sem Editar.
 export function cardAnamneseDe(x) {
   const A = estado.anamnese;
   if (!A || A.erro) return { k: 'anamnese', titulo: 'Anamnese', resumo: A?.erro ? 'Não carregou' : 'Carregando…', selo: '', corpo: () => `<p class="muted" style="margin:0">${A?.erro ? esc(A.erro) : 'Carregando…'}</p>` };
   const R = respostasComPerfil(A.perguntas, respostasPorPessoa(A.todas)[x.pessoaId], infoDe(x));
-  return { k: 'anamnese', titulo: 'Anamnese', resumo: 'Só visualização', selo: A.perguntas.length ? selo(anamnesePreenchida(A.perguntas, R) ? true : 'apreencher') : '', corpo: () => (!A.perguntas.length
+  const c = consentimentoDe(x.pessoaId);
+  return { k: 'anamnese', titulo: 'Anamnese', resumo: 'Só visualização', selo: A.perguntas.length ? selo(consentiu(c) && anamnesePreenchida(A.perguntas, R) ? true : 'apreencher') : '', corpo: () => (!A.perguntas.length
     ? '<p class="muted" style="margin:0">Nenhuma pergunta cadastrada ainda.</p>'
-    : fichaLeitura(A.perguntas, R)) };
+    : situacaoConsentimento(c) + fichaLeitura(A.perguntas, R)) };
 }
 
 // Os valores que estão na tela (antes de abrir a janela de Salvar).
@@ -100,12 +114,14 @@ function respostasParaGravar(perguntas, r) {
 export function janelaAnamnese() {
   const c = U().anaConf;
   if (!c) return '';
-  const [t, txt, bt] = c === 'editar'
+  const [t, txt, bt] = c === 'retirar'
+    ? ['Retirar a autorização?', 'Todas as suas respostas da Anamnese serão apagadas agora. Não dá para desfazer. Os dados do Perfil continuam.', 'Retirar e apagar']
+    : c === 'editar'
     ? ['Editar a anamnese?', 'Os campos ficam liberados para alterar. Nada muda até tocar em Salvar.', 'Editar']
     : ['Salvar as respostas?', 'As respostas da sua anamnese serão gravadas.', 'Salvar'];
   return `<div class="modal-fundo" role="dialog" aria-modal="true" aria-labelledby="ana-t"><div class="modal">
     <h3 id="ana-t">${t}</h3><p style="margin:0">${txt}</p>
-    <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-act="anaconfnao">Cancelar</button><button class="btn primary" data-act="anaconfsim">${bt}</button></div>
+    <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-act="anaconfnao">Cancelar</button><button class="btn ${c === 'retirar' ? 'danger' : 'primary'}" data-act="anaconfsim">${bt}</button></div>
   </div></div>`;
 }
 
@@ -181,8 +197,9 @@ export function anamneseAdmin(todos) {
   if (!A || A.erro) return null;
   const gravadas = respostasPorPessoa(A.todas);
   const R = Object.fromEntries(todos.map((x) => [x.pessoaId, respostasComPerfil(A.perguntas, gravadas[x.pessoaId], infoDe(x))]));
-  const responderam = todos.filter((x) => anamnesePreenchida(A.perguntas, R[x.pessoaId]));
-  const faltam = todos.filter((x) => !anamnesePreenchida(A.perguntas, R[x.pessoaId]));
+  const completa = (x) => consentiu(consentimentoDe(x.pessoaId)) && anamnesePreenchida(A.perguntas, R[x.pessoaId]);
+  const responderam = todos.filter(completa);
+  const faltam = todos.filter((x) => !completa(x));
   const pct = todos.length && A.perguntas.length ? Math.round((responderam.length / todos.length) * 100) : 0;
   const u = U();
   const x = todos.find((t) => t.pessoaId === u.anaPessoa);
@@ -204,8 +221,8 @@ export function anamneseAdmin(todos) {
       <div class="ana-adm-bloco-titulo">Respostas individuais</div>
       <label class="field">Ver as respostas de<select data-act="anapessoa" aria-label="De quem são as respostas">
         <option value="">— escolha a pessoa —</option>
-        ${todos.map((t) => `<option value="${t.pessoaId}" ${t.pessoaId === u.anaPessoa ? 'selected' : ''}>${esc(t.nome)}${anamnesePreenchida(A.perguntas, R[t.pessoaId]) ? ' ✓' : ''}</option>`).join('')}</select></label>
-      ${x ? fichaLeitura(A.perguntas, R[x.pessoaId] || {}) : ''}
+        ${todos.map((t) => `<option value="${t.pessoaId}" ${t.pessoaId === u.anaPessoa ? 'selected' : ''}>${esc(t.nome)}${completa(t) ? ' ✓' : ''}</option>`).join('')}</select></label>
+      ${x ? situacaoConsentimento(consentimentoDe(x.pessoaId)) + fichaLeitura(A.perguntas, R[x.pessoaId] || {}) : ''}
       <button class="btn" data-act="anacompartilhar"><span aria-hidden="true">📄</span> Compartilhar todas as respostas (arquivo)</button>
       <p class="ana-instr">O arquivo contém informações pessoais e de saúde. Compartilhe apenas com pessoas autorizadas.</p>
     </section>
@@ -229,20 +246,34 @@ export async function salvarOrdemAnamnese(principais) {
 export const cliquesAnamnese = {
   // Anamnese (pessoa): Editar e Salvar abrem a janela de confirmação.
   anaeditar() { U().anaConf = 'editar'; avisar(); },
-  anasalvar() { U().anaRasc = lerAnamneseTela(); U().anaConf = 'salvar'; avisar(); },
-  anacancelar() { U().anaEdit = false; U().anaRasc = null; avisar(); },
+  anaretirar() { U().anaConf = 'retirar'; avisar(); },
+  anasalvar() {
+    U().anaRasc = lerAnamneseTela();
+    if (!consentiu(estado.anamnese.consentimento) && !U().anaConsente) {
+      toast('Marque a autorização, no fim da ficha, para salvar.');
+      document.querySelector('.ana-cons')?.scrollIntoView({ block: 'center' });
+      return;
+    }
+    U().anaConf = 'salvar'; avisar();
+  },
+  anacancelar() { U().anaEdit = false; U().anaRasc = null; U().anaConsente = false; avisar(); },
   anaconfnao() { U().anaConf = null; avisar(); },
   async anaconfsim() {
     const u = U();
     const A = estado.anamnese;
     if (u.anaConf === 'editar') {
-      u.anaConf = null; u.anaEdit = true; u.anaRasc = minhasRespostas(); u.abertos.anamnese = true;
+      u.anaConf = null; u.anaEdit = true; u.anaConsente = false; u.anaRasc = minhasRespostas(); u.abertos.anamnese = true;
       avisar();
+      return;
+    }
+    if (u.anaConf === 'retirar') {
+      u.anaConf = null;
+      if (await acaoAnamnese('retirarConsentimento')) toast('Autorização retirada e respostas apagadas.');
       return;
     }
     u.anaConf = null;
     const r = u.anaRasc || {};
-    if (await acaoAnamnese('responder', { respostas: respostasParaGravar(A.perguntas, r) })) {
+    if (await acaoAnamnese('responder', { respostas: respostasParaGravar(A.perguntas, r), ...(u.anaConsente ? { consentimento: true } : {}) })) {
       u.anaEdit = false; u.anaRasc = null;
       toast('Anamnese salva.');
       avisar();
@@ -341,5 +372,6 @@ export const mudancasAnamnese = {
     else F[k] = t.type === 'checkbox' ? t.checked : t.value;
     if (k === 'tipo' || k === 'casa' || k === 'dependeDe') avisar();
   },
+  anaconsentir(t) { U().anaConsente = t.checked; },
   anapessoa(t) { U().anaPessoa = t.value; avisar(); },
 };
