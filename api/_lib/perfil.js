@@ -3,7 +3,7 @@
 import { corpo, validarId, HttpError } from './http.js';
 import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
-import { normalizarPerfil, perfilDaFuncao, blocosAfinidade, ANAMNESE_TIPOS, ANAMNESE_PERGUNTA_MAX, ANAMNESE_TEXTO_MAX, ANAMNESE_SIMNAO, ANAMNESE_OPCOES_MAX, ANAMNESE_OPCAO_MAX, limparRespostaTexto, limparRespostaData, perguntaAberta, respostasQueAbrem, quandoPadrao } from '../../shared/perfil.js';
+import { normalizarPerfil, perfilDaFuncao, blocosAfinidade, ANAMNESE_TIPOS, ANAMNESE_PERGUNTA_MAX, ANAMNESE_TEXTO_MAX, ANAMNESE_SIMNAO, ANAMNESE_OPCOES_MAX, ANAMNESE_OPCAO_MAX, limparRespostaTexto, limparRespostaData, perguntaAberta, respostasQueAbrem, quandoPadrao, camposDoPerfil } from '../../shared/perfil.js';
 import { LINHA_KEYS } from '../../shared/regras.js';
 
 // Aplica as informações do bloco Perfil; recusa data ou telefone inválidos.
@@ -120,6 +120,13 @@ function textoPergunta(v) {
   return texto;
 }
 
+// Pergunta respondida por uma informação do Perfil (vazio desliga).
+function validarDoPerfil(v, tipo) {
+  if (!v) return null;
+  if (!camposDoPerfil(tipo).some(([k]) => k === v)) throw new HttpError(400, 'Esta informação do Perfil não serve para esta pergunta.');
+  return v;
+}
+
 // Pergunta casada: a descrição que abre conforme a resposta de q.
 function validarCasada(c, q) {
   const validas = respostasQueAbrem(q);
@@ -167,17 +174,19 @@ export async function rotaAnamnese(req, eu) {
     if (b.acao === 'editarPergunta') {
       const id = validarId(b.id, 'Pergunta');
       const extra = {};
-      if (b.casada || b.dependeDe) {
+      if ('doPerfil' in b && !b.doPerfil) extra.doPerfil = null;
+      if (b.casada || b.dependeDe || b.doPerfil) {
         const { perguntas } = await db.rpc('anamnese_estado');
         const achar = (x) => perguntas.find((q) => q.id === x) || (() => { throw new HttpError(400, 'Pergunta não encontrada.'); })();
         if (b.casada) extra.casada = validarCasada(b.casada, achar(id));
+        if (b.doPerfil) extra.doPerfil = validarDoPerfil(b.doPerfil, achar(id).tipo);
         if (b.dependeDe) Object.assign(extra, { dependeDe: b.dependeDe, quando: quandoPadrao(achar(b.dependeDe)) });
       }
       if ('dependeDe' in b && !b.dependeDe) extra.dependeDe = null;
       return resposta(await db.rpc('anamnese_pergunta_editar', { id, texto, ...obrigatoria, ...extra }));
     }
     if (!ANAMNESE_TIPOS.some(([k]) => k === b.tipo)) throw new HttpError(400, 'Escolha o tipo da resposta (descrição ou sim/não).');
-    return resposta(await db.rpc('anamnese_pergunta_salvar', { texto, tipo: b.tipo, opcoes: [], obrigatoria: true, ...obrigatoria,
+    return resposta(await db.rpc('anamnese_pergunta_salvar', { texto, tipo: b.tipo, opcoes: [], obrigatoria: true, ...obrigatoria, doPerfil: validarDoPerfil(b.doPerfil, b.tipo),
       ...(b.casada ? { casada: validarCasada(b.casada, { tipo: b.tipo }) } : {}) }));
   }
   if (b.acao !== 'responder') throw new HttpError(400, 'Ação inválida.');

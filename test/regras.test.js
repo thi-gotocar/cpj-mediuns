@@ -780,6 +780,20 @@ test('anamnese: a pergunta casada só vale quando a resposta de cima abre', asyn
   assert.equal(txt.split('Qual?').length, 2, 'a casada fechada não sai no arquivo');
 });
 
+test('anamnese: o Perfil responde as perguntas ligadas a ele', async () => {
+  const { anamnesePreenchida, camposDoPerfil, respostasComPerfil, travadaPeloPerfil } = await import('../shared/perfil.js');
+  const P = [{ id: 'n', tipo: 'texto', doPerfil: 'nome' }, { id: 'd', tipo: 'data', doPerfil: 'nascimento' }, { id: 'b', tipo: 'texto', doPerfil: 'nascimento' },
+    { id: 't', tipo: 'texto', doPerfil: 'celular' }, { id: 'c', tipo: 'texto', doPerfil: 'contato' }, { id: 'x', tipo: 'texto' }];
+  const info = { nome: 'Ana Lima', nascimento: '1990-10-31', celular: '11912345678', contatoNome: 'Bia', contatoTelefone: '11987654321' };
+  assert.deepEqual(respostasComPerfil(P, { n: 'Aninha', x: 'ok' }, info),
+    { n: 'Ana Lima', d: '1990-10-31', b: '31/10/1990', t: '(11) 91234-5678', c: 'Bia · (11) 98765-4321', x: 'ok' }, 'o Perfil vale mais que o digitado antes');
+  assert.equal(respostasComPerfil(P, { c: 'Bia, irmã' }, info).c, 'Bia, irmã', 'no contato, vale o que a pessoa escreveu');
+  assert.deepEqual(respostasComPerfil(P, { n: 'Aninha' }, {}), { n: 'Aninha' }, 'Perfil vazio: fica a resposta daqui');
+  assert.ok(travadaPeloPerfil(P[0], info) && !travadaPeloPerfil(P[0], {}) && !travadaPeloPerfil(P[4], info) && !travadaPeloPerfil(P[5], info));
+  assert.ok(anamnesePreenchida(P.slice(0, 5), respostasComPerfil(P, {}, info)));
+  assert.deepEqual([camposDoPerfil('data').map(([k]) => k), camposDoPerfil('simnao')], [['nascimento'], []]);
+});
+
 test('anamnese: respostas, preenchida e arquivo', async () => {
   const { limparRespostaTexto, limparRespostaData, anamnesePreenchida, respostasPorPessoa, textoAnamnese } = await import('../shared/perfil.js');
   assert.equal(limparRespostaTexto('  tomo   remédio \n\n para pressão '), 'tomo remédio\npara pressão');
