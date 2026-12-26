@@ -6,7 +6,7 @@
 import { validarId, HttpError, hojeBR } from './http.js';
 import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
-import { ORIXA_KEYS, ordenarOrixas, limparOrientacao, ORIENTACAO_LINHAS, ORIENTACAO_LETRAS, noTerreiro, MSG_SEM_LOCAL, pctAmaci, turmaDeExAlunos } from '../../shared/amaci.js';
+import { ORIXA_KEYS, ordenarOrixas, limparOrientacao, ORIENTACAO_LINHAS, ORIENTACAO_LETRAS, noTerreiro, MSG_SEM_LOCAL, pctAmaci, turmaDeExAlunos, turmaDasFaltas, orixasDoNome } from '../../shared/amaci.js';
 import { config, definirConfig, temLocal } from '../../shared/config.js';
 import { AMACI } from './amaciDados.js';
 
@@ -15,21 +15,28 @@ const ehAdmin = (eu) => pode(eu, 'amaci:editar');
 const ehRoot = (eu) => pode(eu, 'usuarios:gerenciar');
 
 // Orixás que a pessoa pode ver. turmas = [{ id, nome, orixas }].
-export function liberadosPara(eu, turmas) {
+// O ex-aluno vê também os da última turma dele: os marcados nela e os dos amacis que ela já fez (eventos até hoje).
+export function liberadosPara(eu, turmas, eventos = [], hoje = hojeBR()) {
   if (ehAdmin(eu) || eu.grupo !== 'alunos') return [...ORIXA_KEYS];
   const t = (turmas || []).find((x) => x.id === eu.turmaId);
-  return t ? ordenarOrixas(t.orixas) : [];
+  const atual = t?.orixas || [];
+  if (!eu.exAluno && !turmaDeExAlunos(t)) return ordenarOrixas(atual);
+  const ultima = turmaDasFaltas(t, eu.turmaOrigem);
+  const marcados = (turmas || []).find((x) => x.id === ultima)?.orixas || [];
+  const feitos = eventos.filter((e) => ultima && e.data <= hoje && e.turmas.includes(ultima)).flatMap((e) => orixasDoNome(e.nome));
+  return ordenarOrixas([...atual, ...marcados, ...feitos]);
 }
 
 // → { publicada, liberados, turmaNome?, exAluno?, orixas: [{ k, ervas, velas, pontos, fatores, orientacao }], admin?, turmas? }
 export async function amaci(eu, dados) {
   // A presença vai ao banco junto com o estado da aba (uma ida a menos em fila).
-  const presenca = presencaAmaci(eu);
+  const lidos = eu.grupo === 'alunos' ? db.rpc('amaci_presencas_dados', { alunoId: eu.alunoId }) : undefined;
+  const presenca = presencaAmaci(eu, lidos);
   presenca.catch(() => {});   // se a aba for recusada abaixo, o erro da presença não fica solto
   const d = dados || (await db.rpc('amaci_estado'));
   const admin = ehAdmin(eu);
   if (!admin && !d.publicada) throw new HttpError(403, 'A aba Amaci ainda não está liberada.');
-  const liberados = liberadosPara(eu, d.turmas);
+  const liberados = liberadosPara(eu, d.turmas, lidos ? (await lidos).eventos : []);
   const orientacoes = d.orientacoes || {};
   const turma = eu.grupo === 'alunos' ? d.turmas.find((x) => x.id === eu.turmaId) : null;
   const turmaNome = eu.grupo === 'alunos' ? (turma?.nome || '') : undefined;
@@ -45,10 +52,10 @@ export async function amaci(eu, dados) {
 // Presença: amaci é todo evento cujo tipo tem "Amaci" no nome (T09 - Amaci, T10 - Amaci…); as turmas de cada um são as
 // marcadas no tipo. O aluno recebe os amacis da turma dele e a situação de cada um; o root, os amacis até hoje (com as
 // turmas de cada um), os alunos dessas turmas e as marcações.
-async function presencaAmaci(eu) {
+async function presencaAmaci(eu, lidos) {
   const hoje = hojeBR();
   if (eu.grupo === 'alunos') {
-    const P = await db.rpc('amaci_presencas_dados', { alunoId: eu.alunoId });
+    const P = await (lidos || db.rpc('amaci_presencas_dados', { alunoId: eu.alunoId }));
     const st = Object.fromEntries(P.presencas.map((x) => [x.eventoId, x.status]));
     const amacis = P.eventos.filter((e) => !!eu.turmaId && e.turmas.includes(eu.turmaId))
       .map(({ id, data, nome, retroativo }) => ({ id, data, nome, retroativo: !!retroativo, status: st[id] || null }));

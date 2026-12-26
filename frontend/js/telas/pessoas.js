@@ -332,6 +332,7 @@ export const mudancas = {
     sel.ids = t.checked ? [...new Set([...sel.ids, t.dataset.id])] : sel.ids.filter((x) => x !== t.dataset.id);
     avisar();
   },
+  async exorigem(t) { if (await acaoAlunos('aluno', { id: t.dataset.id, turmaOrigem: t.value })) toast('Última turma salva.'); },
   exp(t) { atualizarPessoa(t.dataset.id, { experiente: t.checked }); },
   func(t) { atualizarPessoa(t.dataset.id, { funcao: t.value }); },
   limpeza(t) { atualizarPessoa(t.dataset.id, { limpeza: t.value ? Number(t.value) : null }); },

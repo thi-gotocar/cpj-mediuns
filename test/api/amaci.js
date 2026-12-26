@@ -297,3 +297,52 @@ caso(126, 'amaci extra: turma concluída, vagas, reposição confirmada pelo adm
   assert.equal(origemDe(await cadastro({ turmaId: b })), '');
   await post(ADMIN, { acao: 'amaci', op: 'publicar', publicada: false });
 });
+
+caso(144, 'amaci do ex-aluno: orixás da última turma e o interruptor da aba', async () => {
+  const post = (t, b) => api('POST', '/api/pessoas', t, b);
+  const nova = async (nome) => (await post(ADMIN, { acao: 'turma', nome })).json.turmas.find((t) => t.nome === nome).id;
+  const a = await nova('Turma Ultima');
+  const ex = await nova('Ex alunos teste');
+  const id = (await post(ADMIN, { acao: 'alunos', nome: 'Aluna Ultima Turma', turmaId: a })).json.alunos.find((x) => x.nome === 'Aluna Ultima Turma').id;
+  const t = await tokenAluno('Aluna Ultima Turma');
+  const tipo = (await api('POST', '/api/giras', ADMIN, { acao: 'eventoTipo', nome: 'Ultima - Amaci', turmas: [a] })).json.tipos.find((x) => x.nome === 'Ultima - Amaci').chave;
+  await api('POST', '/api/giras', ADMIN, { acao: 'evento', data: '2020-05-02', nome: 'Amaci de Oxum ultima', tipo });
+  await post(ADMIN, { acao: 'amaci', op: 'turma', turmaId: a, orixas: ['oxala'] });
+  await post(ADMIN, { acao: 'amaci', op: 'publicar', publicada: true });
+  const ver = () => api('GET', '/api/pessoas?lista=amaci', t);
+  const liberados = async () => (await ver()).json.liberados;
+  const aba = (visivel, quem = ADMIN) => post(quem, { acao: 'amaciExtra', op: 'aba', visivel });
+  try {
+    assert.deepEqual(await liberados(), ['oxala'], 'aluna atual: só os marcados');
+    await post(ADMIN, { acao: 'aluno', id, turmaId: ex });
+    assert.deepEqual(await liberados(), ['oxala', 'oxum'], 'os marcados e os já feitos pela última turma');
+    // A turma Ex-alunos removida leva para o bloco Ex-alunos: a última turma continua valendo e dá para corrigir.
+    await post(ADMIN, { acao: 'excluirTurma', id: ex });
+    assert.deepEqual(await liberados(), ['oxala', 'oxum']);
+    const exDe = async () => (await api('GET', '/api/pessoas?lista=alunos', ADMIN)).json.exAlunos.find((x) => x.id === id);
+    assert.equal((await exDe()).turmaOrigem, a);
+    await post(ADMIN, { acao: 'aluno', id, turmaOrigem: '' });
+    assert.deepEqual(await liberados(), []);
+    await post(ADMIN, { acao: 'aluno', id, turmaOrigem: a });
+    assert.equal((await exDe()).turmaOrigem, a);
+    // Interruptor: a aba inteira some, e o servidor recusa.
+    assert.equal((await aba(false, t)).status, 403);
+    assert.equal((await aba('nao')).status, 400);
+    assert.equal((await aba(false)).json.abaExAlunos, false);
+    assert.equal((await ver()).status, 403);
+    assert.equal((await aba(true)).json.abaExAlunos, true);
+    assert.equal((await ver()).status, 200);
+    // De volta a uma turma concluída, ainda é ex-aluna no Amaci: o interruptor vale; reaberta, não.
+    await post(ADMIN, { acao: 'reativarAluno', id });
+    await post(ADMIN, { acao: 'aluno', id, turmaId: a });
+    await aba(false);
+    assert.equal((await ver()).status, 200, 'aluna atual não é afetada');
+    await post(ADMIN, { acao: 'amaci', op: 'concluir', turmaId: a, concluida: true });
+    assert.equal((await ver()).status, 403);
+  } finally {
+    await aba(true);
+    await post(ADMIN, { acao: 'amaci', op: 'publicar', publicada: false });
+    await post(ADMIN, { acao: 'excluirAluno', id });
+    await post(ADMIN, { acao: 'apagarAluno', id });
+  }
+});
