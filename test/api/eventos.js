@@ -1,7 +1,7 @@
 // Testes de integração da API: aba Eventos, tipos de evento e listas de pessoas.
 // Roda pelo test/api.test.js (ordem e banco compartilhados): veja test/api/contexto.js.
 
-import { caso, assert, sql, api, ADMIN, USER, tokenCorrente, tokenAluno } from './contexto.js';
+import { caso, assert, sql, api, base, ADMIN, USER, tokenCorrente, tokenAluno } from './contexto.js';
 
 caso(54, 'eventos: o admin cadastra, edita e exclui; todos leem', async () => {
   const r = await api('POST', '/api/giras', ADMIN, { acao: 'evento', data: '2027-05-13', nome: '  Festa   dos Pretos Velhos ', tipo: 'evento' });
@@ -221,5 +221,50 @@ caso(120, 'v188: sub-aba Eventos — a corrente responde (Vou / Não vou / Desis
     await cv(ADMIN, { op: 'eventoExcluir', id: antigo.id });
   } finally {
     await api('POST', '/api/oferendas', ADMIN, { acao: 'abaVisivel', id: aba.id, visivel: false });
+  }
+});
+
+caso(145, 'tipos de evento: o root escolhe os perfis que veem cada tipo', async () => {
+  const tipo = (b) => api('POST', '/api/giras', ADMIN, { acao: 'eventoTipo', ...b });
+  const est = (await api('GET', '/api/giras?lista=eventosTipos', ADMIN)).json;
+  const de = (chave) => est.tipos.find((t) => t.chave === chave).perfis;
+  assert.ok(!est.perfis.some((f) => f.chave === 'root'));
+  assert.equal(de('gira').length, est.perfis.length, 'gira começa com todos');
+  assert.ok(de('aviso').includes('corrente') && !de('aviso').some((k) => ['aluno', 'ex_aluno', 'consulente'].includes(k)));
+  assert.equal((await tipo({ chave: 'gira', nome: 'Gira', perfis: ['a b'] })).status, 400);
+
+  const nome = 'Teste perfis';
+  await api('POST', '/api/giras', ADMIN, { acao: 'evento', data: '2035-02-10', nome, tipo: 'gira' });
+  const ana = await tokenCorrente('Ana'), nove = await tokenAluno('aluno nove');
+  const ve = async (tok, rota = '/api/giras?lista=eventos') => {
+    const r = (await api('GET', rota, tok)).json;
+    return (r.eventos || r).some((e) => e.nome === nome);
+  };
+  const noCalendario = async (tok) => {
+    const L = (await api('GET', '/api/giras?lista=eventosLink', tok)).json;
+    return (await (await fetch(`${base}/api/giras?lista=eventos-ics&p=${L.p}&chave=${L.chave}`)).text()).includes(nome);
+  };
+  const confere = async (esperado, msg) => {
+    for (const [quem, tok] of Object.entries({ root: ADMIN, usuario: USER, corrente: ana, aluno: nove })) {
+      assert.equal(await ve(tok), esperado[quem], `${msg}: ${quem}`);
+      assert.equal(await ve(tok, '/api/auth/inicio'), esperado[quem], `${msg}: ${quem}, na abertura`);
+      assert.equal(await noCalendario(tok), esperado[quem], `${msg}: ${quem}, no calendário`);
+    }
+  };
+  const papel = (await api('GET', '/api/auth/me', USER)).json.papel;
+  try {
+    await confere({ root: true, usuario: true, corrente: true, aluno: true }, 'todos');
+    await tipo({ chave: 'gira', nome: 'Gira', turmas: [], perfis: ['aluno'] });
+    await confere({ root: true, usuario: false, corrente: false, aluno: true }, 'só alunos');
+    await tipo({ chave: 'gira', nome: 'Gira', turmas: [], perfis: [papel] });
+    await confere({ root: true, usuario: true, corrente: false, aluno: false }, 'só o perfil do usuário');
+    const t9 = est.turmas.find((t) => t.nome === 'Turma 09');
+    await tipo({ chave: 'gira', nome: 'Gira', turmas: [t9.id], perfis: ['corrente'] });
+    await confere({ root: true, usuario: false, corrente: true, aluno: true }, 'corrente e a turma');
+    const sem = (await tipo({ chave: 'gira', nome: 'Gira', turmas: [] })).json.tipos.find((t) => t.chave === 'gira');
+    assert.deepEqual(sem.perfis, ['corrente'], 'sem mandar os perfis, ficam como estão');
+  } finally {
+    const fim = (await tipo({ chave: 'gira', nome: 'Gira', turmas: [], perfis: est.perfis.map((f) => f.chave) })).json;
+    await api('POST', '/api/giras', ADMIN, { acao: 'excluirEvento', id: fim.eventos.find((e) => e.nome === nome).id });
   }
 });

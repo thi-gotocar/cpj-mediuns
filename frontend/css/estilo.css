@@ -816,10 +816,9 @@ body.deslogado .rodape{display:none}
 .ev-acts{display:flex;gap:6px;margin-left:auto}
 .ev-tipo{flex:0 1 130px}
 .evt-nota{margin:0;font-size:.82rem;flex-basis:100%}
-.evt-l{flex-wrap:nowrap}
 .evt-l .ev-nome{flex:none}
 .evt-l .ev-nome .evs-tipo{margin-left:0}
-.evt-quem{flex:1 1 auto;min-width:0;text-align:right;font-size:.82rem}
+.evt-quem{order:1;flex:1 1 100%;min-width:0;font-size:.82rem}
 .evt-turmas{display:flex;flex-wrap:wrap;gap:6px 14px;border:0;padding:0;margin:0;flex-basis:100%;min-width:0}
 .evt-turmas legend{font-size:.82rem;color:var(--muted);padding:0;margin-bottom:4px}
 .evt-ck{display:inline-flex;align-items:center;gap:6px;font-size:.9rem}

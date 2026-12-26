@@ -11,8 +11,8 @@
 // GET  /api/giras?lista=eventosFotos — fotos do app para reaproveitar (só o root)  → { eventos: [{ ref, nome }], compras: [{ ref, v, nome }] }
 // POST /api/giras  { acao: 'evento', id?, data: 'AAAA-MM-DD', nome, tipo: chave do tipo, retroativo?, presenca? (a corrente marca presença ou falta), fotoNova? (JPEG em base64) | foto?: '' | 'f:id' | 'g:id' | 'o:orixá' } · { acao: 'excluirEvento', id }  → eventos (só o admin root)
 //                  retroativo (só ao criar, data até hoje): amaci que já passou cadastrado na aba Amaci — o aluno marca a presença sem localização
-// GET  /api/giras?lista=eventosTipos — tipos de evento (só o root)  → { tipos: [{ chave, nome, turmas }], turmas: [{ id, nome }], eventos }
-// POST /api/giras  { acao: 'eventoTipo', chave?, nome, turmas: [id..] } (só o root; sem chave cria)  → o mesmo de ?lista=eventosTipos
+// GET  /api/giras?lista=eventosTipos — tipos de evento (só o root)  → { tipos: [{ chave, nome, perfis, turmas }], perfis: [{ chave, nome }], turmas: [{ id, nome }], eventos }
+// POST /api/giras  { acao: 'eventoTipo', chave?, nome, turmas: [id..], perfis?: [chave..] } (só o root; sem chave cria; perfis = os que veem)  → o mesmo de ?lista=eventosTipos
 //                  { acao: 'excluirEventoTipo', chave } (só o root; não os quatro de sempre, nem tipo com eventos)  → idem
 // GET  /api/giras?lista=videos — vídeos do YouTube das giras (aba Vídeos), do mais recente ao mais antigo
 //      (quem não tem a aba no perfil só vê com a aba publicada)
@@ -215,7 +215,8 @@ export default rota({
       if (!nome || nome.length > 40) throw new HttpError(400, 'Informe o nome do tipo (até 40 letras).');
       if (b.chave !== undefined && b.chave !== '' && !/^[a-z0-9]{1,20}$/.test(String(b.chave))) throw new HttpError(400, 'Tipo inválido.');
       const turmas = Array.isArray(b.turmas) ? b.turmas.map((t) => validarId(t, 'Turma')) : [];
-      return db.rpc('evento_tipo_salvar', { chave: String(b.chave || ''), nome, turmas });
+      if (b.perfis !== undefined && !(Array.isArray(b.perfis) && b.perfis.every((k) => /^[a-z0-9_]{2,40}$/.test(String(k))))) throw new HttpError(400, 'Perfil inválido.');
+      return db.rpc('evento_tipo_salvar', { chave: String(b.chave || ''), nome, turmas, ...(b.perfis ? { perfis: b.perfis } : {}) });
     }
     if (b.acao === 'excluirEventoTipo') {
       if (!/^[a-z0-9]{1,20}$/.test(String(b.chave ?? ''))) throw new HttpError(400, 'Tipo inválido.');
