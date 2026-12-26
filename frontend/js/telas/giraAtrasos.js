@@ -114,11 +114,15 @@ function quadrosGrupos(lista) {
 
 const lidoEm = (A) => (A.atualizadoEm ? 'lido em ' + new Date(A.atualizadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(', ', ' às ') : 'ainda não lido');
 
+// Leitura vencida que veio na abertura: aparece na hora, e a nova está sendo buscada por trás.
+const botaoAtualizar = (A) => (A.vencida ? '<button class="btn small" disabled>Atualizando…</button>' : '<button class="btn small" data-act="atatualizar">↻ Atualizar</button>');
+
 // financeiro: na aba Financeiro, só a lista de todos (ADMIN FINANCEIRO); na Geral, só a da própria pessoa.
 export function cardAtrasos({ financeiro = false } = {}) {
   if (financeiro !== ehRoot() || !moduloLigado('asaas')) return '';
   if (estado.atrasos === null) { carregarAtrasos(); return ''; }
   const A = estado.atrasos;
+  if (A.vencida) carregarAtrasos();
   // Root na visão CPJ/Alunos sem "Ver como": a lista é a de todos, mas a visão simula uma pessoa sem ninguém escolhido.
   if (A.root && !ehRoot()) return '';
   const root = A.root;
@@ -137,8 +141,8 @@ export function cardAtrasos({ financeiro = false } = {}) {
   const corpo = root ? quadrosGrupos(lista) + blocoRoot(A, lista, 'pessoa', '👤', 'Por nome') + blocoRoot(A, lista, 'desc', '🧾', 'Por descrição')
     : `<div class="at-lista">${lista.map((a) => linha(a, root)).join('')}</div>`;
   const rodape = root ? `<div class="at-rodape"><span class="muted">${lista.length ? `Total ${R(total)} · ` : ''}${lidoEm(A)}</span>
-      <button class="btn small" data-act="atatualizar">↻ Atualizar</button></div>`
-    : '<div class="at-rodape"><span></span><button class="btn small" data-act="atatualizar">↻ Atualizar</button></div>';
+      ${botaoAtualizar(A)}</div>`
+    : `<div class="at-rodape"><span></span>${botaoAtualizar(A)}</div>`;
   return `<div class="card ${root ? 'adm adm-financeiro' : 'at-meu'}">${titulo}${A.erro ? `<p class="muted at-erro">${esc(A.erro)}</p>` : ''}
     ${A.verComoSemSenha ? '<p class="at-aviso">Esta pessoa ainda não criou a senha: ela não vê este bloco.</p>' : ''}
     ${root ? '' : '<p class="muted" style="margin:0;font-size:.85rem">Toque em Pagar para abrir o Pix ou o boleto. Já pagou? Toque em Atualizar.</p>'}${corpo}${rodape}</div>`;
@@ -166,14 +170,14 @@ export function cardAVencer({ financeiro = false } = {}) {
     const corpo = lista.length ? `<div class="at-lista">${lista.map((a) => linha(a, true, true, true, aVencerEm)).join('')}</div>` : '<p class="muted" style="margin:0">Nenhuma cobrança a vencer nos próximos 5 dias.</p>';
     return `<div class="card adm adm-financeiro at-vencer">${titulo}${A.erro ? `<p class="muted at-erro">${esc(A.erro)}</p>` : ''}
       <p class="muted" style="margin:0;font-size:.85rem">Vencem em até 5 dias, mais as do fim de semana ou feriado que o ASAAS ainda dá como pendentes. Quem está ligado pelo CPF vê o aviso na aba Geral; <b>sem ligação</b>, não.</p>${corpo}
-      <div class="at-rodape"><span class="muted">${lista.length ? `Total ${R(total)} · ` : ''}${lidoEm(A)}</span><button class="btn small" data-act="atatualizar">↻ Atualizar</button></div></div>`;
+      <div class="at-rodape"><span class="muted">${lista.length ? `Total ${R(total)} · ` : ''}${lidoEm(A)}</span>${botaoAtualizar(A)}</div></div>`;
   }
   if (!lista.length) return '';
   return `<div class="card at-vencer"><div class="grp-h"><h2 class="at-tit"><span aria-hidden="true">🗓️</span> Pagamento a vencer</h2><span class="count">${lista.length}</span></div>
     ${A.verComoSemSenha ? '<p class="at-aviso">Esta pessoa ainda não criou a senha: ela não vê este bloco.</p>' : ''}
     <p class="muted" style="margin:0;font-size:.85rem">Toque em Pagar para abrir o Pix ou o boleto. Já pagou? Toque em Atualizar.</p>
     <div class="at-lista">${lista.map((a) => linha(a, false, true, true, aVencerEm)).join('')}</div>
-    <div class="at-rodape"><span></span><button class="btn small" data-act="atatualizar">↻ Atualizar</button></div></div>`;
+    <div class="at-rodape"><span></span>${botaoAtualizar(A)}</div></div>`;
 }
 
 export const cliquesAtrasos = {

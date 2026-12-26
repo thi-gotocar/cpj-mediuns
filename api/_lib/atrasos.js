@@ -11,7 +11,7 @@
 // A pessoa é achada pelo hash do CPF do Perfil, sem decifrar os CPFs.
 //
 //   GET /api/giras?lista=atrasos[&atualizar=1]
-//     → { configurado, contas: { A, B } (quais estão ligadas), root, atualizadoEm, erro?, semSenha?, verComoSemSenha?, atrasos: [...] }
+//     → { configurado, contas: { A, B } (quais estão ligadas), root, atualizadoEm, erro?, vencida?, semSenha?, verComoSemSenha?, atrasos: [...] }
 //   Cada item traz a conta ('A' ou 'B'). Pessoa da corrente ou aluno: só as próprias (id, conta, valor, vencimento,
 //   descricao, link), e só com a senha criada. No "Ver como" do root, a lista vem mesmo sem a senha, com verComoSemSenha
 //   (a tela avisa que a pessoa ainda não vê o bloco).
@@ -90,8 +90,8 @@ async function buscarNoAsaas(k, porHash, ate) {
   });
 }
 
-// soCache: a abertura do app (/auth/inicio) não espera o ASAAS; com a leitura vencida, devolve null e o app busca
-// pela rota própria, que lê o ASAAS. lido: o atrasos_ler que já veio no lote da abertura (uma ida a menos ao banco).
+// soCache: a abertura do app (/auth/inicio) não espera o ASAAS; com a leitura vencida, devolve a guardada com vencida: true,
+// e o app mostra e busca a nova por trás, pela rota própria. Sem nenhuma leitura ainda, devolve null. lido: o atrasos_ler que já veio no lote da abertura (uma ida a menos ao banco).
 export async function atrasos(eu, atualizar, { soCache = false, lido = null } = {}) {
   if (eu.grupo && eu.grupo !== 'alunos') throw new HttpError(403, 'Este acesso não tem pagamentos.');
   // Visão de todos (ADMIN FINANCEIRO): quem vê a aba ASAAS (root e Admin financeiro).
@@ -106,8 +106,9 @@ export async function atrasos(eu, atualizar, { soCache = false, lido = null } = 
   let erro;
   const idade = s.atualizadoEm ? Date.now() - Date.parse(s.atualizadoEm) : Infinity;
   const forcar = !!atualizar && (root || idade > INTERVALO_PESSOA_MS);
-  if (soCache && idade > VALIDADE_MS) return null;
-  if (forcar || idade > VALIDADE_MS) {
+  if (soCache && !s.atualizadoEm) return null;
+  const vencida = soCache && idade > VALIDADE_MS;
+  if (!soCache && (forcar || idade > VALIDADE_MS)) {
     // As duas contas ao mesmo tempo (em fila, a espera somada passava dos 15 s da função). Cada uma é lida e guardada
     // sozinha: se uma falhar, a outra continua atualizada.
     const porHash = await pessoasPorHashCpf();
@@ -130,5 +131,5 @@ export async function atrasos(eu, atualizar, { soCache = false, lido = null } = 
   const itens = root ? s.itens : minhas(s.itens);
   // A leitura guardada pode ser de ontem: a data confere de novo aqui.
   const aVencer = (root ? s.aVencer || [] : minhas(s.aVencer || [])).filter((i) => i.vencimento >= somarDias(hojeBR(), -DIAS_TOLERANCIA));
-  return { configurado: true, contas, root, atualizadoEm: s.atualizadoEm, ...(erro ? { erro } : {}), ...(semSenha ? { verComoSemSenha: true } : {}), atrasos: itens, aVencer };
+  return { configurado: true, contas, root, atualizadoEm: s.atualizadoEm, ...(erro ? { erro } : {}), ...(vencida ? { vencida } : {}), ...(semSenha ? { verComoSemSenha: true } : {}), atrasos: itens, aVencer };
 }

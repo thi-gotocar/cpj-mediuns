@@ -88,6 +88,7 @@ export async function acaoFila(data, acao, dados = {}) {
 
 // ---------- Pagamentos em atraso (conta B do ASAAS, aba Geral) ----------
 // Como o Conduta: um pedido por vez; atualizar = o root manda ler o ASAAS agora.
+// A abertura pode trazer a última leitura já vencida (vencida: true): a tela mostra e chama aqui para buscar a nova por trás.
 let carregandoAtrasos = null;
 
 export function carregarAtrasos({ atualizar = false } = {}) {
@@ -99,7 +100,12 @@ export function carregarAtrasos({ atualizar = false } = {}) {
       if (token() === sessao) estado.atrasos = r;
       if (atualizar && !r.erro) toast('Pagamentos atualizados.');
     } catch (e) {
-      if (token() === sessao) { if (atualizar) toast(e.message); estado.atrasos = estado.atrasos || { configurado: false, atrasos: [] }; }
+      if (token() === sessao) {
+        if (atualizar) toast(e.message);
+        // Tira o vencida também na falha: senão cada redesenho buscaria de novo.
+        if (estado.atrasos?.vencida) estado.atrasos = { ...estado.atrasos, vencida: false, erro: 'Não foi possível atualizar agora; mostrando a última leitura.' };
+        else estado.atrasos = estado.atrasos || { configurado: false, atrasos: [] };
+      }
     }
     carregandoAtrasos = null;
     avisar();

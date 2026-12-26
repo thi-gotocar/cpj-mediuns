@@ -426,7 +426,16 @@ caso(88, 'pagamentos em atraso (conta B do ASAAS): cada um os seus pelo CPF, o r
     const velha = (await ler(tAna)).json;
     assert.match(velha.erro, /última leitura/);
     assert.equal(velha.atrasos.length, 1);
+    // Abertura do app: a leitura vencida vem na hora, marcada, sem chamar o ASAAS; a rota própria lê e tira a marca.
+    const p = falso.pedidos.length;
+    const abertura = (await api('GET', '/api/auth/inicio', tAna)).json.atrasos;
+    assert.equal(abertura.vencida, true);
+    assert.deepEqual(abertura.atrasos.map((a) => a.id), ['pay_ana'], 'só a própria');
+    assert.equal(falso.pedidos.length, p, 'a abertura não espera o ASAAS');
     falso.falhar = false;
+    assert.equal((await ler(tAna)).json.vencida, undefined);
+    assert.ok(falso.pedidos.length > p, 'a rota própria lê a nova');
+    assert.equal((await api('GET', '/api/auth/inicio', tAna)).json.atrasos.vencida, undefined, 'leitura em dia: sem a marca');
 
     // Conta A (Compras): a vencida de fora do app conta; a do app só enquanto tiver item por pagar ligado a ela.
     const anaId = sql("select id from pessoas where nome = 'Atraso Ana'");

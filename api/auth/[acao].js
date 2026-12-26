@@ -236,7 +236,7 @@ async function listasDoGrupo(eu, lido) {
 }
 
 // Blocos da aba Geral (relatos e atrasos) que vinham em pedidos à parte logo depois da abertura: vão juntos nela.
-// undefined = não veio (sem acesso, falhou ou a leitura do ASAAS venceu) e o app busca pela rota própria.
+// undefined = não veio (sem acesso, falhou ou o ASAAS nunca foi lido) e o app busca pela rota própria.
 // lidos: conduta_config, condutas_listar e atrasos_ler já vieram no lote da sessão (antes eram até 3 idas ao banco em fila).
 function blocosGeral(u, lidos = {}) {
   return Promise.all([
