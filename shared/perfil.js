@@ -154,13 +154,13 @@ export function normalizarPerfil(p) {
 
 // ---------- Anamnese (aba Perfil) ----------
 // O admin do perfil cadastra perguntas livres; o formulário importado também usa data e escolhas.
-export const ANAMNESE_TIPOS = [['texto', 'Texto'], ['simnao', 'Sim / Não']];
+export const ANAMNESE_TIPOS = [['texto', 'Descrição'], ['simnao', 'Sim / Não']];
 export const ANAMNESE_PERGUNTA_MAX = 500;
 export const ANAMNESE_TEXTO_MAX = 2000;
 export const ANAMNESE_SIMNAO = [['sim', 'Sim'], ['nao', 'Não']];
 export const ANAMNESE_OPCOES_MAX = 40;
 export const ANAMNESE_OPCAO_MAX = 180;
-export const ANAMNESE_TIPO_LABEL = { texto: 'Texto', data: 'Data', simnao: 'Sim / Não', opcao: 'Escolha única', multipla: 'Múltipla escolha' };
+export const ANAMNESE_TIPO_LABEL = { texto: 'Descrição', data: 'Data', simnao: 'Sim / Não', opcao: 'Escolha única', multipla: 'Múltipla escolha' };
 
 // Resposta de texto: espaços arrumados, até 20 linhas e ANAMNESE_TEXTO_MAX letras (null = inválida).
 export function limparRespostaTexto(v) {
@@ -186,19 +186,48 @@ export function valorAnamnese(q, v) {
   return String(v);
 }
 
-// Preenchida: há perguntas obrigatórias e todas têm resposta.
-export const anamnesePreenchida = (perguntas, respostas) =>
-  perguntas.some((q) => q.obrigatoria !== false)
-  && perguntas.filter((q) => q.obrigatoria !== false).every((q) => {
-    const v = (respostas || {})[q.id];
-    if (q.tipo === 'multipla') {
-      try {
-        const xs = Array.isArray(v) ? v : JSON.parse(v);
-        return Array.isArray(xs) && xs.length > 0;
-      } catch { return false; }
-    }
-    return String(v ?? '').trim() !== '';
-  });
+// ---------- perguntas casadas: a descrição (dependeDe) só abre com certas respostas (quando) da pergunta de cima ----------
+export const respostasQueAbrem = (q) => (q.tipo === 'simnao' ? ANAMNESE_SIMNAO.map(([k]) => k)
+  : q.tipo === 'opcao' || q.tipo === 'multipla' ? q.opcoes || [] : []);
+
+// O que abre por padrão: as respostas que começam com "Sim" (sem nenhuma, todas).
+export function quandoPadrao(q) {
+  const xs = respostasQueAbrem(q);
+  const sim = xs.filter((x) => /^sim(?![a-zà-ú])/i.test(x));
+  return sim.length ? sim : xs;
+}
+
+const lista = (v) => {
+  if (Array.isArray(v)) return v;
+  try { const xs = JSON.parse(v); return Array.isArray(xs) ? xs : []; } catch { return []; }
+};
+
+export const temResposta = (q, v) => (q.tipo === 'multipla' ? lista(v).length > 0 : String(v ?? '').trim() !== '');
+
+// A pergunta vale para estas respostas? Sem resposta na de cima, a casada só fica à vista se já tinha algo escrito
+// (respostas de antes de as perguntas serem casadas).
+export function perguntaAberta(q, perguntas, respostas) {
+  const pai = q.dependeDe && perguntas.find((x) => x.id === q.dependeDe);
+  if (!pai) return true;
+  const v = (respostas || {})[pai.id];
+  if (!temResposta(pai, v)) return temResposta(q, (respostas || {})[q.id]);
+  return (pai.tipo === 'multipla' ? lista(v) : [v]).some((x) => (q.quando || []).includes(x));
+}
+
+// [{ q, casadas }] na ordem do cadastro, com cada casada junto da sua pergunta.
+export function gruposAnamnese(perguntas) {
+  const ids = new Set(perguntas.map((q) => q.id));
+  return perguntas.filter((q) => !ids.has(q.dependeDe))
+    .map((q) => ({ q, casadas: perguntas.filter((x) => x.dependeDe === q.id) }));
+}
+
+// Preenchida: há perguntas obrigatórias e todas têm resposta (a casada fechada não conta).
+export const obrigatoriasAnamnese = (perguntas, respostas) =>
+  perguntas.filter((q) => q.obrigatoria !== false && perguntaAberta(q, perguntas, respostas));
+export const anamnesePreenchida = (perguntas, respostas) => {
+  const xs = obrigatoriasAnamnese(perguntas, respostas);
+  return xs.length > 0 && xs.every((q) => temResposta(q, (respostas || {})[q.id]));
+};
 
 // Respostas de cada pessoa: { pessoaId: { perguntaId: resposta } }.
 export function respostasPorPessoa(lista) {
@@ -215,7 +244,12 @@ export function textoAnamnese(perguntas, pessoas, respostas, hoje) {
   const L = [`ANAMNESE · ${config().casa.nome}`, `Gerado em ${d}/${m}/${y}`, `Preenchidas: ${ok} de ${pessoas.length}`, ''];
   com.forEach((p) => {
     L.push(`== ${p.nome} ==`);
-    perguntas.forEach((q, i) => L.push(`${i + 1}. ${q.texto}`, `   ${valorAnamnese(q, (respostas[p.id] || {})[q.id]) || '—'}`));
+    const R = respostas[p.id] || {};
+    gruposAnamnese(perguntas).forEach(({ q, casadas }, i) => {
+      L.push(`${i + 1}. ${q.texto}`, `   ${valorAnamnese(q, R[q.id]) || '—'}`);
+      casadas.filter((c) => temResposta(c, R[c.id]) || perguntaAberta(c, perguntas, R))
+        .forEach((c) => L.push(`   ${c.texto}`, `   ${valorAnamnese(c, R[c.id]) || '—'}`));
+    });
     L.push('');
   });
   if (!com.length) L.push('Ninguém respondeu ainda.');

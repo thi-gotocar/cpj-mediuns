@@ -268,6 +268,7 @@ export const cliques = {
       U().abertos[k] = el.getAttribute('aria-expanded') !== 'true';
       U().anamneseGrupo = null;
       U().anamneseAdminAberta = false;
+      U().anaForm = null;
       avisar();
       return;
     }
@@ -293,6 +294,7 @@ export const cliques = {
 // Enquanto digita: guarda e salva sozinho (sem esperar sair do campo), se o valor já estiver completo.
 export function digitando(el) {
   if (el.dataset.act === 'anaresp') { mudancas.anaresp(el); return; }
+  if (el.dataset.act === 'anaform') { if (el.matches('textarea, input[type=text]')) mudancas.anaform(el); return; }
   const k = el.dataset.k;
   // Bloco Informações: só guarda o rascunho, para um redesenho não apagar; grava em Salvar.
   if (el.dataset.act === 'pfinfo') { if (U().infoRasc) U().infoRasc[k] = el.value; return; }

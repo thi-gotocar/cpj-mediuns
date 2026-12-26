@@ -103,6 +103,9 @@ caso(64, 'anamnese: o admin do perfil cadastra perguntas; cada pessoa responde a
   const escolha = inicial.perguntas.find((q) => q.tipo === 'opcao');
   const mental = inicial.perguntas.find((q) => q.tipo === 'multipla');
   assert.ok(dataNasc && escolha?.opcoes?.length && mental?.opcoes?.length > 10, 'migra o formulário, incluindo data e escolhas');
+  const textos = inicial.perguntas.map((q) => q.texto);
+  assert.equal(textos[0], 'Nome Completo', 'casa nova: as perguntas nascem na ordem do formulário');
+  assert.equal(textos.indexOf('Se sim, qual seu convênio?'), textos.indexOf('Possui convênio?') + 1);
   let r = (await pq(ADMIN, { acao: 'pergunta', texto: '  Tem   alergia? ', tipo: 'simnao' })).json;
   r = (await pq(ADMIN, { acao: 'pergunta', texto: 'Toma algum remédio?', tipo: 'texto' })).json;
   const [q1, q2] = r.perguntas.slice(-2);
@@ -300,4 +303,41 @@ caso(85, 'CPF do Perfil: cifrado, só a própria pessoa e o root', async () => {
   } finally {
     if (chaveAntes === undefined) delete process.env.CPF_CHAVE; else process.env.CPF_CHAVE = chaveAntes;
   }
+});
+
+caso(140, 'anamnese: pergunta casada abre com a resposta, limpa ao fechar e sai junto', async () => {
+  const pq = (t, b) => api('POST', '/api/auth/anamnese', t, b);
+  const P0 = (await api('GET', '/api/auth/anamnese', ADMIN)).json.perguntas;
+  const de = (P, texto) => P.find((q) => q.texto === texto);
+  // A migração casou o formulário da casa.
+  const convenio = de(P0, 'Se sim, qual seu convênio?');
+  assert.deepEqual([convenio.dependeDe, convenio.quando], [de(P0, 'Possui convênio?').id, ['sim']]);
+  assert.deepEqual(de(P0, 'Se sim, com sequelas, quais?').quando, ['Sim, com sequelas.']);
+  assert.equal(de(P0, 'Cirurgias já realizadas (de qualquer porte):').dependeDe, de(P0, 'Já realizou alguma cirurgia (de qualquer porte)?').id);
+  // Cadastro das duas juntas.
+  const nova = { acao: 'pergunta', texto: 'Alergia a ervas?', tipo: 'simnao', obrigatoria: false };
+  assert.equal((await pq(ADMIN, { ...nova, casada: { texto: 'Qual erva?', quando: [] } })).status, 400);
+  assert.equal((await pq(ADMIN, { ...nova, casada: { texto: 'Qual erva?', quando: ['talvez'] } })).status, 400);
+  assert.equal((await pq(ADMIN, { ...nova, tipo: 'texto', casada: { texto: 'Qual erva?', quando: ['sim'] } })).status, 400, 'descrição não abre outro campo');
+  let r = (await pq(ADMIN, { ...nova, casada: { texto: ' Qual   erva? ', quando: ['sim'] } })).json;
+  const [pai, filha] = r.perguntas.slice(-2);
+  assert.deepEqual([pai.texto, pai.obrigatoria, filha.texto, filha.tipo, filha.dependeDe, filha.quando], ['Alergia a ervas?', false, 'Qual erva?', 'texto', pai.id, ['sim']]);
+  // Respostas: fechou, limpou.
+  const C = await entrarComSenha('Ana');
+  let m = (await pq(C, { acao: 'responder', respostas: { [pai.id]: 'sim', [filha.id]: 'arruda' } })).json;
+  assert.equal(m.minhas[filha.id], 'arruda');
+  m = (await pq(C, { acao: 'responder', respostas: { [pai.id]: 'nao', [filha.id]: 'arruda' } })).json;
+  assert.deepEqual([m.minhas[pai.id], m.minhas[filha.id]], ['nao', undefined]);
+  // Edição: troca a casada sem criar outra; separar e casar de novo.
+  r = (await pq(ADMIN, { acao: 'editarPergunta', id: pai.id, texto: pai.texto, obrigatoria: true, casada: { texto: 'Conte mais', quando: ['nao'] } })).json;
+  assert.deepEqual(r.perguntas.filter((q) => q.dependeDe === pai.id).map((q) => [q.id, q.texto, q.quando]), [[filha.id, 'Conte mais', ['nao']]]);
+  assert.equal(r.perguntas.find((q) => q.id === pai.id).obrigatoria, true);
+  r = (await pq(ADMIN, { acao: 'editarPergunta', id: filha.id, texto: 'Solta', dependeDe: null })).json;
+  assert.deepEqual([r.perguntas.find((q) => q.id === filha.id).dependeDe, r.perguntas.find((q) => q.id === filha.id).quando], [null, []]);
+  assert.equal((await pq(ADMIN, { acao: 'editarPergunta', id: filha.id, texto: 'Solta', dependeDe: de(P0, 'Possui convênio?').id })).status, 400, 'uma casada por pergunta');
+  r = (await pq(ADMIN, { acao: 'editarPergunta', id: filha.id, texto: 'Qual erva?', dependeDe: pai.id })).json;
+  assert.deepEqual(r.perguntas.find((q) => q.id === filha.id).quando, ['sim']);
+  // Excluir a de cima leva a casada.
+  r = (await pq(ADMIN, { acao: 'excluirPergunta', id: pai.id })).json;
+  assert.ok(!r.perguntas.some((q) => q.id === pai.id || q.id === filha.id));
 });

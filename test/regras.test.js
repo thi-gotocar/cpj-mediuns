@@ -758,6 +758,28 @@ test('oferendas: estatísticas das oferendas por pessoa (admin)', async () => {
   assert.deepEqual([r[1].pessoas.length, r[1].naoPagos.map((x) => x.nome), r[1].naoEntregues.map((x) => x.nome)], [3, ['Bia'], ['Bia', 'Caio']]);
 });
 
+test('anamnese: a pergunta casada só vale quando a resposta de cima abre', async () => {
+  const { anamnesePreenchida, gruposAnamnese, perguntaAberta, quandoPadrao, textoAnamnese } = await import('../shared/perfil.js');
+  const P = [{ id: 'c', texto: 'Qual?', tipo: 'texto', dependeDe: 'a', quando: ['sim'] }, { id: 'a', texto: 'Tem alergia?', tipo: 'simnao' }];
+  assert.deepEqual(gruposAnamnese(P).map((g) => [g.q.id, g.casadas.map((x) => x.id)]), [['a', ['c']]], 'junto da de cima, em qualquer ordem');
+  assert.ok(perguntaAberta(P[0], P, { a: 'sim' }));
+  assert.ok(!perguntaAberta(P[0], P, { a: 'nao', c: 'dipirona' }));
+  assert.ok(!perguntaAberta(P[0], P, {}));
+  assert.ok(perguntaAberta(P[0], P, { c: 'dipirona' }), 'resposta de antes não some enquanto a de cima está vazia');
+  assert.ok(anamnesePreenchida(P, { a: 'nao' }), 'fechada não é cobrada');
+  assert.ok(!anamnesePreenchida(P, { a: 'sim' }), 'aberta e obrigatória é cobrada');
+  assert.ok(anamnesePreenchida(P, { a: 'sim', c: 'dipirona' }));
+  const M = [{ id: 'm', tipo: 'multipla', opcoes: ['Sim, x.', 'Não'] }, { id: 'n', tipo: 'texto', dependeDe: 'm', quando: ['Sim, x.'] }];
+  assert.ok(perguntaAberta(M[1], M, { m: '["Sim, x."]' }) && !perguntaAberta(M[1], M, { m: ['Não'] }));
+  assert.deepEqual(quandoPadrao({ tipo: 'simnao' }), ['sim']);
+  assert.deepEqual(quandoPadrao({ tipo: 'opcao', opcoes: ['Sim, muito.', 'Nunca'] }), ['Sim, muito.']);
+  assert.deepEqual(quandoPadrao({ tipo: 'opcao', opcoes: ['A', 'B'] }), ['A', 'B']);
+  const pessoas = [{ id: 'x', nome: 'Ana' }, { id: 'y', nome: 'Bia' }];
+  const txt = textoAnamnese(P, pessoas, { x: { a: 'sim', c: 'dipirona' }, y: { a: 'nao' } }, '2026-12-26');
+  assert.match(txt, /== Ana ==\n1\. Tem alergia\?\n {3}Sim\n {3}Qual\?\n {3}dipirona/);
+  assert.equal(txt.split('Qual?').length, 2, 'a casada fechada não sai no arquivo');
+});
+
 test('anamnese: respostas, preenchida e arquivo', async () => {
   const { limparRespostaTexto, limparRespostaData, anamnesePreenchida, respostasPorPessoa, textoAnamnese } = await import('../shared/perfil.js');
   assert.equal(limparRespostaTexto('  tomo   remédio \n\n para pressão '), 'tomo remédio\npara pressão');

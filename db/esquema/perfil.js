@@ -115,9 +115,9 @@ export default [
   [219, `do $$
    begin
      if not exists (select 1 from sistema where chave = 'v76_anamnese_forms_seed') then
-       insert into anamnese_perguntas (texto, tipo, opcoes, obrigatoria)
-       select v.texto, v.tipo, v.opcoes::jsonb, v.obrigatoria
-       from (values
+       insert into anamnese_perguntas (texto, tipo, opcoes, obrigatoria, criado_em)
+       select v.texto, v.tipo, v.opcoes::jsonb, v.obrigatoria, now() + v.n * interval '1 millisecond'
+       from (select row_number() over () as n, x.* from (values
          ('Nome Completo', 'texto', '[]', true),
          ('Data de Nascimento', 'data', '[]', true),
          ('RG', 'texto', '[]', false),
@@ -158,19 +158,10 @@ export default [
          ('Já teve entorse, fratura ou problema de coluna?', 'simnao', '[]', true),
          ('Possui histórico de pressão alta ou problemas cardíacos?', 'simnao', '[]', true),
          ('Caso haja alguma informação extra (surdez, hérnia, instabilidade nos joelhos, problemas motores, entre outros), informe abaixo:', 'texto', '[]', false)
-       ) as v(texto, tipo, opcoes, obrigatoria)
+       ) as x(texto, tipo, opcoes, obrigatoria)) v
        where not exists (select 1 from anamnese_perguntas q where lower(q.texto) = lower(v.texto));
        insert into sistema (chave, valor) values ('v76_anamnese_forms_seed', 'ok') on conflict (chave) do nothing;
      end if;
-   end;
-   $$`],
-  // ================================================== v77: editar pergunta sem alterar respostas nem formato
-  [220, `create or replace function anamnese_pergunta_editar(p jsonb)
-   returns jsonb language plpgsql as $$
-   begin
-     update anamnese_perguntas set texto = btrim(p ->> 'texto') where id = (p ->> 'id')::uuid;
-     if not found then raise exception 'Pergunta não encontrada.'; end if;
-     return anamnese_estado();
    end;
    $$`],
   [222, `create or replace function anamnese_visibilidade(p jsonb)
@@ -190,26 +181,6 @@ export default [
    update anamnese_perguntas q set ordem = o.n from ordenadas o where q.id = o.id and q.ordem is null`],
   [225, `alter table anamnese_perguntas alter column ordem set default 2147483647`],
   [226, `alter table anamnese_perguntas alter column ordem set not null`],
-  [227, `create or replace function anamnese_estado(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     select jsonb_build_object(
-       'perguntas', coalesce((select jsonb_agg(jsonb_build_object(
-         'id', id, 'texto', texto, 'tipo', tipo, 'opcoes', opcoes, 'obrigatoria', obrigatoria) order by ordem, criado_em, id)
-         from anamnese_perguntas), '[]'::jsonb),
-       'respostas', coalesce((select jsonb_agg(jsonb_build_object('pessoaId', pessoa_id, 'perguntaId', pergunta_id, 'resposta', resposta))
-         from anamnese_respostas), '[]'::jsonb),
-       'visivel', coalesce((select valor = 'true' from sistema where chave = 'anamnese_visivel'), true));
-   $$`],
-  [228, `create or replace function anamnese_pergunta_salvar(p jsonb)
-   returns jsonb language plpgsql as $$
-   begin
-     insert into anamnese_perguntas (texto, tipo, opcoes, obrigatoria, ordem)
-     values (btrim(p ->> 'texto'), p ->> 'tipo', coalesce(p -> 'opcoes', '[]'::jsonb),
-       coalesce((p ->> 'obrigatoria')::boolean, true),
-       coalesce((select max(ordem) from anamnese_perguntas), 0) + 1);
-     return anamnese_estado();
-   end;
-   $$`],
   [229, `create or replace function anamnese_perguntas_reordenar(p jsonb)
    returns jsonb language plpgsql as $$
    declare
@@ -356,6 +327,104 @@ export default [
          else valor::jsonb - pid end)::text
        where chave = 'conduta_comissao';
      return conduta_config();
+   end;
+   $$`],
+  // ================================================== v256: perguntas casadas da Anamnese
+  // depende_de: a pergunta (de escolha) que abre esta; quando: as respostas dela que abrem. Excluir a de cima leva a casada.
+  [1057, `alter table anamnese_perguntas add column if not exists depende_de uuid references anamnese_perguntas (id) on delete cascade`],
+  [1058, `alter table anamnese_perguntas add column if not exists quando jsonb not null default '[]'::jsonb`],
+  // Uma vez só: as "Se sim, …" que já vinham logo abaixo de uma pergunta de escolha passam a depender dela.
+  [1059, `do $$
+   begin
+     if not exists (select 1 from sistema where chave = 'v256_anamnese_casadas') then
+       with o as (
+         select id, texto, tipo,
+                lag(id) over w as pai, lag(tipo) over w as pai_tipo, lag(texto) over w as pai_texto, lag(opcoes) over w as pai_opcoes
+         from anamnese_perguntas window w as (order by ordem, criado_em, id)
+       )
+       update anamnese_perguntas q set depende_de = o.pai,
+         quando = case when o.pai_tipo = 'simnao' then '["sim"]'::jsonb
+           else coalesce((select jsonb_agg(e) from jsonb_array_elements_text(o.pai_opcoes) e
+                          where e ilike 'sim%' and (o.texto not ilike '%com sequelas%' or e ilike '%com sequelas%')), o.pai_opcoes) end
+       from o
+       where q.id = o.id and q.depende_de is null and o.tipo = 'texto' and o.pai_tipo in ('simnao', 'opcao')
+         and (o.texto ilike 'se sim%' or (o.texto ilike 'cirurgias já realizadas%' and o.pai_texto ilike '%cirurgia%'))
+         and (o.texto not ilike '%convênio%' or o.pai_texto ilike '%convênio%')
+         and (o.texto not ilike '%com sequelas%' or o.pai_texto ilike '%covid%')
+         and (o.texto not ilike '%região%' or o.pai_texto ilike '%região%')
+         and (o.texto not ilike '%motivo%' or o.pai_texto ilike '%internado%');
+       insert into sistema (chave, valor) values ('v256_anamnese_casadas', 'ok') on conflict (chave) do nothing;
+     end if;
+   end;
+   $$`],
+  [1060, `create or replace function anamnese_estado(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'perguntas', coalesce((select jsonb_agg(jsonb_build_object(
+         'id', id, 'texto', texto, 'tipo', tipo, 'opcoes', opcoes, 'obrigatoria', obrigatoria,
+         'dependeDe', depende_de, 'quando', quando) order by ordem, criado_em, id)
+         from anamnese_perguntas), '[]'::jsonb),
+       'respostas', coalesce((select jsonb_agg(jsonb_build_object('pessoaId', pessoa_id, 'perguntaId', pergunta_id, 'resposta', resposta))
+         from anamnese_respostas), '[]'::jsonb),
+       'visivel', coalesce((select valor = 'true' from sistema where chave = 'anamnese_visivel'), true));
+   $$`],
+  // p = { texto, tipo, obrigatoria?, casada?: { texto, quando } } — a casada é criada junto, como descrição.
+  [1061, `create or replace function anamnese_pergunta_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v_id uuid;
+     v_ordem integer := coalesce((select max(ordem) from anamnese_perguntas), 0) + 1;
+     v_obr boolean := coalesce((p ->> 'obrigatoria')::boolean, true);
+   begin
+     insert into anamnese_perguntas (texto, tipo, opcoes, obrigatoria, ordem)
+     values (btrim(p ->> 'texto'), p ->> 'tipo', coalesce(p -> 'opcoes', '[]'::jsonb), v_obr, v_ordem)
+     returning id into v_id;
+     if jsonb_typeof(p -> 'casada') = 'object' then
+       insert into anamnese_perguntas (texto, tipo, obrigatoria, ordem, depende_de, quando)
+       values (btrim(p #>> '{casada,texto}'), 'texto', v_obr, v_ordem + 1, v_id, p #> '{casada,quando}');
+     end if;
+     return anamnese_estado();
+   end;
+   $$`],
+  // p = { id, texto, obrigatoria?, casada?: { texto, quando }, dependeDe?: id ou null, quando? } — o que não vem fica como está.
+  // O tipo não muda (as respostas guardadas são dele). Uma casada por pergunta, e casada não abre outra.
+  [1062, `create or replace function anamnese_pergunta_editar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v_q anamnese_perguntas%rowtype;
+     v_pai anamnese_perguntas%rowtype;
+   begin
+     perform pg_advisory_xact_lock(hashtext('anamnese_perguntas'));
+     select * into v_q from anamnese_perguntas where id = (p ->> 'id')::uuid;
+     if not found then raise exception 'Pergunta não encontrada.'; end if;
+     update anamnese_perguntas set texto = btrim(p ->> 'texto'), obrigatoria = coalesce((p ->> 'obrigatoria')::boolean, obrigatoria)
+      where id = v_q.id;
+     if p ? 'dependeDe' then
+       if p ->> 'dependeDe' is null then
+         update anamnese_perguntas set depende_de = null, quando = '[]'::jsonb where id = v_q.id;
+       else
+         select * into v_pai from anamnese_perguntas where id = (p ->> 'dependeDe')::uuid;
+         if not found then raise exception 'Pergunta não encontrada.'; end if;
+         if v_q.tipo <> 'texto' or v_pai.id = v_q.id or v_pai.depende_de is not null or v_pai.tipo not in ('simnao', 'opcao', 'multipla') then
+           raise exception 'Estas duas perguntas não podem ser casadas.';
+         end if;
+         if exists (select 1 from anamnese_perguntas where depende_de = v_pai.id and id <> v_q.id) then
+           raise exception 'Esta pergunta já abre outro campo.';
+         end if;
+         update anamnese_perguntas set depende_de = v_pai.id, quando = p -> 'quando' where id = v_q.id;
+       end if;
+     end if;
+     if jsonb_typeof(p -> 'casada') = 'object' then
+       if v_q.tipo not in ('simnao', 'opcao', 'multipla') or v_q.depende_de is not null then
+         raise exception 'Esta pergunta não pode abrir outro campo.';
+       end if;
+       update anamnese_perguntas set texto = btrim(p #>> '{casada,texto}'), quando = p #> '{casada,quando}' where depende_de = v_q.id;
+       if not found then
+         insert into anamnese_perguntas (texto, tipo, obrigatoria, ordem, depende_de, quando)
+         values (btrim(p #>> '{casada,texto}'), 'texto', coalesce((p ->> 'obrigatoria')::boolean, v_q.obrigatoria), v_q.ordem, v_q.id, p #> '{casada,quando}');
+       end if;
+     end if;
+     return anamnese_estado();
    end;
    $$`],
 ];
