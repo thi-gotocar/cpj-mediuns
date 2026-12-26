@@ -65,10 +65,12 @@ export function cardInfo(eu) {
   const editando = !!x && u.infoEdit === x.pessoaId;
   const I = x?.info || {};
   const atual = { nome: x?.parcial ? x.nome : I.nome, nascimento: nascimentoBR(I.nascimento), celular: telefoneBR(I.celular), email: I.email, contatoNome: I.contatoNome, contatoTelefone: telefoneBR(I.contatoTelefone) };
+  // Sem a data, a pessoa da corrente não entra nos avisos de aniversário (aluno não tem esses avisos).
+  const vazio = (k) => (k === 'nascimento' && !soAluno() ? '<span class="pf-falta">Falta preencher</span>' : '<span class="muted">—</span>');
   // Fora da edição: rótulo e valor (vazio, "—"); em Editar, os campos.
   const campo = (k, rotulo, attrs, dica, cls = '') => (editando
     ? `<label class="field pf-info-c${cls}">${rotulo}<input id="pf-i-${k}" data-act="pfinfo" data-k="${k}" ${attrs} placeholder="${esc(dica)}" value="${esc(u.infoRasc[k] || '')}"></label>`
-    : `<div class="pf-lin"><span>${rotulo}</span><span${atual[k] ? '' : ' class="muted"'}>${esc(atual[k] || '—')}</span></div>`);
+    : `<div class="pf-lin"><span>${rotulo}</span>${atual[k] ? `<span>${esc(atual[k])}</span>` : vazio(k)}</div>`);
   const sv = estado.perfilSalvo;
   const sel = x?.pessoaId || '';
   const busca = normalizarBusca(u.infoBusca || '');

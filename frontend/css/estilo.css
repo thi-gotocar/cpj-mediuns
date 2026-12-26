@@ -2183,6 +2183,7 @@ div.pf-of-total{cursor:default}
 .pf-info-h{display:flex;align-items:center;gap:8px}
 .pf-lin{display:grid;grid-template-columns:118px minmax(0,1fr);gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:.95rem;overflow-wrap:anywhere}
 .pf-lin>span:first-child{font-size:.78rem;font-weight:700;color:var(--muted);padding-top:2px}
+.pf-falta{color:var(--warn);font-weight:700}
 .pf-info-1 .pf-lin:first-child{border-top:0}
 .pf-info-contato .pf-lin:first-child{border-top:0}
 .pf-blocos{gap:0;padding:0;overflow:hidden}
