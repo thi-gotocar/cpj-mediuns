@@ -1,15 +1,21 @@
 // Perfil: Anamnese (perguntas do admin, respostas de cada pessoa e a visão de todos).
 
-import { ANAMNESE_TIPOS, ANAMNESE_PERGUNTA_MAX, ANAMNESE_TEXTO_MAX, ANAMNESE_SIMNAO, ANAMNESE_TIPO_LABEL, anamnesePreenchida, gruposAnamnese, obrigatoriasAnamnese, perguntaAberta, quandoPadrao, respostasPorPessoa, respostasQueAbrem, temResposta, textoAnamnese, valorAnamnese } from '/shared/perfil.js';
+import { ANAMNESE_TIPOS, ANAMNESE_PERGUNTA_MAX, ANAMNESE_TEXTO_MAX, ANAMNESE_SIMNAO, ANAMNESE_TIPO_LABEL, anamnesePreenchida, camposDoPerfil, gruposAnamnese, obrigatoriasAnamnese, perguntaAberta, quandoPadrao, respostasComPerfil, respostasPorPessoa, respostasQueAbrem, temResposta, textoAnamnese, travadaPeloPerfil, valorAnamnese, valorDoPerfil } from '/shared/perfil.js';
 import { estado, avisar, acaoAnamnese } from '../estado.js';
 import { esc, toast, baixar, hoje } from '../util.js';
 import { U, admin, selo } from './perfilComum.js';
 
 // ---------- Anamnese ----------
+// As Informações do Perfil respondem as perguntas ligadas a elas (q.doPerfil), sempre com o valor de agora.
+const minhaInfo = () => estado.perfil?.eu?.perfil?.info || {};
+const infoDe = (x) => (x.pessoaId === estado.perfil?.eu?.pessoaId ? minhaInfo() : x.perfil?.info || {});
+const minhasRespostas = () => respostasComPerfil(estado.anamnese.perguntas, estado.anamnese.minhas, minhaInfo());
+
 // Pessoa: lê a ficha como lista de pergunta e resposta; "Editar" troca pelos campos e "Salvar" grava
 // (os dois pedem confirmação numa janela). O selo considera apenas perguntas obrigatórias.
 function campoAnamnese(q, num, v) {
   const rot = `<span class="ana-q">${num}${esc(q.texto)}${q.obrigatoria === false ? ' <span class="muted">(opcional)</span>' : ' <span class="ana-obrig">*</span>'}</span>`;
+  if (travadaPeloPerfil(q, minhaInfo())) return `<div class="ana-item">${rot}<span class="ana-doperfil">${esc(valorAnamnese(q, v))}</span><small class="muted">Vem do seu Perfil. Para mudar, edite em Informações.</small></div>`;
   if (q.tipo === 'simnao' || q.tipo === 'opcao' || q.tipo === 'multipla') {
     const opcoes = q.tipo === 'simnao' ? ANAMNESE_SIMNAO : (q.opcoes || []).map((x) => [x, x]);
     const multi = q.tipo === 'multipla';
@@ -48,9 +54,10 @@ export function cardAnamnese() {
   const A = estado.anamnese;
   if (A?.visivel === false && !admin()) return null;
   if (!A || A.erro) return { k: 'anamnese', titulo: 'Anamnese', resumo: A?.erro ? 'Não carregou' : 'Carregando…', selo: '', corpo: () => `<p class="muted" style="margin:0">${A?.erro ? esc(A.erro) : 'Carregando…'}</p>` };
-  const ok = anamnesePreenchida(A.perguntas, A.minhas);
+  const minhas = minhasRespostas();
+  const ok = anamnesePreenchida(A.perguntas, minhas);
   const ed = !!U().anaEdit;
-  const vals = ed ? U().anaRasc || {} : A.minhas || {};
+  const vals = ed ? U().anaRasc || {} : minhas;
   return { k: 'anamnese', titulo: 'Anamnese', resumo: 'Ficha para apoio em emergências', selo: A.perguntas.length ? selo(ok ? true : 'apreencher') : '', corpo: () => (!A.perguntas.length
     ? '<p class="muted" style="margin:0">Nenhuma pergunta cadastrada ainda.</p>'
     : `<p class="ana-instr">Contém dados pessoais e de saúde: só você e os administradores do Perfil veem as respostas.${ed ? ' As perguntas com <b class="ana-obrig">*</b> são obrigatórias.' : ''}</p>
@@ -63,7 +70,7 @@ export function cardAnamnese() {
 export function cardAnamneseDe(x) {
   const A = estado.anamnese;
   if (!A || A.erro) return { k: 'anamnese', titulo: 'Anamnese', resumo: A?.erro ? 'Não carregou' : 'Carregando…', selo: '', corpo: () => `<p class="muted" style="margin:0">${A?.erro ? esc(A.erro) : 'Carregando…'}</p>` };
-  const R = respostasPorPessoa(A.todas)[x.pessoaId] || {};
+  const R = respostasComPerfil(A.perguntas, respostasPorPessoa(A.todas)[x.pessoaId], infoDe(x));
   return { k: 'anamnese', titulo: 'Anamnese', resumo: 'Só visualização', selo: A.perguntas.length ? selo(anamnesePreenchida(A.perguntas, R) ? true : 'apreencher') : '', corpo: () => (!A.perguntas.length
     ? '<p class="muted" style="margin:0">Nenhuma pergunta cadastrada ainda.</p>'
     : fichaLeitura(A.perguntas, R)) };
@@ -81,6 +88,13 @@ function lerAnamneseTela() {
   });
   multiplas.forEach((xs, id) => { r[id] = xs; });
   return r;
+}
+
+// O que vem do Perfil não é gravado de novo aqui (a sugestão do contato só grava se a pessoa mudou o texto).
+function respostasParaGravar(perguntas, r) {
+  const info = minhaInfo();
+  return Object.fromEntries(perguntas.filter((q) => !travadaPeloPerfil(q, info))
+    .map((q) => [q.id, q.doPerfil && r[q.id] === valorDoPerfil(q, info) ? '' : r[q.id] || '']));
 }
 
 export function janelaAnamnese() {
@@ -103,8 +117,8 @@ const abreCom = (pai, q) => (q.quando || []).map((k) => rotuloResposta(pai, k)).
 function abrirForm(q) {
   const casada = q && estado.anamnese.perguntas.find((x) => x.dependeDe === q.id);
   U().anaForm = q
-    ? { id: q.id, texto: q.texto, tipo: q.tipo, obrigatoria: q.obrigatoria !== false, dependeDe: q.dependeDe || '', temCasada: !!casada, casa: !!casada, casadaTexto: casada?.texto || '', quando: casada?.quando || quandoPadrao(q) }
-    : { id: '', texto: '', tipo: 'texto', obrigatoria: true, casa: false, casadaTexto: '', quando: ['sim'] };
+    ? { id: q.id, texto: q.texto, tipo: q.tipo, obrigatoria: q.obrigatoria !== false, dependeDe: q.dependeDe || '', doPerfil: q.doPerfil || '', temCasada: !!casada, casa: !!casada, casadaTexto: casada?.texto || '', quando: casada?.quando || quandoPadrao(q) }
+    : { id: '', texto: '', tipo: 'texto', obrigatoria: true, doPerfil: '', casa: false, casadaTexto: '', quando: ['sim'] };
   estado.confirm = null;
   avisar();
   document.getElementById('ana-texto')?.focus();
@@ -125,6 +139,7 @@ function formPergunta() {
     ${F.id ? `<p class="ana-instr">Resposta: <b>${ANAMNESE_TIPO_LABEL[F.tipo]}</b>. Para mudar o tipo, exclua e cadastre de novo.</p>`
     : `<fieldset class="ana-item"><legend class="ana-rot">Tipo da resposta</legend><div class="ana-ops sn">${ANAMNESE_TIPOS.map(([k, l]) => `<label class="ana-op"><input type="radio" name="ana-tipo" value="${k}" data-act="anaform" data-k="tipo" ${F.tipo === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></fieldset>`}
     ${pais.length ? `<label class="field">Aparece<select data-act="anaform" data-k="dependeDe"><option value="">Sempre</option>${pais.map((p) => `<option value="${p.id}" ${F.dependeDe === p.id ? 'selected' : ''}>Conforme a resposta de: ${esc(curto(p.texto))}</option>`).join('')}</select></label>` : ''}
+    ${!F.dependeDe && camposDoPerfil(F.tipo).length ? `<label class="field">Usar a resposta do Perfil<select data-act="anaform" data-k="doPerfil"><option value="">Não, a pessoa responde aqui</option>${camposDoPerfil(F.tipo).map(([k, l]) => `<option value="${k}" ${F.doPerfil === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
     <label class="of-sw"><input type="checkbox" role="switch" data-act="anaform" data-k="obrigatoria" ${F.obrigatoria ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span>Resposta obrigatória</label>
     ${respostas.length ? `${F.temCasada ? '' : `<label class="of-sw"><input type="checkbox" role="switch" data-act="anaform" data-k="casa" ${F.casa ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span>Abrir um campo de descrição conforme a resposta</label>`}
     ${F.casa ? `<div class="ana-casada">
@@ -148,7 +163,7 @@ function listaPerguntas(A) {
   const u = U();
   const grupos = gruposAnamnese(A.perguntas);
   if (!grupos.length) return '<p class="muted" style="margin:0;font-size:.88rem">Nenhuma pergunta ainda.</p>';
-  const etiqueta = (q) => `<span class="tag">${ANAMNESE_TIPO_LABEL[q.tipo] || 'Descrição'}${q.obrigatoria === false ? ' · opcional' : ''}</span>`;
+  const etiqueta = (q) => `<span class="tag">${ANAMNESE_TIPO_LABEL[q.tipo] || 'Descrição'}${q.obrigatoria === false ? ' · opcional' : ''}${q.doPerfil ? ' · do Perfil' : ''}</span>`;
   const filha = (pai, c) => (u.anaForm?.id === c.id ? `<div class="ana-casada ana-editando">${formPergunta()}</div>`
     : `<div class="ana-casada"><span class="ana-se">Se responder ${esc(abreCom(pai, c))}</span><span class="ana-perg-t">${esc(c.texto)}</span>${etiqueta(c)}<div class="ana-perg-b">${acoesPergunta(c, [], A)}</div></div>`);
   return `<ol class="ana-perg">${grupos.map(({ q, casadas }, i) => `<li data-pergunta-id="${q.id}">${u.anaForm?.id === q.id ? `<div class="ana-editando">${formPergunta()}</div>`
@@ -164,7 +179,8 @@ function listaPerguntas(A) {
 export function anamneseAdmin(todos) {
   const A = estado.anamnese;
   if (!A || A.erro) return null;
-  const R = respostasPorPessoa(A.todas);
+  const gravadas = respostasPorPessoa(A.todas);
+  const R = Object.fromEntries(todos.map((x) => [x.pessoaId, respostasComPerfil(A.perguntas, gravadas[x.pessoaId], infoDe(x))]));
   const responderam = todos.filter((x) => anamnesePreenchida(A.perguntas, R[x.pessoaId]));
   const faltam = todos.filter((x) => !anamnesePreenchida(A.perguntas, R[x.pessoaId]));
   const pct = todos.length && A.perguntas.length ? Math.round((responderam.length / todos.length) * 100) : 0;
@@ -220,13 +236,13 @@ export const cliquesAnamnese = {
     const u = U();
     const A = estado.anamnese;
     if (u.anaConf === 'editar') {
-      u.anaConf = null; u.anaEdit = true; u.anaRasc = { ...(A.minhas || {}) }; u.abertos.anamnese = true;
+      u.anaConf = null; u.anaEdit = true; u.anaRasc = minhasRespostas(); u.abertos.anamnese = true;
       avisar();
       return;
     }
     u.anaConf = null;
     const r = u.anaRasc || {};
-    if (await acaoAnamnese('responder', { respostas: Object.fromEntries(A.perguntas.map((q) => [q.id, r[q.id] || ''])) })) {
+    if (await acaoAnamnese('responder', { respostas: respostasParaGravar(A.perguntas, r) })) {
       u.anaEdit = false; u.anaRasc = null;
       toast('Anamnese salva.');
       avisar();
@@ -242,6 +258,7 @@ export const cliquesAnamnese = {
     const texto = limpo(document.getElementById('ana-texto')?.value ?? F.texto);
     if (!texto) { toast('Escreva a pergunta.'); return; }
     const dados = { texto, obrigatoria: F.obrigatoria };
+    if (camposDoPerfil(F.tipo).length) dados.doPerfil = F.dependeDe ? null : F.doPerfil || null;
     if (F.casa && F.tipo !== 'texto') {
       dados.casada = { texto: limpo(document.getElementById('ana-casada-texto')?.value ?? F.casadaTexto), quando: F.quando };
       if (!F.quando.length) { toast('Escolha com qual resposta o campo de descrição abre.'); return; }
@@ -277,7 +294,11 @@ export const cliquesAnamnese = {
   async anacompartilhar() {
     const A = estado.anamnese;
     const pessoas = (estado.perfil.todos || []).map((t) => ({ id: t.pessoaId, nome: t.nome }));
-    const txt = textoAnamnese(A.perguntas, pessoas, respostasPorPessoa(A.todas), hoje());
+    // Quem só tem o Perfil preenchido fica de fora: não respondeu a Anamnese.
+    const gravadas = respostasPorPessoa(A.todas);
+    const R = Object.fromEntries((estado.perfil.todos || []).filter((t) => gravadas[t.pessoaId])
+      .map((t) => [t.pessoaId, respostasComPerfil(A.perguntas, gravadas[t.pessoaId], infoDe(t))]));
+    const txt = textoAnamnese(A.perguntas, pessoas, R, hoje());
     const nome = `anamnese-${hoje()}.txt`;
     try {
       const f = new File([txt], nome, { type: 'text/plain' });
@@ -318,7 +339,7 @@ export const mudancasAnamnese = {
     const { k } = t.dataset;
     if (k === 'quando') F.quando = t.checked ? [...F.quando, t.value] : F.quando.filter((x) => x !== t.value);
     else F[k] = t.type === 'checkbox' ? t.checked : t.value;
-    if (k === 'tipo' || k === 'casa') avisar();
+    if (k === 'tipo' || k === 'casa' || k === 'dependeDe') avisar();
   },
   anapessoa(t) { U().anaPessoa = t.value; avisar(); },
 };

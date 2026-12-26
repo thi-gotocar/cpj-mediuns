@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 256;  // v256: perguntas casadas da Anamnese
+export const VERSAO = 257;  // v257: Anamnese usa as respostas do Perfil

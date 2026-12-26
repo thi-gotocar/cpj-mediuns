@@ -1563,6 +1563,8 @@ button.eu-av{cursor:zoom-in}
 @supports not (field-sizing:content){.ana-item textarea,.ana-nova textarea{resize:vertical;min-height:calc(2lh + 18px)}}
 .ana-item input[type=date]{width:100%;box-sizing:border-box}
 .pf-blocos:has(.ana-bts){overflow:clip}
+.ana-doperfil{font-size:1rem;overflow-wrap:anywhere;white-space:pre-line}
+.ana-item small{font-size:.82rem}
 .ana-bts{position:sticky;bottom:0;z-index:2;padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--line)}
 .ana-adm-h{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .ana-vis-toggle{align-self:flex-start;margin-bottom:4px}

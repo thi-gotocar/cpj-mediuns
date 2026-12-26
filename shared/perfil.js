@@ -214,6 +214,34 @@ export function perguntaAberta(q, perguntas, respostas) {
   return (pai.tipo === 'multipla' ? lista(v) : [v]).some((x) => (q.quando || []).includes(x));
 }
 
+// ---------- respostas que já estão no Perfil (bloco Informações) ----------
+export const ANAMNESE_PERFIL = [['nome', 'Nome completo'], ['nascimento', 'Data de nascimento'], ['celular', 'Celular'], ['email', 'E-mail'], ['contato', 'Pessoa para contato']];
+
+// O que o tipo da pergunta aceita: descrição, qualquer um; data, só o nascimento.
+export const camposDoPerfil = (tipo) => ANAMNESE_PERFIL.filter(([k]) => tipo === 'texto' || (tipo === 'data' && k === 'nascimento'));
+
+export function valorDoPerfil(q, info) {
+  const I = info || {};
+  if (q.doPerfil === 'nascimento') return (q.tipo === 'data' ? I.nascimento : nascimentoBR(I.nascimento)) || '';
+  if (q.doPerfil === 'celular') return telefoneBR(I.celular) || '';
+  if (q.doPerfil === 'contato') return I.contatoTelefone ? [I.contatoNome, telefoneBR(I.contatoTelefone)].filter(Boolean).join(' · ') : '';
+  return (q.doPerfil && I[q.doPerfil]) || '';
+}
+
+// Com o dado no Perfil, a pergunta não se responde aqui. O contato é a exceção: o Perfil só sugere, porque a pergunta
+// também pede o parentesco.
+export const travadaPeloPerfil = (q, info) => q.doPerfil !== 'contato' && !!valorDoPerfil(q, info);
+
+// As respostas que valem: as gravadas, mais as do Perfil.
+export function respostasComPerfil(perguntas, respostas, info) {
+  const R = { ...(respostas || {}) };
+  perguntas.forEach((q) => {
+    const v = valorDoPerfil(q, info);
+    if (v && (travadaPeloPerfil(q, info) || !temResposta(q, R[q.id]))) R[q.id] = v;
+  });
+  return R;
+}
+
 // [{ q, casadas }] na ordem do cadastro, com cada casada junto da sua pergunta.
 export function gruposAnamnese(perguntas) {
   const ids = new Set(perguntas.map((q) => q.id));

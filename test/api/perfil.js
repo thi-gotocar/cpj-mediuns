@@ -341,3 +341,20 @@ caso(140, 'anamnese: pergunta casada abre com a resposta, limpa ao fechar e sai 
   r = (await pq(ADMIN, { acao: 'excluirPergunta', id: pai.id })).json;
   assert.ok(!r.perguntas.some((q) => q.id === pai.id || q.id === filha.id));
 });
+
+caso(141, 'anamnese: pergunta ligada ao Perfil', async () => {
+  const pq = (b) => api('POST', '/api/auth/anamnese', ADMIN, b);
+  const P0 = (await api('GET', '/api/auth/anamnese', ADMIN)).json.perguntas;
+  const campo = (texto) => P0.find((q) => q.texto === texto).doPerfil;
+  assert.deepEqual(['Nome Completo', 'Data de Nascimento', 'Telefone', 'E-mail', 'CPF', 'Profissão'].map(campo), ['nome', 'nascimento', 'celular', 'email', null, null]);
+  assert.equal(P0.find((q) => q.texto.includes('contato de emergência')).doPerfil, 'contato');
+  assert.equal((await pq({ acao: 'pergunta', texto: 'Nome?', tipo: 'texto', doPerfil: 'cpf' })).status, 400, 'o CPF não sai do Perfil');
+  assert.equal((await pq({ acao: 'pergunta', texto: 'Nome?', tipo: 'simnao', doPerfil: 'nome' })).status, 400);
+  const q = (await pq({ acao: 'pergunta', texto: 'Seu nome?', tipo: 'texto', doPerfil: 'nome' })).json.perguntas.at(-1);
+  assert.equal(q.doPerfil, 'nome');
+  const editar = async (b) => (await pq({ acao: 'editarPergunta', id: q.id, texto: 'Seu nome?', ...b })).json.perguntas.find((x) => x.id === q.id).doPerfil;
+  assert.equal(await editar({}), 'nome', 'sem o campo, fica como está');
+  assert.equal(await editar({ doPerfil: 'email' }), 'email');
+  assert.equal(await editar({ doPerfil: null }), null);
+  await pq({ acao: 'excluirPergunta', id: q.id });
+});
