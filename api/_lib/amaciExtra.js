@@ -3,11 +3,11 @@
 //   POST { acao: 'amaciExtra', op, ... }
 //     aluno: pagar { eventoId, cpf? } · plano { cpf? } · usarPlano { eventoId } · repor { eventoId } · desistir { id }
 //     admin da aba: presenca { id, presente } · recusar { id }
-//     root:  visivel { visivel } (a sub-aba para os ex-alunos) · config { valor, vagas, planoValor, planoVisivel, repor } · vagas { eventoId, vagas } · push { endpoint, remover? }
+//     root:  visivel { visivel } (a sub-aba para os ex-alunos) · aba { visivel } (a aba Amaci inteira: o Ver do perfil Ex-alunos) · config { valor, vagas, planoValor, planoVisivel, repor } · vagas { eventoId, vagas } · push { endpoint, remover? }
 // A vaga, o valor e a cobrança saem do banco; o pagamento é confirmado pelo webhook do ASAAS (ou pela conferência).
 import { HttpError, validarId, hojeBR } from './http.js';
 import { db } from './db.js';
-import { pode } from '../../shared/permissoes.js';
+import { pode, normalizarAbas } from '../../shared/permissoes.js';
 import { chavePessoa } from '../../shared/ervas.js';
 import { turmaDeExAlunos, turmaDasFaltas } from '../../shared/amaci.js';
 import { DESCRICAO_AVULSO, DESCRICAO_PLANO, VAGAS_MAX, amacisAbertos, faltasParaRepor, origemDaReposicao, lerValor } from '../../shared/amaciExtra.js';
@@ -55,6 +55,9 @@ function doAluno(eu, d) {
   };
 }
 
+// A aba Amaci para os ex-alunos é a do perfil Ex-alunos (Acessos e perfis): um lugar só, com dois jeitos de mudar.
+const abasExAluno = async () => normalizarAbas((await db.rpc('perfis_config')).find((f) => f.chave === 'ex_aluno')?.abas);
+
 async function tela(eu) {
   if (eu.grupo === 'alunos') {
     const d = await db.rpc('amaci_extra_tela', { alunoId: eu.alunoId });
@@ -62,7 +65,7 @@ async function tela(eu) {
     return doAluno(eu, d);
   }
   if (!ehAdmin(eu)) return { visivel: false };
-  const d = await db.rpc('amaci_extra_tela');
+  const [d, abasEx] = await Promise.all([db.rpc('amaci_extra_tela'), ehRoot(eu) ? abasExAluno() : null]);
   const abertos = new Set(amacisAbertos(d.eventos, d.turmas).map((e) => e.id));
   const comprados = new Set(d.compras.map((c) => c.eventoId));
   return {
@@ -70,7 +73,7 @@ async function tela(eu) {
     eventos: d.eventos.filter((e) => abertos.has(e.id) || comprados.has(e.id))
       .map((e) => ({ id: e.id, data: e.data, nome: e.nome, vagas: e.vagas, limite: e.vagas ?? d.config.vagas, ocupadas: e.ocupadas })),
     compras: d.compras.map((c) => ({ ...c, valor: Number(c.valor) })),
-    ...(ehRoot(eu) ? { root: true, config: d.config, push: chavePublicaPush() } : {}),
+    ...(ehRoot(eu) ? { root: true, abaExAlunos: abasEx.amaci.ver, config: d.config, push: chavePublicaPush() } : {}),
   };
 }
 
@@ -94,7 +97,7 @@ async function cobrar(eu, b, plano, origemId) {
   if (!r.existe) await cobrarAvulso(eu, chave, r, plano ? DESCRICAO_PLANO : DESCRICAO_AVULSO, b);
 }
 
-const OPS_ADMIN = ['presenca', 'recusar', 'config', 'visivel', 'vagas', 'push'];
+const OPS_ADMIN = ['presenca', 'recusar', 'config', 'visivel', 'aba', 'vagas', 'push'];
 
 async function acaoAluno(eu, b) {
   if (OPS_ADMIN.includes(b.op)) throw new HttpError(403, 'Só quem administra a aba Amaci pode mudar isso.');
@@ -150,6 +153,9 @@ export async function acaoAmaciExtra(eu, b) {
   } else if (b.op === 'visivel') {
     if (typeof b.visivel !== 'boolean') throw new HttpError(400, 'Informe se a aba fica visível.');
     await db.rpc('amaci_extra_config_salvar', { ...(await db.rpc('amaci_extra_config')), visivel: b.visivel });
+  } else if (b.op === 'aba') {
+    if (typeof b.visivel !== 'boolean') throw new HttpError(400, 'Informe se a aba fica visível.');
+    await db.rpc('perfil_config_salvar', { chave: 'ex_aluno', abas: { ...(await abasExAluno()), amaci: { ver: b.visivel, editar: false } } });
   } else if (b.op === 'vagas') {
     const padrao = b.vagas === '' || b.vagas === null;
     const vagas = padrao ? null : inteiro(Number(b.vagas));

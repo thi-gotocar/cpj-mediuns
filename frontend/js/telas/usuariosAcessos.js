@@ -39,6 +39,8 @@ function configPerfil(f) {
     const nota = sempre ? 'Sempre: cada um vê o próprio cadastro.' : travada ? 'Não funciona para quem não é da corrente.' : `Ver: ${x.ver}${fora ? '' : `<br>Editar: ${x.editar}`}`;
     return `<div class="pa-tr${travada ? ' travada' : ''}" role="row"><span class="pa-aba"><b>${x.nome}</b><small class="muted">${nota}</small></span>${ver}${editar}</div>`;
   };
+  // As que dá para marcar vêm primeiro.
+  const marcavel = (x) => livres.includes(x.k) || (deAluno(f.chave) && x.k === 'alunos');
   let h = `<div class="pf-config">
     <p class="muted" style="margin:0;font-size:.85rem">${texto}</p>
     ${SEM_EMAIL.includes(f.chave) ? '' : `<form id="f-perfilnome" class="row" data-chave="${esc(f.chave)}" autocomplete="off" style="gap:6px;align-items:flex-end">
@@ -46,7 +48,7 @@ function configPerfil(f) {
       <button class="btn small" type="submit">Renomear</button></form>`}
     <div class="pa-tab" role="table" aria-label="Acessos do perfil ${esc(f.nome)}">
       <div class="pa-th" role="row"><span>Aba</span><span>Ver</span><span>${fora ? '' : 'Editar'}</span></div>
-      ${ABAS.map(linha).join('')}
+      ${fora ? `${ABAS.filter(marcavel).map(linha).join('')}<div class="pa-sep">Só para quem é da corrente</div>${ABAS.filter((x) => !marcavel(x)).map(linha).join('')}` : ABAS.map(linha).join('')}
     </div>`;
   if (!PERFIS_SISTEMA.includes(f.chave)) {
     const conf = estado.confirm === 'pf:' + f.chave;
@@ -162,7 +164,7 @@ function grupoPerfil(f, usuarios, buscando) {
       : f.chave === 'aluno'
         ? `<p class="muted" style="margin:0;font-size:.85rem">Todos os alunos das turmas (Perfil → Pessoas → Alunos): entram com e-mail, celular ou CPF e a senha. Consulentes e o grupo Oferenda têm acesso próprio.</p>${nomesAlunos()}`
         : f.chave === 'ex_aluno'
-        ? `<p class="muted" style="margin:0;font-size:.85rem">Quem está no bloco Ex-alunos (Perfil → Corrente). Quem ainda está numa turma, mesmo chamada Ex-alunos, segue o perfil Alunos.</p>${nomesExAlunos()}`
+        ? `<p class="muted" style="margin:0;font-size:.85rem">Quem está no bloco Ex-alunos (Perfil → Corrente). Quem ainda está numa turma, mesmo chamada Ex-alunos, segue o perfil Alunos, menos na aba Amaci.</p>${nomesExAlunos()}`
         : '<p class="muted" style="margin:0;font-size:.85rem">Quem se cadastrou pelo login e foi posto em Consulentes (Perfil → Pessoas → Cadastros pelo login). Entra com e-mail, celular ou CPF e a senha.</p>';
   } else {
     h += usuarios.length ? `<div class="pf-pessoas">${usuarios.map(linhaUsuario).join('')}</div>` : '<p class="muted" style="margin:0;font-size:.88rem">Ninguém neste perfil.</p>';

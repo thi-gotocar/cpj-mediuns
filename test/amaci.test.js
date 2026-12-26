@@ -38,6 +38,19 @@ test('amaci: aluno vê só a turma dele; corrente e admin veem os 14', () => {
   assert.deepEqual(liberadosPara({ grupo: 'alunos', turmaId: 't10', permissoes: ['amaci:editar'] }, turmas), ORIXA_KEYS);
 });
 
+test('amaci: ex-aluno vê os orixás da última turma, marcados ou já feitos por ela', () => {
+  const turmas = [{ id: 't9', nome: 'Turma 09', orixas: ['oxala'] }, { id: 'ex', nome: 'Ex-alunos (removida)', orixas: ['oba'] }];
+  const ev = (data, nome, turma) => ({ data, nome, turmas: [turma] });
+  const eventos = [ev('2026-01-10', 'Amaci de Oxum', 't9'), ev('2026-12-30', 'Amaci de Ogum', 't9'), ev('2026-01-10', 'Amaci de Iansã', 't10')];
+  const eu = (x) => ({ grupo: 'alunos', permissoes: PERMISSOES_GRUPO.alunos, ...x });
+  const ver = (x) => liberadosPara(eu(x), turmas, eventos, '2026-06-01');
+  assert.deepEqual(ver({ exAluno: true, turmaId: 't9' }), ['oxala', 'oxum']);
+  assert.deepEqual(ver({ exAluno: true, turmaId: 'ex', turmaOrigem: 't9' }), ['oxala', 'oxum', 'oba']);
+  assert.deepEqual(ver({ turmaId: 'ex', turmaOrigem: 't9' }), ['oxala', 'oxum', 'oba'], 'ainda na turma Ex-alunos');
+  assert.deepEqual(ver({ exAluno: true, turmaId: 'ex' }), ['oba'], 'sem a última turma informada');
+  assert.deepEqual(ver({ turmaId: 't9' }), ['oxala'], 'aluno atual: só os marcados');
+});
+
 test('amaci: todos os perfis veem; só root e Admin administram; o aluno vê, a curimba não', () => {
   // Consulentes: o root escolhe se veem o Amaci (no perfil Consulentes); por padrão, não.
   for (const p of PERFIS_PADRAO.filter((x) => x.chave !== 'consulente')) {

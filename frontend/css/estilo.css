@@ -706,6 +706,7 @@ body.deslogado .rodape{display:none}
 .pa-ck{display:flex;justify-content:center;cursor:pointer;padding:6px 0}
 .pa-ck input{width:20px;height:20px;accent-color:var(--accent)}
 .pa-tr.travada{opacity:.5}
+.pa-sep{border-top:1px solid var(--line);padding:12px 10px 6px;font-size:.78rem;font-weight:700;color:var(--muted)}
 .pa-tr.travada .pa-ck{cursor:default}
 /* Nomes da corrente e dos alunos nos perfis Corrente e Alunos (só consulta) */
 .pf-nomes{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px;font-size:.88rem;max-height:260px;overflow-y:auto;padding:4px 0}

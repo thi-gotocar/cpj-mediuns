@@ -930,7 +930,7 @@ export default [
                          from atrasos_validos() a join alunos al on al.id = a.aluno_id and al.saida is null
                         where a.pessoa_id is null group by a.aluno_id) x), '[]'::jsonb),
        'exAlunos', coalesce((select jsonb_agg(jsonb_build_object('id', al.id, 'nome', al.nome, 'turmaId', al.turma_id, 'saida', al.saida, 'bloqueado', al.bloqueado, 'repor', al.repor_gratis,
-                   'turmaNome', coalesce((select t.nome from turmas_alunos t where t.id = al.turma_id), ''),
+                   'turmaOrigem', al.turma_origem, 'turmaNome', coalesce((select t.nome from turmas_alunos t where t.id = al.turma_id), ''),
                    'nomeCompleto', coalesce(al.perfil -> 'info' ->> 'nome', '')) order by lower(al.nome))
                  from alunos al where al.saida is not null and al.apagado_em is null), '[]'::jsonb),
        -- De onde o ex-aluno pode ter vindo: também as turmas removidas (arquivadas).
@@ -954,5 +954,21 @@ export default [
    exception when foreign_key_violation then
      raise exception 'Turma não encontrada.';
    end;
+   $$`],
+  // ================================================== v260: Amaci do ex-aluno
+  // turmaOrigem: a última turma de quem está na turma Ex-alunos (os orixás são dela). turmaEx: a turma é de ex-alunos
+  // (concluída ou chamada Ex-alunos), então a aba Amaci segue o perfil Ex-alunos (api/_lib/sessao.js).
+  [1074, `create or replace function aluno_acesso(p jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object('id', a.id, 'nome', a.nome, 'turmaId', a.turma_id, 'temSenha', a.pin_hash is not null, 'pinVersao', a.pin_versao,
+                               'consulente', a.turma_id is not distinct from turma_consulentes_id() and a.turma_id is not null,
+                               'grupoOferenda', a.turma_id is not distinct from turma_oferenda_id() and a.turma_id is not null,
+                               'abasConsulente', (select abas from perfis where chave = 'consulente'),
+                               'abasAluno', (select abas from perfis where chave = 'aluno'),
+                               'abasExAluno', (select abas from perfis where chave = 'ex_aluno'), 'bloqueado', a.bloqueado,
+                               'exAluno', a.saida is not null, 'turmaOrigem', a.turma_origem,
+                               'turmaEx', coalesce((select turma_de_ex(t.nome) or coalesce(m.concluida, false)
+                                                      from turmas_alunos t left join amaci_turmas m on m.turma_id = t.id where t.id = a.turma_id), false))
+     from alunos a where a.id = (p ->> 'id')::uuid and a.apagado_em is null
    $$`],
 ];

@@ -6,10 +6,14 @@ import { db } from './db.js';
 import { lerToken } from './senhas.js';
 import { permissoesDe, permissoesConsulente, permissoesAluno, semDesligados, rotaDesligada, PERMISSOES_OFERENDA } from '../../shared/permissoes.js';
 
+// Quem ainda está numa turma de ex-alunos (concluída ou chamada Ex-alunos) segue o perfil Alunos, menos na aba Amaci,
+// que vale para todos os ex-alunos (o interruptor da Configuração do Amaci muda o perfil Ex-alunos).
+const abasDoAluno = ({ abasAluno, abasExAluno, exAluno, turmaEx }) => (exAluno ? abasExAluno || abasAluno
+  : turmaEx && abasExAluno && abasAluno ? { ...abasAluno, amaci: abasExAluno.amaci } : abasAluno);
 // Ex-aluno: as abas do perfil Ex-alunos (sem ele, as dos Alunos). Aluno no grupo escondido Consulentes (perfil Consulentes, escolhido pelo root) ou Oferenda (Geral e Oferendas, sem doar).
 const papelAluno = (aluno) => (aluno.consulente ? ['Consulente', permissoesConsulente(aluno.abasConsulente)]
   : aluno.grupoOferenda ? ['Oferenda', PERMISSOES_OFERENDA]
-    : aluno.exAluno ? ['Ex-aluno', permissoesAluno(aluno.abasExAluno || aluno.abasAluno)] : ['Aluno', permissoesAluno(aluno.abasAluno)]);
+    : [aluno.exAluno ? 'Ex-aluno' : 'Aluno', permissoesAluno(abasDoAluno(aluno))]);
 
 async function lerSessao(req) {
   const h = req.headers.authorization || req.headers.Authorization || '';
@@ -76,7 +80,7 @@ async function montarQuem(req, sessao, { registro, desligados }, permissao) {
     const quem = {
       desligados, id: null, nome: aluno.nome, email: '', papel: sessao.grupo, papelNome,
       consulente: !!aluno.consulente, grupoOferenda: !!aluno.grupoOferenda, exAluno: !!aluno.exAluno,
-      grupo: sessao.grupo, alunoId: aluno.id, turmaId: aluno.turmaId || null,
+      grupo: sessao.grupo, alunoId: aluno.id, turmaId: aluno.turmaId || null, turmaOrigem: aluno.turmaOrigem || null,
       pessoaId: null,
       temSenha: !!aluno.temSenha,
       permissoes,
@@ -124,7 +128,7 @@ async function verComo(req, alvo, permissao, desligados) {
     if (!aluno) throw new HttpError(404, 'Aluno não encontrado no cadastro.');
     const [papelNome, permissoes] = papelAluno(aluno);
     quem = { id: null, nome: aluno.nome, email: '', papel: 'alunos', papelNome, consulente: !!aluno.consulente, grupoOferenda: !!aluno.grupoOferenda, exAluno: !!aluno.exAluno,
-      grupo: 'alunos', alunoId: aluno.id, turmaId: aluno.turmaId || null, pessoaId: null, temSenha: !!aluno.temSenha,
+      grupo: 'alunos', alunoId: aluno.id, turmaId: aluno.turmaId || null, turmaOrigem: aluno.turmaOrigem || null, pessoaId: null, temSenha: !!aluno.temSenha,
       permissoes };
   } else {
     throw new HttpError(400, 'Visão inválida.');
