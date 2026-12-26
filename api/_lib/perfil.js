@@ -3,7 +3,7 @@
 import { corpo, validarId, HttpError } from './http.js';
 import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
-import { normalizarPerfil, perfilDaFuncao, blocosAfinidade, ANAMNESE_TIPOS, ANAMNESE_PERGUNTA_MAX, ANAMNESE_TEXTO_MAX, ANAMNESE_SIMNAO, ANAMNESE_OPCOES_MAX, ANAMNESE_OPCAO_MAX, limparRespostaTexto, limparRespostaData } from '../../shared/perfil.js';
+import { normalizarPerfil, perfilDaFuncao, blocosAfinidade, ANAMNESE_TIPOS, ANAMNESE_PERGUNTA_MAX, ANAMNESE_TEXTO_MAX, ANAMNESE_SIMNAO, ANAMNESE_OPCOES_MAX, ANAMNESE_OPCAO_MAX, limparRespostaTexto, limparRespostaData, perguntaAberta, respostasQueAbrem, quandoPadrao } from '../../shared/perfil.js';
 import { LINHA_KEYS } from '../../shared/regras.js';
 
 // Aplica as informações do bloco Perfil; recusa data ou telefone inválidos.
@@ -114,6 +114,22 @@ export async function rotaFoto(req, res, eu) {
   return { foto: await db.rpc('pessoa_foto_salvar', { pessoaId, foto: foto || '' }) };
 }
 
+function textoPergunta(v) {
+  const texto = String(v ?? '').replace(/\s+/g, ' ').trim();
+  if (!texto || texto.length > ANAMNESE_PERGUNTA_MAX) throw new HttpError(400, `Escreva a pergunta numa linha (até ${ANAMNESE_PERGUNTA_MAX} letras).`);
+  return texto;
+}
+
+// Pergunta casada: a descrição que abre conforme a resposta de q.
+function validarCasada(c, q) {
+  const validas = respostasQueAbrem(q);
+  if (!validas.length) throw new HttpError(400, 'Só pergunta de escolha (como sim/não) abre um campo de descrição.');
+  if (!Array.isArray(c.quando) || !c.quando.length || c.quando.some((x) => !validas.includes(x))) {
+    throw new HttpError(400, 'Escolha com qual resposta o campo de descrição abre.');
+  }
+  return { texto: textoPergunta(c.texto), quando: [...new Set(c.quando)] };
+}
+
 // Anamnese: o admin do perfil (perfil:corrente; o root também) cadastra as perguntas e lê as respostas de todos;
 // cada pessoa da corrente responde as suas.
 export async function rotaAnamnese(req, eu) {
@@ -145,13 +161,24 @@ export async function rotaAnamnese(req, eu) {
   if (b.acao === 'pergunta' || b.acao === 'editarPergunta' || b.acao === 'excluirPergunta') {
     if (!admin) throw new HttpError(403, 'Só o admin do perfil mexe nas perguntas.');
     if (b.acao === 'excluirPergunta') return resposta(await db.rpc('anamnese_pergunta_excluir', { id: validarId(b.id, 'Pergunta') }));
-    const texto = String(b.texto ?? '').replace(/\s+/g, ' ').trim();
-    if (!texto || texto.length > ANAMNESE_PERGUNTA_MAX) throw new HttpError(400, `Escreva a pergunta numa linha (até ${ANAMNESE_PERGUNTA_MAX} letras).`);
+    const texto = textoPergunta(b.texto);
+    if ('obrigatoria' in b && typeof b.obrigatoria !== 'boolean') throw new HttpError(400, 'Informe se a resposta é obrigatória.');
+    const obrigatoria = 'obrigatoria' in b ? { obrigatoria: b.obrigatoria } : {};
     if (b.acao === 'editarPergunta') {
-      return resposta(await db.rpc('anamnese_pergunta_editar', { id: validarId(b.id, 'Pergunta'), texto }));
+      const id = validarId(b.id, 'Pergunta');
+      const extra = {};
+      if (b.casada || b.dependeDe) {
+        const { perguntas } = await db.rpc('anamnese_estado');
+        const achar = (x) => perguntas.find((q) => q.id === x) || (() => { throw new HttpError(400, 'Pergunta não encontrada.'); })();
+        if (b.casada) extra.casada = validarCasada(b.casada, achar(id));
+        if (b.dependeDe) Object.assign(extra, { dependeDe: b.dependeDe, quando: quandoPadrao(achar(b.dependeDe)) });
+      }
+      if ('dependeDe' in b && !b.dependeDe) extra.dependeDe = null;
+      return resposta(await db.rpc('anamnese_pergunta_editar', { id, texto, ...obrigatoria, ...extra }));
     }
-    if (!ANAMNESE_TIPOS.some(([k]) => k === b.tipo)) throw new HttpError(400, 'Escolha o tipo da resposta (texto ou sim/não).');
-    return resposta(await db.rpc('anamnese_pergunta_salvar', { texto, tipo: b.tipo, opcoes: [], obrigatoria: true }));
+    if (!ANAMNESE_TIPOS.some(([k]) => k === b.tipo)) throw new HttpError(400, 'Escolha o tipo da resposta (descrição ou sim/não).');
+    return resposta(await db.rpc('anamnese_pergunta_salvar', { texto, tipo: b.tipo, opcoes: [], obrigatoria: true, ...obrigatoria,
+      ...(b.casada ? { casada: validarCasada(b.casada, { tipo: b.tipo }) } : {}) }));
   }
   if (b.acao !== 'responder') throw new HttpError(400, 'Ação inválida.');
   if (!eu.pessoaId) throw new HttpError(400, 'Seu usuário não está ligado a uma pessoa da corrente.');
@@ -188,5 +215,8 @@ export async function rotaAnamnese(req, eu) {
       respostas[id] = t;
     }
   }
+  // Casada fechada não guarda resposta: quem troca "Sim" por "Não" não deixa a descrição antiga para trás.
+  const todas = { ...Object.fromEntries(E.respostas.filter((r) => r.pessoaId === eu.pessoaId).map((r) => [r.perguntaId, r.resposta])), ...respostas };
+  perguntas.forEach((q) => { if (!perguntaAberta(q, perguntas, todas)) respostas[q.id] = ''; });
   return resposta(await db.rpc('anamnese_responder', { pessoaId: eu.pessoaId, respostas }));
 }
