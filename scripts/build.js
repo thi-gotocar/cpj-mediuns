@@ -19,12 +19,12 @@ const SCRIPT_MAIN = `<script type="module" src="${MAIN}"></script>`;
 const IMPORT = /^\s*(?:import|export)\s+(?:[\w*{},\s$]+?\sfrom\s+)?['"]([^'"]+)['"]/gm;
 
 // Arquivos essenciais da abertura (baixados na instalação do service worker); o resto (abas sob demanda, demo,
-// geradores de imagem, pontos riscados do Amaci, fundos do Oráculo, /fila) entra no cache na primeira vez que é usado.
+// geradores de imagem, fontes itálicas, pontos riscados do Amaci, fundos do Oráculo, /fila) entra no cache na primeira vez que é usado.
 const ESSENCIAIS = new Set([
   '/', '/manifest.webmanifest', '/css/fontes.css', '/css/estilo.css', '/js/atualizacao.js',
   '/favicon.png', '/apple-touch-icon.png', '/icon-192.png', '/img/casa.svg', '/img/terreiro.png',
 ]);
-const ehEssencial = (u, modulosSet) => ESSENCIAIS.has(u) || modulosSet.has(u) || u.startsWith('/fonts/');
+const ehEssencial = (u, modulosSet) => ESSENCIAIS.has(u) || modulosSet.has(u) || (u.startsWith('/fonts/') && !u.endsWith('-italico.woff2'));
 
 const arquivo = (url) => path.join(DIST, ...url.split('/'));
 

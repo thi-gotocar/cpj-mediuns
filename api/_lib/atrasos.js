@@ -108,18 +108,19 @@ export async function atrasos(eu, atualizar, { soCache = false, lido = null } = 
   const forcar = !!atualizar && (root || idade > INTERVALO_PESSOA_MS);
   if (soCache && idade > VALIDADE_MS) return null;
   if (forcar || idade > VALIDADE_MS) {
-    // Cada conta é lida e guardada sozinha: se uma falhar, a outra continua atualizada.
+    // As duas contas ao mesmo tempo (em fila, a espera somada passava dos 15 s da função). Cada uma é lida e guardada
+    // sozinha: se uma falhar, a outra continua atualizada.
     const porHash = await pessoasPorHashCpf();
-    const falhas = [];
     const ate = Date.now() + TEMPO_CLIENTES_MS;
-    for (const k of ['B', 'A'].filter((x) => contas[x])) {
+    const falhas = (await Promise.all(['B', 'A'].filter((x) => contas[x]).map(async (k) => {
       try {
         await db.rpc('atrasos_salvar', { conta: k, itens: await buscarNoAsaas(k, porHash, ate) });
+        return null;
       } catch (e) {
         console.error('[atrasos] leitura da conta', k, e.message);
-        falhas.push({ k, e });
+        return { k, e };
       }
-    }
+    }))).filter(Boolean);
     if (falhas.length && forcar && root && falhas.length === Object.values(contas).filter(Boolean).length) throw falhas[0].e;
     if (falhas.length) erro = `Não foi possível consultar ${falhas.length > 1 ? 'as contas' : `a conta ${NOME_CONTA[falhas[0].k]}`} do ASAAS agora; mostrando a última leitura.`;
     s = await db.rpc('atrasos_ler');

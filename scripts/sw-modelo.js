@@ -22,7 +22,8 @@ async function jaTem(caches_, url, marca) {
 }
 
 async function baixar(url, marca) {
-  const r = await fetch(new Request(url, { cache: 'reload' }));
+  // no-cache: sempre confere com o servidor, mas o que a página acabou de baixar volta como 304, sem baixar de novo.
+  const r = await fetch(new Request(url, { cache: 'no-cache' }));
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   const cab = new Headers(r.headers);
   cab.set(MARCA, marca);

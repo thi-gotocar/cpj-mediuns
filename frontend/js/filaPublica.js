@@ -25,9 +25,19 @@ document.body.classList.add('modo-' + MODO);
 const ATUALIZAR_MS = MODO === 'tv' ? 5000 : 8000;
 // Com senha aguardando, consulta menos quando a vez está longe: mais de 20 na frente, a cada 30 s; de 5 a 20, a cada 15 s;
 // perto (menos de 5) ou fora da espera (chamada, ausente), no ritmo normal, para o aviso chegar na hora.
-// Com a gira de hoje encerrada, nada muda na fila: a cada minuto.
+// Fila fechada e sem ninguém, fora do horário da gira (20h às 22h30, com meia hora de folga antes): quase nada a mostrar,
+// então a TV consulta a cada 30 min e o celular a cada minuto. Às 19h30 volta ao ritmo normal. Fila aberta ou com senha
+// aguardando ou chamada fica sempre no ritmo normal, em qualquer horário.
+const HORARIO_FILA = ['19:30', '22:30'];
+const filaParada = () => !!fila && !fila.aberta && !fila.minha && !fila.chamadas?.length
+  && !Object.values(fila.aguardando || {}).some((n) => n > 0);
 function intervalo() {
-  if (fila?.encerrada) return 60000;
+  if (filaParada()) {
+    const [inicio, fim] = HORARIO_FILA.map((h) => Date.parse(`${hoje()}T${h}:00-03:00`) - Date.now());
+    const lento = MODO === 'tv' ? 30 * 60000 : 60000;
+    if (inicio > 0) return Math.min(lento, inicio + 1000);
+    if (fim < 0) return lento;
+  }
   const m = MODO === 'senha' ? fila?.minha : null;
   if (m?.status !== 'aguardando' || m.aFrente == null) return ATUALIZAR_MS;
   return m.aFrente > 20 ? 30000 : m.aFrente >= 5 ? 15000 : ATUALIZAR_MS;
@@ -85,6 +95,10 @@ let erroCarga = '';       // a fila não carregou (sem internet, servidor fora)
 let enviando = false;
 let confirmarDesistir = false;
 let rascunho = { tipo: '', nome: '', telefone: '' };
+// A consulta segue a gira em aberto: sem gira hoje, ou com ela encerrada, não há fila e não consulta mais até o dia virar
+// (a TV fica ligada de um dia para o outro).
+const semFila = () => fila?.existe === false || !!fila?.encerrada;
+const ateAmanha = () => Date.parse(hoje() + 'T00:00:00-03:00') + 24 * 3600000 - Date.now() + 5000;
 let mexeu = false;         // a pessoa já mexeu no nome ou no telefone (o cadastro não sobrescreve mais)
 // Logado: a senha é para a própria pessoa (nome do cadastro) ou para outra (consulente sem celular); ?para=outra já abre assim.
 let para = params.get('para') === 'outra' ? 'outra' : 'mim';
@@ -385,8 +399,8 @@ async function atualizar() {
     erroCarga = e.message;
   }
   desenhar();
-  // Sem gira hoje não haverá fila: pergunta a cada 30 min (a TV fica ligada de um dia para o outro) e ao voltar a aparecer.
-  if (document.visibilityState === 'visible') timer = setTimeout(atualizar, fila?.existe === false ? 30 * 60000 : intervalo());
+  // Sem gira em aberto: só na virada do dia (ou ao voltar a aparecer). Se a consulta falhou, tenta de novo em 1 min, para a TV não perder o dia.
+  if (document.visibilityState === 'visible') timer = setTimeout(atualizar, semFila() ? (erroCarga ? 60000 : ateAmanha()) : intervalo());
 }
 
 const pegarLocalizacao = () => new Promise((ok, falha) => {
