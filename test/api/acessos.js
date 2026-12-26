@@ -468,3 +468,31 @@ caso(94, 'cadastros pelo login: novo vira consulente; o consulente vê só o que
     if (chaveAntes === undefined) delete process.env.CPF_CHAVE; else process.env.CPF_CHAVE = chaveAntes;
   }
 });
+
+caso(143, 'perfil Ex-alunos: as abas do ex-aluno são escolhidas à parte das dos alunos', async () => {
+  const perfis = async () => (await api('GET', '/api/usuarios?lista=perfis', ADMIN)).json;
+  const de = (l, chave) => l.find((p) => p.chave === chave);
+  const antes = await perfis();
+  assert.deepEqual(de(antes, 'ex_aluno').abas, de(antes, 'aluno').abas, 'nasce com as abas dos alunos');
+  const r = (await api('POST', '/api/pessoas', ADMIN, { acao: 'alunos', nome: 'Aluna Perfil Ex' })).json;
+  const id = r.alunos.find((a) => a.nome === 'Aluna Perfil Ex').id;
+  const t = await tokenAluno('Aluna Perfil Ex');
+  const eu = async () => (await api('GET', '/api/auth/me', t)).json;
+  const salvar = (chave, abas) => api('POST', '/api/usuarios', ADMIN, { acao: 'perfil', chave, abas });
+  try {
+    // Só o perfil Ex-alunos muda: a aluna continua igual até virar ex-aluna.
+    assert.equal((await salvar('ex_aluno', { ...de(antes, 'aluno').abas, guias: { ver: false, editar: false }, videos: { ver: true, editar: true }, pessoas: { ver: true, editar: true } })).status, 200);
+    let e = await eu();
+    assert.equal(e.papelNome, 'Aluno');
+    assert.ok(e.permissoes.includes('guias:pedir') && !e.permissoes.includes('videos:ver'));
+    await api('POST', '/api/pessoas', ADMIN, { acao: 'excluirAluno', id });
+    e = await eu();
+    assert.equal(e.papelNome, 'Ex-aluno');
+    assert.deepEqual(e.permissoes.sort(), ['alunos:ver', 'amaci:ver', 'videos:ver'], 'só o Ver das abas de aluno');
+    assert.equal((await api('POST', '/api/usuarios', ADMIN, { acao: 'excluirPerfil', chave: 'ex_aluno' })).status, 400);
+    assert.equal((await api('POST', '/api/usuarios', ADMIN, { papel: 'ex_aluno', pessoaId: RESP() })).status, 400, 'não vai para um usuário');
+  } finally {
+    await salvar('ex_aluno', de(antes, 'ex_aluno').abas);
+    await api('POST', '/api/pessoas', ADMIN, { acao: 'apagarAluno', id });
+  }
+});

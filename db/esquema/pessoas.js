@@ -764,7 +764,8 @@ export default [
                                'consulente', a.turma_id is not distinct from turma_consulentes_id() and a.turma_id is not null,
                                'grupoOferenda', a.turma_id is not distinct from turma_oferenda_id() and a.turma_id is not null,
                                'abasConsulente', (select abas from perfis where chave = 'consulente'),
-                               'abasAluno', (select abas from perfis where chave = 'aluno'), 'bloqueado', a.bloqueado,
+                               'abasAluno', (select abas from perfis where chave = 'aluno'),
+                               'abasExAluno', (select abas from perfis where chave = 'ex_aluno'), 'bloqueado', a.bloqueado,
                                'exAluno', a.saida is not null)
      from alunos a where a.id = (p ->> 'id')::uuid and a.apagado_em is null
    $$`],

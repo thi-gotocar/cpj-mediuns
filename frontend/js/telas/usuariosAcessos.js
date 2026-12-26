@@ -1,14 +1,15 @@
 // Admin root: Acessos e perfis — quem entra com cada perfil, o que cada perfil pode fazer, criar e renomear perfil —
 // e a comissão da Gestão de Conduta e Risco.
 
-import { SEM_CADASTRO, ABAS, ABAS_CONSULENTE, ABAS_ALUNO, PERFIS_SISTEMA, normalizarAbas } from '/shared/permissoes.js';
+import { SEM_CADASTRO, ABAS, ABAS_CONSULENTE, ABAS_ALUNO, PERFIS_DO_CADASTRO, PERFIS_SISTEMA, normalizarAbas } from '/shared/permissoes.js';
 import { estado, pessoasOrd, carregarAlunos, atualizarUsuario, excluirUsuario, acaoUsuarios, carregarConduta, acaoConduta, avisar } from '../estado.js';
 import { esc, toast } from '../util.js';
 import { formSenha } from './perfil.js';
 import { paraBusca, abertosRoot, cabRoot } from './usuariosComum.js';
 
-// Perfis que podem ser dados a um usuário com e-mail (Corrente e Consulentes são de quem entra pelo próprio cadastro).
-const SEM_EMAIL = ['corrente', 'consulente', 'aluno'];
+// Ficam fora dos perfis que podem ser dados a um usuário com e-mail.
+const SEM_EMAIL = PERFIS_DO_CADASTRO;
+const deAluno = (chave) => chave === 'aluno' || chave === 'ex_aluno';
 
 const papeis = () => (estado.perfisCfg || []).filter((f) => !SEM_EMAIL.includes(f.chave));
 
@@ -18,24 +19,24 @@ const opcoesPapel = (atual) => papeis().map((f) => `<option value="${esc(f.chave
 function configPerfil(f) {
   if (f.chave === 'root') return '<p class="leitura" style="margin:0">O Admin root pode tudo, inclusive a aba Admin root, e não precisa estar no cadastro da corrente.</p>';
   const a = normalizarAbas(f.abas);
-  // Consulentes e Alunos entram pelo próprio cadastro (não são da corrente): só o Ver, e só das abas que funcionam
+  // Consulentes, Alunos e Ex-alunos entram pelo próprio cadastro (não são da corrente): só o Ver, e só das abas que funcionam
   // para eles; as outras aparecem travadas, para a lista ser a mesma em todo perfil.
-  const fora = f.chave === 'consulente' || f.chave === 'aluno';
-  const livres = f.chave === 'consulente' ? ABAS_CONSULENTE : f.chave === 'aluno' ? ABAS_ALUNO : null;
+  const fora = f.chave === 'consulente' || deAluno(f.chave);
+  const livres = f.chave === 'consulente' ? ABAS_CONSULENTE : deAluno(f.chave) ? ABAS_ALUNO : null;
   const texto = f.chave === 'consulente'
     ? 'Marque as abas que os consulentes podem <b>ver</b> (a Geral, com os eventos, sempre aparece). Eles nunca editam; as abas em cinza dependem de ser da corrente.'
-    : f.chave === 'aluno'
-      ? 'Marque as abas que os alunos podem <b>ver</b> (a Geral, o próprio Perfil e o próprio cadastro sempre aparecem). Eles nunca editam; as abas em cinza dependem de ser da corrente.'
+    : deAluno(f.chave)
+      ? `Marque as abas que os ${f.chave === 'aluno' ? 'alunos' : 'ex-alunos'} podem <b>ver</b> (a Geral, o próprio Perfil e o próprio cadastro sempre aparecem). Eles nunca editam; as abas em cinza dependem de ser da corrente.`
       : 'Marque, em cada aba, se o perfil pode <b>Ver</b> e/ou <b>Editar</b>. Vale na hora para todos desse perfil (eles veem a mudança ao abrir o app de novo).';
   const linha = (x) => {
-    const sempre = f.chave === 'aluno' && x.k === 'alunos';
+    const sempre = deAluno(f.chave) && x.k === 'alunos';
     const travada = fora && !sempre && !livres.includes(x.k);
     const ver = sempre ? '<label class="pa-ck"><input type="checkbox" checked disabled aria-label="Sempre"></label>'
       : travada ? '<label class="pa-ck"><input type="checkbox" disabled aria-label="Não disponível"></label>'
         : `<label class="pa-ck"><input type="checkbox" data-act="pfaba" data-chave="${esc(f.chave)}" data-k="${x.k}" data-t="ver" ${a[x.k].ver ? 'checked' : ''} aria-label="${esc(f.nome)}: ver ${x.nome}"></label>`;
     const editar = fora ? '<span></span>'
       : `<label class="pa-ck"><input type="checkbox" data-act="pfaba" data-chave="${esc(f.chave)}" data-k="${x.k}" data-t="editar" ${a[x.k].editar ? 'checked' : ''} aria-label="${esc(f.nome)}: editar ${x.nome}"></label>`;
-    const nota = sempre ? 'Sempre: cada aluno vê o próprio cadastro.' : travada ? 'Não funciona para quem não é da corrente.' : `Ver: ${x.ver}${fora ? '' : `<br>Editar: ${x.editar}`}`;
+    const nota = sempre ? 'Sempre: cada um vê o próprio cadastro.' : travada ? 'Não funciona para quem não é da corrente.' : `Ver: ${x.ver}${fora ? '' : `<br>Editar: ${x.editar}`}`;
     return `<div class="pa-tr${travada ? ' travada' : ''}" role="row"><span class="pa-aba"><b>${x.nome}</b><small class="muted">${nota}</small></span>${ver}${editar}</div>`;
   };
   let h = `<div class="pf-config">
@@ -133,14 +134,24 @@ function nomesAlunos() {
     : '<p class="muted" style="margin:0">Nenhum aluno cadastrado.</p>';
 }
 
+function nomesExAlunos() {
+  const A = estado.alunos;
+  if (A === null) { estado.alunos = undefined; carregarAlunos(); }
+  if (!A) return '<p class="muted" style="margin:0">Carregando os ex-alunos…</p>';
+  const L = [...(A.exAlunos || [])].sort(porNome);
+  return L.length ? listaNomes(L.map((a) => (a.bloqueado ? { nome: `${a.nome} (bloqueado)` } : a))) : '<p class="muted" style="margin:0">Nenhum ex-aluno.</p>';
+}
+
 function grupoPerfil(f, usuarios, buscando) {
   const k = 'pf:' + f.chave;
   const aberto = buscando || abertosRoot.has(k);
   const corrente = SEM_EMAIL.includes(f.chave);
   const nCorrente = (estado.pessoas || []).length;
   const nAlunos = estado.alunos?.alunos?.length;
+  const nEx = estado.alunos?.exAlunos?.length;
   const contagem = f.chave === 'corrente' ? `${nCorrente} pessoa${nCorrente === 1 ? '' : 's'}`
     : f.chave === 'aluno' ? (nAlunos === undefined ? 'todos os alunos' : `${nAlunos} aluno${nAlunos === 1 ? '' : 's'}`)
+      : f.chave === 'ex_aluno' ? (nEx === undefined ? 'todos os ex-alunos' : `${nEx} ex-aluno${nEx === 1 ? '' : 's'}`)
       : f.chave === 'consulente' ? 'cadastros pelo login' : `${usuarios.length} pessoa${usuarios.length === 1 ? '' : 's'}`;
   let h = `<div class="pf-grupo${aberto ? ' aberto' : ''}"><button class="grp-h dobra" data-act="dobrarroot" data-k="${k}" aria-expanded="${aberto}">
     <h2>${esc(f.nome)}</h2><span class="count">${contagem} <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>`;
@@ -150,6 +161,8 @@ function grupoPerfil(f, usuarios, buscando) {
       ? `<p class="muted" style="margin:0;font-size:.85rem">Toda a corrente (Perfil → Pessoas): entra com e-mail, celular ou CPF e a senha de números. Quem tem outro perfil abre com ele.</p>${nomesCorrente()}`
       : f.chave === 'aluno'
         ? `<p class="muted" style="margin:0;font-size:.85rem">Todos os alunos das turmas (Perfil → Pessoas → Alunos): entram com e-mail, celular ou CPF e a senha. Consulentes e o grupo Oferenda têm acesso próprio.</p>${nomesAlunos()}`
+        : f.chave === 'ex_aluno'
+        ? `<p class="muted" style="margin:0;font-size:.85rem">Quem está no bloco Ex-alunos (Perfil → Corrente). Quem ainda está numa turma, mesmo chamada Ex-alunos, segue o perfil Alunos.</p>${nomesExAlunos()}`
         : '<p class="muted" style="margin:0;font-size:.85rem">Quem se cadastrou pelo login e foi posto em Consulentes (Perfil → Pessoas → Cadastros pelo login). Entra com e-mail, celular ou CPF e a senha.</p>';
   } else {
     h += usuarios.length ? `<div class="pf-pessoas">${usuarios.map(linhaUsuario).join('')}</div>` : '<p class="muted" style="margin:0;font-size:.88rem">Ninguém neste perfil.</p>';
