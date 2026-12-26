@@ -33,7 +33,7 @@ section.panel{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 .card{background:linear-gradient(165deg,color-mix(in srgb,var(--faixa,var(--accent)) 12%,var(--surface)) 0%,var(--surface) 55%);
   border:1px solid color-mix(in srgb,var(--faixa,var(--accent)) 22%,var(--line));border-radius:20px;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
 /* Os que já tinham degradê próprio continuam com o canto de antes (o cabeçalho das Oferendas acompanha esse canto). */
-.card:is(.of-card,.pf-info-card){border-radius:var(--r)}
+.card.of-card{border-radius:var(--r)}
 .card.cvg{border-radius:var(--r);border-color:var(--line);border-top-color:var(--accent)}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
 .row>*{min-width:0}
@@ -905,8 +905,6 @@ body.deslogado .rodape{display:none}
 .aj-of.ok{background:#e3f4e8;color:#1d7a3c}
 .pf-info-pessoa{margin-bottom:2px}
 /* Perfil: Informações mais compacto (2 colunas, campos menores) */
-.pf-info-card{gap:12px;padding:16px;border:1.5px solid color-mix(in srgb,var(--accent) 38%,var(--line));border-top:4px solid var(--accent);background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 4%,var(--surface)),var(--surface) 48%);box-shadow:0 5px 16px rgba(24,33,47,.08)}
-.pf-info-card .grp-h h2{color:var(--accent);font-size:1.08rem}
 .pf-info{grid-template-columns:1fr 1fr;gap:8px 10px}
 .pf-info .pf-info-c{font-size:.8rem;gap:3px;min-width:0}
 .pf-info .pf-info-c.inteiro{grid-column:1/-1}
@@ -1331,6 +1329,7 @@ section.panel.pf-tela{gap:14px}
 
 /* Perfil: foto da pessoa no canto do bloco Informações (e no "Informações da corrente" do admin) */
 .pf-dados{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start}
+.pf-dados:not(:has(.pf-foto)){grid-template-columns:minmax(0,1fr)}
 .pf-info.pf-info-1{grid-template-columns:1fr}
 .pf-foto{display:flex;flex-direction:column;align-items:center;gap:6px;width:104px}
 .pf-foto-img{width:96px;height:96px;border-radius:50%;overflow:hidden;border:3px solid var(--gold);background:var(--accent-soft);display:flex;align-items:center;justify-content:center}
@@ -2180,6 +2179,7 @@ div.pf-of-total{cursor:default}
 .pf-cab-t{display:grid;gap:2px;min-width:0}
 .pf-cab-t h1{margin:0;font-family:var(--f-display);font-size:1.7rem;line-height:1.1;overflow-wrap:anywhere}
 .pf-cab-f{font-size:.9rem;font-weight:700;color:var(--gold)}
+.pf-cab-l{font-size:.85rem;color:var(--muted)}
 .pf-cab-pills{display:flex;flex-wrap:wrap;gap:6px}
 .pf-pill{border:0;border-radius:999px;padding:5px 11px;font:700 .8rem var(--f-body);background:var(--warn-soft);color:var(--warn);cursor:pointer}
 .pf-pill.ok{background:var(--ok-soft);color:var(--ok)}

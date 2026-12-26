@@ -129,8 +129,9 @@ function cabecalho(eu, blocos) {
   const itens = [{ k: 'info', titulo: 'Informações', ok: infoOk }, ...blocos.filter(Boolean)];
   const feitos = itens.filter((b) => b.ok).length;
   const funcao = soAluno() ? 'Aluno' : FUNCOES.find((f) => f.k === eu.funcao)?.label || (eu.funcao === 'curimba' ? 'Curimba' : '');
+  const turma = Number(estado.pessoas.find((p) => p.id === eu.pessoaId)?.limpeza) || 0;
   return `<div class="pf-cab">${blocoFoto(eu.pessoaId, eu.nome, false)}
-    <div class="pf-cab-t"><h1>${esc(I.nome || eu.nome)}</h1>${funcao ? `<span class="pf-cab-f">${esc(funcao)}</span>` : ''}<small class="muted">Perfil ${feitos} de ${itens.length} completo</small></div></div>
+    <div class="pf-cab-t"><h1>${esc(I.nome || eu.nome)}</h1>${funcao ? `<span class="pf-cab-f">${esc(funcao)}</span>` : ''}${turma ? `<span class="pf-cab-l"><span aria-hidden="true">🧹</span> Turma ${turma} da limpeza</span>` : ''}<small class="muted">Perfil ${feitos} de ${itens.length} completo</small></div></div>
     <div class="pf-cab-pills">${itens.map((b) => `<button type="button" class="pf-pill${b.ok ? ' ok' : ''}" data-act="pfirbloco" data-k="${b.k}">${b.ok ? '✓ ' : ''}${esc(b.titulo.replace(', guias e oferendas', ' e guias'))}</button>`).join('')}</div>`;
 }
 
