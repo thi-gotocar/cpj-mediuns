@@ -2180,9 +2180,6 @@ div.pf-of-total{cursor:default}
 .pf-cab-t h1{margin:0;font-family:var(--f-display);font-size:1.7rem;line-height:1.1;overflow-wrap:anywhere}
 .pf-cab-f{font-size:.9rem;font-weight:700;color:var(--gold)}
 .pf-cab-l{font-size:.85rem;color:var(--muted)}
-.pf-cab-pills{display:flex;flex-wrap:wrap;gap:6px}
-.pf-pill{border:0;border-radius:999px;padding:5px 11px;font:700 .8rem var(--f-body);background:var(--warn-soft);color:var(--warn);cursor:pointer}
-.pf-pill.ok{background:var(--ok-soft);color:var(--ok)}
 .pf-info-h{display:flex;align-items:center;gap:8px}
 .pf-lin{display:grid;grid-template-columns:118px minmax(0,1fr);gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:.95rem;overflow-wrap:anywhere}
 .pf-lin>span:first-child{font-size:.78rem;font-weight:700;color:var(--muted);padding-top:2px}

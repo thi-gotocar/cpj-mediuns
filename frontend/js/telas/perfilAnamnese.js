@@ -28,11 +28,11 @@ function campoAnamnese(q, i, v, ed) {
 export function cardAnamnese() {
   const A = estado.anamnese;
   if (A?.visivel === false && !admin()) return null;
-  if (!A || A.erro) return { k: 'anamnese', titulo: 'Anamnese', resumo: A?.erro ? 'Não carregou' : 'Carregando…', ok: false, selo: '', corpo: () => `<p class="muted" style="margin:0">${A?.erro ? esc(A.erro) : 'Carregando…'}</p>` };
+  if (!A || A.erro) return { k: 'anamnese', titulo: 'Anamnese', resumo: A?.erro ? 'Não carregou' : 'Carregando…', selo: '', corpo: () => `<p class="muted" style="margin:0">${A?.erro ? esc(A.erro) : 'Carregando…'}</p>` };
   const ok = anamnesePreenchida(A.perguntas, A.minhas);
   const ed = !!U().anaEdit;
   const vals = ed ? U().anaRasc || {} : A.minhas || {};
-  return { k: 'anamnese', titulo: 'Anamnese', resumo: 'Ficha para apoio em emergências', ok, selo: A.perguntas.length ? selo(ok ? true : 'apreencher') : '', corpo: () => (!A.perguntas.length
+  return { k: 'anamnese', titulo: 'Anamnese', resumo: 'Ficha para apoio em emergências', selo: A.perguntas.length ? selo(ok ? true : 'apreencher') : '', corpo: () => (!A.perguntas.length
     ? '<p class="muted" style="margin:0">Nenhuma pergunta cadastrada ainda.</p>'
     : `<p class="ana-instr">Ficha para apoio em emergências. Contém dados pessoais e de saúde: só você e administradores do Perfil podem consultar as respostas. Preencha as perguntas obrigatórias (<b>*</b>); campos opcionais ou iniciados por “Se sim” podem ficar em branco quando não se aplicarem.</p>
       <div class="ana-lista">${A.perguntas.map((q, i) => campoAnamnese(q, i, vals[q.id] || '', ed)).join('')}</div>

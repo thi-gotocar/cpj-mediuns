@@ -1,5 +1,5 @@
 // Tela "Perfil": cada pessoa registra as suas informações, os seus orixás, guias e outros guias.
-// Duas sub-abas (para quem tem a corrente para ver): **Meu perfil** — cabeçalho com foto e o que falta, Informações em
+// Duas sub-abas (para quem tem a corrente para ver): **Meu perfil** — cabeçalho com foto, Informações em
 // modo leitura (Editar abre os campos) e os outros blocos numa lista, um aberto por vez — e **Corrente** — ver o perfil
 // (ou o contato) de alguém, a Anamnese de todos e o bloco Pessoas.
 
@@ -51,7 +51,7 @@ function blocosAfin(eu) {
     const A = AFIN[tipo];
     const ls = (campo === 'linhas' ? eu.linhas : campo === 'extra' ? eu.afinidadeExtra : eu.afinidadePasse) || [];
     const todas = LINHA_KEYS.every((k) => ls.includes(k));
-    return { k: 'afin-' + tipo, titulo: A.titulo, resumo: todas ? 'Todas as linhas' : ls.length ? `${ls.length} ${ls.length === 1 ? 'linha marcada' : 'linhas marcadas'}` : 'Nenhuma linha marcada', ok: ls.length > 0, selo: selo(ls.length > 0), corpo: () => `
+    return { k: 'afin-' + tipo, titulo: A.titulo, resumo: todas ? 'Todas as linhas' : ls.length ? `${ls.length} ${ls.length === 1 ? 'linha marcada' : 'linhas marcadas'}` : 'Nenhuma linha marcada', selo: selo(ls.length > 0), corpo: () => `
       <p class="muted" style="margin:0;font-size:.9rem">${A.texto}</p>
       ${campo === 'linhas' ? `<p class="muted" style="margin:0;font-size:.82rem">Vale para o sorteio: nas giras das entidades que não estiverem marcadas, você entra como cambone. Marque “Todas” para atuar em todas. Sem nenhuma marcada, você não está apto a nenhuma e cambona.</p>` : ''}
       <label class="chip chip-todas"><input type="checkbox" id="af-${tipo}-todas" data-act="afintodas" data-tipo="${tipo}" ${LINHA_KEYS.every((k) => ls.includes(k)) ? 'checked' : ''}> Todas</label>
@@ -88,7 +88,7 @@ function cardEspiritual(P, ver = false) {
   const pct = Math.round((feitas / todas.length) * 100);
   const secao = (titulo, ok, linhas) => `<div class="pf-sec"><div class="pf-sec-h"><h3>${titulo}</h3>${selo(ok)}</div>${linhas}</div>`;
   const resumo = [P.orixas.frente?.nome || '', GUIA_LABEL[P.guias.chefe?.linha] || '', `${feitas} de ${todas.length} oferendas`].filter(Boolean).join(' · ');
-  return { k: 'espiritual', titulo: 'Orixás, guias e oferendas', resumo, ok: okTudo === true, selo: selo(okTudo), corpo: () => `
+  return { k: 'espiritual', titulo: 'Orixás, guias e oferendas', resumo, selo: selo(okTudo), corpo: () => `
     <div class="pf-of-resumo"><div class="pf-of-resumo-h"><span>Oferendas realizadas</span><b>${feitas} de ${todas.length}</b></div>
       <div class="pf-barra${feitas === todas.length ? ' cheia' : ''}" role="img" aria-label="${feitas} de ${todas.length} oferendas realizadas"><span style="width:${pct}%"></span></div></div>
     ${secao('Orixás', okOrixas, POSICOES_ORIXA.map(([k, rotulo]) => linhaEscolha({ grupo: 'orixas', k, rotulo, valor: P.orixas[k].nome, opcoes: ORIXAS.map((o) => [o, o]), oferenda: P.orixas[k].oferenda, ver })).join(''))}
@@ -99,7 +99,7 @@ function cardEspiritual(P, ver = false) {
 function cardOutros(P, ver = false) {
   const nOutros = GUIAS.filter(([k]) => (P.outros || {})[k]).length;
   const okOutros = nOutros === GUIAS.length ? true : nOutros ? 'andamento' : false;
-  return { k: 'outros', titulo: 'Guias de atendimento', resumo: `${nOutros} de ${GUIAS.length} com o nome do guia`, ok: okOutros === true, selo: selo(okOutros), corpo: () => `
+  return { k: 'outros', titulo: 'Guias de atendimento', resumo: `${nOutros} de ${GUIAS.length} com o nome do guia`, selo: selo(okOutros), corpo: () => `
     ${ver ? '' : '<p class="muted" style="margin:0 0 8px;font-size:.85rem">Escreva o nome do seu guia em cada linha.</p>'}
     ${GUIAS.map(([k, label]) => `<div class="pf-linha pf-outro">
       <label class="pf-rot" for="pf-outro-${k}">${esc(label)}</label>
@@ -122,17 +122,13 @@ function meusBlocos(eu) {
   if (!cadastraEspiritual(eu.funcao)) return [];
   return [...blocosAfin(eu), cardEspiritual(eu.perfil), cardOutros(eu.perfil)];
 }
-// Cabeçalho do Meu perfil: foto, nome, função e o que falta (uma pílula por bloco; tocar abre o bloco).
-function cabecalho(eu, blocos) {
+// Cabeçalho do Meu perfil: foto, nome, função e turma da limpeza.
+function cabecalho(eu) {
   const I = eu.perfil.info || {};
-  const infoOk = !!(I.nome && I.nascimento && I.celular && I.contatoNome && I.contatoTelefone);
-  const itens = [{ k: 'info', titulo: 'Informações', ok: infoOk }, ...blocos.filter(Boolean)];
-  const feitos = itens.filter((b) => b.ok).length;
   const funcao = soAluno() ? 'Aluno' : FUNCOES.find((f) => f.k === eu.funcao)?.label || (eu.funcao === 'curimba' ? 'Curimba' : '');
   const turma = Number(estado.pessoas.find((p) => p.id === eu.pessoaId)?.limpeza) || 0;
   return `<div class="pf-cab">${blocoFoto(eu.pessoaId, eu.nome, false)}
-    <div class="pf-cab-t"><h1>${esc(I.nome || eu.nome)}</h1>${funcao ? `<span class="pf-cab-f">${esc(funcao)}</span>` : ''}${turma ? `<span class="pf-cab-l"><span aria-hidden="true">🧹</span> Turma ${turma} da limpeza</span>` : ''}<small class="muted">Perfil ${feitos} de ${itens.length} completo</small></div></div>
-    <div class="pf-cab-pills">${itens.map((b) => `<button type="button" class="pf-pill${b.ok ? ' ok' : ''}" data-act="pfirbloco" data-k="${b.k}">${b.ok ? '✓ ' : ''}${esc(b.titulo.replace(', guias e oferendas', ' e guias'))}</button>`).join('')}</div>`;
+    <div class="pf-cab-t"><h1>${esc(I.nome || eu.nome)}</h1>${funcao ? `<span class="pf-cab-f">${esc(funcao)}</span>` : ''}${turma ? `<span class="pf-cab-l"><span aria-hidden="true">🧹</span> Turma ${turma} da limpeza</span>` : ''}</div></div>`;
 }
 
 // Admin com outra pessoa no combo de Informações: as respostas dela, só para ver.
@@ -200,7 +196,7 @@ function renderAluno() {
   const { eu } = estado.perfil;
   if (!eu) return `<section class="panel pf-tela"><div class="card"><p class="muted" style="margin:0">Este usuário não tem perfil de aluno para mostrar nesta visão.</p></div></section>`;
   const blocos = [cardEspiritual(eu.perfil)];
-  return `<section class="panel pf-tela">${cabecalho(eu, blocos)}${cardInfo(eu)}${listaBlocos(blocos)}${janelaInfo()}${janelaFoto()}</section>`;
+  return `<section class="panel pf-tela">${cabecalho(eu)}${cardInfo(eu)}${listaBlocos(blocos)}${janelaInfo()}${janelaFoto()}</section>`;
 }
 
 // Corrente (acesso cpj) sem senha: a aba aparece, mas o perfil só abre depois de criar a senha (aviso em janela).
@@ -244,7 +240,7 @@ export function render() {
     }
   } else if (eu) {
     const blocos = [...meusBlocos(eu), cardAnamnese()];
-    h += cabecalho(eu, blocos) + cardInfo(eu) + listaBlocos(blocos);
+    h += cabecalho(eu) + cardInfo(eu) + listaBlocos(blocos);
   } else {
     h += `<div class="card"><p class="muted" style="margin:0">Seu usuário não está ligado a uma pessoa da corrente, então não tem perfil próprio.${corrente ? ' Use a sub-aba Corrente.' : ''}</p></div>`;
   }
@@ -262,12 +258,6 @@ export const cliques = {
     if (emDemo() && k === 'anamnese') { toast('Modo demonstração: a anamnese não abre.'); return; }
     U().bloco = U().bloco === k ? null : k;
     avisar();
-  },
-  // Pílula do cabeçalho: abre o bloco e rola até ele (Informações: só rola).
-  pfirbloco(el) {
-    const k = el.dataset.k;
-    if (k !== 'info') { if (emDemo() && k === 'anamnese') { toast('Modo demonstração: a anamnese não abre.'); return; } U().bloco = k; avisar(); }
-    setTimeout(() => document.getElementById(k === 'info' ? 'pf-info' : 'pf-b-' + k)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
   },
   pfsemsenhafechar() { U().semSenhaFechado = true; avisar(); },
   pfcriarsenha() { U().semSenhaFechado = true; avisar(); document.querySelector('[data-conta="criarsenha"]')?.click(); },
