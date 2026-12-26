@@ -116,8 +116,8 @@ export default [
    begin
      if not exists (select 1 from sistema where chave = 'v76_anamnese_forms_seed') then
        insert into anamnese_perguntas (texto, tipo, opcoes, obrigatoria, criado_em)
-       select v.texto, v.tipo, v.opcoes::jsonb, v.obrigatoria, now() + row_number() over () * interval '1 millisecond'
-       from (values
+       select v.texto, v.tipo, v.opcoes::jsonb, v.obrigatoria, now() + v.n * interval '1 millisecond'
+       from (select row_number() over () as n, x.* from (values
          ('Nome Completo', 'texto', '[]', true),
          ('Data de Nascimento', 'data', '[]', true),
          ('RG', 'texto', '[]', false),
@@ -158,7 +158,7 @@ export default [
          ('Já teve entorse, fratura ou problema de coluna?', 'simnao', '[]', true),
          ('Possui histórico de pressão alta ou problemas cardíacos?', 'simnao', '[]', true),
          ('Caso haja alguma informação extra (surdez, hérnia, instabilidade nos joelhos, problemas motores, entre outros), informe abaixo:', 'texto', '[]', false)
-       ) as v(texto, tipo, opcoes, obrigatoria)
+       ) as x(texto, tipo, opcoes, obrigatoria)) v
        where not exists (select 1 from anamnese_perguntas q where lower(q.texto) = lower(v.texto));
        insert into sistema (chave, valor) values ('v76_anamnese_forms_seed', 'ok') on conflict (chave) do nothing;
      end if;

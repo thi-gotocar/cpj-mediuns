@@ -103,6 +103,9 @@ caso(64, 'anamnese: o admin do perfil cadastra perguntas; cada pessoa responde a
   const escolha = inicial.perguntas.find((q) => q.tipo === 'opcao');
   const mental = inicial.perguntas.find((q) => q.tipo === 'multipla');
   assert.ok(dataNasc && escolha?.opcoes?.length && mental?.opcoes?.length > 10, 'migra o formulário, incluindo data e escolhas');
+  const textos = inicial.perguntas.map((q) => q.texto);
+  assert.equal(textos[0], 'Nome Completo', 'casa nova: as perguntas nascem na ordem do formulário');
+  assert.equal(textos.indexOf('Se sim, qual seu convênio?'), textos.indexOf('Possui convênio?') + 1);
   let r = (await pq(ADMIN, { acao: 'pergunta', texto: '  Tem   alergia? ', tipo: 'simnao' })).json;
   r = (await pq(ADMIN, { acao: 'pergunta', texto: 'Toma algum remédio?', tipo: 'texto' })).json;
   const [q1, q2] = r.perguntas.slice(-2);
