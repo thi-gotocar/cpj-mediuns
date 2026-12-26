@@ -501,4 +501,16 @@ export default [
               order by c.ordem, lower(c.nome)), '[]'::jsonb)
        from c
    $$`],
+  // ================================================== v259: perfil Ex-alunos
+  // O perfil entra pela lista dos perfis padrão (item 91). Uma vez só, copia o que o root já tinha marcado em Alunos,
+  // para ninguém perder nem ganhar aba.
+  [1073, `do $$
+   begin
+     if not exists (select 1 from sistema where chave = 'v259_perfil_ex_aluno') then
+       update perfis set abas = (select abas from perfis where chave = 'aluno')
+        where chave = 'ex_aluno' and exists (select 1 from perfis where chave = 'aluno');
+       insert into sistema (chave, valor) values ('v259_perfil_ex_aluno', 'ok') on conflict (chave) do nothing;
+     end if;
+   end;
+   $$`],
 ];

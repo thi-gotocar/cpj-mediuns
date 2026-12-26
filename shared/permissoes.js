@@ -123,6 +123,8 @@ export const PERFIS_PADRAO = [
   // Alunos (turmas comuns): o root escolhe no ⚙️ o que eles veem, entre as abas de ABAS_ALUNO. Nasce como era antes
   // de existir o perfil (o próprio cadastro, Compras e Amaci).
   { chave: 'aluno', nome: 'Alunos', ordem: 97, abas: abasDe({ alunos: tudo(true), guias: tudo(true), amaci: tudo(true) }) },
+  // Ex-alunos: quem está em Perfil → Corrente → Ex-alunos. As mesmas abas possíveis dos Alunos, escolhidas à parte.
+  { chave: 'ex_aluno', nome: 'Ex-alunos', ordem: 97, abas: abasDe({ alunos: tudo(true), guias: tudo(true), amaci: tudo(true) }) },
   { chave: 'corrente', nome: 'Corrente', ordem: 99, abas: abasDe({ gira: tudo(true), ervas: tudo(true), oferendas: tudo(true), guias: tudo(true), perfil: tudo(true), amaci: tudo(true), fotos: tudo(true) }) },
 ];
 // Perfis do sistema: não podem ser excluídos (o root e o acesso da corrente também não mudam de nome).
@@ -154,7 +156,10 @@ export function permissoesConsulente(abas) {
   return [...new Set(['alunos:ver', ...ABAS_CONSULENTE.filter((k) => a[k].ver).flatMap((k) => MAPA[k].ver)])];
 }
 
-// Aluno de turma comum: as abas marcadas no perfil Alunos. Sem o perfil (banco antigo), o que era fixo antes.
+// Perfis de quem entra pelo próprio cadastro: não vão para um usuário.
+export const PERFIS_DO_CADASTRO = ['corrente', 'consulente', 'aluno', 'ex_aluno'];
+
+// Aluno de turma comum: as abas marcadas no perfil Alunos (ou Ex-alunos). Sem o perfil (banco antigo), o que era fixo antes.
 export function permissoesAluno(abas) {
   if (!abas) return PERMISSOES_GRUPO.alunos;
   const a = normalizarAbas(abas);

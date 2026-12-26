@@ -643,7 +643,7 @@ test('aba ASAAS: o root vê e edita; o Admin financeiro só olha; os outros perf
 
 test('aba Fotos: todos veem; só os perfis de admin apagam a foto dos outros', () => {
   // Consulentes e Alunos não são da corrente: as Fotos não estão entre as abas deles.
-  for (const p of PERFIS_PADRAO.filter((x) => x.chave !== 'consulente' && x.chave !== 'aluno')) {
+  for (const p of PERFIS_PADRAO.filter((x) => !['consulente', 'aluno', 'ex_aluno'].includes(x.chave))) {
     const perms = permissoesDe(p.chave, p.abas);
     assert.ok(perms.includes('fotos:ver'), p.chave);
     assert.equal(perms.includes('fotos:editar'), p.chave === 'root' || p.chave.startsWith('admin'), p.chave);
@@ -1023,6 +1023,7 @@ test('perfil Alunos: nasce como era fixo; só o Ver das abas que funcionam fora 
   const aluno = PERFIS_PADRAO.find((p) => p.chave === 'aluno');
   assert.deepEqual(permissoesAluno(aluno.abas).sort(), [...G.alunos].sort(), 'o padrão é o que era fixo antes');
   assert.deepEqual(ABAS_ALUNO, ['guias', 'amaci', 'videos']);
+  assert.deepEqual(PERFIS_PADRAO.find((p) => p.chave === 'ex_aluno').abas, aluno.abas, 'Ex-alunos nasce igual a Alunos');
   // Editar não vale, e abas da corrente (Pessoas, Gira) são ignoradas.
   assert.deepEqual(permissoesAluno({ videos: { ver: true, editar: true }, pessoas: { ver: true }, gira: { ver: true } }), ['alunos:ver', 'videos:ver']);
   assert.deepEqual(permissoesAluno(null), G.alunos, 'sem o perfil, o de antes');

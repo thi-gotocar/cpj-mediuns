@@ -6,9 +6,10 @@ import { db } from './db.js';
 import { lerToken } from './senhas.js';
 import { permissoesDe, permissoesConsulente, permissoesAluno, semDesligados, rotaDesligada, PERMISSOES_OFERENDA } from '../../shared/permissoes.js';
 
-// Aluno no grupo escondido Consulentes (perfil Consulentes, escolhido pelo root) ou Oferenda (Geral e Oferendas, sem doar).
+// Ex-aluno: as abas do perfil Ex-alunos (sem ele, as dos Alunos). Aluno no grupo escondido Consulentes (perfil Consulentes, escolhido pelo root) ou Oferenda (Geral e Oferendas, sem doar).
 const papelAluno = (aluno) => (aluno.consulente ? ['Consulente', permissoesConsulente(aluno.abasConsulente)]
-  : aluno.grupoOferenda ? ['Oferenda', PERMISSOES_OFERENDA] : ['Aluno', permissoesAluno(aluno.abasAluno)]);
+  : aluno.grupoOferenda ? ['Oferenda', PERMISSOES_OFERENDA]
+    : aluno.exAluno ? ['Ex-aluno', permissoesAluno(aluno.abasExAluno || aluno.abasAluno)] : ['Aluno', permissoesAluno(aluno.abasAluno)]);
 
 async function lerSessao(req) {
   const h = req.headers.authorization || req.headers.Authorization || '';
