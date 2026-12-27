@@ -79,6 +79,18 @@ export const VIDEOS_EXERCICIOS = {
   'tríceps testa com barra w': '-zCw46DgI5M',
   'tríceps testa com halteres': 'VakpIeaaeXA',
   'tríceps testa na polia': 'OxsOGLqk8M0',
+  // Avançado 2 (treinosAvancado2.js)
+  'puxada articulada aberta': 'EjivUQNc2ho',
+  'remada unilateral halteres - pegada neutra (serrote)': 'EUisRaNkCd4',
+  'remada curvada no smith (pronada)': '89Qq3rll1LE',
+  'pulldown barra aberta': '9twGNedsWOs',
+  'rosca scott máquina': 'ljs1fh4vB6A',
+  'rosca alternada banco inclinado': 'mUEDnCGrNP4',
+  'crucifixo inverso unilateral na polia': 'sBVTB_pngGw',
+  'crucifixo inclinado com halteres': 'MEouME-ymto',
+  'tríceps francês unilateral na polia': 'j3u5oD9SU88',
+  'tríceps supinado com barra reta': '1WJpOCvCsW8',
+  'elevação frontal inversa com barra reta': 'p6igMADVwd4',
   // Miniband (treinosMiniband.js)
   'agachamento com miniband': '8tjntdNDNxQ',
   'caminhada lateral com miniband': 'g65F7ISjX5I',
