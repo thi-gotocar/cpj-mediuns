@@ -337,6 +337,12 @@ button.sd-lin{cursor:pointer}
 .tn-tempo input{max-width:7em!important}
 .tn-rel{font-variant-numeric:tabular-nums;font-size:1.25rem}
 .tn-corre{border-color:var(--ok)}
+.tn-vd{margin:auto;padding:0;border:0;background:transparent;width:min(640px,calc(100vw - 24px));max-width:none}
+.tn-vd::backdrop{background:rgba(10,13,18,.88)}
+.tn-vd-box{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:12px;border-radius:16px;background:var(--surface);border:1px solid var(--line)}
+.tn-vd-h{display:flex;align-items:center;gap:8px;color:var(--ink)}
+.tn-vd-h>b{flex:1;min-width:0}
+.tn-vd-h>.btn{min-width:44px;min-height:44px}
 .ta-partes{display:flex;gap:6px}
 .ta-m{flex:none;margin-right:10px;width:26px;height:26px;display:grid;place-items:center;border:1px solid var(--line);border-radius:8px;color:var(--ok);font-weight:700}
 .tn-pr .sd-n>b{font-family:var(--f-display);font-size:1.15rem}

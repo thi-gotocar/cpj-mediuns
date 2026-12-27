@@ -5,7 +5,7 @@
 import { estado, avisar, salvarCatalogoTreinos } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
 import { idDoYoutube } from '/shared/videos.js';
-import { MAX_SERIES, MAX_REPS, MAX_NOME_TREINO, MAX_OBS_TREINO, MAX_EXERCICIOS, MAX_CATALOGO, MAX_PRONTOS, MAX_BLOCOS, CATALOGO_VAZIO, blocosDe, mesmoNome, linkVideo, catalogoTreinos, fichaEm, fichaNoCatalogo, lerFicha, MAX_TEXTO_FICHA } from '/shared/treino.js';
+import { MAX_SERIES, MAX_REPS, MAX_NOME_TREINO, MAX_OBS_TREINO, MAX_EXERCICIOS, MAX_CATALOGO, MAX_PRONTOS, MAX_BLOCOS, CATALOGO_VAZIO, blocosDe, mesmoNome, linkVideo, videoSugerido, catalogoTreinos, fichaEm, fichaNoCatalogo, lerFicha, MAX_TEXTO_FICHA } from '/shared/treino.js';
 
 // sec: parte aberta; ex: exercício em edição ({ id, n, v, s, r, i } como digitado); tr: treino em edição ({ id, nome, obs, ex });
 // col: ficha sendo colada ({ b: bloco, txt, erros }); bl: bloco em edição ({ id, n, ts: ids dos treinos }); tirar: pedindo a confirmação de excluir; busca: filtro dos exercícios.
@@ -30,6 +30,7 @@ function formExercicio() {
   return `<form id="f-ta-ex" class="card di-gl di-gl-form"><h2>${x.id ? 'Editar exercício' : 'Novo exercício'}</h2>
     <label class="field">Nome<input type="text" id="ta-n" data-diario="n" maxlength="${MAX_NOME_TREINO}" value="${esc(x.n)}" placeholder="Ex.: Supino reto com barra" autocomplete="off"></label>
     <label class="field"><span>Vídeo no YouTube <span class="muted">(opcional)</span></span><input type="text" id="ta-v" data-diario="v" inputmode="url" value="${esc(x.v)}" placeholder="https://youtu.be/…" autocomplete="off"></label>
+    ${x.id && !x.v && videoSugerido(x.n) ? `<p class="muted di-ac-nota">Sem o seu link, aparece o <a href="${linkVideo(videoSugerido(x.n))}" target="_blank" rel="noopener">vídeo sugerido</a>. Para trocar, cole outro aqui.</p>` : ''}
     ${camposPlano(x, '')}
     <p class="muted di-ac-nota">Séries, repetições e descanso são só o ponto de partida: dá para mudar em cada treino.</p>
     <div class="di-gl-bts"><button class="btn primary">Salvar</button><button type="button" class="btn" data-act="tafechar">Cancelar</button></div>
@@ -42,7 +43,7 @@ function telaExercicios() {
   return `<div class="card di-gl"><div class="grp-h"><h2>Exercícios</h2>${E.length ? `<span class="count">${E.length}</span>` : ''}</div>
     <button type="button" class="btn primary di-mais" data-act="taexabrir" data-v="">＋ Novo exercício</button>
     ${E.length > 8 ? `<label class="field">Buscar<input type="text" id="ta-busca" data-diario="busca" value="${esc(ad.busca)}" autocomplete="off"></label>` : ''}
-    ${L.length ? `<ul class="sd-l">${L.map((x) => `<li><button type="button" class="sd-lin" data-act="taexabrir" data-v="${x.id}"><span class="sd-n">${esc(x.n)}<small class="muted">${[planoTexto(x), x.v ? '▶ com vídeo' : 'sem vídeo'].filter(Boolean).map(esc).join(' · ')}</small></span><span class="sd-ed">Editar</span></button></li>`).join('')}</ul>`
+    ${L.length ? `<ul class="sd-l">${L.map((x) => `<li><button type="button" class="sd-lin" data-act="taexabrir" data-v="${x.id}"><span class="sd-n">${esc(x.n)}<small class="muted">${[planoTexto(x), x.v ? '▶ com vídeo' : videoSugerido(x.n) ? '▶ vídeo sugerido' : 'sem vídeo'].filter(Boolean).map(esc).join(' · ')}</small></span><span class="sd-ed">Editar</span></button></li>`).join('')}</ul>`
     : `<p class="muted di-ac-vazio">${E.length ? 'Nenhum exercício com esse nome.' : 'Nenhum exercício cadastrado.'}</p>`}</div>`;
 }
 

@@ -5,7 +5,8 @@
 
 import { estado, avisar, carregarDiario, salvarDiaDiario, publicarTreinos, testadorTreinos, carregarAlunos, pessoasOrd } from '../estado.js';
 import { esc, toast, hoje, dDM, dLong, quadroPrivado } from '../util.js';
-import { MAX_TREINOS, MAX_SERIES, MAX_DURACAO, emAndamento, duracaoMedia, textoDuracao, MAX_TREINOS_DIA, linkVideo, videoDe, treinoPronto, prontosPorBloco, comBloco, mesmoTreino, comTreino, MAX_TEXTO_FICHA, mesmoNome, lerCarga, cargas, lerReps, reps, textoCarga, textoFeito, textoMudanca, mudancaEvolucao, unidadeEvolucao, fichaEm, fichaTexto, lerFicha, ultimaCarga, ultimoTreino, evolucaoCargas } from '/shared/treino.js';
+import { abrirVideo } from './treinosVideo.js';
+import { MAX_TREINOS, MAX_SERIES, MAX_DURACAO, emAndamento, duracaoMedia, textoDuracao, MAX_TREINOS_DIA, videoDe, treinoPronto, prontosPorBloco, comBloco, mesmoTreino, comTreino, MAX_TEXTO_FICHA, mesmoNome, lerCarga, cargas, lerReps, reps, textoCarga, textoFeito, textoMudanca, mudancaEvolucao, unidadeEvolucao, fichaEm, fichaTexto, lerFicha, ultimaCarga, ultimoTreino, evolucaoCargas } from '/shared/treino.js';
 import { copia, dadosDe, maisDias, faixaSemana } from './diarioComum.js';
 import { telaRelatorio } from './treinosRelatorio.js';
 
@@ -37,7 +38,7 @@ function fechar() { Object.assign(tr, { aberto: null, exp: new Set(), serie: {},
 const planoDe = (x) => [x.s ? `${x.s} × ${x.r || '1'}` : x.r, x.i ? `descanso ${x.i} s` : ''].filter(Boolean).join(' · ');
 function botaoVideo(x) {
   const v = videoDe(estado.diario.catalogo, x);
-  return v ? `<a class="btn small sd-tr-v" href="${linkVideo(v)}" target="_blank" rel="noopener" aria-label="Ver o vídeo de ${esc(x.n)}">▶ Vídeo</a>` : '';
+  return v ? `<button type="button" class="btn small sd-tr-v" data-act="tnvideo" data-v="${esc(v)}" data-n="${esc(x.n)}" aria-label="Ver o vídeo de ${esc(x.n)}">▶ Vídeo</button>` : '';
 }
 
 // ---------- exercício ----------
@@ -434,6 +435,7 @@ export const cliques = {
     if (await testadorTreinos(k, true)) toast('Pessoa liberada para testar os Treinos.');
   },
   async tntesttira(el) { if (await testadorTreinos(el.dataset.v, false)) toast('Pessoa tirada do teste.'); },
+  tnvideo(el) { abrirVideo(el.dataset.v, el.dataset.n); },
   tnprontos() { tr.prontos = !prontosAbertos(); tr.bloco = tr.pronto = null; tr.troca = tr.levar = false; avisar(); },
   tnbloco(el) { tr.bloco = tr.bloco === el.dataset.v ? null : el.dataset.v; tr.pronto = null; tr.troca = tr.levar = false; avisar(); },
   tnpronto(el) { tr.pronto = tr.pronto === el.dataset.v ? null : el.dataset.v; tr.troca = false; avisar(); },

@@ -11,6 +11,7 @@
 // O cadastro do root (exercícios com vídeo e treinos prontos) está no fim do arquivo.
 
 import { idDoYoutube } from './videos.js';
+import { VIDEOS_EXERCICIOS } from './videosExercicios.js';
 
 export const MAX_TREINOS = 12;        // por ficha
 export const MAX_EXERCICIOS = 30;     // por treino
@@ -293,8 +294,10 @@ export function treinoPronto(C, t) {
   const E = new Map(C.exercicios.map((x) => [x.id, x]));
   return fichaTreino({ treinos: [{ nome: t.nome, obs: t.obs, ex: t.ex.filter((x) => E.has(x.e)).map((x) => ({ ...x, n: E.get(x.e).n })) }] }).treinos[0];
 }
-// O vídeo do exercício: o da ficha da pessoa; senão, o do cadastro, pelo nome (link posto depois vale para quem já escolheu o treino).
-export const videoDe = (C, x) => x.v || C?.exercicios.find((y) => mesmoNome(y.n, x.n))?.v;
+// O vídeo do exercício: o da ficha da pessoa; senão, o do cadastro, pelo nome (link posto depois vale para quem já escolheu o treino);
+// senão, o sugerido.
+export const videoDe = (C, x) => x.v || C?.exercicios.find((y) => mesmoNome(y.n, x.n))?.v || videoSugerido(x.n);
+export const videoSugerido = (n) => VIDEOS_EXERCICIOS[String(n).toLowerCase()];
 // Sem as cargas e sem o vídeo, que vem do cadastro.
 const semCarga = (t) => JSON.stringify([t.nome, t.obs, t.ex.map((x) => [x.n, x.s, x.r, x.i, x.par])]);
 export const mesmoTreino = (a, b) => semCarga(a) === semCarga(b);
