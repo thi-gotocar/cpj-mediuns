@@ -288,12 +288,15 @@ export function catalogoTreinos(c) {
   });
   return unicos(treinos, 'nome') ? limpo({ exercicios, blocos, treinos }) : null;
 }
-// Um treino pronto no formato da ficha (sem carga).
+// Um treino pronto no formato da ficha, sem carga e sem o vídeo (videoDe busca no cadastro: corrigir o link vale para todos).
 export function treinoPronto(C, t) {
   const E = new Map(C.exercicios.map((x) => [x.id, x]));
-  return fichaTreino({ treinos: [{ nome: t.nome, obs: t.obs, ex: t.ex.filter((x) => E.has(x.e)).map((x) => ({ ...x, n: E.get(x.e).n, v: E.get(x.e).v })) }] }).treinos[0];
+  return fichaTreino({ treinos: [{ nome: t.nome, obs: t.obs, ex: t.ex.filter((x) => E.has(x.e)).map((x) => ({ ...x, n: E.get(x.e).n })) }] }).treinos[0];
 }
-const semCarga = (t) => JSON.stringify([t.nome, t.obs, t.ex.map((x) => [x.n, x.s, x.r, x.i, x.v, x.par])]);
+// O vídeo do exercício: o da ficha da pessoa; senão, o do cadastro, pelo nome (link posto depois vale para quem já escolheu o treino).
+export const videoDe = (C, x) => x.v || C?.exercicios.find((y) => mesmoNome(y.n, x.n))?.v;
+// Sem as cargas e sem o vídeo, que vem do cadastro.
+const semCarga = (t) => JSON.stringify([t.nome, t.obs, t.ex.map((x) => [x.n, x.s, x.r, x.i, x.par])]);
 export const mesmoTreino = (a, b) => semCarga(a) === semCarga(b);
 // A ficha com o treino pronto: entra no fim ou troca o de mesmo nome, mantendo as cargas dos exercícios que continuam.
 export function comTreino(F, novo) {
@@ -301,6 +304,13 @@ export function comTreino(F, novo) {
   if (i < 0) return { ...(F || {}), treinos: [...L, novo] };
   const ex = novo.ex.map((x) => { const a = L[i].ex.find((y) => mesmoNome(y.n, x.n)); return limpo({ ...x, c: a?.c, u: a?.u }); });
   return { ...F, treinos: L.map((t, j) => (j === i ? { ...novo, ex } : t)) };
+}
+// A ficha com o bloco inteiro ({ n, treinos } de prontosPorBloco). trocar: só os treinos do bloco, com o nome dele, mantendo as
+// cargas dos treinos de mesmo nome; senão, soma os que faltam e não mexe nos que a pessoa já tem.
+export function comBloco(F, C, b, trocar) {
+  const novos = b.treinos.map((t) => treinoPronto(C, t)), nomeB = b.n || undefined;
+  if (!F || trocar) return limpo({ nome: nomeB, treinos: novos.map((t) => comTreino(F, t).treinos.find((x) => mesmoNome(x.nome, t.nome))) });
+  return { ...F, treinos: [...F.treinos, ...novos.filter((t) => !F.treinos.some((x) => mesmoNome(x.nome, t.nome)))] };
 }
 // Traz uma ficha para o cadastro: os exercícios e os treinos que ainda não estão lá, sem as cargas. O nome da ficha vira o bloco
 // deles e dos que já estavam lá sem bloco.

@@ -5,7 +5,7 @@
 
 import { estado, avisar, carregarDiario, salvarDiaDiario, publicarTreinos, testadorTreinos, carregarAlunos, pessoasOrd } from '../estado.js';
 import { esc, toast, hoje, dDM, dLong, quadroPrivado } from '../util.js';
-import { MAX_TREINOS, MAX_SERIES, MAX_DURACAO, emAndamento, duracaoMedia, textoDuracao, MAX_TREINOS_DIA, linkVideo, treinoPronto, prontosPorBloco, mesmoTreino, comTreino, MAX_TEXTO_FICHA, mesmoNome, lerCarga, cargas, lerReps, reps, textoCarga, textoFeito, textoMudanca, mudancaEvolucao, unidadeEvolucao, fichaEm, fichaTexto, lerFicha, ultimaCarga, ultimoTreino, evolucaoCargas } from '/shared/treino.js';
+import { MAX_TREINOS, MAX_SERIES, MAX_DURACAO, emAndamento, duracaoMedia, textoDuracao, MAX_TREINOS_DIA, linkVideo, videoDe, treinoPronto, prontosPorBloco, comBloco, mesmoTreino, comTreino, MAX_TEXTO_FICHA, mesmoNome, lerCarga, cargas, lerReps, reps, textoCarga, textoFeito, textoMudanca, mudancaEvolucao, unidadeEvolucao, fichaEm, fichaTexto, lerFicha, ultimaCarga, ultimoTreino, evolucaoCargas } from '/shared/treino.js';
 import { copia, dadosDe, maisDias, faixaSemana } from './diarioComum.js';
 import { telaRelatorio } from './treinosRelatorio.js';
 
@@ -18,8 +18,8 @@ const num = (n) => String(n).replace('.', ',');
 const agora = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 
 // aberto: nome do treino aberto; serie e uni: quantas séries separadas na tela e a unidade trocada, por exercício (chave 'treino-exercício'); exp: exercícios feitos abertos de novo (os outros feitos ficam numa linha só);
-// ed: editando a ficha; erros: linhas que não deu para ler; tirar: pedindo a confirmação; dur: digitando a duração do treino aberto; sair: treino da ficha a confirmar a saída; pronto: treino pronto aberto; prontos e bloco: o cartão dos prontos e o bloco abertos; troca: pedindo a confirmação de trocar; evo: exercício com o gráfico aberto; todos: a lista inteira da evolução.
-const tr = { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, prontos: false, bloco: null, pronto: null, troca: false, evo: null, todos: false };
+// ed: editando a ficha; erros: linhas que não deu para ler; tirar: pedindo a confirmação; dur: digitando a duração do treino aberto; sair: treino da ficha a confirmar a saída; pronto: treino pronto aberto; prontos e bloco: o cartão dos prontos (null: aberto só para quem não tem ficha) e o bloco abertos; levar: escolhendo entre juntar e trocar a ficha pelo bloco; troca: pedindo a confirmação de trocar; evo: exercício com o gráfico aberto; todos: a lista inteira da evolução.
+const tr = { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, prontos: null, bloco: null, levar: false, pronto: null, troca: false, evo: null, todos: false };
 // dia: data aberta; rasc: campos ainda não salvos, por data.
 const ui = { dia: hoje(), rasc: {} };
 const relatorio = telaRelatorio();
@@ -32,10 +32,13 @@ const registro = (t) => feitos().find((x) => mesmoNome(x.t, t));
 const feito = (t, n) => registro(t)?.ex.find((e) => mesmoNome(e.n, n));
 
 function tirarRasc(prefixo) { const R = ui.rasc[ui.dia]; if (R) for (const k of Object.keys(R)) if (k.startsWith(prefixo)) delete R[k]; }
-function fechar() { Object.assign(tr, { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, prontos: false, bloco: null, pronto: null, troca: false }); tirarRasc('tr-'); }
+function fechar() { Object.assign(tr, { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, prontos: null, bloco: null, levar: false, pronto: null, troca: false }); tirarRasc('tr-'); }
 
 const planoDe = (x) => [x.s ? `${x.s} × ${x.r || '1'}` : x.r, x.i ? `descanso ${x.i} s` : ''].filter(Boolean).join(' · ');
-const botaoVideo = (x) => (x.v ? `<a class="btn small sd-tr-v" href="${linkVideo(x.v)}" target="_blank" rel="noopener" aria-label="Ver o vídeo de ${esc(x.n)}">▶ Vídeo</a>` : '');
+function botaoVideo(x) {
+  const v = videoDe(estado.diario.catalogo, x);
+  return v ? `<a class="btn small sd-tr-v" href="${linkVideo(v)}" target="_blank" rel="noopener" aria-label="Ver o vídeo de ${esc(x.n)}">▶ Vídeo</a>` : '';
+}
 
 // ---------- exercício ----------
 // O que aparece no campo: o do dia; senão a última carga; senão a da ficha.
@@ -161,18 +164,34 @@ function cardTreinos(F) {
 const cardFora = (L) => (L.length ? `<p class="di-rot">Também feito neste dia <span class="muted">(fora da ficha atual)</span></p><ul class="sd-l">${L.map((x) => `<li><span class="sd-lin"><span class="sd-n">${esc(x.t)}<small class="muted">${x.ex.map((e) => esc(e.n) + (textoFeito(e) ? ` ${textoFeito(e)}` : '')).join(' · ')}</small></span></span>
     <button type="button" class="di-gl-x" data-act="sdtrfora" data-v="${esc(x.t)}" aria-label="Tirar ${esc(x.t)}">×</button></li>`).join('')}</ul>` : '');
 
-// Treinos prontos do cadastro, por bloco. Vem minimizado; abrir o bloco mostra os treinos, e o treino, os exercícios; escolher copia para a ficha.
+// Treinos prontos do cadastro, por bloco: usar o bloco inteiro ou só um treino, que é copiado para a ficha. Para quem já tem ficha,
+// vem minimizado. Abrir o bloco mostra os treinos, e o treino, os exercícios.
+const prontosAbertos = () => tr.prontos ?? !fichaEm(dias(), hoje());
 function cardProntos() {
   const C = estado.diario.catalogo;
   if (!C?.treinos.length) return '';
-  const B = prontosPorBloco(C), soltos = B.length === 1 && !B[0].id;
-  const cab = `<button type="button" class="sd-lin tn-pr" data-act="tnprontos" aria-expanded="${tr.prontos}"><span class="sd-n"><b>📋 Treinos prontos</b><small class="muted">${soltos ? `${C.treinos.length} para escolher` : B.map((b) => esc(b.n || 'Outros')).join(' · ')}</small></span><span class="sd-ed" aria-hidden="true">${tr.prontos ? '▴' : '▾'}</span></button>`;
-  if (!tr.prontos) return `<div class="card di-gl">${cab}</div>`;
+  const B = prontosPorBloco(C), soltos = B.length === 1 && !B[0].id, abre = prontosAbertos();
+  const cab = `<button type="button" class="sd-lin tn-pr" data-act="tnprontos" aria-expanded="${abre}"><span class="sd-n"><b>📋 Treinos prontos</b><small class="muted">${soltos ? `${C.treinos.length} para escolher` : B.map((b) => esc(b.n || 'Outros')).join(' · ')}</small></span><span class="sd-ed" aria-hidden="true">${abre ? '▴' : '▾'}</span></button>`;
+  if (!abre) return `<div class="card di-gl">${cab}</div>`;
   const blocos = soltos ? listaProntos(C, B[0].treinos) : B.map((b) => {
     const aberto = tr.bloco === b.id;
-    return `<div class="sd-tr${aberto ? ' aberto' : ''}"><button type="button" class="sd-lin" data-act="tnbloco" data-v="${b.id}" aria-expanded="${aberto}"><span class="sd-n">${esc(b.n || 'Outros')}<small class="muted">${b.treinos.length} ${b.treinos.length === 1 ? 'treino' : 'treinos'}</small></span><span class="sd-ed" aria-hidden="true">${aberto ? '▴' : '▾'}</span></button>${aberto ? `<div class="sd-tr-corpo">${listaProntos(C, b.treinos)}</div>` : ''}</div>`;
+    return `<div class="sd-tr${aberto ? ' aberto' : ''}"><button type="button" class="sd-lin" data-act="tnbloco" data-v="${b.id}" aria-expanded="${aberto}"><span class="sd-n">${esc(b.n || 'Outros')}<small class="muted">${b.treinos.length} ${b.treinos.length === 1 ? 'treino' : 'treinos'}</small></span><span class="sd-ed" aria-hidden="true">${aberto ? '▴' : '▾'}</span></button>${aberto ? `<div class="sd-tr-corpo">${usarBloco(C, b)}${listaProntos(C, b.treinos)}</div>` : ''}</div>`;
   }).join('');
-  return `<div class="card di-gl">${cab}<p class="muted di-ac-nota">Escolha um treino e ele vai para a sua ficha.</p>${blocos}</div>`;
+  return `<div class="card di-gl">${cab}<p class="muted di-ac-nota">${soltos ? 'Toque em <b>Usar</b> e o treino vai para a sua ficha.' : 'Abra um bloco e use ele inteiro ou só os treinos que quiser.'}</p>${blocos}</div>`;
+}
+// Levar o bloco inteiro; quem já tem ficha escolhe entre juntar e trocar.
+function usarBloco(C, b) {
+  const F = fichaEm(dias(), hoje()), n = b.treinos.length;
+  if (n < 2 || n > MAX_TREINOS) return '';
+  const tem = (t) => F?.treinos.some((x) => mesmoNome(x.nome, t.nome));
+  const faltam = b.treinos.filter((t) => !tem(t)).length, outros = F ? F.treinos.length - (n - faltam) : 0;
+  if (!faltam && !outros) return '<p class="sd-tr-fim">✓ Este bloco é a sua ficha</p>';
+  if (!tr.levar) return `<button type="button" class="btn primary" data-act="tnlevar" data-v="${F ? 'pedir' : 'trocar'}">Usar os ${n} treinos</button>`;
+  const total = F.treinos.length + faltam, cabe = total <= MAX_TREINOS;
+  return `<p class="di-ac-nota">Você já tem uma ficha com ${F.treinos.length} ${F.treinos.length === 1 ? 'treino' : 'treinos'}. O que você já fez continua salvo nos dois casos.</p>
+    ${faltam ? `<button type="button" class="btn primary" data-act="tnlevar" data-v="juntar" ${cabe ? '' : 'disabled'}>Juntar com a minha (fica com ${total})</button>${cabe ? '' : `<p class="muted di-ac-nota">Para juntar, cabem até ${MAX_TREINOS} treinos na ficha.</p>`}` : ''}
+    <button type="button" class="btn" data-act="tnlevar" data-v="trocar">Trocar a minha (fica só com estes ${n})</button>
+    <button type="button" class="btn link small" data-act="tnlevar" data-v="voltar">Voltar</button>`;
 }
 function listaProntos(C, L) {
   const F = fichaEm(dias(), hoje());
@@ -182,7 +201,7 @@ function listaProntos(C, L) {
       : meu && tr.troca ? `<p class="di-aviso">Trocar o <b>${esc(meu.nome)}</b> da sua ficha por este? As suas cargas continuam.</p><div class="di-gl-bts"><button type="button" class="btn primary" data-act="tnusar" data-v="${c.id}">Trocar</button><button type="button" class="btn" data-act="tntroca" data-v="nao">Voltar</button></div>`
         : meu ? '<p class="muted di-ac-nota">Sua ficha tem um treino com este nome, mas diferente.</p><button type="button" class="btn" data-act="tntroca" data-v="sim">Trocar o meu por este</button>'
           : `<button type="button" class="btn primary" data-act="tnusar" data-v="${c.id}">Usar este treino</button>`;
-    return `<div class="sd-tr${aberto ? ' aberto' : ''}"><button type="button" class="sd-lin" data-act="tnpronto" data-v="${c.id}" aria-expanded="${aberto}"><span class="sd-n">${esc(t.nome)}<small class="muted">${t.ex.length} ${t.ex.length === 1 ? 'exercício' : 'exercícios'}${igual ? ' · <b class="sd-tr-n">na sua ficha</b>' : ''}</small></span><span class="sd-ed" aria-hidden="true">${aberto ? '▴' : '▾'}</span></button>
+    return `<div class="sd-tr${aberto ? ' aberto' : ''}"><div class="tn-lin"><button type="button" class="sd-lin" data-act="tnpronto" data-v="${c.id}" aria-expanded="${aberto}"><span class="sd-n">${esc(t.nome)}<small class="muted">${t.ex.length} ${t.ex.length === 1 ? 'exercício' : 'exercícios'}${igual ? ' · <b class="sd-tr-n">✓ na sua ficha</b>' : meu ? ' · diferente do seu' : ''}</small></span><span class="sd-ed" aria-hidden="true">${aberto ? '▴' : '▾'}</span></button>${meu || aberto ? '' : `<button type="button" class="btn small" data-act="tnusar" data-v="${c.id}" aria-label="Usar ${esc(t.nome)}">Usar</button>`}</div>
       ${aberto ? `<div class="sd-tr-corpo">${t.obs ? `<p class="sd-tr-obs">${esc(t.obs).replace(/\n/g, '<br>')}</p>` : ''}<ul class="sd-l sd-tr-l">${t.ex.map((x) => `<li><div class="sd-tr-h"><span class="sd-n">${esc(x.n)}<small class="muted">${esc([planoDe(x), x.par ? 'combinado com o de cima' : ''].filter(Boolean).join(' · '))}</small></span>${botaoVideo(x)}</div></li>`).join('')}</ul>${acao}</div>` : ''}</div>`;
   }).join('');
 }
@@ -415,17 +434,30 @@ export const cliques = {
     if (await testadorTreinos(k, true)) toast('Pessoa liberada para testar os Treinos.');
   },
   async tntesttira(el) { if (await testadorTreinos(el.dataset.v, false)) toast('Pessoa tirada do teste.'); },
-  tnprontos() { tr.prontos = !tr.prontos; tr.bloco = tr.pronto = null; tr.troca = false; avisar(); },
-  tnbloco(el) { tr.bloco = tr.bloco === el.dataset.v ? null : el.dataset.v; tr.pronto = null; tr.troca = false; avisar(); },
+  tnprontos() { tr.prontos = !prontosAbertos(); tr.bloco = tr.pronto = null; tr.troca = tr.levar = false; avisar(); },
+  tnbloco(el) { tr.bloco = tr.bloco === el.dataset.v ? null : el.dataset.v; tr.pronto = null; tr.troca = tr.levar = false; avisar(); },
   tnpronto(el) { tr.pronto = tr.pronto === el.dataset.v ? null : el.dataset.v; tr.troca = false; avisar(); },
   tntroca(el) { tr.troca = el.dataset.v === 'sim'; avisar(); },
+  async tnlevar(el) {
+    const { v } = el.dataset, C = estado.diario.catalogo, F = fichaEm(dias(), hoje()), b = prontosPorBloco(C).find((x) => x.id === tr.bloco);
+    if (v === 'pedir' || v === 'voltar') { tr.levar = v === 'pedir'; avisar(); return; }
+    if (!b || enviando) return;
+    const N = comBloco(F, C, b, v === 'trocar');
+    if (N.treinos.length > MAX_TREINOS) { toast(`Máximo de ${MAX_TREINOS} treinos na ficha.`); return; }
+    enviando = true;
+    try {
+      if (!(await gravar(hoje(), (d) => { d.fichaTreino = N; }))) return;
+      fechar(); toast('Pronto! Os treinos estão na sua ficha.'); avisar();
+      document.querySelector('.di-tela')?.scrollIntoView({ block: 'start' });
+    } finally { enviando = false; }
+  },
   async tnusar(el) {
     const C = estado.diario.catalogo, c = C.treinos.find((x) => x.id === el.dataset.v), F = fichaEm(dias(), hoje());
     if (!c || enviando) return;
     const N = comTreino(F, treinoPronto(C, c));
     if (N.treinos.length > MAX_TREINOS) { toast(`Máximo de ${MAX_TREINOS} treinos na ficha.`); return; }
     enviando = true;
-    try { if (await gravar(hoje(), (d) => { d.fichaTreino = N; })) { fechar(); toast(`${c.nome} está na sua ficha.`); avisar(); } } finally { enviando = false; }
+    try { if (await gravar(hoje(), (d) => { d.fichaTreino = N; })) { const { bloco } = tr; fechar(); Object.assign(tr, { prontos: true, bloco }); toast(`${c.nome} está na sua ficha.`); avisar(); } } finally { enviando = false; }
   },
   tnsair(el) {
     const t = ficha().treinos[Number(el.dataset.t)];

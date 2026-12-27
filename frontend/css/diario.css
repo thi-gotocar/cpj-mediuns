@@ -301,6 +301,8 @@ button.sd-lin{cursor:pointer}
 .di-p.sd-tr-p{background:var(--di-verde)}
 .sd-tr{min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
 .sd-tr>.sd-lin{width:100%}
+.tn-lin{display:flex;align-items:center;min-width:0}
+.tn-lin>.btn{flex:none;min-width:58px;min-height:44px;margin-right:6px}
 .sd-tr.aberto{border-color:var(--accent)}
 .sd-tr-n{color:var(--ok)}
 .sd-tr-corpo{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:0 8px 10px}

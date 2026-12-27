@@ -66,7 +66,7 @@ test('treino: ficha que vale, última carga e evolução em kg', () => {
   assert.equal(textoCarga({ c: [4.5] }), '4,5 kg');
 });
 
-import { catalogoTreinos, treinoPronto, comTreino, mesmoTreino, fichaNoCatalogo, CATALOGO_VAZIO, prontosPorBloco, blocosDe } from '../shared/treino.js';
+import { catalogoTreinos, treinoPronto, comTreino, mesmoTreino, fichaNoCatalogo, CATALOGO_VAZIO, prontosPorBloco, blocosDe, comBloco, videoDe } from '../shared/treino.js';
 
 test('treino: vídeo na ficha em texto', () => {
   const { ficha } = lerFicha('# A\nSupino | 3x12 | https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3');
@@ -84,12 +84,15 @@ test('treino: cadastro do root, do cadastro para a ficha e da ficha para o cadas
   assert.equal(ruim((c) => { c.exercicios[0].v = 'http://outro.com/x'; }), null, 'link que não é do YouTube');
   assert.equal(ruim((c) => { c.treinos[0].ex = []; }), null, 'treino vazio');
   const T = treinoPronto(C, C.treinos[0]);
-  assert.deepEqual(T, { nome: 'A', ex: [{ n: 'Supino', s: 4, r: '10', i: 60, v: 'dQw4w9WgXcQ' }, { n: 'Prancha', par: true }] });
+  assert.deepEqual(T, { nome: 'A', ex: [{ n: 'Supino', s: 4, r: '10', i: 60 }, { n: 'Prancha', par: true }] });
   assert.deepEqual(comTreino(null, T), { treinos: [T] });
   // Trocar pelo cadastro novo mantém a carga e os outros treinos da pessoa.
   const F = { nome: 'Minha', treinos: [{ nome: 'a', ex: [{ n: 'supino', c: [20], u: 'lb' }] }, { nome: 'B', ex: [{ n: 'Rosca' }] }] };
   const N = comTreino(F, T);
   assert.deepEqual([N.nome, N.treinos.length, N.treinos[0].ex[0].c, N.treinos[0].ex[0].u, mesmoTreino(N.treinos[0], T)], ['Minha', 2, [20], 'lb', true]);
+  // Vídeo posto no cadastro depois: aparece para quem já tem o treino, que continua sendo o mesmo; o link da pessoa vem antes.
+  assert.deepEqual([videoDe(C, { n: 'supino' }), videoDe(C, { n: 'Supino', v: 'meu' }), videoDe(C, { n: 'Prancha' }), videoDe(null, { n: 'Supino' })], ['dQw4w9WgXcQ', 'meu', undefined, undefined]);
+  assert.equal(mesmoTreino({ ...T, ex: T.ex.map((x) => ({ ...x, v: 'antigo' })) }, T), true);
   let i = 0;
   const D = fichaNoCatalogo(CATALOGO_VAZIO, lerFicha(TEXTO).ficha, () => 'n' + ++i);
   assert.deepEqual([D.exercicios.length, D.treinos.length, JSON.stringify(D).includes('"c"')], [5, 2, false]);
@@ -105,6 +108,12 @@ test('treino: blocos de treinos prontos', () => {
   assert.deepEqual(prontosPorBloco(B).map((b) => [b.n, b.treinos.map((t) => t.nome)]), [['Básico', ['B']], ['', ['A']]], 'bloco vazio não aparece; sem bloco, no fim');
   assert.equal(catalogoTreinos({ ...B, blocos: [{ id: 'y', n: 'Vazio' }] }), null, 'bloco que não existe');
   assert.equal(catalogoTreinos({ ...B, blocos: [...B.blocos, { id: 'z', n: 'básico' }] }), null, 'nome repetido');
+  // Levar o bloco inteiro: sem ficha; somando (o que a pessoa já tem não muda); trocando (a carga do treino de mesmo nome continua).
+  const D = { ...B, treinos: B.treinos.map((t) => ({ ...t, b: 'x' })) }, [bl] = prontosPorBloco(D);
+  const minha = { nome: 'Minha', treinos: [{ nome: 'a', ex: [{ n: 'Supino', c: [20] }] }, { nome: 'Z', ex: [{ n: 'Rosca' }] }] };
+  assert.deepEqual(comBloco(null, D, bl), { nome: 'Básico', treinos: [{ nome: 'A', ex: [{ n: 'Supino' }] }, { nome: 'B', ex: [{ n: 'Supino' }] }] });
+  assert.deepEqual(comBloco(minha, D, bl), { nome: 'Minha', treinos: [...minha.treinos, { nome: 'B', ex: [{ n: 'Supino' }] }] });
+  assert.deepEqual(comBloco(minha, D, bl, true), { nome: 'Básico', treinos: [{ nome: 'A', ex: [{ n: 'Supino', c: [20] }] }, { nome: 'B', ex: [{ n: 'Supino' }] }] });
   // Trazer a ficha: o nome dela vira o bloco dos novos e dos que estavam sem bloco; quem já tem bloco fica nele.
   let i = 0;
   const N = fichaNoCatalogo(B, { nome: 'Pesado', treinos: ['A', 'B', 'C'].map((nome) => ({ nome, ex: [{ n: 'Supino' }] })) }, () => 'n' + ++i);
