@@ -76,8 +76,17 @@ caso(98, 'diário: diabetes (glicemia, remédio, insulina, hipo, peso, HbA1c e c
   assert.equal((await op(ana, { op: 'treinos', publicada: true })).status, 403);
   assert.equal((await op(ADMIN, { op: 'treinos', publicada: true })).json.treinos, true);
   assert.deepEqual(await salvarSaude(saude), saude);
+  // Cadastro de treinos: só o root grava; quem vê os Treinos lê; versão velha ou item inválido não grava.
+  const cat = { exercicios: [{ id: 'e1', n: 'Supino', v: 'dQw4w9WgXcQ', s: 3, r: '12' }], treinos: [{ id: 't1', nome: 'Treino A', ex: [{ e: 'e1', s: 3, r: '10' }] }] };
+  assert.equal((await op(ana, { op: 'catalogo', rev: 0, dados: cat })).status, 403);
+  assert.deepEqual((await op(ADMIN, { op: 'catalogo', rev: 0, dados: cat })).json, { catalogo: { ...cat, rev: 1 } });
+  assert.equal((await op(ADMIN, { op: 'catalogo', rev: 0, dados: cat })).status, 400, 'versão velha');
+  assert.equal((await op(ADMIN, { op: 'catalogo', rev: 1, dados: { ...cat, exercicios: [] } })).status, 400, 'treino com exercício que não existe');
+  const lerDiario = async (tok) => (await api('GET', '/api/pessoas?lista=diario', tok)).json;
+  assert.deepEqual((await lerDiario(ana)).catalogo, { ...cat, rev: 1 });
   assert.equal((await op(ADMIN, { op: 'treinos', publicada: false })).json.treinos, false);
   assert.deepEqual(await salvarSaude(semTreinos), saude);
+  assert.equal('catalogo' in (await lerDiario(ana)), false);
   await op(ADMIN, { op: 'treinos', publicada: true });
   assert.deepEqual((await op(ana, { op: 'salvar', data: '2024-03-06', dados: { medicacao: [] } })).json.dados, { medicacao: [] });
   await op(ana, { op: 'salvar', data: '2024-03-06', dados: {} });

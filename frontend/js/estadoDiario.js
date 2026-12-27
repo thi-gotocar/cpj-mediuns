@@ -128,6 +128,16 @@ export async function publicarGratidao(publicada) {
   } catch (e) { toast(e.message); avisar(); return false; }
 }
 
+// Cadastro de treinos (só o root): grava o cadastro inteiro; o servidor recusa se ele mudou em outro aparelho.
+export async function salvarCatalogoTreinos({ rev, ...dados }) {
+  try {
+    const { catalogo } = await api('POST', '/pessoas', { acao: 'diario', op: 'catalogo', rev, dados });
+    if (estado.diario) estado.diario.catalogo = catalogo;
+    avisar();
+    return true;
+  } catch (e) { toast(e.message); avisar(); return false; }
+}
+
 // Treinos (sub-aba do Diário): o root liga e desliga para todos.
 export async function publicarTreinos(publicada) {
   try {

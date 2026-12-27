@@ -1,0 +1,191 @@
+// Sub-aba Cadastro de treinos (dentro do Diário; só o root): os exercícios, com o vídeo do YouTube, e os treinos prontos que
+// cada pessoa escolhe na sub-aba Treinos (treinos.js). As regras ficam em shared/treino.js; o cadastro vem com o diário
+// (estado.diario.catalogo) e é gravado inteiro.
+
+import { estado, avisar, carregarDiario, salvarCatalogoTreinos } from '../estado.js';
+import { esc, toast, hoje } from '../util.js';
+import { idDoYoutube } from '/shared/videos.js';
+import { MAX_SERIES, MAX_REPS, MAX_NOME_TREINO, MAX_OBS_TREINO, MAX_EXERCICIOS, MAX_CATALOGO, MAX_PRONTOS, CATALOGO_VAZIO, mesmoNome, linkVideo, catalogoTreinos, fichaEm, fichaNoCatalogo } from '/shared/treino.js';
+
+// sec: parte aberta; ex: exercício em edição ({ id, n, v, s, r, i } como digitado); tr: treino em edição ({ id, nome, obs, ex });
+// tirar: pedindo a confirmação de excluir; busca: filtro dos exercícios.
+const ad = { sec: 'treinos', ex: null, tr: null, tirar: false, busca: '' };
+const cat = () => estado.diario?.catalogo || CATALOGO_VAZIO;
+const minhaFicha = () => fichaEm(estado.diario?.dias, hoje());
+const novoId = () => Math.random().toString(36).slice(2, 12) || 'x1';
+const porNome = (L) => [...L].sort((a, b) => a.n.localeCompare(b.n, 'pt-BR'));
+const planoTexto = (x) => [x.s ? `${x.s} × ${x.r || '1'}` : x.r, x.i ? `descanso ${x.i} s` : ''].filter(Boolean).join(' · ');
+export function limpar() { Object.assign(ad, { ex: null, tr: null, tirar: false, busca: '' }); }
+
+// Séries, repetições e descanso; pre: o prefixo do campo ('' no exercício, '<posição>|' no treino).
+const camposPlano = (x, pre) => `<div class="ta-pl">${[['s', 'Séries', 2, 'numeric', '3'], ['r', 'Repetições', MAX_REPS, 'text', '12'], ['i', 'Descanso (s)', 4, 'numeric', '40']]
+  .map(([k, rot, max, modo, ex]) => `<label class="field">${rot}<input type="text" id="ta-${pre.replace('|', '-')}${k}" data-diario="${pre}${k}" inputmode="${modo}" maxlength="${max}" value="${esc(x[k] ?? '')}" placeholder="${ex}" autocomplete="off"></label>`).join('')}</div>`;
+const excluir = (oque, aviso) => (ad.tirar ? `<p class="di-aviso">${aviso}</p><div class="di-gl-bts"><button type="button" class="btn danger" data-act="taexcluir" data-v="sim">Excluir</button><button type="button" class="btn" data-act="taexcluir" data-v="nao">Voltar</button></div>`
+  : `<button type="button" class="btn link small di-gl-parar" data-act="taexcluir" data-v="pedir">Excluir ${oque}</button>`);
+
+// ---------- exercícios ----------
+function formExercicio() {
+  const x = ad.ex;
+  return `<form id="f-ta-ex" class="card di-gl di-gl-form"><h2>${x.id ? 'Editar exercício' : 'Novo exercício'}</h2>
+    <label class="field">Nome<input type="text" id="ta-n" data-diario="n" maxlength="${MAX_NOME_TREINO}" value="${esc(x.n)}" placeholder="Ex.: Supino reto com barra" autocomplete="off"></label>
+    <label class="field"><span>Vídeo no YouTube <span class="muted">(opcional)</span></span><input type="text" id="ta-v" data-diario="v" inputmode="url" value="${esc(x.v)}" placeholder="https://youtu.be/…" autocomplete="off"></label>
+    ${camposPlano(x, '')}
+    <p class="muted di-ac-nota">Séries, repetições e descanso são só o ponto de partida: dá para mudar em cada treino.</p>
+    <div class="di-gl-bts"><button class="btn primary">Salvar</button><button type="button" class="btn" data-act="tafechar">Cancelar</button></div>
+    ${x.id ? excluir('exercício', 'Excluir este exercício do cadastro? Quem já tem ele na ficha continua com ele.') : ''}</form>`;
+}
+const filtrados = () => { const b = ad.busca.trim().toLowerCase(); return porNome(cat().exercicios).filter((x) => x.n.toLowerCase().includes(b)); };
+function telaExercicios() {
+  if (ad.ex) return formExercicio();
+  const E = cat().exercicios, L = filtrados();
+  return `<div class="card di-gl"><div class="grp-h"><h2>Exercícios</h2>${E.length ? `<span class="count">${E.length}</span>` : ''}</div>
+    <button type="button" class="btn primary di-mais" data-act="taexabrir" data-v="">＋ Novo exercício</button>
+    ${E.length > 8 ? `<label class="field">Buscar<input type="text" id="ta-busca" data-diario="busca" value="${esc(ad.busca)}" autocomplete="off"></label>` : ''}
+    ${L.length ? `<ul class="sd-l">${L.map((x) => `<li><button type="button" class="sd-lin" data-act="taexabrir" data-v="${x.id}"><span class="sd-n">${esc(x.n)}<small class="muted">${[planoTexto(x), x.v ? '▶ com vídeo' : 'sem vídeo'].filter(Boolean).map(esc).join(' · ')}</small></span><span class="sd-ed">Editar</span></button></li>`).join('')}</ul>`
+    : `<p class="muted di-ac-vazio">${E.length ? 'Nenhum exercício com esse nome.' : 'Nenhum exercício cadastrado.'}</p>`}</div>`;
+}
+
+// ---------- treinos prontos ----------
+function formTreino() {
+  const t = ad.tr, C = cat(), nomeDe = (id) => C.exercicios.find((x) => x.id === id)?.n || '';
+  const livres = porNome(C.exercicios).filter((x) => !t.ex.some((y) => y.e === x.id));
+  const linha = (x, i) => `<li><span class="sd-n">${i + 1}. ${esc(nomeDe(x.e))}</span>${camposPlano(x, `${i}|`)}
+    <div class="ta-bts">${i ? `<button type="button" class="di-chip" data-act="tapar" data-i="${i}" aria-pressed="${!!x.par}">Combinado com o de cima</button>` : ''}
+      <span class="ta-ord"><button type="button" class="btn small" data-act="tamover" data-i="${i}" data-v="-1" ${i ? '' : 'disabled'} aria-label="Subir">↑</button><button type="button" class="btn small" data-act="tamover" data-i="${i}" data-v="1" ${i < t.ex.length - 1 ? '' : 'disabled'} aria-label="Descer">↓</button><button type="button" class="btn small" data-act="tatirarex" data-i="${i}" aria-label="Tirar ${esc(nomeDe(x.e))}">×</button></span></div></li>`;
+  return `<form id="f-ta-tr" class="card di-gl di-gl-form"><h2>${t.id ? 'Editar treino' : 'Novo treino'}</h2>
+    <label class="field">Nome<input type="text" id="ta-nome" data-diario="nome" maxlength="${MAX_NOME_TREINO}" value="${esc(t.nome)}" placeholder="Ex.: Peito e tríceps" autocomplete="off"></label>
+    <label class="field di-txt"><span>Orientações <span class="muted">(opcional)</span></span><textarea id="ta-obs" data-diario="obs" rows="2" maxlength="${MAX_OBS_TREINO}" placeholder="Ex.: esteira por 15 min no final">${esc(t.obs)}</textarea></label>
+    ${t.ex.length ? `<ul class="sd-l sd-tr-l ta-l">${t.ex.map(linha).join('')}</ul>` : ''}
+    ${livres.length && t.ex.length < MAX_EXERCICIOS ? `<label class="field">Incluir exercício<select id="ta-inc" data-act="taincluir"><option value="">Escolha…</option>${livres.map((x) => `<option value="${x.id}">${esc(x.n)}</option>`).join('')}</select></label>` : ''}
+    ${C.exercicios.length ? '' : '<p class="muted di-ac-vazio">Cadastre os exercícios primeiro, na parte Exercícios.</p>'}
+    <div class="di-gl-bts"><button class="btn primary">Salvar treino</button><button type="button" class="btn" data-act="tafechar">Cancelar</button></div>
+    ${t.id ? excluir('treino', 'Excluir este treino pronto? Quem já escolheu continua com ele na ficha.') : ''}</form>`;
+}
+function telaProntos() {
+  if (ad.tr) return formTreino();
+  const C = cat(), F = minhaFicha();
+  return `<div class="card di-gl"><div class="grp-h"><h2>Treinos prontos</h2>${C.treinos.length ? `<span class="count">${C.treinos.length}</span>` : ''}</div>
+    <p class="muted di-ac-nota">${estado.diario.treinos ? 'Quem vê a sub-aba Treinos escolhe os daqui.' : 'Por enquanto só você vê: para liberar, ligue Visível para todos no fim da sub-aba Treinos.'} Mudar um treino aqui não mexe na ficha de quem já escolheu.</p>
+    <button type="button" class="btn primary di-mais" data-act="tatrabrir" data-v="">＋ Novo treino</button>
+    ${C.treinos.length ? `<ul class="sd-l">${C.treinos.map((t) => `<li><button type="button" class="sd-lin" data-act="tatrabrir" data-v="${t.id}"><span class="sd-n">${esc(t.nome)}<small class="muted">${t.ex.length} ${t.ex.length === 1 ? 'exercício' : 'exercícios'}</small></span><span class="sd-ed">Editar</span></button></li>`).join('')}</ul>` : '<p class="muted di-ac-vazio">Nenhum treino pronto.</p>'}
+    ${F ? `<button type="button" class="btn small di-mais" data-act="taimportar">Trazer da minha ficha</button><p class="muted di-ac-nota">Traz os exercícios e os treinos da sua ficha que ainda não estão no cadastro, sem as suas cargas.</p>` : ''}</div>`;
+}
+
+let dono = null;
+export function render() {
+  if (dono !== estado.me?.id) { limpar(); dono = estado.me?.id; }
+  const D = estado.diario;
+  if (D === null) { carregarDiario(); return '<div class="loading">Carregando…</div>'; }
+  if (D.erro) return `<section class="panel"><div class="card"><p class="erro">${esc(D.erro)}</p><button class="btn" data-act="tarecarregar">Tentar de novo</button></div></section>`;
+  const partes = `<div class="subabas" role="tablist" aria-label="Cadastro de treinos">${[['treinos', 'Treinos prontos'], ['exercicios', 'Exercícios']].map(([k, t]) => `<button type="button" class="subaba" role="tab" data-act="tasec" data-v="${k}" aria-selected="${ad.sec === k}">${t}</button>`).join('')}</div>`;
+  return `<section class="panel di-tela">${partes}${ad.sec === 'exercicios' ? telaExercicios() : telaProntos()}</section>`;
+}
+
+// ---------- gravar ----------
+// Os campos digitados viram número; texto que não serve: null (com o recado).
+function lerPlano(x, onde) {
+  const n = (v) => (String(v ?? '').trim() ? Number(v) : undefined);
+  const s = n(x.s), i = n(x.i), r = String(x.r ?? '').trim() || undefined;
+  if (s !== undefined && !(Number.isInteger(s) && s >= 1 && s <= MAX_SERIES)) { toast(`${onde}: séries de 1 a ${MAX_SERIES}.`); return null; }
+  if (i !== undefined && !(Number.isInteger(i) && i >= 1 && i <= 3600)) { toast(`${onde}: descanso em segundos, só o número.`); return null; }
+  return Object.fromEntries(Object.entries({ s, r, i }).filter(([, v]) => v !== undefined));
+}
+async function gravar(muda, aviso) {
+  const C = structuredClone(cat());
+  muda(C);
+  if (!catalogoTreinos(C)) { toast('Confira o cadastro: há um nome vazio ou repetido.'); return; }
+  if (await salvarCatalogoTreinos(C)) { limpar(); toast(aviso); avisar(); }
+}
+const trocar = (L, x) => { const i = L.findIndex((y) => y.id === x.id); if (i < 0) L.push(x); else L[i] = x; };
+const limpaNome = (v) => String(v || '').replace(/\s+/g, ' ').trim();
+
+async function salvarExercicio() {
+  const n = limpaNome(ad.ex.n), txt = String(ad.ex.v || '').trim(), v = txt ? idDoYoutube(txt) : null;
+  if (!n) { toast('Escreva o nome do exercício.'); return; }
+  if (cat().exercicios.some((x) => x.id !== ad.ex.id && mesmoNome(x.n, n))) { toast('Já existe um exercício com esse nome.'); return; }
+  if (txt && !v) { toast('Link do YouTube inválido.'); return; }
+  const P = lerPlano(ad.ex, n);
+  if (!P) return;
+  if (!ad.ex.id && cat().exercicios.length >= MAX_CATALOGO) { toast(`Máximo de ${MAX_CATALOGO} exercícios.`); return; }
+  await gravar((C) => trocar(C.exercicios, { id: ad.ex.id || novoId(), n, ...(v ? { v } : {}), ...P }), 'Exercício salvo.');
+}
+async function salvarTreino() {
+  const t = ad.tr, nome = limpaNome(t.nome), obs = t.obs.trim();
+  if (!nome) { toast('Escreva o nome do treino.'); return; }
+  if (cat().treinos.some((x) => x.id !== t.id && mesmoNome(x.nome, nome))) { toast('Já existe um treino com esse nome.'); return; }
+  if (!t.ex.length) { toast('Inclua pelo menos um exercício.'); return; }
+  if (!t.id && cat().treinos.length >= MAX_PRONTOS) { toast(`Máximo de ${MAX_PRONTOS} treinos prontos.`); return; }
+  const ex = [];
+  for (const [i, x] of t.ex.entries()) {
+    const P = lerPlano(x, cat().exercicios.find((y) => y.id === x.e)?.n);
+    if (!P) return;
+    ex.push({ e: x.e, ...P, ...(i && x.par ? { par: true } : {}) });
+  }
+  await gravar((C) => trocar(C.treinos, { id: t.id || novoId(), nome, ...(obs ? { obs } : {}), ex }), 'Treino salvo.');
+}
+let enviando = false;
+export async function enviar(form) {
+  if (enviando) return;
+  enviando = true;
+  try { await (form.id === 'f-ta-ex' ? salvarExercicio() : salvarTreino()); } finally { enviando = false; }
+}
+
+// O que está sendo digitado fica no próprio item em edição ('<posição>|campo' nos exercícios do treino).
+export function digitando(t) {
+  const [a, b] = t.dataset.diario.split('|');
+  if (a === 'busca') { ad.busca = t.value; avisar(); } else if (b) { if (ad.tr?.ex[a]) ad.tr.ex[a][b] = t.value; } else if (ad.tr && ad.sec === 'treinos') ad.tr[a] = t.value;
+  else if (ad.ex) ad.ex[a] = t.value;
+}
+const topo = () => document.querySelector('.di-tela')?.scrollIntoView({ block: 'nearest' });
+export const cliques = {
+  tarecarregar() { estado.diario = null; avisar(); },
+  tasec(el) { ad.sec = el.dataset.v; ad.tirar = false; avisar(); },
+  tafechar() { limpar(); avisar(); },
+  taexabrir(el) {
+    const x = cat().exercicios.find((y) => y.id === el.dataset.v);
+    ad.ex = x ? { ...x, v: x.v ? linkVideo(x.v) : '' } : { n: '', v: '' };
+    ad.tirar = false;
+    avisar(); topo();
+  },
+  tatrabrir(el) {
+    const t = cat().treinos.find((y) => y.id === el.dataset.v);
+    ad.tr = t ? { obs: '', ...structuredClone(t) } : { nome: '', obs: '', ex: [] };
+    ad.tirar = false;
+    avisar(); topo();
+  },
+  tapar(el) { const x = ad.tr.ex[el.dataset.i]; x.par = !x.par; avisar(); },
+  tamover(el) {
+    const i = Number(el.dataset.i), j = i + Number(el.dataset.v), L = ad.tr.ex;
+    if (!L[j]) return;
+    [L[i], L[j]] = [L[j], L[i]];
+    L[0].par = false;
+    avisar();
+  },
+  tatirarex(el) { ad.tr.ex.splice(Number(el.dataset.i), 1); if (ad.tr.ex[0]) ad.tr.ex[0].par = false; avisar(); },
+  taexcluir(el) {
+    if (el.dataset.v !== 'sim') {
+      const usado = ad.sec === 'exercicios' && el.dataset.v === 'pedir' ? cat().treinos.filter((t) => t.ex.some((x) => x.e === ad.ex.id)).map((t) => t.nome) : [];
+      if (usado.length) { toast(`Está em: ${usado.join(', ')}. Tire desses treinos primeiro.`); return; }
+      ad.tirar = el.dataset.v === 'pedir';
+      avisar();
+      return;
+    }
+    const k = ad.sec === 'exercicios' ? 'exercicios' : 'treinos', { id } = k === 'exercicios' ? ad.ex : ad.tr;
+    gravar((C) => { C[k] = C[k].filter((x) => x.id !== id); }, k === 'exercicios' ? 'Exercício excluído.' : 'Treino excluído.');
+  },
+  taimportar() {
+    const C = cat(), N = fichaNoCatalogo(C, minhaFicha(), novoId);
+    const e = N.exercicios.length - C.exercicios.length, t = N.treinos.length - C.treinos.length;
+    if (!e && !t) { toast('Tudo da sua ficha já está no cadastro.'); return; }
+    if (N.exercicios.length > MAX_CATALOGO || N.treinos.length > MAX_PRONTOS) { toast('Não cabe: o cadastro passaria do limite.'); return; }
+    gravar((c) => { c.exercicios = N.exercicios; c.treinos = N.treinos; }, `Trazidos: ${t} ${t === 1 ? 'treino' : 'treinos'} e ${e} ${e === 1 ? 'exercício' : 'exercícios'}.`);
+  },
+};
+export const mudancas = {
+  taincluir(el) {
+    const x = cat().exercicios.find((y) => y.id === el.value);
+    if (!x) return;
+    ad.tr.ex.push({ e: x.id, s: x.s, r: x.r, i: x.i });
+    avisar();
+  },
+};
