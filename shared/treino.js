@@ -2,9 +2,10 @@
 // dia do Diário (shared/diario.js normalizarDia).
 //   fichaTreino: { nome, treinos: [{ nome, obs, ex: [{ n: nome, s: séries, r: repetições (texto), i: intervalo (s), c: [carga], u: 'lb', par }] }] }
 //     gravada no dia em que muda e valendo dali em diante; treinos vazio: sem ficha. par: combinado com o exercício de cima.
-//   treinos: [{ t: nome do treino, h, ini: 'HH:MM:SS', min, auto, ex: [{ n, c, u }] }], só os exercícios feitos. ini: tocou em
+//   treinos: [{ t: nome do treino, h, ini: 'HH:MM:SS', min, auto, ex: [{ n, c, u, r }] }], só os exercícios feitos. ini: tocou em
 //     Iniciar; min: duração em minutos (Finalizar ou digitada); com ini e sem min, está em andamento. c: uma carga (todas as séries) ou
 //     uma por série; sem u, em kg. auto: foi o treino que marcou a atividade física do dia.
+//     r (no dia): repetições feitas, opcional; uma (todas as séries) ou uma por série, como a carga.
 //     v (na ficha): o código do vídeo no YouTube.
 // O exercício é reconhecido pelo nome: trocar de ficha não quebra a evolução.
 // O cadastro do root (exercícios com vídeo e treinos prontos) está no fim do arquivo.
@@ -19,6 +20,7 @@ export const MAX_NOME_TREINO = 80;
 export const MAX_REPS = 20;
 export const MAX_OBS_TREINO = 400;
 export const MAX_CARGA = 1000;
+export const MAX_REPS_FEITAS = 200;
 export const MAX_DURACAO = 600;       // minutos
 const KG_POR_LB = 0.45359237;
 
@@ -44,6 +46,19 @@ export function cargas(v) {
   if (!L.some(Boolean) || L.includes(null)) return undefined;
   return L.every((x) => x === L[0]) ? [L[0]] : L;
 }
+// Repetições feitas digitadas: '12' ou uma por série ('12/10/8'; vírgula, ponto, traço e espaço também separam). Vazio: [];
+// null = inválida.
+export function lerReps(v) {
+  const t = String(v ?? '').trim();
+  if (!t) return [];
+  const L = t.split(/[\s/,.;-]+/).filter(Boolean).map((x) => (/^\d{1,3}$/.test(x) ? Number(x) : NaN));
+  return L.length && L.length <= MAX_SERIES && L.every((n) => n <= MAX_REPS_FEITAS) ? L : null;
+}
+// Todas iguais viram uma só; nenhuma feita, undefined.
+export function reps(v) {
+  if (!Array.isArray(v) || v.length > MAX_SERIES || !v.some(Boolean) || !v.every((n) => Number.isInteger(n) && n >= 0 && n <= MAX_REPS_FEITAS)) return undefined;
+  return v.every((n) => n === v[0]) ? [v[0]] : v;
+}
 const comCarga = (x) => { const c = cargas(x.c); return { c, u: c && x.u === 'lb' ? 'lb' : undefined }; };
 const semRepetir = (L, k) => L.filter((x, i) => x && L.findIndex((y) => y && mesmoNome(y[k], x[k])) === i);
 
@@ -67,7 +82,7 @@ export function treinosDoDia(v) {
   if (!Array.isArray(v)) return undefined;
   const L = semRepetir(v.map((x) => {
     const t = nome(x?.t);
-    const ex = semRepetir((Array.isArray(x?.ex) ? x.ex : []).map((e) => { const n = nome(e?.n); return n ? limpo({ n, ...comCarga(e) }) : null; }), 'n').slice(0, MAX_EXERCICIOS);
+    const ex = semRepetir((Array.isArray(x?.ex) ? x.ex : []).map((e) => { const n = nome(e?.n); return n ? limpo({ n, ...comCarga(e), r: reps(e.r) }) : null; }), 'n').slice(0, MAX_EXERCICIOS);
     const h = typeof x?.h === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.h) ? x.h : undefined;
     const ini = typeof x?.ini === 'string' && /^([01]\d|2[0-3])(:[0-5]\d){2}$/.test(x.ini) ? x.ini : undefined;
     const min = inteiro(x?.min, 1, MAX_DURACAO);
@@ -87,11 +102,11 @@ export function fichaEm(dias, data) {
 const antesDe = (dias, data) => (dias || []).filter((x) => x.data < data).sort((a, b) => b.data.localeCompare(a.data));
 // A última vez que o treino foi feito antes da data ('AAAA-MM-DD' ou null).
 export const ultimoTreino = (dias, data, t) => antesDe(dias, data).find((x) => (x.dados?.treinos || []).some((y) => y.ex.length && mesmoNome(y.t, t)))?.data || null;
-// A última carga do exercício antes da data, em qualquer treino: { data, c, u } ou null.
-export function ultimaCarga(dias, data, n) {
+// A última carga do exercício antes da data, em qualquer treino: { data, c, u, r } ou null. campo 'r': as últimas repetições.
+export function ultimaCarga(dias, data, n, campo = 'c') {
   for (const x of antesDe(dias, data)) {
-    const e = (x.dados?.treinos || []).flatMap((y) => y.ex).find((y) => mesmoNome(y.n, n) && y.c);
-    if (e) return limpo({ data: x.data, c: e.c, u: e.u });
+    const e = (x.dados?.treinos || []).flatMap((y) => y.ex).find((y) => mesmoNome(y.n, n) && y[campo]);
+    if (e) return limpo({ data: x.data, c: e.c, u: e.u, r: e.r });
   }
   return null;
 }
@@ -107,23 +122,63 @@ const numero = (n) => String(n).replace('.', ',');
 export const textoCarga = (x) => (x?.c ? `${x.c.map(numero).join('/')} ${x.u || 'kg'}` : '');
 const maiorKg = (x) => Math.round(Math.max(...x.c) * (x.u === 'lb' ? KG_POR_LB : 1) * 10) / 10;
 
-// Evolução por exercício, até hoje, pela maior carga do dia em kg (lb convertida), do feito há menos tempo.
-// → [{ n, pontos: [{ data, kg, texto }], primeira, ultima, recorde }]
+// O que foi feito no exercício: '20 kg · 12/10/8 reps'
+export const textoFeito = (x) => [textoCarga(x), x?.r ? `${x.r.join('/')} reps` : ''].filter(Boolean).join(' · ');
+const umaCasa = (n) => Math.round(n * 10) / 10;
+
+// Evolução por exercício, até hoje, do feito há menos tempo. un 'kg': pela maior carga do dia (lb convertida); un 'rep':
+// exercício sem nenhuma carga, pela média de repetições por série. rep: essa média no ponto (ou null).
+// → [{ n, un, pontos: [{ data, v, rep, texto }], primeira, ultima, recorde }]
 export function evolucaoCargas(dias, hoje) {
   const M = new Map();
   for (const x of [...(dias || [])].filter((d) => d.data <= hoje).sort((a, b) => a.data.localeCompare(b.data))) {
     for (const e of (x.dados?.treinos || []).flatMap((t) => t.ex)) {
-      if (!e.c) continue;
-      const k = e.n.toLowerCase(), p = { data: x.data, kg: maiorKg(e), texto: textoCarga(e) };
-      const E = M.get(k) || M.set(k, { n: e.n, pontos: [] }).get(k);
-      const ult = E.pontos.at(-1);
+      if (!e.c && !e.r) continue;
+      const k = e.n.toLowerCase();
+      const p = { data: x.data, kg: e.c ? maiorKg(e) : 0, rep: e.r ? umaCasa(e.r.reduce((s, n) => s + n, 0) / e.r.length) : null, texto: textoFeito(e) };
+      const E = M.get(k) || M.set(k, { n: e.n, P: [] }).get(k);
+      const ult = E.P.at(-1);
       E.n = e.n;
-      if (ult?.data !== x.data) E.pontos.push(p);
-      else if (p.kg > ult.kg) E.pontos[E.pontos.length - 1] = p;
+      if (ult?.data !== x.data) E.P.push(p);
+      else if (p.kg > ult.kg || (p.kg === ult.kg && p.rep > ult.rep)) E.P[E.P.length - 1] = p;
     }
   }
-  return [...M.values()].map((E) => ({ ...E, primeira: E.pontos[0].kg, ultima: E.pontos.at(-1).kg, recorde: Math.max(...E.pontos.map((p) => p.kg)) }))
-    .sort((a, b) => b.pontos.at(-1).data.localeCompare(a.pontos.at(-1).data) || a.n.localeCompare(b.n, 'pt-BR'));
+  return [...M.values()].map(({ n, P }) => {
+    const un = P.some((p) => p.kg) ? 'kg' : 'rep';
+    const pontos = P.filter((p) => p[un]).map(({ data, kg, rep, texto }) => ({ data, v: un === 'kg' ? kg : rep, rep, texto }));
+    return { n, un, pontos, primeira: pontos[0].v, ultima: pontos.at(-1).v, recorde: Math.max(...pontos.map((p) => p.v)) };
+  }).sort((a, b) => b.pontos.at(-1).data.localeCompare(a.pontos.at(-1).data) || a.n.localeCompare(b.n, 'pt-BR'));
+}
+export const unidadeEvolucao = (un) => (un === 'kg' ? 'kg' : 'reps');
+// Do primeiro ao último ponto: { dif, un }. Com a mesma carga, conta a média de repetições.
+export function mudancaEvolucao(E) {
+  const a = E.pontos[0], b = E.pontos.at(-1), dif = umaCasa(b.v - a.v);
+  return !dif && E.un === 'kg' && a.rep && b.rep ? { dif: umaCasa(b.rep - a.rep), un: 'rep' } : { dif, un: E.un };
+}
+// '+4 kg', '−2 reps' ou '' (igual).
+export function textoMudanca(E) {
+  const { dif, un } = mudancaEvolucao(E);
+  return dif ? `${dif > 0 ? '+' : '−'}${numero(Math.abs(dif))} ${unidadeEvolucao(un)}` : '';
+}
+
+// Os números do relatório, nas datas de desde a ate. subiu, igual e desceu: a evolução de quem tem dois registros ou mais no
+// período. recordes: carga acima de todas as anteriores ao período (exercício que começou nele não conta).
+export function relatorioTreinos(dias, desde, ate) {
+  const D = (dias || []).filter((x) => x.data >= desde && x.data <= ate && (x.dados?.treinos || []).some((t) => t.ex.length));
+  const T = new Map();
+  let exercicios = 0;
+  for (const t of D.flatMap((x) => x.dados.treinos).filter((y) => y.ex.length)) {
+    exercicios += t.ex.length;
+    const k = t.t.toLowerCase(), x = T.get(k) || T.set(k, { t: t.t, n: 0 }).get(k);
+    x.n++;
+  }
+  const E = evolucaoCargas(D, ate).sort((a, b) => a.n.localeCompare(b.n, 'pt-BR'));
+  const comDois = E.filter((e) => e.pontos.length > 1).map((e) => [e, mudancaEvolucao(e).dif]);
+  const antes = new Map(evolucaoCargas((dias || []).filter((x) => x.data < desde), ate).map((e) => [e.n.toLowerCase(), e]));
+  const recordes = E.filter((e) => e.un === 'kg' && antes.get(e.n.toLowerCase())?.un === 'kg' && e.recorde > antes.get(e.n.toLowerCase()).recorde)
+    .map((e) => ({ n: e.n, texto: e.pontos.find((p) => p.v === e.recorde).texto }));
+  return { dias: D.length, exercicios, treinos: [...T.values()].sort((a, b) => b.n - a.n || a.t.localeCompare(b.t, 'pt-BR')), media: duracaoMedia(dias, desde, ate).media,
+    subiu: comDois.filter(([, d]) => d > 0).map(([e]) => e), igual: comDois.filter(([, d]) => !d).map(([e]) => e), desceu: comDois.filter(([, d]) => d < 0).map(([e]) => e), recordes };
 }
 
 // ---------- a ficha em texto (para colar e editar) ----------

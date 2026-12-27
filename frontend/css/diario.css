@@ -313,6 +313,8 @@ button.sd-lin{cursor:pointer}
 .sd-tr-c input{width:4.4em!important;min-width:0;min-height:44px;text-align:center;font-variant-numeric:tabular-nums}
 .sd-tr-c .btn{min-height:44px;min-width:44px}
 .sd-tr-ok{margin-left:auto}
+.sd-tr-r{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.9rem}
+.sd-tr-r input{width:9em!important;min-width:0;min-height:44px;text-align:center;font-variant-numeric:tabular-nums}
 .sd-tr-s{justify-self:start;align-self:flex-start}
 .sd-tr-par{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:8px;border:1px dashed var(--line);border-radius:12px}
 .sd-tr-fim{margin:0;text-align:center;font-weight:700;color:var(--ok)}

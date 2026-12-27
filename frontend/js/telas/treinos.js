@@ -5,8 +5,9 @@
 
 import { estado, avisar, carregarDiario, salvarDiaDiario, publicarTreinos, testadorTreinos, carregarAlunos, pessoasOrd } from '../estado.js';
 import { esc, toast, hoje, dDM, dLong, quadroPrivado } from '../util.js';
-import { MAX_TREINOS, MAX_DURACAO, emAndamento, duracaoMedia, textoDuracao, MAX_TREINOS_DIA, linkVideo, treinoPronto, mesmoTreino, comTreino, MAX_TEXTO_FICHA, mesmoNome, lerCarga, cargas, textoCarga, fichaEm, fichaTexto, lerFicha, ultimaCarga, ultimoTreino, evolucaoCargas } from '/shared/treino.js';
+import { MAX_TREINOS, MAX_DURACAO, emAndamento, duracaoMedia, textoDuracao, MAX_TREINOS_DIA, linkVideo, treinoPronto, mesmoTreino, comTreino, MAX_TEXTO_FICHA, mesmoNome, lerCarga, cargas, lerReps, reps, textoCarga, textoFeito, textoMudanca, mudancaEvolucao, unidadeEvolucao, fichaEm, fichaTexto, lerFicha, ultimaCarga, ultimoTreino, evolucaoCargas } from '/shared/treino.js';
 import { copia, dadosDe, maisDias, faixaSemana } from './diarioComum.js';
+import { telaRelatorio } from './treinosRelatorio.js';
 
 const EXEMPLO = `# Treino A
 Supino reto | 3x12 | 40s | 20 kg
@@ -21,7 +22,8 @@ const agora = () => { const d = new Date(); return String(d.getHours()).padStart
 const tr = { aberto: null, serie: new Set(), uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, pronto: null, troca: false, evo: null, todos: false };
 // dia: data aberta; rasc: campos ainda não salvos, por data.
 const ui = { dia: hoje(), rasc: {} };
-function gravar(data, muda) { const d = copia(dadosDe(data)); muda(d); return salvarDiaDiario(data, d); }
+const relatorio = telaRelatorio();
+function gravar(data, muda) { const d = copia(dadosDe(data)); muda(d); relatorio.soltar(); return salvarDiaDiario(data, d); }
 const dias = () => estado.diario?.dias || [];
 // Dia anterior à primeira ficha: usa a de hoje, para dar para anotar o que passou.
 const ficha = () => fichaEm(dias(), ui.dia) || fichaEm(dias(), hoje());
@@ -48,25 +50,33 @@ function valor(ti, ei, s) {
   const c = sugerida(ti, ei).c || [];
   return ui.rasc[ui.dia]?.[`tr-${ti}-${ei}-${s}`] ?? (c.length ? num(c[Math.min(s, c.length - 1)]) : '');
 }
-// O exercício como está na tela: { n, c, u }, ou null se a carga não dá para ler.
+// Repetições feitas: só as do próprio dia (nada vem preenchido). Exercício por tempo (1 min, 30 s) não tem o campo.
+const porTempo = (x) => /\d\s*(s|seg|min)\b|minuto|segundo/i.test(x.r || '');
+function repsTela(ti, ei) {
+  const t = ficha().treinos[ti];
+  return ui.rasc[ui.dia]?.[`tr-${ti}-${ei}-r`] ?? (feito(t.nome, t.ex[ei].n)?.r || []).join('/');
+}
+// O exercício como está na tela: { n, c, u, r }, ou null se a carga ou as repetições não dão para ler.
 function daTela(ti, ei) {
   const L = Array.from({ length: campos(ti, ei) }, (_, s) => lerCarga(valor(ti, ei, s)));
-  if (L.includes(null)) return null;
-  const c = cargas(L);
-  return { n: ficha().treinos[ti].ex[ei].n, ...(c ? { c } : {}), ...(c && unidade(ti, ei) === 'lb' ? { u: 'lb' } : {}) };
+  const R = lerReps(repsTela(ti, ei));
+  if (L.includes(null) || !R) return null;
+  const c = cargas(L), r = reps(R);
+  return { n: ficha().treinos[ti].ex[ei].n, ...(c ? { c } : {}), ...(c && unidade(ti, ei) === 'lb' ? { u: 'lb' } : {}), ...(r ? { r } : {}) };
 }
 
 function linhaExercicio(ti, ei) {
   const t = ficha().treinos[ti], x = t.ex[ei], ok = !!feito(t.nome, x.n);
-  const ult = ultimaCarga(dias(), ui.dia, x.n), serie = porSerie(ti, ei), n = campos(ti, ei), un = unidade(ti, ei);
+  const ult = ultimaCarga(dias(), ui.dia, x.n) || ultimaCarga(dias(), ui.dia, x.n, 'r'), serie = porSerie(ti, ei), n = campos(ti, ei), un = unidade(ti, ei);
   const plano = planoDe(x);
-  const antes = ult ? `Última: ${textoCarga(ult)} (${dDM(ult.data)})` : x.c ? `Na ficha: ${textoCarga(x)}` : '';
+  const antes = ult ? `Última: ${textoFeito(ult)} (${dDM(ult.data)})` : x.c ? `Na ficha: ${textoCarga(x)}` : '';
   const alvo = `data-t="${ti}" data-e="${ei}"`;
   return `<li class="${ok ? 'feito' : ''}">
     <div class="sd-tr-h"><span class="sd-n">${esc(x.n)}${plano ? `<small class="muted">${esc(plano)}</small>` : ''}${antes ? `<small class="muted sd-tr-ant">${antes}</small>` : ''}</span>${botaoVideo(x)}</div>
     <div class="sd-tr-c">${Array.from({ length: n }, (_, s) => `<input type="text" inputmode="decimal" maxlength="7" id="di-tr-${ti}-${ei}-${s}" data-diario="tr-${ti}-${ei}-${s}" data-act="sdtrcarga" ${alvo} value="${esc(valor(ti, ei, s))}" placeholder="0" autocomplete="off" aria-label="Carga de ${esc(x.n)}${serie ? `, série ${s + 1}` : ''}">`).join('')}
       <button type="button" class="btn small" data-act="sdtruni" ${alvo} aria-label="Unidade: ${un}. Trocar">${un}</button>
       <button type="button" class="btn small sd-tr-ok${ok ? ' sd-ok' : ' primary'}" data-act="sdtrfeito" ${alvo} aria-pressed="${ok}">${ok ? '✓ Feito' : 'Feito'}</button></div>
+    ${porTempo(x) ? '' : `<label class="sd-tr-r"><span>Repetições feitas <small class="muted">(opcional)</small></span><input type="text" inputmode="decimal" maxlength="40" id="di-tr-${ti}-${ei}-r" data-diario="tr-${ti}-${ei}-r" data-act="sdtrcarga" ${alvo} value="${esc(repsTela(ti, ei))}" placeholder="12 ou 12,10,8" autocomplete="off"></label>`}
     ${!serie && x.s > 1 ? `<button type="button" class="btn link small sd-tr-s" data-act="sdtrserie" ${alvo}>Carga diferente por série</button>` : ''}</li>`;
 }
 
@@ -134,7 +144,7 @@ function cardTreinos(F) {
   return `<div class="card di-gl"><div class="grp-h"><h2>🏋️ ${esc(F.nome || 'Minha ficha')}</h2></div>${lista}${cardFora(fora)}
     <button type="button" class="btn link small di-mais" data-act="sdtred">✏️ Editar ou trocar a ficha</button></div>`;
 }
-const cardFora = (L) => (L.length ? `<p class="di-rot">Também feito neste dia <span class="muted">(fora da ficha atual)</span></p><ul class="sd-l">${L.map((x) => `<li><span class="sd-lin"><span class="sd-n">${esc(x.t)}<small class="muted">${x.ex.map((e) => esc(e.n) + (e.c ? ` ${textoCarga(e)}` : '')).join(' · ')}</small></span></span>
+const cardFora = (L) => (L.length ? `<p class="di-rot">Também feito neste dia <span class="muted">(fora da ficha atual)</span></p><ul class="sd-l">${L.map((x) => `<li><span class="sd-lin"><span class="sd-n">${esc(x.t)}<small class="muted">${x.ex.map((e) => esc(e.n) + (textoFeito(e) ? ` ${textoFeito(e)}` : '')).join(' · ')}</small></span></span>
     <button type="button" class="di-gl-x" data-act="sdtrfora" data-v="${esc(x.t)}" aria-label="Tirar ${esc(x.t)}">×</button></li>`).join('')}</ul>` : '');
 
 // Treinos prontos do cadastro: abrir mostra os exercícios; escolher copia para a ficha.
@@ -169,15 +179,15 @@ function cardFicha(F) {
 function grafico(E) {
   const P = E.pontos.slice(-PONTOS);
   const W = 326, H = 150, L = 34, D = 12, T = 18, B = 20;
-  const vals = P.map((p) => p.kg), menor = Math.min(...vals), maior = Math.max(...vals), folga = Math.max((maior - menor) * 0.15, 1);
+  const u = unidadeEvolucao(E.un), vals = P.map((p) => p.v), menor = Math.min(...vals), maior = Math.max(...vals), folga = Math.max((maior - menor) * 0.15, 1);
   const min = Math.max(0, menor - folga), max = maior + folga;
   const x = (i) => (P.length === 1 ? (L + W - D) / 2 : L + 8 + ((W - L - D - 16) * i) / (P.length - 1));
   const y = (v) => T + (H - T - B) * (1 - (v - min) / (max - min));
   const eixo = [...new Set([menor, maior])].map((v) => `<line class="di-gl-grade" x1="${L}" x2="${W - D}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text x="${L - 4}" y="${(y(v) + 3).toFixed(1)}" text-anchor="end">${num(v)}</text>`).join('');
   const datas = [...new Set([0, Math.floor((P.length - 1) / 2), P.length - 1])].map((i) => `<text x="${x(i).toFixed(1)}" y="${H - 5}" text-anchor="middle">${dDM(P[i].data)}</text>`).join('');
-  return `<svg class="di-gl-graf" viewBox="0 0 ${W} ${H}" role="img" aria-label="Carga de ${esc(E.n)}: de ${num(P[0].kg)} a ${num(P.at(-1).kg)} kg">${eixo}${datas}
-    <polyline class="sd-tr-linha" points="${P.map((p, i) => `${x(i).toFixed(1)},${y(p.kg).toFixed(1)}`).join(' ')}"/>${P.map((p, i) => `<circle class="di-gl-p alvo" cx="${x(i).toFixed(1)}" cy="${y(p.kg).toFixed(1)}" r="3.5"><title>${dDM(p.data)} · ${p.texto}</title></circle>`).join('')}</svg>
-    <p class="muted di-ac-nota">Maior carga do dia, em kg. Recorde: ${num(E.recorde)} kg. Últimas: ${E.pontos.slice(-4).reverse().map((p) => `${dDM(p.data)} ${p.texto}`).join(' · ')}.</p>`;
+  return `<svg class="di-gl-graf" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(E.n)}: de ${num(P[0].v)} a ${num(P.at(-1).v)} ${u}">${eixo}${datas}
+    <polyline class="sd-tr-linha" points="${P.map((p, i) => `${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ')}"/>${P.map((p, i) => `<circle class="di-gl-p alvo" cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="3.5"><title>${dDM(p.data)} · ${p.texto}</title></circle>`).join('')}</svg>
+    <p class="muted di-ac-nota">${E.un === 'kg' ? 'Maior carga do dia, em kg' : 'Média de repetições por série'}. Recorde: ${num(E.recorde)} ${u}. Últimas: ${E.pontos.slice(-4).reverse().map((p) => `${dDM(p.data)} ${p.texto}`).join(' · ')}.</p>`;
 }
 function cardEvolucao() {
   const doPeriodo = (n) => dias().filter((d) => d.data > maisDias(hoje(), -n) && d.data <= hoje() && d.dados.treinos?.some((x) => x.ex.length)).length;
@@ -186,16 +196,16 @@ function cardEvolucao() {
   const T = duracaoMedia(dias(), maisDias(hoje(), -29), hoje());
   const quadro = (r, n) => `<div class="di-gl-q"><small>${r}</small><b>${n}</b><span>${n === 1 ? 'dia de treino' : 'dias de treino'}</span></div>`;
   const lista = (tr.todos ? E : E.slice(0, 5)).map((e) => {
-    const dif = Math.round((e.ultima - e.primeira) * 10) / 10, aberto = tr.evo === e.n.toLowerCase();
-    return `<li><button type="button" class="sd-lin" data-act="sdtrevo" data-v="${esc(e.n.toLowerCase())}" aria-expanded="${aberto}"><span class="sd-n">${esc(e.n)}<small class="muted">${e.pontos.length} ${e.pontos.length === 1 ? 'dia' : 'dias'} com carga</small></span>
-      <span class="sd-v"><b>${num(e.ultima)} kg</b><br><small class="${dif > 0 ? 'alvo' : 'muted'}">${dif ? `${dif > 0 ? '+' : '−'}${num(Math.abs(dif))} kg` : e.pontos.length > 1 ? 'igual ao início' : 'primeira carga'}</small></span><span class="sd-ed" aria-hidden="true">${aberto ? '▴' : '▾'}</span></button>${aberto ? `<div class="sd-tr-g">${grafico(e)}</div>` : ''}</li>`;
+    const { dif } = mudancaEvolucao(e), aberto = tr.evo === e.n.toLowerCase();
+    return `<li><button type="button" class="sd-lin" data-act="sdtrevo" data-v="${esc(e.n.toLowerCase())}" aria-expanded="${aberto}"><span class="sd-n">${esc(e.n)}<small class="muted">${e.pontos.length} ${e.pontos.length === 1 ? 'dia' : 'dias'} com ${e.un === 'kg' ? 'carga' : 'repetições'}</small></span>
+      <span class="sd-v"><b>${num(e.ultima)} ${unidadeEvolucao(e.un)}</b><br><small class="${dif > 0 ? 'alvo' : 'muted'}">${textoMudanca(e) || (e.pontos.length > 1 ? 'igual ao início' : 'primeiro registro')}</small></span><span class="sd-ed" aria-hidden="true">${aberto ? '▴' : '▾'}</span></button>${aberto ? `<div class="sd-tr-g">${grafico(e)}</div>` : ''}</li>`;
   }).join('');
   return `<div class="card di-gl di-gl-card"><h2>📈 Evolução</h2><div class="di-gl-qs dois">${quadro('7 dias', doPeriodo(7))}${quadro('30 dias', doPeriodo(30))}</div>${T.n ? `<p class="muted di-ac-nota">Duração média em 30 dias: <b>${textoDuracao(T.media)}</b> (${T.n} ${T.n === 1 ? 'treino' : 'treinos'} com o tempo).</p>` : ''}
-    ${E.length ? `<p class="muted di-ac-nota">Carga de cada exercício, comparada com a primeira que você anotou.</p><ul class="sd-l sd-tr-evo">${lista}</ul>${E.length > 5 ? `<button type="button" class="btn small di-mais" data-act="sdtrmais">${tr.todos ? 'Ver menos' : `Ver todos (${E.length})`}</button>` : ''}` : '<p class="muted di-ac-vazio">Anote a carga dos exercícios e a evolução aparece aqui.</p>'}</div>`;
+    ${E.length ? `<p class="muted di-ac-nota">Cada exercício comparado com o seu primeiro registro. Com a mesma carga, contam as repetições.</p><ul class="sd-l sd-tr-evo">${lista}</ul>${E.length > 5 ? `<button type="button" class="btn small di-mais" data-act="sdtrmais">${tr.todos ? 'Ver menos' : `Ver todos (${E.length})`}</button>` : ''}` : '<p class="muted di-ac-vazio">Anote a carga ou as repetições e a evolução aparece aqui.</p>'}</div>`;
 }
 
 function irPara(data) { fechar(); ui.dia = data > hoje() ? hoje() : data; }
-export function limpar() { irPara(hoje()); cad = false; adm?.limpar(); }
+export function limpar() { irPara(hoje()); relatorio.soltar(); cad = false; adm?.limpar(); }
 
 // Cadastro de treinos (só o root): cad = aberto; adm = o módulo, baixado na primeira vez.
 let cad = false, adm = null;
@@ -230,7 +240,7 @@ function conteudo() {
     ${ui.dia === hoje() ? `<p class="muted di-data">${dLong(ui.dia)}</p>` : ''}${faixaSemana(ui.dia, { marcas: (d) => (feitos(d).length ? '<i class="di-p sd-tr-p"></i>' : ''), pre: 'tn' })}</div>`;
   const vazio = `<div class="card di-gl"><h2>🏋️ Treinos</h2><p class="muted di-ac-vazio">${estado.diario.catalogo?.treinos.length ? 'Escolha um treino pronto aqui embaixo ou cole a sua ficha.' : 'Cole a ficha do seu treino uma vez.'} Depois é só abrir o treino do dia, conferir a carga e tocar em Feito.</p>
     <button type="button" class="btn primary di-mais" data-act="sdtred">Colar minha ficha</button>${cardFora(feitos())}</div>`;
-  return `${avisoCorrendo()}${topo}${F ? cardTreinos(F) : vazio}${cardProntos()}${cardEvolucao()}
+  return `${avisoCorrendo()}${topo}${F ? cardTreinos(F) : vazio}${cardProntos()}${cardEvolucao()}${relatorio.card()}
     <p class="muted di-ac-nota sd-pe">Siga o treino do seu profissional de educação física. O app só registra.</p>`;
 }
 
@@ -270,7 +280,7 @@ function marcar(ti, eis) {
   const t = ficha().treinos[ti];
   const novos = eis.map((ei) => daTela(ti, ei));
   const ruim = novos.indexOf(null);
-  if (ruim >= 0) { toast(`Confira a carga de ${t.ex[eis[ruim]].n} (só números, até 1000).`); return; }
+  if (ruim >= 0) { toast(`Confira a carga e as repetições de ${t.ex[eis[ruim]].n} (só números).`); return; }
   if (!registro(t.nome) && feitos().length >= MAX_TREINOS_DIA) { toast(`Máximo de ${MAX_TREINOS_DIA} treinos por dia.`); return; }
   eis.forEach((ei) => { tirarRasc(`tr-${ti}-${ei}-`); delete tr.uni[`${ti}-${ei}`]; });
   const ordem = (n) => { const i = t.ex.findIndex((x) => mesmoNome(x.n, n)); return i < 0 ? t.ex.length : i; };
@@ -305,6 +315,7 @@ async function salvarFicha() {
 const alvo = (el) => [Number(el.dataset.t), Number(el.dataset.e)];
 export function digitando(t) { if (cad) { adm?.digitando(t); return; } (ui.rasc[ui.dia] ||= {})[t.dataset.diario] = t.value; }
 export const cliques = {
+  ...relatorio.cliques,
   tncad(el) { if (el.dataset.v) abrirCadastro(); else { cad = false; adm?.limpar(); avisar(); } },
   tnrecarregar() { estado.diario = null; avisar(); },
   tndia(el) { irPara(el.dataset.d); avisar(); },

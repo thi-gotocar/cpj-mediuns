@@ -110,3 +110,31 @@ test('treino: início, fim e duração', () => {
   assert.deepEqual(duracaoMedia(dias, '2026-12-01', '2026-12-30'), { media: 56, n: 2 });
   assert.deepEqual([45, 60, 62].map(textoDuracao), ['45 min', '1 h', '1 h 2 min']);
 });
+
+import { lerReps, textoFeito, textoMudanca, relatorioTreinos } from '../shared/treino.js';
+
+test('treino: repetições feitas', () => {
+  assert.deepEqual(['', '12', '12,10,8', '12/10/8', '12 10 8', 'doze', '999', '12x'].map(lerReps), [[], [12], [12, 10, 8], [12, 10, 8], [12, 10, 8], null, null, null]);
+  const ex = (e) => treinosDoDia([{ t: 'A', ex: [{ n: 'Supino', ...e }] }])[0].ex[0];
+  assert.deepEqual(ex({ r: [12, 12, 12] }), { n: 'Supino', r: [12] });
+  assert.deepEqual(ex({ r: [12, 10, 0] }), { n: 'Supino', r: [12, 10, 0] });
+  for (const r of [[0], ['12'], [12.5], [999], 12, []]) assert.deepEqual(ex({ r }), { n: 'Supino' });
+  assert.equal(textoFeito({ c: [20], r: [12, 10] }), '20 kg · 12/10 reps');
+});
+
+test('treino: evolução com repetições e relatório', () => {
+  const dia = (data, t, min, ...ex) => ({ data, dados: { treinos: [{ t, ...(min ? { min } : {}), ex }] } });
+  const dias = [
+    dia('2026-10-01', 'A', 0, { n: 'Supino', c: [20] }, { n: 'Rosca', c: [10] }),
+    dia('2026-12-01', 'A', 50, { n: 'Supino', c: [20], r: [8] }, { n: 'Flexão', r: [10, 8] }, { n: 'Remada', c: [30] }),
+    dia('2026-12-08', 'a', 60, { n: 'supino', c: [20], r: [12, 10] }, { n: 'Flexão', r: [12] }, { n: 'Remada', c: [25] }),
+    dia('2026-12-09', 'B', 0, { n: 'Rosca', c: [12] }, { n: 'Prancha' }),
+    { data: '2026-12-10', dados: { treinos: [{ t: 'B', ini: '10:00:00', ex: [] }] } },
+  ];
+  const R = relatorioTreinos(dias, '2026-12-01', '2026-12-30');
+  assert.deepEqual([R.dias, R.exercicios, R.media, R.treinos], [3, 8, 55, [{ t: 'A', n: 2 }, { t: 'B', n: 1 }]]);
+  assert.deepEqual(R.subiu.map((e) => [e.n, e.un, textoMudanca(e)]), [['Flexão', 'rep', '+3 reps'], ['supino', 'kg', '+3 reps']]);
+  assert.deepEqual(R.desceu.map((e) => [e.n, textoMudanca(e)]), [['Remada', '−5 kg']]);
+  assert.deepEqual(R.recordes, [{ n: 'Rosca', texto: '12 kg' }]);
+  assert.equal(relatorioTreinos(dias, '2026-01-01', '2026-01-30').dias, 0);
+});
