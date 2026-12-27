@@ -297,6 +297,30 @@ button.sd-lin{cursor:pointer}
 .sd-barra{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .sd-barra i{display:block;height:100%;border-radius:3px;background:var(--ok)}
 .sd-ch{cursor:default}
+/* Sub-aba Treinos (aproveita as listas da Saúde) */
+.di-p.sd-tr-p{background:var(--di-verde)}
+.sd-tr{min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.sd-tr>.sd-lin{width:100%}
+.sd-tr.aberto{border-color:var(--accent)}
+.sd-tr-n{color:var(--ok)}
+.sd-tr-corpo{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:0 8px 10px}
+.sd-tr-obs{margin:0;padding:8px 10px;border-radius:10px;background:var(--surface);font-size:.9rem;line-height:1.4}
+.sd-l.sd-tr-l>li{flex-direction:column;align-items:stretch;padding:10px;background:var(--surface)}
+.sd-l.sd-tr-l>li>.sd-n{flex:none}
+.sd-tr-l>.feito{border-color:color-mix(in srgb,var(--ok) 50%,transparent)}
+.sd-tr-l .sd-n>small{display:block}
+.sd-tr-c{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sd-tr-c input{width:4.4em!important;min-width:0;min-height:44px;text-align:center;font-variant-numeric:tabular-nums}
+.sd-tr-c .btn{min-height:44px;min-width:44px}
+.sd-tr-ok{margin-left:auto}
+.sd-tr-s{justify-self:start;align-self:flex-start}
+.sd-tr-par{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:8px;border:1px dashed var(--line);border-radius:12px}
+.sd-tr-fim{margin:0;text-align:center;font-weight:700;color:var(--ok)}
+.sd-tr-ex{margin:0;padding:8px 10px;border-radius:10px;background:var(--bg);font-size:.8rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.sd-tr-evo>li{flex-wrap:wrap}
+.sd-tr-evo .sd-v{line-height:1.25}
+.sd-tr-g{flex:1 1 100%;min-width:0;padding:0 8px 8px}
+.sd-tr-linha{fill:none;stroke:var(--ok);stroke-width:2;opacity:.6}
 .di-p-ciclo{background:var(--di-rosa)}
 .di-p-escape{background:transparent;box-shadow:inset 0 0 0 2px var(--di-rosa);opacity:.85}
 .di-p-glic{background:var(--di-azul)}

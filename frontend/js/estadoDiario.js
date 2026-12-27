@@ -128,6 +128,15 @@ export async function publicarGratidao(publicada) {
   } catch (e) { toast(e.message); avisar(); return false; }
 }
 
+// Treinos (sub-aba do Diário): o root liga e desliga para todos.
+export async function publicarTreinos(publicada) {
+  try {
+    estado.diario = await api('POST', '/pessoas', { acao: 'diario', op: 'treinos', publicada });
+    avisar();
+    return true;
+  } catch (e) { toast(e.message); avisar(); return false; }
+}
+
 export const veTransparencia = () => moduloLigado('transparencia') && !estado.me?.grupo && (pode('transparencia:ver') || pode('transparencia:editar') || !!estado.me?.transparenciaPublicada);
 
 export async function carregarTransparencia(mes = '', atualizar = false) {
