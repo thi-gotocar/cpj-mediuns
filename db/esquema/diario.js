@@ -221,4 +221,26 @@ export default [
      return treinos_catalogo();
    end;
    $$`],
+  // ================================================== v264: quem testa os Treinos com o interruptor desligado
+  // Lista de chaves da pessoa ('p:<id>' da corrente, 'a:<id>' de aluno; shared/ervas.js chavePessoa).
+  [1083, `create or replace function treinos_testadores(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce((select valor::jsonb from sistema where chave = 'treinos_testadores'), '[]'::jsonb)
+   $$`],
+  // p = { chave, incluir }: só entra pessoa ou aluno cadastrado; tirar vale também para quem já foi removido.
+  [1084, `create or replace function treinos_testador_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     k text := p ->> 'chave';
+     entra boolean := coalesce((p ->> 'incluir')::boolean, false);
+   begin
+     if entra and not exists (select 1 from pessoas where 'p:' || id::text = k union all select 1 from alunos where 'a:' || id::text = k) then
+       raise exception 'Pessoa não encontrada.';
+     end if;
+     insert into sistema (chave, valor) values ('treinos_testadores', '[]') on conflict (chave) do nothing;
+     update sistema set valor = (case when entra then (valor::jsonb - k) || jsonb_build_array(k) else valor::jsonb - k end)::text
+       where chave = 'treinos_testadores';
+     return treinos_testadores();
+   end;
+   $$`],
 ];

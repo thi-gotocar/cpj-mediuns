@@ -147,6 +147,15 @@ export async function publicarTreinos(publicada) {
   } catch (e) { toast(e.message); avisar(); return false; }
 }
 
+// Põe ou tira alguém de quem vê os Treinos com o interruptor desligado (só o root). chave: 'p:<id>' ou 'a:<id>'.
+export async function testadorTreinos(chave, incluir) {
+  try {
+    estado.diario = await api('POST', '/pessoas', { acao: 'diario', op: 'testador', chave, incluir });
+    avisar();
+    return true;
+  } catch (e) { toast(e.message); avisar(); return false; }
+}
+
 export const veTransparencia = () => moduloLigado('transparencia') && !estado.me?.grupo && (pode('transparencia:ver') || pode('transparencia:editar') || !!estado.me?.transparenciaPublicada);
 
 export async function carregarTransparencia(mes = '', atualizar = false) {

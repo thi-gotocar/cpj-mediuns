@@ -65,7 +65,7 @@ function telaProntos() {
   if (ad.tr) return formTreino();
   const C = cat(), F = minhaFicha();
   return `<div class="card di-gl"><div class="grp-h"><h2>Treinos prontos</h2>${C.treinos.length ? `<span class="count">${C.treinos.length}</span>` : ''}</div>
-    <p class="muted di-ac-nota">${estado.diario.treinos ? 'Quem vê a sub-aba Treinos escolhe os daqui.' : 'Por enquanto só você vê: para liberar, ligue Visível para todos no fim da sub-aba Treinos.'} Mudar um treino aqui não mexe na ficha de quem já escolheu.</p>
+    <p class="muted di-ac-nota">${estado.diario.treinos ? 'Quem vê a sub-aba Treinos escolhe os daqui.' : 'Por enquanto só veem você e quem você escolheu para testar, no fim da sub-aba Treinos.'} Mudar um treino aqui não mexe na ficha de quem já escolheu.</p>
     <button type="button" class="btn primary di-mais" data-act="tatrabrir" data-v="">＋ Novo treino</button>
     ${C.treinos.length ? `<ul class="sd-l">${C.treinos.map((t) => `<li><button type="button" class="sd-lin" data-act="tatrabrir" data-v="${t.id}"><span class="sd-n">${esc(t.nome)}<small class="muted">${t.ex.length} ${t.ex.length === 1 ? 'exercício' : 'exercícios'}</small></span><span class="sd-ed">Editar</span></button></li>`).join('')}</ul>` : '<p class="muted di-ac-vazio">Nenhum treino pronto.</p>'}
     ${F ? `<button type="button" class="btn small di-mais" data-act="taimportar">Trazer da minha ficha</button><p class="muted di-ac-nota">Traz os exercícios e os treinos da sua ficha que ainda não estão no cadastro, sem as suas cargas.</p>` : ''}</div>`;

@@ -3,7 +3,7 @@
 // sem os dias, para a tela mostrar o quadro desfocado). Só o root vê a aba
 // até ligar "Visível para todos". Acesso da curimba (login do grupo, sem pessoa) não tem diário.
 //
-//   GET  /api/pessoas?lista=diario  → { publicada, orientador, gratidao, cartas, sino, treinos, catalogo, root, dias: [{ data, dados }] }
+//   GET  /api/pessoas?lista=diario  → { publicada, orientador, gratidao, cartas, sino, treinos, catalogo, testadores, root, dias: [{ data, dados }] }
 //   POST /api/pessoas { acao: 'diario', op: 'salvar', data, dados }  → { data, dados }  (dados limpos; {} apaga o dia)
 //                     { acao: 'diario', op: 'publicar', publicada }    (só o root) → o mesmo do GET
 //                     { acao: 'diario', op: 'orientador', visivel }    (só o root) → o mesmo do GET
@@ -11,13 +11,16 @@
 //                     { acao: 'diario', op: 'cartas', publicada }      (só o root) → o mesmo do GET
 //                     { acao: 'diario', op: 'sino', publicada }        (só o root) → o mesmo do GET
 //                     { acao: 'diario', op: 'treinos', publicada }     (só o root) → o mesmo do GET
+//                     { acao: 'diario', op: 'testador', chave, incluir } (só o root) → o mesmo do GET
 //                     { acao: 'diario', op: 'catalogo', rev, dados }   (só o root) → { catalogo }
 // orientador: o Orientador (sugestão de banho no card Banho) aparece para todos; desligado, só o root vê.
 // gratidao: a sub-aba Gratidão 21 dias está no ar; desligada, só o root vê, e o salvar de quem não é root mantém as
 // gratidões que já estavam gravadas no dia (não dá para escrever nem apagar por fora da tela).
 // cartas: a Carta do dia está no ar; desligada, só o root vê. A carta tirada fica só no aparelho da pessoa.
 // sino: o Sino de Exu e Pomba Gira está no ar; desligado, só o root vê. A carta fica só no aparelho da pessoa.
-// treinos: a sub-aba Treinos está no ar; desligada, só o root vê, e o salvar mantém os treinos já gravados, como na Gratidão.
+// treinos: a sub-aba Treinos está no ar; desligada, só veem o root e os testadores
+// (chaves que o root escolheu; a lista só vai para ele), e o salvar dos outros mantém os treinos já gravados, como na Gratidão.
+// Para quem não é root, treinos no GET já diz se a pessoa vê.
 // catalogo: os exercícios e treinos prontos que o root cadastra (shared/treino.js); vai para quem vê os Treinos.
 import { HttpError, validarData, validarId, hojeBR } from './http.js';
 import { db } from './db.js';
@@ -31,6 +34,9 @@ const CAMPOS_TREINOS = ['fichaTreino', 'treinos'];
 
 const ehRoot = (eu) => pode(eu, 'usuarios:gerenciar');
 
+// Quem não é root vê os Treinos se estão no ar ou se foi escolhido para testar.
+const veTreinos = (eu, publicada, testadores) => !!publicada || (testadores || []).includes(chavePessoa(eu));
+
 async function exigirDiario(eu) {
   if (eu.grupo && eu.grupo !== 'alunos') throw new HttpError(403, 'Este acesso não tem diário.');
   const publicada = !!(await db.rpc('diario_publicada'));
@@ -39,9 +45,10 @@ async function exigirDiario(eu) {
 }
 
 export async function diario(eu) {
-  const [publicada, orientador, gratidao, cartas, sino, treinos, catalogo, dias] = await Promise.all([exigirDiario(eu), db.rpc('diario_orientador'), db.rpc('gratidao_publicada'),
-    db.rpc('cartas_publicada'), db.rpc('sino_publicada'), db.rpc('treinos_publicada'), db.rpc('treinos_catalogo'), eu.verComo ? [] : db.rpc('diario_listar', { chave: chavePessoa(eu) })]);
-  return { publicada, orientador: orientador !== false, gratidao: !!gratidao, cartas: !!cartas, sino: !!sino, treinos: !!treinos, ...(treinos || ehRoot(eu) ? { catalogo } : {}), root: ehRoot(eu), dias, ...(eu.verComo ? { privado: true } : {}) };
+  const [publicada, orientador, gratidao, cartas, sino, treinos, catalogo, testadores, dias] = await Promise.all([exigirDiario(eu), db.rpc('diario_orientador'), db.rpc('gratidao_publicada'),
+    db.rpc('cartas_publicada'), db.rpc('sino_publicada'), db.rpc('treinos_publicada'), db.rpc('treinos_catalogo'), db.rpc('treinos_testadores'), eu.verComo ? [] : db.rpc('diario_listar', { chave: chavePessoa(eu) })]);
+  const root = ehRoot(eu), vt = root ? !!treinos : veTreinos(eu, treinos, testadores);
+  return { publicada, orientador: orientador !== false, gratidao: !!gratidao, cartas: !!cartas, sino: !!sino, treinos: vt, ...(vt || root ? { catalogo } : {}), ...(root ? { testadores: testadores || [] } : {}), root, dias, ...(eu.verComo ? { privado: true } : {}) };
 }
 
 export async function acaoDiario(eu, b) {
@@ -81,6 +88,13 @@ export async function acaoDiario(eu, b) {
     await db.rpc('treinos_publicar', { publicada: b.publicada });
     return diario(eu);
   }
+  if (b.op === 'testador') {
+    if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root escolhe quem testa os Treinos.');
+    const [, tipo, id] = /^([pa]):(.+)$/.exec(String(b.chave || '')) || [];
+    if (!tipo || typeof b.incluir !== 'boolean') throw new HttpError(400, 'Escolha a pessoa.');
+    await db.rpc('treinos_testador_salvar', { chave: `${tipo}:${validarId(id, 'Pessoa')}`, incluir: b.incluir });
+    return diario(eu);
+  }
   if (b.op === 'catalogo') {
     if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root muda o cadastro de treinos.');
     const dados = catalogoTreinos(b.dados);
@@ -93,7 +107,8 @@ export async function acaoDiario(eu, b) {
   if (data > hojeBR()) throw new HttpError(400, 'O diário não aceita dias que ainda não chegaram.');
   const dados = normalizarDia(b.dados);
   // Gratidão ou Treinos fora do ar: quem não é root não mexe neles (fica o que já estava gravado no dia).
-  const [gratidao, treinos] = ehRoot(eu) ? [true, true] : await Promise.all([db.rpc('gratidao_publicada'), db.rpc('treinos_publicada')]);
+  const [gratidao, treinos] = ehRoot(eu) ? [true, true] : await Promise.all([db.rpc('gratidao_publicada'),
+    Promise.all([db.rpc('treinos_publicada'), db.rpc('treinos_testadores')]).then(([pub, L]) => veTreinos(eu, pub, L))]);
   const travados = [...(gratidao ? [] : CAMPOS_GRATIDAO), ...(treinos ? [] : CAMPOS_TREINOS)];
   if (travados.length) {
     const antes = ((await db.rpc('diario_listar', { chave: chavePessoa(eu) })) || []).find((x) => x.data === data)?.dados || {};
