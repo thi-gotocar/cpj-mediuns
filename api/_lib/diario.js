@@ -3,7 +3,7 @@
 // sem os dias, para a tela mostrar o quadro desfocado). Só o root vê a aba
 // até ligar "Visível para todos". Acesso da curimba (login do grupo, sem pessoa) não tem diário.
 //
-//   GET  /api/pessoas?lista=diario  → { publicada, orientador, gratidao, cartas, sino, treinos, root, dias: [{ data, dados }] }
+//   GET  /api/pessoas?lista=diario  → { publicada, orientador, gratidao, cartas, sino, treinos, catalogo, root, dias: [{ data, dados }] }
 //   POST /api/pessoas { acao: 'diario', op: 'salvar', data, dados }  → { data, dados }  (dados limpos; {} apaga o dia)
 //                     { acao: 'diario', op: 'publicar', publicada }    (só o root) → o mesmo do GET
 //                     { acao: 'diario', op: 'orientador', visivel }    (só o root) → o mesmo do GET
@@ -11,17 +11,20 @@
 //                     { acao: 'diario', op: 'cartas', publicada }      (só o root) → o mesmo do GET
 //                     { acao: 'diario', op: 'sino', publicada }        (só o root) → o mesmo do GET
 //                     { acao: 'diario', op: 'treinos', publicada }     (só o root) → o mesmo do GET
+//                     { acao: 'diario', op: 'catalogo', rev, dados }   (só o root) → { catalogo }
 // orientador: o Orientador (sugestão de banho no card Banho) aparece para todos; desligado, só o root vê.
 // gratidao: a sub-aba Gratidão 21 dias está no ar; desligada, só o root vê, e o salvar de quem não é root mantém as
 // gratidões que já estavam gravadas no dia (não dá para escrever nem apagar por fora da tela).
 // cartas: a Carta do dia está no ar; desligada, só o root vê. A carta tirada fica só no aparelho da pessoa.
 // sino: o Sino de Exu e Pomba Gira está no ar; desligado, só o root vê. A carta fica só no aparelho da pessoa.
 // treinos: a sub-aba Treinos está no ar; desligada, só o root vê, e o salvar mantém os treinos já gravados, como na Gratidão.
+// catalogo: os exercícios e treinos prontos que o root cadastra (shared/treino.js); vai para quem vê os Treinos.
 import { HttpError, validarData, validarId, hojeBR } from './http.js';
 import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
 import { chavePessoa } from '../../shared/ervas.js';
 import { normalizarDia } from '../../shared/diario.js';
+import { catalogoTreinos } from '../../shared/treino.js';
 
 const CAMPOS_GRATIDAO = ['gratidao', 'gratidaoInicio'];
 const CAMPOS_TREINOS = ['fichaTreino', 'treinos'];
@@ -36,9 +39,9 @@ async function exigirDiario(eu) {
 }
 
 export async function diario(eu) {
-  const [publicada, orientador, gratidao, cartas, sino, treinos, dias] = await Promise.all([exigirDiario(eu), db.rpc('diario_orientador'), db.rpc('gratidao_publicada'),
-    db.rpc('cartas_publicada'), db.rpc('sino_publicada'), db.rpc('treinos_publicada'), eu.verComo ? [] : db.rpc('diario_listar', { chave: chavePessoa(eu) })]);
-  return { publicada, orientador: orientador !== false, gratidao: !!gratidao, cartas: !!cartas, sino: !!sino, treinos: !!treinos, root: ehRoot(eu), dias, ...(eu.verComo ? { privado: true } : {}) };
+  const [publicada, orientador, gratidao, cartas, sino, treinos, catalogo, dias] = await Promise.all([exigirDiario(eu), db.rpc('diario_orientador'), db.rpc('gratidao_publicada'),
+    db.rpc('cartas_publicada'), db.rpc('sino_publicada'), db.rpc('treinos_publicada'), db.rpc('treinos_catalogo'), eu.verComo ? [] : db.rpc('diario_listar', { chave: chavePessoa(eu) })]);
+  return { publicada, orientador: orientador !== false, gratidao: !!gratidao, cartas: !!cartas, sino: !!sino, treinos: !!treinos, ...(treinos || ehRoot(eu) ? { catalogo } : {}), root: ehRoot(eu), dias, ...(eu.verComo ? { privado: true } : {}) };
 }
 
 export async function acaoDiario(eu, b) {
@@ -77,6 +80,12 @@ export async function acaoDiario(eu, b) {
     if (typeof b.publicada !== 'boolean') throw new HttpError(400, 'Informe se os Treinos ficam visíveis para todos.');
     await db.rpc('treinos_publicar', { publicada: b.publicada });
     return diario(eu);
+  }
+  if (b.op === 'catalogo') {
+    if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root muda o cadastro de treinos.');
+    const dados = catalogoTreinos(b.dados);
+    if (!dados || !Number.isInteger(b.rev)) throw new HttpError(400, 'Cadastro inválido: confira nomes repetidos, links e treinos sem exercícios.');
+    return { catalogo: await db.rpc('treinos_catalogo_salvar', { rev: b.rev, dados }) };
   }
   if (b.op !== 'salvar') throw new HttpError(400, 'Ação inválida.');
   await exigirDiario(eu);

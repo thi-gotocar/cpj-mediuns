@@ -68,11 +68,15 @@ Parte de [regras.md](../regras.md) (índice).
 
 ### Treinos (sub-aba do Diário)
 
-- Fica dentro do Diário (**Diário | Saúde | Treinos | Gratidão 21 dias**; `treinos.js`, regras em `shared/treino.js`) e é tão privada quanto ele. Como a Saúde, **não entra em "Quem entrou nas abas"**. O app **só registra**: não sugere treino, série nem carga, e não tem vídeo de exercício.
+- Fica dentro do Diário (**Diário | Saúde | Treinos | Gratidão 21 dias**; `treinos.js`, regras em `shared/treino.js`) e é tão privada quanto ele. Como a Saúde, **não entra em "Quem entrou nas abas"**. O app **só registra**: não sugere série nem carga. Os treinos prontos são os que o root cadastra.
 - **Visível para todos** (interruptor do root, no fim da sub-aba; começa desligado): desligado, só o root vê, e o servidor não deixa os outros gravarem treinos (mantém o que já estava no dia).
-- **Ficha**: colada e editada em **texto** (o formato está na tela e em `shared/treino.js`), sem catálogo de exercícios, de propósito: a pessoa só põe os da própria ficha. Linha que não dá para entender é apontada e **nada é gravado**. Vale do dia em que muda em diante; num dia anterior à primeira ficha, usa a de hoje, para dar para anotar o que passou.
+- **Ficha**: colada e editada em **texto** (o formato está na tela e em `shared/treino.js`), ou montada com os **treinos prontos**. O link do YouTube do exercício é opcional e abre fora do app. Linha que não dá para entender é apontada e **nada é gravado**. Vale do dia em que muda em diante; num dia anterior à primeira ficha, usa a de hoje, para dar para anotar o que passou.
 - **Registro**: a carga vem preenchida com a **última feita** em qualquer treino; sem nenhuma, a da ficha. **Feito** grava na hora; mudar a carga de um exercício já feito corrige. Kg ou lb, uma carga para todas as séries ou uma por série. Exercício sem carga também conta.
 - O primeiro exercício marcado liga a **Atividade física** do dia; desmarcar todos desliga, só se foi o treino que ligou.
+- **Iniciar / Finalizar treino**: opcional, só no dia de hoje e um treino por vez. O início fica gravado no dia, então o tempo continua contando com o app fechado e em outro aparelho. Só iniciar não conta como treino feito: para finalizar, precisa de pelo menos um exercício marcado (ou Cancelar). Se passou tempo demais, o app supõe que a pessoa esqueceu e **pergunta a duração** em vez de gravar a errada. Dá para corrigir a duração, ou anotar a de um treino que não foi iniciado.
+- **Cadastro de treinos** (`treinosAdmin.js`, sub-aba só do root): exercícios (vídeo, séries, repetições e descanso de partida) e treinos prontos montados com eles. Quem vê os Treinos vê os prontos.
+- Escolher um treino pronto **copia** para a ficha da pessoa: mudar ou excluir no cadastro não mexe na ficha de ninguém. Se a ficha tem um de mesmo nome e diferente, a pessoa decide se troca, e as cargas dela continuam. Exercício usado em treino pronto não pode ser excluído. **Trazer da minha ficha** copia a ficha do root para o cadastro **sem as cargas**.
+- O cadastro é gravado inteiro; se outro aparelho salvou antes, o servidor recusa em vez de apagar o que o outro fez.
 - **Evolução**: a maior carga do dia, em kg (lb convertida). O exercício é reconhecido **pelo nome**: trocar de ficha não quebra a evolução, trocar o nome começa outra.
 
 ### Gratidão 21 dias (sub-aba do Diário)

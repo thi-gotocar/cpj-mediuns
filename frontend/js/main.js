@@ -37,6 +37,7 @@ const SOB_DEMANDA = {
   diario: () => import('./telas/diario.js'),
   saude: () => import('./telas/saude.js'),
   treinos: () => import('./telas/treinos.js'),
+  treinosAdm: () => import('./telas/treinosAdmin.js'),
   gratidao: () => import('./telas/gratidao.js'),
   oraculo: () => import('./telas/oraculo.js'),
   oraculoAdm: () => import('./telas/oraculoAdmin.js'),
@@ -51,7 +52,7 @@ const SOB_DEMANDA = {
 };
 // O visual das abas mais pesadas fica num CSS próprio (o estilo.css vai para todo mundo na abertura). A tela só é
 // desenhada depois que o CSS chega, para não piscar sem estilo; sem rede, não trava a aba: segue depois de 4 s.
-const CSS_ABA = { oferendas: 'oferendas', diario: 'diario', saude: 'diario', treinos: 'diario', amaci: 'amaci', ervas: 'ervas', fila: 'giraFila' };
+const CSS_ABA = { oferendas: 'oferendas', diario: 'diario', saude: 'diario', treinos: 'diario', treinosAdm: 'diario', amaci: 'amaci', ervas: 'ervas', fila: 'giraFila' };
 function cssDaAba(tab) {
   const nome = CSS_ABA[tab];
   if (!nome || document.querySelector(`link[data-aba="${nome}"]`)) return null;
@@ -125,7 +126,7 @@ const GRUPOS_ABAS = [
   { topo: 'agenda', subs: [['agenda', 'Gira'], ['fila', 'Fila'], ['ervas', 'Ervas'], ['hist', 'Histórico']] },
   { topo: 'guias', subs: [['guias', 'Compras'], ['guiasCad', 'Cadastro'], ['pedidos', 'Pedidos'], ['asaas', 'ASAAS']] },
   { topo: 'oraculo', subs: [['oraculo', 'Oráculo'], ['oraculoAdm', 'Admin'], ['oraculoWa', 'WhatsApp']] },
-  { topo: 'diario', subs: [['diario', 'Diário'], ['saude', 'Saúde'], ['treinos', 'Treinos'], ['gratidao', 'Gratidão 21 dias']] },
+  { topo: 'diario', subs: [['diario', 'Diário'], ['saude', 'Saúde'], ['treinos', 'Treinos'], ['treinosAdm', 'Cadastro de treinos'], ['gratidao', 'Gratidão 21 dias']] },
 ];
 const grupoDa = (tab) => GRUPOS_ABAS.find((g) => g.subs.some(([k]) => k === tab));
 function barraSubabas(grupo, VE) {
@@ -202,6 +203,7 @@ function render() {
   // Sub-abas Treinos e Gratidão 21 dias: quem vê o Diário, se o root pôs no ar (o aviso vem com o diário; enquanto ele
   // carrega, quem já estava nela continua nela).
   VE.treinos = VE.diario && (pode('usuarios:gerenciar') || !!estado.diario?.treinos || (prefs.tab === 'treinos' && !estado.diario?.dias));
+  VE.treinosAdm = VE.diario && pode('usuarios:gerenciar');   // Cadastro de treinos: só o root
   VE.gratidao = VE.diario && (pode('usuarios:gerenciar') || !!estado.diario?.gratidao || (prefs.tab === 'gratidao' && !estado.diario?.dias));
   // Botão do topo de um grupo que a pessoa não vê (ex.: só o ASAAS, sem Compras): abre a primeira sub-aba que ela vê.
   const grupoAberto = grupoDa(prefs.tab);
@@ -384,6 +386,7 @@ tabs.addEventListener('click', (e) => {
   // Saúde, Treinos e Gratidão 21 dias: mesmo registro do Diário; volta ao dia de hoje.
   if (b.dataset.tab === 'saude') { atualizarAoAbrir('diario', '/pessoas?lista=diario'); TELAS.saude?.limpar(); }
   if (b.dataset.tab === 'treinos') { atualizarAoAbrir('diario', '/pessoas?lista=diario'); TELAS.treinos?.limpar(); }
+  if (b.dataset.tab === 'treinosAdm') { atualizarAoAbrir('diario', '/pessoas?lista=diario'); TELAS.treinosAdm?.limpar(); }
   if (b.dataset.tab === 'gratidao') { atualizarAoAbrir('diario', '/pessoas?lista=diario'); TELAS.gratidao?.limpar(); }
   // Oráculo: horários mudam a cada reserva; a tela volta ao calendário.
   if (b.dataset.tab === 'oraculo') { atualizarAoAbrir('oraculo', '/oferendas?lista=oraculo'); TELAS.oraculo?.limpar(); }
@@ -615,6 +618,7 @@ main.addEventListener('input', (e) => {
   if (prefs.tab === 'diario' && e.target.dataset.diario) TELAS.diario.digitando(e.target);
   if (prefs.tab === 'saude' && e.target.dataset.diario) TELAS.saude.digitando(e.target);
   if (prefs.tab === 'treinos' && e.target.dataset.diario) TELAS.treinos.digitando(e.target);
+  if (prefs.tab === 'treinosAdm' && e.target.dataset.diario) TELAS.treinosAdm.digitando(e.target);
   if (prefs.tab === 'gratidao' && e.target.dataset.grat) TELAS.gratidao.digitando(e.target);
   if (prefs.tab === 'gira' && e.target.dataset.galeria) gira.digitarGaleria(e.target);
   if (prefs.tab === 'diario' && e.target.dataset.act === 'dienslide') TELAS.diario.arrastando(e.target);
@@ -804,6 +808,8 @@ main.addEventListener('submit', async (e) => {
     await (await telaDe('diario')).addErva(e.target);
   } else if (id.startsWith('f-di-glic') || id.startsWith('f-sd-')) {
     await (await telaDe('saude')).enviar(e.target);
+  } else if (id.startsWith('f-ta-')) {
+    await (await telaDe('treinosAdm')).enviar(e.target);
   } else if (id === 'f-tn-ficha') {
     await (await telaDe('treinos')).enviar(e.target);
   } else if (id.startsWith('f-rf-')) {

@@ -65,3 +65,48 @@ test('treino: ficha que vale, última carga e evolução em kg', () => {
   assert.deepEqual([E.primeira, E.ultima, E.recorde, E.pontos.map((p) => p.texto)], [20, 22.7, 22.7, ['20 kg', '40/50 lb']]);
   assert.equal(textoCarga({ c: [4.5] }), '4,5 kg');
 });
+
+import { catalogoTreinos, treinoPronto, comTreino, mesmoTreino, fichaNoCatalogo, CATALOGO_VAZIO } from '../shared/treino.js';
+
+test('treino: vídeo na ficha em texto', () => {
+  const { ficha } = lerFicha('# A\nSupino | 3x12 | https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3');
+  assert.equal(ficha.treinos[0].ex[0].v, 'dQw4w9WgXcQ');
+  assert.equal(fichaTexto(ficha), '# A\nSupino | 3x12 | https://youtu.be/dQw4w9WgXcQ');
+  assert.deepEqual(lerFicha('# A\nSupino | https://youtu.be/x').erros, ['Linha 2: não entendi o link do YouTube.']);
+});
+
+test('treino: cadastro do root, do cadastro para a ficha e da ficha para o cadastro', () => {
+  const C = { exercicios: [{ id: 'a', n: 'Supino', v: 'dQw4w9WgXcQ', s: 3 }, { id: 'b', n: 'Prancha' }], treinos: [{ id: 't', nome: 'A', ex: [{ e: 'a', s: 4, r: '10', i: 60 }, { e: 'b', par: true }] }] };
+  assert.deepEqual(catalogoTreinos(C), C);
+  const ruim = (muda) => { const c = structuredClone(C); muda(c); return catalogoTreinos(c); };
+  assert.equal(ruim((c) => { c.exercicios[1].n = 'supino'; }), null, 'nome repetido');
+  assert.equal(ruim((c) => { c.exercicios.pop(); }), null, 'exercício usado que não existe');
+  assert.equal(ruim((c) => { c.exercicios[0].v = 'http://outro.com/x'; }), null, 'link que não é do YouTube');
+  assert.equal(ruim((c) => { c.treinos[0].ex = []; }), null, 'treino vazio');
+  const T = treinoPronto(C, C.treinos[0]);
+  assert.deepEqual(T, { nome: 'A', ex: [{ n: 'Supino', s: 4, r: '10', i: 60, v: 'dQw4w9WgXcQ' }, { n: 'Prancha', par: true }] });
+  assert.deepEqual(comTreino(null, T), { treinos: [T] });
+  // Trocar pelo cadastro novo mantém a carga e os outros treinos da pessoa.
+  const F = { nome: 'Minha', treinos: [{ nome: 'a', ex: [{ n: 'supino', c: [20], u: 'lb' }] }, { nome: 'B', ex: [{ n: 'Rosca' }] }] };
+  const N = comTreino(F, T);
+  assert.deepEqual([N.nome, N.treinos.length, N.treinos[0].ex[0].c, N.treinos[0].ex[0].u, mesmoTreino(N.treinos[0], T)], ['Minha', 2, [20], 'lb', true]);
+  let i = 0;
+  const D = fichaNoCatalogo(CATALOGO_VAZIO, lerFicha(TEXTO).ficha, () => 'n' + ++i);
+  assert.deepEqual([D.exercicios.length, D.treinos.length, JSON.stringify(D).includes('"c"')], [5, 2, false]);
+  assert.ok(catalogoTreinos(D));
+  assert.deepEqual(fichaNoCatalogo(D, lerFicha(TEXTO).ficha, () => 'x'), D, 'trazer de novo não repete');
+});
+
+import { treinosDoDia, emAndamento, duracaoMedia, textoDuracao } from '../shared/treino.js';
+
+test('treino: início, fim e duração', () => {
+  const [a] = treinosDoDia([{ t: 'A', h: '18:00', ini: '18:00:30', ex: [] }]);
+  assert.deepEqual([a, emAndamento(a)], [{ t: 'A', h: '18:00', ini: '18:00:30', ex: [] }, true]);
+  assert.equal(treinosDoDia([{ t: 'A', ini: '18:00:30', min: 60, ex: [] }]), undefined, 'finalizado sem exercício não fica');
+  const [b] = treinosDoDia([{ t: 'A', ini: '99:00:00', min: 62, ex: [{ n: 'Supino' }] }]);
+  assert.deepEqual([b, emAndamento(b)], [{ t: 'A', min: 62, ex: [{ n: 'Supino' }] }, false]);
+  assert.equal(ultimoTreino([{ data: '2026-12-01', dados: { treinos: [a] } }], '2026-12-02', 'A'), null, 'só iniciado não conta como feito');
+  const dias = [['2026-11-01', 10], ['2026-12-01', 50], ['2026-12-02', 61]].map(([data, min]) => ({ data, dados: { treinos: [{ t: 'A', min, ex: [{ n: 'x' }] }] } }));
+  assert.deepEqual(duracaoMedia(dias, '2026-12-01', '2026-12-30'), { media: 56, n: 2 });
+  assert.deepEqual([45, 60, 62].map(textoDuracao), ['45 min', '1 h', '1 h 2 min']);
+});

@@ -2,9 +2,14 @@
 // dia do Diário (shared/diario.js normalizarDia).
 //   fichaTreino: { nome, treinos: [{ nome, obs, ex: [{ n: nome, s: séries, r: repetições (texto), i: intervalo (s), c: [carga], u: 'lb', par }] }] }
 //     gravada no dia em que muda e valendo dali em diante; treinos vazio: sem ficha. par: combinado com o exercício de cima.
-//   treinos: [{ t: nome do treino, h, auto, ex: [{ n, c, u }] }], só os exercícios feitos. c: uma carga (todas as séries) ou
+//   treinos: [{ t: nome do treino, h, ini: 'HH:MM:SS', min, auto, ex: [{ n, c, u }] }], só os exercícios feitos. ini: tocou em
+//     Iniciar; min: duração em minutos (Finalizar ou digitada); com ini e sem min, está em andamento. c: uma carga (todas as séries) ou
 //     uma por série; sem u, em kg. auto: foi o treino que marcou a atividade física do dia.
+//     v (na ficha): o código do vídeo no YouTube.
 // O exercício é reconhecido pelo nome: trocar de ficha não quebra a evolução.
+// O cadastro do root (exercícios com vídeo e treinos prontos) está no fim do arquivo.
+
+import { idDoYoutube } from './videos.js';
 
 export const MAX_TREINOS = 12;        // por ficha
 export const MAX_EXERCICIOS = 30;     // por treino
@@ -14,11 +19,14 @@ export const MAX_NOME_TREINO = 80;
 export const MAX_REPS = 20;
 export const MAX_OBS_TREINO = 400;
 export const MAX_CARGA = 1000;
+export const MAX_DURACAO = 600;       // minutos
 const KG_POR_LB = 0.45359237;
 
 const limpo = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 // Sem o que tem significado no texto da ficha (| no meio; #, > e + no começo).
 const nome = (v, max = MAX_NOME_TREINO) => (typeof v === 'string' ? v.replace(/[|\s]+/g, ' ').replace(/^[#>+\s]+/, '').trim().slice(0, max).trim() || undefined : undefined);
+const video = (v) => (typeof v === 'string' && idDoYoutube(v)) || undefined;
+export const linkVideo = (v) => `https://youtu.be/${v}`;
 const inteiro = (v, min, max) => (Number.isInteger(v) && v >= min && v <= max ? v : undefined);
 export const mesmoNome = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
@@ -45,7 +53,7 @@ export function fichaTreino(v) {
     const n = nome(t?.nome);
     const ex = semRepetir((Array.isArray(t?.ex) ? t.ex : []).map((x) => {
       const nx = nome(x?.n);
-      return nx ? limpo({ n: nx, s: inteiro(x.s, 1, MAX_SERIES), r: nome(x.r, MAX_REPS), i: inteiro(x.i, 1, 3600), ...comCarga(x), par: x.par === true ? true : undefined }) : null;
+      return nx ? limpo({ n: nx, s: inteiro(x.s, 1, MAX_SERIES), r: nome(x.r, MAX_REPS), i: inteiro(x.i, 1, 3600), ...comCarga(x), v: video(x.v), par: x.par === true ? true : undefined }) : null;
     }), 'n').slice(0, MAX_EXERCICIOS);
     if (ex[0]) delete ex[0].par;
     const obs = typeof t?.obs === 'string' ? t.obs.replace(/\r/g, '').trim().slice(0, MAX_OBS_TREINO).trim() || undefined : undefined;
@@ -54,13 +62,17 @@ export function fichaTreino(v) {
   return treinos.length || !v.treinos.length ? limpo({ nome: nome(v.nome), treinos }) : undefined;   // só itens inválidos não apaga a ficha
 }
 
+export const emAndamento = (x) => !!x?.ini && !x.min;
 export function treinosDoDia(v) {
   if (!Array.isArray(v)) return undefined;
   const L = semRepetir(v.map((x) => {
     const t = nome(x?.t);
     const ex = semRepetir((Array.isArray(x?.ex) ? x.ex : []).map((e) => { const n = nome(e?.n); return n ? limpo({ n, ...comCarga(e) }) : null; }), 'n').slice(0, MAX_EXERCICIOS);
     const h = typeof x?.h === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.h) ? x.h : undefined;
-    return t && ex.length ? limpo({ t, h, auto: x.auto === true ? true : undefined, ex }) : null;
+    const ini = typeof x?.ini === 'string' && /^([01]\d|2[0-3])(:[0-5]\d){2}$/.test(x.ini) ? x.ini : undefined;
+    const min = inteiro(x?.min, 1, MAX_DURACAO);
+    // Sem exercício, só fica o que está em andamento (acabou de iniciar).
+    return t && (ex.length || (ini && !min)) ? limpo({ t, h, ini, min, auto: x.auto === true ? true : undefined, ex }) : null;
   }), 't').slice(0, MAX_TREINOS_DIA);
   return L.length ? L : undefined;
 }
@@ -74,7 +86,7 @@ export function fichaEm(dias, data) {
 
 const antesDe = (dias, data) => (dias || []).filter((x) => x.data < data).sort((a, b) => b.data.localeCompare(a.data));
 // A última vez que o treino foi feito antes da data ('AAAA-MM-DD' ou null).
-export const ultimoTreino = (dias, data, t) => antesDe(dias, data).find((x) => (x.dados?.treinos || []).some((y) => mesmoNome(y.t, t)))?.data || null;
+export const ultimoTreino = (dias, data, t) => antesDe(dias, data).find((x) => (x.dados?.treinos || []).some((y) => y.ex.length && mesmoNome(y.t, t)))?.data || null;
 // A última carga do exercício antes da data, em qualquer treino: { data, c, u } ou null.
 export function ultimaCarga(dias, data, n) {
   for (const x of antesDe(dias, data)) {
@@ -83,6 +95,13 @@ export function ultimaCarga(dias, data, n) {
   }
   return null;
 }
+
+// Duração média dos treinos (minutos) nas datas de desde a ate, só dos que têm duração: { media, n }.
+export function duracaoMedia(dias, desde, ate) {
+  const L = (dias || []).filter((x) => x.data >= desde && x.data <= ate).flatMap((x) => (x.dados?.treinos || []).filter((t) => t.min).map((t) => t.min));
+  return { media: L.length ? Math.round(L.reduce((s, m) => s + m, 0) / L.length) : null, n: L.length };
+}
+export const textoDuracao = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
 
 const numero = (n) => String(n).replace('.', ',');
 export const textoCarga = (x) => (x?.c ? `${x.c.map(numero).join('/')} ${x.u || 'kg'}` : '');
@@ -111,12 +130,12 @@ export function evolucaoCargas(dias, hoje) {
 //   Ficha: nome            (opcional)
 //   # Treino               começa um treino
 //   > orientação           (opcional)
-//   Exercício | 3x12 | 40s | 18 kg     séries x repetições, intervalo e carga, em qualquer ordem e opcionais
+//   Exercício | 3x12 | 40s | 18 kg | link do YouTube     séries x repetições, intervalo, carga e vídeo, em qualquer ordem e opcionais
 //   + Exercício | …        combinado com o de cima
 export const MAX_TEXTO_FICHA = 20000;
 export function fichaTexto(F) {
   if (!F) return '';
-  const ex = (x) => [`${x.par ? '+ ' : ''}${x.n}`, x.s ? `${x.s}x${x.r || '1'}` : x.r ? `1x${x.r}` : '', x.i ? `${x.i}s` : '', textoCarga(x)].filter(Boolean).join(' | ');
+  const ex = (x) => [`${x.par ? '+ ' : ''}${x.n}`, x.s ? `${x.s}x${x.r || '1'}` : x.r ? `1x${x.r}` : '', x.i ? `${x.i}s` : '', textoCarga(x), x.v ? linkVideo(x.v) : ''].filter(Boolean).join(' | ');
   return [...(F.nome ? [`Ficha: ${F.nome}`] : []), ...F.treinos.map((t) => [`# ${t.nome}`, ...(t.obs ? t.obs.split('\n').map((l) => `> ${l}`) : []), ...t.ex.map(ex)].join('\n'))].join('\n\n');
 }
 // → { ficha, erros: ['Linha 3: …'] }; com erro, ficha é null (nada se perde calado).
@@ -143,7 +162,8 @@ export function lerFicha(txt) {
     if (l.startsWith('+')) { if (t.ex.length) x.par = true; else erro('o primeiro exercício não tem com quem combinar (tire o +).'); }
     for (const p of partes.filter(Boolean)) {
       const sr = p.match(/^(\d+)\s*[x×]\s*(.+)$/i), int = p.match(/^(\d+)\s*(s|seg|min)$/i), cg = p.match(/^([\d.,]+(?:\s*\/\s*[\d.,]+)*)\s*(kg|lbs?)?$/i);
-      if (sr) { x.s = Number(sr[1]); x.r = sr[2]; if (!inteiro(x.s, 1, MAX_SERIES)) erro(`séries de 1 a ${MAX_SERIES}.`); if (x.r.length > MAX_REPS) erro(`repetições com até ${MAX_REPS} letras.`); }
+      if (/youtu\.?be/i.test(p)) { x.v = video(p); if (!x.v) erro('não entendi o link do YouTube.'); }
+      else if (sr) { x.s = Number(sr[1]); x.r = sr[2]; if (!inteiro(x.s, 1, MAX_SERIES)) erro(`séries de 1 a ${MAX_SERIES}.`); if (x.r.length > MAX_REPS) erro(`repetições com até ${MAX_REPS} letras.`); }
       else if (int) { x.i = Number(int[1]) * (/min/i.test(int[2]) ? 60 : 1); if (!inteiro(x.i, 1, 3600)) erro('intervalo de até 60 min.'); }
       else if (cg) { x.c = cg[1].split('/').map(lerCarga); if (x.c.includes(null) || x.c.length > MAX_SERIES) erro(`não entendi a carga "${p}".`); if (/lb/i.test(cg[2] || '')) x.u = 'lb'; }
       else erro(`não entendi "${p}".`);
@@ -158,4 +178,60 @@ export function lerFicha(txt) {
   if (F.treinos.length > MAX_TREINOS) erros.push(`Máximo de ${MAX_TREINOS} treinos por ficha.`);
   if (!F.treinos.length && !erros.length) erros.push('A ficha está vazia.');
   return { ficha: erros.length ? null : fichaTreino(F), erros };
+}
+
+// ---------- o cadastro do root: exercícios e treinos prontos ----------
+//   { exercicios: [{ id, n, v, s, r, i }], treinos: [{ id, nome, obs, ex: [{ e: id do exercício, s, r, i, par }] }] }
+// No exercício, s, r e i são o ponto de partida ao montar um treino. Quem escolhe um treino pronto leva uma cópia para a
+// própria ficha: mudar o cadastro depois não mexe na ficha de ninguém.
+export const MAX_CATALOGO = 300;
+export const MAX_PRONTOS = 40;
+export const CATALOGO_VAZIO = { rev: 0, exercicios: [], treinos: [] };
+const idCurto = (v) => (typeof v === 'string' && /^[a-z0-9]{1,12}$/.test(v) ? v : undefined);
+const plano = (x) => ({ s: inteiro(x.s, 1, MAX_SERIES), r: nome(x.r, MAX_REPS), i: inteiro(x.i, 1, 3600) });
+// O cadastro limpo, ou null se algum item for inválido ou repetido (nada some calado).
+export function catalogoTreinos(c) {
+  if (!Array.isArray(c?.exercicios) || !Array.isArray(c?.treinos) || c.exercicios.length > MAX_CATALOGO || c.treinos.length > MAX_PRONTOS) return null;
+  const unicos = (L, k) => L.every(Boolean) && new Set(L.map((x) => x.id)).size === L.length && new Set(L.map((x) => x[k].toLowerCase())).size === L.length;
+  const exercicios = c.exercicios.map((x) => {
+    const id = idCurto(x?.id), n = nome(x?.n), v = x?.v ? video(x.v) : undefined;
+    return id && n && (!x.v || v) ? limpo({ id, n, v, ...plano(x) }) : null;
+  });
+  if (!unicos(exercicios, 'n')) return null;
+  const ids = new Set(exercicios.map((x) => x.id));
+  const treinos = c.treinos.map((t) => {
+    const id = idCurto(t?.id), n = nome(t?.nome), E = Array.isArray(t?.ex) ? t.ex : [];
+    if (!id || !n || !E.length || E.length > MAX_EXERCICIOS || E.some((x) => !ids.has(x?.e)) || new Set(E.map((x) => x.e)).size !== E.length) return null;
+    const obs = typeof t.obs === 'string' ? t.obs.replace(/\r/g, '').trim().slice(0, MAX_OBS_TREINO).trim() || undefined : undefined;
+    return limpo({ id, nome: n, obs, ex: E.map((x, i) => limpo({ e: x.e, ...plano(x), par: i && x.par === true ? true : undefined })) });
+  });
+  return unicos(treinos, 'nome') ? { exercicios, treinos } : null;
+}
+// Um treino pronto no formato da ficha (sem carga).
+export function treinoPronto(C, t) {
+  const E = new Map(C.exercicios.map((x) => [x.id, x]));
+  return fichaTreino({ treinos: [{ nome: t.nome, obs: t.obs, ex: t.ex.filter((x) => E.has(x.e)).map((x) => ({ ...x, n: E.get(x.e).n, v: E.get(x.e).v })) }] }).treinos[0];
+}
+const semCarga = (t) => JSON.stringify([t.nome, t.obs, t.ex.map((x) => [x.n, x.s, x.r, x.i, x.v, x.par])]);
+export const mesmoTreino = (a, b) => semCarga(a) === semCarga(b);
+// A ficha com o treino pronto: entra no fim ou troca o de mesmo nome, mantendo as cargas dos exercícios que continuam.
+export function comTreino(F, novo) {
+  const L = F?.treinos || [], i = L.findIndex((t) => mesmoNome(t.nome, novo.nome));
+  if (i < 0) return { ...(F || {}), treinos: [...L, novo] };
+  const ex = novo.ex.map((x) => { const a = L[i].ex.find((y) => mesmoNome(y.n, x.n)); return limpo({ ...x, c: a?.c, u: a?.u }); });
+  return { ...F, treinos: L.map((t, j) => (j === i ? { ...novo, ex } : t)) };
+}
+// Traz uma ficha para o cadastro: os exercícios e os treinos que ainda não estão lá, sem as cargas.
+export function fichaNoCatalogo(C, F, novoId) {
+  const exercicios = [...C.exercicios], treinos = [...C.treinos];
+  const achar = (x) => {
+    let e = exercicios.find((y) => mesmoNome(y.n, x.n));
+    if (!e) { e = limpo({ id: novoId(), n: x.n, v: x.v, s: x.s, r: x.r, i: x.i }); exercicios.push(e); }
+    return e.id;
+  };
+  for (const t of F.treinos) {
+    if (treinos.some((y) => mesmoNome(y.nome, t.nome))) continue;
+    treinos.push(limpo({ id: novoId(), nome: t.nome, obs: t.obs, ex: t.ex.map((x) => limpo({ e: achar(x), s: x.s, r: x.r, i: x.i, par: x.par })) }));
+  }
+  return { ...C, exercicios, treinos };
 }

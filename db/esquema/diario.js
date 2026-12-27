@@ -200,4 +200,25 @@ export default [
      return treinos_publicada();
    end;
    $$`],
+  // ================================================== v263: cadastro de treinos (exercícios com vídeo e treinos prontos)
+  // Um documento só, validado no servidor (shared/treino.js catalogoTreinos): só o root edita e a tela grava ele inteiro.
+  // rev: quem grava por cima de uma versão que não viu recebe o aviso, em vez de apagar o que o outro aparelho salvou.
+  [1081, `create or replace function treinos_catalogo(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce((select valor::jsonb from sistema where chave = 'treinos_catalogo'), '{"rev":0,"exercicios":[],"treinos":[]}'::jsonb)
+   $$`],
+  [1082, `create or replace function treinos_catalogo_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare atual int;
+   begin
+     perform pg_advisory_xact_lock(hashtext('treinos_catalogo'));
+     atual := (treinos_catalogo() ->> 'rev')::int;
+     if atual <> (p ->> 'rev')::int then
+       raise exception 'O cadastro mudou em outro aparelho. Abra a sub-aba de novo e refaça a mudança.';
+     end if;
+     insert into sistema (chave, valor) values ('treinos_catalogo', ((p -> 'dados') || jsonb_build_object('rev', atual + 1))::text)
+     on conflict (chave) do update set valor = excluded.valor;
+     return treinos_catalogo();
+   end;
+   $$`],
 ];
