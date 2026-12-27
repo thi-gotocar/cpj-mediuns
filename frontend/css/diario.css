@@ -336,6 +336,8 @@ button.sd-lin{cursor:pointer}
 .tn-rel{font-variant-numeric:tabular-nums;font-size:1.25rem}
 .tn-corre{border-color:var(--ok)}
 .ta-partes{display:flex;gap:6px}
+.ta-m{flex:none;margin-right:10px;width:26px;height:26px;display:grid;place-items:center;border:1px solid var(--line);border-radius:8px;color:var(--ok);font-weight:700}
+.tn-pr .sd-n>b{font-family:var(--f-display);font-size:1.15rem}
 .ta-pl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:end}
 .ta-pl input{min-width:0;max-width:100%!important;width:100%}
 .ta-pl .field{font-size:.85rem}

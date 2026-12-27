@@ -250,11 +250,19 @@ export function lerFicha(txt) {
 }
 
 // ---------- o cadastro do root: exercícios e treinos prontos ----------
-//   { exercicios: [{ id, n, v, s, r, i }], treinos: [{ id, nome, obs, ex: [{ e: id do exercício, s, r, i, par }] }] }
+//   { exercicios: [{ id, n, v, s, r, i }], blocos: [{ id, n }], treinos: [{ id, nome, obs, b: id do bloco, ex: [{ e: id do exercício, s, r, i, par }] }] }
+// Blocos juntam os treinos prontos (Básico, Intermediário…); treino sem bloco também aparece. Cadastro que nunca salvou blocos usa os iniciais.
 // No exercício, s, r e i são o ponto de partida ao montar um treino. Quem escolhe um treino pronto leva uma cópia para a
 // própria ficha: mudar o cadastro depois não mexe na ficha de ninguém.
 export const MAX_CATALOGO = 300;
 export const MAX_PRONTOS = 40;
+export const MAX_BLOCOS = 12;
+const BLOCOS_INICIAIS = [{ id: 'basico', n: 'Básico' }, { id: 'intermed', n: 'Intermediário' }];
+export const blocosDe = (C) => C.blocos || BLOCOS_INICIAIS;
+// Os treinos prontos juntos por bloco, só os blocos com treino: [{ id, n, treinos }]; os sem bloco vêm no fim (id e n vazios).
+export function prontosPorBloco(C) {
+  return [...blocosDe(C), { id: '', n: '' }].map((b) => ({ ...b, treinos: C.treinos.filter((t) => (t.b || '') === b.id) })).filter((b) => b.treinos.length);
+}
 export const CATALOGO_VAZIO = { rev: 0, exercicios: [], treinos: [] };
 const idCurto = (v) => (typeof v === 'string' && /^[a-z0-9]{1,12}$/.test(v) ? v : undefined);
 const plano = (x) => ({ s: inteiro(x.s, 1, MAX_SERIES), r: nome(x.r, MAX_REPS), i: inteiro(x.i, 1, 3600) });
@@ -267,14 +275,18 @@ export function catalogoTreinos(c) {
     return id && n && (!x.v || v) ? limpo({ id, n, v, ...plano(x) }) : null;
   });
   if (!unicos(exercicios, 'n')) return null;
+  if (c.blocos !== undefined && (!Array.isArray(c.blocos) || c.blocos.length > MAX_BLOCOS)) return null;
+  const blocos = c.blocos?.map((x) => { const id = idCurto(x?.id), n = nome(x?.n); return id && n ? { id, n } : null; });
+  if (blocos && !unicos(blocos, 'n')) return null;
   const ids = new Set(exercicios.map((x) => x.id));
   const treinos = c.treinos.map((t) => {
     const id = idCurto(t?.id), n = nome(t?.nome), E = Array.isArray(t?.ex) ? t.ex : [];
     if (!id || !n || !E.length || E.length > MAX_EXERCICIOS || E.some((x) => !ids.has(x?.e)) || new Set(E.map((x) => x.e)).size !== E.length) return null;
+    if (t.b !== undefined && !blocos?.some((x) => x.id === t.b)) return null;
     const obs = typeof t.obs === 'string' ? t.obs.replace(/\r/g, '').trim().slice(0, MAX_OBS_TREINO).trim() || undefined : undefined;
-    return limpo({ id, nome: n, obs, ex: E.map((x, i) => limpo({ e: x.e, ...plano(x), par: i && x.par === true ? true : undefined })) });
+    return limpo({ id, nome: n, obs, b: t.b, ex: E.map((x, i) => limpo({ e: x.e, ...plano(x), par: i && x.par === true ? true : undefined })) });
   });
-  return unicos(treinos, 'nome') ? { exercicios, treinos } : null;
+  return unicos(treinos, 'nome') ? limpo({ exercicios, blocos, treinos }) : null;
 }
 // Um treino pronto no formato da ficha (sem carga).
 export function treinoPronto(C, t) {
@@ -290,17 +302,21 @@ export function comTreino(F, novo) {
   const ex = novo.ex.map((x) => { const a = L[i].ex.find((y) => mesmoNome(y.n, x.n)); return limpo({ ...x, c: a?.c, u: a?.u }); });
   return { ...F, treinos: L.map((t, j) => (j === i ? { ...novo, ex } : t)) };
 }
-// Traz uma ficha para o cadastro: os exercícios e os treinos que ainda não estão lá, sem as cargas.
+// Traz uma ficha para o cadastro: os exercícios e os treinos que ainda não estão lá, sem as cargas. O nome da ficha vira o bloco
+// deles e dos que já estavam lá sem bloco.
 export function fichaNoCatalogo(C, F, novoId) {
-  const exercicios = [...C.exercicios], treinos = [...C.treinos];
+  const exercicios = [...C.exercicios], treinos = [...C.treinos], blocos = [...blocosDe(C)];
+  const blocoF = F.nome && F.treinos.some((t) => !treinos.find((y) => mesmoNome(y.nome, t.nome))?.b) ? blocos.find((x) => mesmoNome(x.n, F.nome)) || { id: novoId(), n: F.nome } : null;
+  if (blocoF && !blocos.includes(blocoF)) blocos.push(blocoF);
   const achar = (x) => {
     let e = exercicios.find((y) => mesmoNome(y.n, x.n));
     if (!e) { e = limpo({ id: novoId(), n: x.n, v: x.v, s: x.s, r: x.r, i: x.i }); exercicios.push(e); }
     return e.id;
   };
   for (const t of F.treinos) {
-    if (treinos.some((y) => mesmoNome(y.nome, t.nome))) continue;
-    treinos.push(limpo({ id: novoId(), nome: t.nome, obs: t.obs, ex: t.ex.map((x) => limpo({ e: achar(x), s: x.s, r: x.r, i: x.i, par: x.par })) }));
+    const j = treinos.findIndex((y) => mesmoNome(y.nome, t.nome));
+    if (j >= 0) { if (blocoF && !treinos[j].b) treinos[j] = { ...treinos[j], b: blocoF.id }; continue; }
+    treinos.push(limpo({ id: novoId(), nome: t.nome, obs: t.obs, b: blocoF?.id, ex: t.ex.map((x) => limpo({ e: achar(x), s: x.s, r: x.r, i: x.i, par: x.par })) }));
   }
-  return { ...C, exercicios, treinos };
+  return { ...C, exercicios, blocos, treinos };
 }

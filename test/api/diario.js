@@ -77,7 +77,7 @@ caso(98, 'diário: diabetes (glicemia, remédio, insulina, hipo, peso, HbA1c e c
   assert.equal((await op(ADMIN, { op: 'treinos', publicada: true })).json.treinos, true);
   assert.deepEqual(await salvarSaude(saude), saude);
   // Cadastro de treinos: só o root grava; quem vê os Treinos lê; versão velha ou item inválido não grava.
-  const cat = { exercicios: [{ id: 'e1', n: 'Supino', v: 'dQw4w9WgXcQ', s: 3, r: '12' }], treinos: [{ id: 't1', nome: 'Treino A', ex: [{ e: 'e1', s: 3, r: '10' }] }] };
+  const cat = { exercicios: [{ id: 'e1', n: 'Supino', v: 'dQw4w9WgXcQ', s: 3, r: '12' }], blocos: [{ id: 'basico', n: 'Básico' }], treinos: [{ id: 't1', nome: 'Treino A', b: 'basico', ex: [{ e: 'e1', s: 3, r: '10' }] }] };
   assert.equal((await op(ana, { op: 'catalogo', rev: 0, dados: cat })).status, 403);
   assert.deepEqual((await op(ADMIN, { op: 'catalogo', rev: 0, dados: cat })).json, { catalogo: { ...cat, rev: 1 } });
   assert.equal((await op(ADMIN, { op: 'catalogo', rev: 0, dados: cat })).status, 400, 'versão velha');

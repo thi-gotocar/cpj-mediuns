@@ -5,7 +5,7 @@
 
 import { estado, avisar, carregarDiario, salvarDiaDiario, publicarTreinos, testadorTreinos, carregarAlunos, pessoasOrd } from '../estado.js';
 import { esc, toast, hoje, dDM, dLong, quadroPrivado } from '../util.js';
-import { MAX_TREINOS, MAX_SERIES, MAX_DURACAO, emAndamento, duracaoMedia, textoDuracao, MAX_TREINOS_DIA, linkVideo, treinoPronto, mesmoTreino, comTreino, MAX_TEXTO_FICHA, mesmoNome, lerCarga, cargas, lerReps, reps, textoCarga, textoFeito, textoMudanca, mudancaEvolucao, unidadeEvolucao, fichaEm, fichaTexto, lerFicha, ultimaCarga, ultimoTreino, evolucaoCargas } from '/shared/treino.js';
+import { MAX_TREINOS, MAX_SERIES, MAX_DURACAO, emAndamento, duracaoMedia, textoDuracao, MAX_TREINOS_DIA, linkVideo, treinoPronto, prontosPorBloco, mesmoTreino, comTreino, MAX_TEXTO_FICHA, mesmoNome, lerCarga, cargas, lerReps, reps, textoCarga, textoFeito, textoMudanca, mudancaEvolucao, unidadeEvolucao, fichaEm, fichaTexto, lerFicha, ultimaCarga, ultimoTreino, evolucaoCargas } from '/shared/treino.js';
 import { copia, dadosDe, maisDias, faixaSemana } from './diarioComum.js';
 import { telaRelatorio } from './treinosRelatorio.js';
 
@@ -18,8 +18,8 @@ const num = (n) => String(n).replace('.', ',');
 const agora = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 
 // aberto: nome do treino aberto; serie e uni: quantas séries separadas na tela e a unidade trocada, por exercício (chave 'treino-exercício'); exp: exercícios feitos abertos de novo (os outros feitos ficam numa linha só);
-// ed: editando a ficha; erros: linhas que não deu para ler; tirar: pedindo a confirmação; dur: digitando a duração do treino aberto; sair: treino da ficha a confirmar a saída; pronto: treino pronto aberto; troca: pedindo a confirmação de trocar; evo: exercício com o gráfico aberto; todos: a lista inteira da evolução.
-const tr = { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, pronto: null, troca: false, evo: null, todos: false };
+// ed: editando a ficha; erros: linhas que não deu para ler; tirar: pedindo a confirmação; dur: digitando a duração do treino aberto; sair: treino da ficha a confirmar a saída; pronto: treino pronto aberto; prontos e bloco: o cartão dos prontos e o bloco abertos; troca: pedindo a confirmação de trocar; evo: exercício com o gráfico aberto; todos: a lista inteira da evolução.
+const tr = { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, prontos: false, bloco: null, pronto: null, troca: false, evo: null, todos: false };
 // dia: data aberta; rasc: campos ainda não salvos, por data.
 const ui = { dia: hoje(), rasc: {} };
 const relatorio = telaRelatorio();
@@ -32,7 +32,7 @@ const registro = (t) => feitos().find((x) => mesmoNome(x.t, t));
 const feito = (t, n) => registro(t)?.ex.find((e) => mesmoNome(e.n, n));
 
 function tirarRasc(prefixo) { const R = ui.rasc[ui.dia]; if (R) for (const k of Object.keys(R)) if (k.startsWith(prefixo)) delete R[k]; }
-function fechar() { Object.assign(tr, { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, pronto: null, troca: false }); tirarRasc('tr-'); }
+function fechar() { Object.assign(tr, { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, prontos: false, bloco: null, pronto: null, troca: false }); tirarRasc('tr-'); }
 
 const planoDe = (x) => [x.s ? `${x.s} × ${x.r || '1'}` : x.r, x.i ? `descanso ${x.i} s` : ''].filter(Boolean).join(' · ');
 const botaoVideo = (x) => (x.v ? `<a class="btn small sd-tr-v" href="${linkVideo(x.v)}" target="_blank" rel="noopener" aria-label="Ver o vídeo de ${esc(x.n)}">▶ Vídeo</a>` : '');
@@ -161,11 +161,22 @@ function cardTreinos(F) {
 const cardFora = (L) => (L.length ? `<p class="di-rot">Também feito neste dia <span class="muted">(fora da ficha atual)</span></p><ul class="sd-l">${L.map((x) => `<li><span class="sd-lin"><span class="sd-n">${esc(x.t)}<small class="muted">${x.ex.map((e) => esc(e.n) + (textoFeito(e) ? ` ${textoFeito(e)}` : '')).join(' · ')}</small></span></span>
     <button type="button" class="di-gl-x" data-act="sdtrfora" data-v="${esc(x.t)}" aria-label="Tirar ${esc(x.t)}">×</button></li>`).join('')}</ul>` : '');
 
-// Treinos prontos do cadastro: abrir mostra os exercícios; escolher copia para a ficha.
+// Treinos prontos do cadastro, por bloco. Vem minimizado; abrir o bloco mostra os treinos, e o treino, os exercícios; escolher copia para a ficha.
 function cardProntos() {
-  const C = estado.diario.catalogo, F = fichaEm(dias(), hoje());
+  const C = estado.diario.catalogo;
   if (!C?.treinos.length) return '';
-  return `<div class="card di-gl"><h2>📋 Treinos prontos</h2><p class="muted di-ac-nota">Escolha um e ele vai para a sua ficha.</p>${C.treinos.map((c) => {
+  const B = prontosPorBloco(C), soltos = B.length === 1 && !B[0].id;
+  const cab = `<button type="button" class="sd-lin tn-pr" data-act="tnprontos" aria-expanded="${tr.prontos}"><span class="sd-n"><b>📋 Treinos prontos</b><small class="muted">${soltos ? `${C.treinos.length} para escolher` : B.map((b) => esc(b.n || 'Outros')).join(' · ')}</small></span><span class="sd-ed" aria-hidden="true">${tr.prontos ? '▴' : '▾'}</span></button>`;
+  if (!tr.prontos) return `<div class="card di-gl">${cab}</div>`;
+  const blocos = soltos ? listaProntos(C, B[0].treinos) : B.map((b) => {
+    const aberto = tr.bloco === b.id;
+    return `<div class="sd-tr${aberto ? ' aberto' : ''}"><button type="button" class="sd-lin" data-act="tnbloco" data-v="${b.id}" aria-expanded="${aberto}"><span class="sd-n">${esc(b.n || 'Outros')}<small class="muted">${b.treinos.length} ${b.treinos.length === 1 ? 'treino' : 'treinos'}</small></span><span class="sd-ed" aria-hidden="true">${aberto ? '▴' : '▾'}</span></button>${aberto ? `<div class="sd-tr-corpo">${listaProntos(C, b.treinos)}</div>` : ''}</div>`;
+  }).join('');
+  return `<div class="card di-gl">${cab}<p class="muted di-ac-nota">Escolha um treino e ele vai para a sua ficha.</p>${blocos}</div>`;
+}
+function listaProntos(C, L) {
+  const F = fichaEm(dias(), hoje());
+  return L.map((c) => {
     const t = treinoPronto(C, c), aberto = tr.pronto === c.id, meu = F?.treinos.find((x) => mesmoNome(x.nome, t.nome)), igual = meu && mesmoTreino(meu, t);
     const acao = igual ? '<p class="sd-tr-fim">✓ Está na sua ficha</p>'
       : meu && tr.troca ? `<p class="di-aviso">Trocar o <b>${esc(meu.nome)}</b> da sua ficha por este? As suas cargas continuam.</p><div class="di-gl-bts"><button type="button" class="btn primary" data-act="tnusar" data-v="${c.id}">Trocar</button><button type="button" class="btn" data-act="tntroca" data-v="nao">Voltar</button></div>`
@@ -173,7 +184,7 @@ function cardProntos() {
           : `<button type="button" class="btn primary" data-act="tnusar" data-v="${c.id}">Usar este treino</button>`;
     return `<div class="sd-tr${aberto ? ' aberto' : ''}"><button type="button" class="sd-lin" data-act="tnpronto" data-v="${c.id}" aria-expanded="${aberto}"><span class="sd-n">${esc(t.nome)}<small class="muted">${t.ex.length} ${t.ex.length === 1 ? 'exercício' : 'exercícios'}${igual ? ' · <b class="sd-tr-n">na sua ficha</b>' : ''}</small></span><span class="sd-ed" aria-hidden="true">${aberto ? '▴' : '▾'}</span></button>
       ${aberto ? `<div class="sd-tr-corpo">${t.obs ? `<p class="sd-tr-obs">${esc(t.obs).replace(/\n/g, '<br>')}</p>` : ''}<ul class="sd-l sd-tr-l">${t.ex.map((x) => `<li><div class="sd-tr-h"><span class="sd-n">${esc(x.n)}<small class="muted">${esc([planoDe(x), x.par ? 'combinado com o de cima' : ''].filter(Boolean).join(' · '))}</small></span>${botaoVideo(x)}</div></li>`).join('')}</ul>${acao}</div>` : ''}</div>`;
-  }).join('')}</div>`;
+  }).join('');
 }
 
 function cardFicha(F) {
@@ -404,6 +415,8 @@ export const cliques = {
     if (await testadorTreinos(k, true)) toast('Pessoa liberada para testar os Treinos.');
   },
   async tntesttira(el) { if (await testadorTreinos(el.dataset.v, false)) toast('Pessoa tirada do teste.'); },
+  tnprontos() { tr.prontos = !tr.prontos; tr.bloco = tr.pronto = null; tr.troca = false; avisar(); },
+  tnbloco(el) { tr.bloco = tr.bloco === el.dataset.v ? null : el.dataset.v; tr.pronto = null; tr.troca = false; avisar(); },
   tnpronto(el) { tr.pronto = tr.pronto === el.dataset.v ? null : el.dataset.v; tr.troca = false; avisar(); },
   tntroca(el) { tr.troca = el.dataset.v === 'sim'; avisar(); },
   async tnusar(el) {

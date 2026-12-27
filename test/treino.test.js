@@ -66,7 +66,7 @@ test('treino: ficha que vale, última carga e evolução em kg', () => {
   assert.equal(textoCarga({ c: [4.5] }), '4,5 kg');
 });
 
-import { catalogoTreinos, treinoPronto, comTreino, mesmoTreino, fichaNoCatalogo, CATALOGO_VAZIO } from '../shared/treino.js';
+import { catalogoTreinos, treinoPronto, comTreino, mesmoTreino, fichaNoCatalogo, CATALOGO_VAZIO, prontosPorBloco, blocosDe } from '../shared/treino.js';
 
 test('treino: vídeo na ficha em texto', () => {
   const { ficha } = lerFicha('# A\nSupino | 3x12 | https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3');
@@ -95,6 +95,21 @@ test('treino: cadastro do root, do cadastro para a ficha e da ficha para o cadas
   assert.deepEqual([D.exercicios.length, D.treinos.length, JSON.stringify(D).includes('"c"')], [5, 2, false]);
   assert.ok(catalogoTreinos(D));
   assert.deepEqual(fichaNoCatalogo(D, lerFicha(TEXTO).ficha, () => 'x'), D, 'trazer de novo não repete');
+});
+
+test('treino: blocos de treinos prontos', () => {
+  const ex = [{ e: 'a' }], C = { exercicios: [{ id: 'a', n: 'Supino' }], treinos: [{ id: 't', nome: 'A', ex }, { id: 'u', nome: 'B', ex }] };
+  assert.deepEqual(blocosDe(C).map((b) => b.n), ['Básico', 'Intermediário']);
+  const B = { ...C, blocos: [{ id: 'x', n: 'Básico' }, { id: 'y', n: 'Vazio' }], treinos: [C.treinos[0], { ...C.treinos[1], b: 'x' }] };
+  assert.deepEqual(catalogoTreinos(B), B);
+  assert.deepEqual(prontosPorBloco(B).map((b) => [b.n, b.treinos.map((t) => t.nome)]), [['Básico', ['B']], ['', ['A']]], 'bloco vazio não aparece; sem bloco, no fim');
+  assert.equal(catalogoTreinos({ ...B, blocos: [{ id: 'y', n: 'Vazio' }] }), null, 'bloco que não existe');
+  assert.equal(catalogoTreinos({ ...B, blocos: [...B.blocos, { id: 'z', n: 'básico' }] }), null, 'nome repetido');
+  // Trazer a ficha: o nome dela vira o bloco dos novos e dos que estavam sem bloco; quem já tem bloco fica nele.
+  let i = 0;
+  const N = fichaNoCatalogo(B, { nome: 'Pesado', treinos: ['A', 'B', 'C'].map((nome) => ({ nome, ex: [{ n: 'Supino' }] })) }, () => 'n' + ++i);
+  assert.ok(catalogoTreinos(N));
+  assert.deepEqual(prontosPorBloco(N).map((b) => [b.n, b.treinos.map((t) => t.nome)]), [['Básico', ['B']], ['Pesado', ['A', 'C']]]);
 });
 
 import { treinosDoDia, emAndamento, duracaoMedia, textoDuracao } from '../shared/treino.js';
