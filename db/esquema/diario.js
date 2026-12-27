@@ -186,4 +186,18 @@ export default [
      return sino_publicada();
    end;
    $$`],
+  // ================================================== v262: Treinos (sub-aba do Diário)
+  // A ficha e os treinos ficam no próprio dia do diário (shared/treino.js). Aqui só o interruptor do root: começa desligado.
+  [1079, `create or replace function treinos_publicada(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select to_jsonb(coalesce((select valor = 'true' from sistema where chave = 'treinos_publicada'), false))
+   $$`],
+  [1080, `create or replace function treinos_publicar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     insert into sistema (chave, valor) values ('treinos_publicada', case when (p ->> 'publicada')::boolean then 'true' else 'false' end)
+     on conflict (chave) do update set valor = excluded.valor;
+     return treinos_publicada();
+   end;
+   $$`],
 ];

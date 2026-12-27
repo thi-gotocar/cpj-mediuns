@@ -67,10 +67,21 @@ caso(98, 'diário: diabetes (glicemia, remédio, insulina, hipo, peso, HbA1c e c
   assert.deepEqual(sem.json.dados, { glicemia: [{ h: '08:00', v: 110, m: 'jejum' }] }, 'sem medição abaixo de 70, a hipo cai fora');
   // Sub-aba Saúde: remédios e refeições; a lista vazia (parou com todos) fica gravada.
   const saude = { medicacao: [{ id: 'm1', nome: 'Metformina', dose: '500 mg', horas: ['08:00'] }], tomados: [{ id: 'm1', nome: 'Metformina', p: '08:00', h: '08:10' }],
-    refeicoes: [{ t: 'almoco', h: '12:30', itens: ['Arroz'], qtd: ['150 g'], prot: 32.5, kcal: 450 }], pressao: [{ h: '08:00', s: 120, d: 80, b: 70 }], metaPressao: { s: 130, d: 80 } };
-  assert.deepEqual((await op(ana, { op: 'salvar', data: '2024-03-06', dados: { ...saude, inventado: 1 } })).json.dados, saude);
+    refeicoes: [{ t: 'almoco', h: '12:30', itens: ['Arroz'], qtd: ['150 g'], prot: 32.5, kcal: 450 }], pressao: [{ h: '08:00', s: 120, d: 80, b: 70 }], metaPressao: { s: 130, d: 80 },
+    fichaTreino: { nome: 'Força', treinos: [{ nome: 'A', ex: [{ n: 'Supino', s: 3, r: '12', i: 40, c: [20] }] }] }, treinos: [{ t: 'A', h: '18:00', ex: [{ n: 'Supino', c: [20, 22, 24] }] }] };
+  const salvarSaude = async (dados) => (await op(ana, { op: 'salvar', data: '2024-03-06', dados })).json.dados;
+  // Treinos começam desligados: quem não é root não grava; ligados, grava; desligados de novo, o que já estava fica.
+  const { fichaTreino, treinos, ...semTreinos } = saude;
+  assert.deepEqual(await salvarSaude({ ...saude, inventado: 1 }), semTreinos);
+  assert.equal((await op(ana, { op: 'treinos', publicada: true })).status, 403);
+  assert.equal((await op(ADMIN, { op: 'treinos', publicada: true })).json.treinos, true);
+  assert.deepEqual(await salvarSaude(saude), saude);
+  assert.equal((await op(ADMIN, { op: 'treinos', publicada: false })).json.treinos, false);
+  assert.deepEqual(await salvarSaude(semTreinos), saude);
+  await op(ADMIN, { op: 'treinos', publicada: true });
   assert.deepEqual((await op(ana, { op: 'salvar', data: '2024-03-06', dados: { medicacao: [] } })).json.dados, { medicacao: [] });
   await op(ana, { op: 'salvar', data: '2024-03-06', dados: {} });
+  await op(ADMIN, { op: 'treinos', publicada: false });
   await pub(false);
 });
 

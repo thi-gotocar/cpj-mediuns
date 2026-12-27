@@ -3,18 +3,20 @@
 // sem os dias, para a tela mostrar o quadro desfocado). Só o root vê a aba
 // até ligar "Visível para todos". Acesso da curimba (login do grupo, sem pessoa) não tem diário.
 //
-//   GET  /api/pessoas?lista=diario  → { publicada, orientador, gratidao, root, dias: [{ data, dados }] }
+//   GET  /api/pessoas?lista=diario  → { publicada, orientador, gratidao, cartas, sino, treinos, root, dias: [{ data, dados }] }
 //   POST /api/pessoas { acao: 'diario', op: 'salvar', data, dados }  → { data, dados }  (dados limpos; {} apaga o dia)
 //                     { acao: 'diario', op: 'publicar', publicada }    (só o root) → o mesmo do GET
 //                     { acao: 'diario', op: 'orientador', visivel }    (só o root) → o mesmo do GET
 //                     { acao: 'diario', op: 'gratidao', publicada }    (só o root) → o mesmo do GET
 //                     { acao: 'diario', op: 'cartas', publicada }      (só o root) → o mesmo do GET
 //                     { acao: 'diario', op: 'sino', publicada }        (só o root) → o mesmo do GET
+//                     { acao: 'diario', op: 'treinos', publicada }     (só o root) → o mesmo do GET
 // orientador: o Orientador (sugestão de banho no card Banho) aparece para todos; desligado, só o root vê.
 // gratidao: a sub-aba Gratidão 21 dias está no ar; desligada, só o root vê, e o salvar de quem não é root mantém as
 // gratidões que já estavam gravadas no dia (não dá para escrever nem apagar por fora da tela).
 // cartas: a Carta do dia está no ar; desligada, só o root vê. A carta tirada fica só no aparelho da pessoa.
 // sino: o Sino de Exu e Pomba Gira está no ar; desligado, só o root vê. A carta fica só no aparelho da pessoa.
+// treinos: a sub-aba Treinos está no ar; desligada, só o root vê, e o salvar mantém os treinos já gravados, como na Gratidão.
 import { HttpError, validarData, validarId, hojeBR } from './http.js';
 import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
@@ -22,6 +24,7 @@ import { chavePessoa } from '../../shared/ervas.js';
 import { normalizarDia } from '../../shared/diario.js';
 
 const CAMPOS_GRATIDAO = ['gratidao', 'gratidaoInicio'];
+const CAMPOS_TREINOS = ['fichaTreino', 'treinos'];
 
 const ehRoot = (eu) => pode(eu, 'usuarios:gerenciar');
 
@@ -33,9 +36,9 @@ async function exigirDiario(eu) {
 }
 
 export async function diario(eu) {
-  const [publicada, orientador, gratidao, cartas, sino, dias] = await Promise.all([exigirDiario(eu), db.rpc('diario_orientador'), db.rpc('gratidao_publicada'),
-    db.rpc('cartas_publicada'), db.rpc('sino_publicada'), eu.verComo ? [] : db.rpc('diario_listar', { chave: chavePessoa(eu) })]);
-  return { publicada, orientador: orientador !== false, gratidao: !!gratidao, cartas: !!cartas, sino: !!sino, root: ehRoot(eu), dias, ...(eu.verComo ? { privado: true } : {}) };
+  const [publicada, orientador, gratidao, cartas, sino, treinos, dias] = await Promise.all([exigirDiario(eu), db.rpc('diario_orientador'), db.rpc('gratidao_publicada'),
+    db.rpc('cartas_publicada'), db.rpc('sino_publicada'), db.rpc('treinos_publicada'), eu.verComo ? [] : db.rpc('diario_listar', { chave: chavePessoa(eu) })]);
+  return { publicada, orientador: orientador !== false, gratidao: !!gratidao, cartas: !!cartas, sino: !!sino, treinos: !!treinos, root: ehRoot(eu), dias, ...(eu.verComo ? { privado: true } : {}) };
 }
 
 export async function acaoDiario(eu, b) {
@@ -69,15 +72,23 @@ export async function acaoDiario(eu, b) {
     await db.rpc('sino_publicar', { publicada: b.publicada });
     return diario(eu);
   }
+  if (b.op === 'treinos') {
+    if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root muda a visibilidade dos Treinos.');
+    if (typeof b.publicada !== 'boolean') throw new HttpError(400, 'Informe se os Treinos ficam visíveis para todos.');
+    await db.rpc('treinos_publicar', { publicada: b.publicada });
+    return diario(eu);
+  }
   if (b.op !== 'salvar') throw new HttpError(400, 'Ação inválida.');
   await exigirDiario(eu);
   const data = validarData(String(b.data || ''));
   if (data > hojeBR()) throw new HttpError(400, 'O diário não aceita dias que ainda não chegaram.');
   const dados = normalizarDia(b.dados);
-  // Gratidão fora do ar: quem não é root não mexe nela (fica o que já estava gravado no dia).
-  if (!ehRoot(eu) && !(await db.rpc('gratidao_publicada'))) {
+  // Gratidão ou Treinos fora do ar: quem não é root não mexe neles (fica o que já estava gravado no dia).
+  const [gratidao, treinos] = ehRoot(eu) ? [true, true] : await Promise.all([db.rpc('gratidao_publicada'), db.rpc('treinos_publicada')]);
+  const travados = [...(gratidao ? [] : CAMPOS_GRATIDAO), ...(treinos ? [] : CAMPOS_TREINOS)];
+  if (travados.length) {
     const antes = ((await db.rpc('diario_listar', { chave: chavePessoa(eu) })) || []).find((x) => x.data === data)?.dados || {};
-    for (const k of CAMPOS_GRATIDAO) { if (k in antes) dados[k] = antes[k]; else delete dados[k]; }
+    for (const k of travados) { if (k in antes) dados[k] = antes[k]; else delete dados[k]; }
   }
   return db.rpc('diario_salvar', { chave: chavePessoa(eu), data, dados });
 }

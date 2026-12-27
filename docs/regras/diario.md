@@ -35,7 +35,7 @@ Parte de [regras.md](../regras.md) (índice).
 
 ### Saúde (sub-aba do Diário)
 
-- Fica dentro do Diário (**Diário | Saúde | Gratidão 21 dias**), para todos que veem o Diário, e é tão privada quanto ele. **Não entra em "Quem entrou nas abas"** do Admin root: quem abre a sub-aba é dado de saúde.
+- Fica dentro do Diário (**Diário | Saúde | Treinos | Gratidão 21 dias**), para todos que veem o Diário, e é tão privada quanto ele. **Não entra em "Quem entrou nas abas"** do Admin root: quem abre a sub-aba é dado de saúde.
 - Três partes: **Hoje**, **Meus remédios** e **Histórico** (`saude.js`, `saudeHoje.js`, `saudeRemedios.js`, `diarioGlicemia.js`). **Pressão, remédios e refeições são para todos**; só a glicemia e a insulina pedem o acompanhamento ligado.
 - **Hoje**: a escolha do dia (faixa da semana ou **Mês**; ponto **azul** = dia com medição, **vermelho com halo** = abaixo de 70) e quatro botões, cada um com um formulário curto que já vem com a hora: **🩺 Medi** (glicemia ou pressão; abre no que foi medido por último), **💊 Tomei** (inclui a insulina de quem usa), **🍽️ Comi** e **🍪 Extra**. Hora que ainda não chegou não é aceita.
   - **Remédios do dia**: um toque em **Tomei** marca com a hora de agora; atrasado, escolhe entre **Tomei agora** e **Tomei às HH:MM** (quem só esqueceu de marcar); em dia que passou, vale a hora prevista. Tocar no ✓ desmarca.
@@ -66,9 +66,18 @@ Parte de [regras.md](../regras.md) (índice).
   - **Refeições**: Café da manhã, Almoço, Lanche, Jantar, Ceia e **Extra** (fora das refeições), com hora e alimentos. Só o Extra exige pelo menos um alimento.
   - **Antes e depois da refeição**: antes = a medição de até 1 h antes; depois = a de 1 a 3 h depois, a mais perto de 2 h, só se nada mais foi comido no meio. **Alimentos e glicemia** só com **5 medições ou mais** nos últimos 90 dias, e mostra o que aparece junto, não a causa.
 
+### Treinos (sub-aba do Diário)
+
+- Fica dentro do Diário (**Diário | Saúde | Treinos | Gratidão 21 dias**; `treinos.js`, regras em `shared/treino.js`) e é tão privada quanto ele. Como a Saúde, **não entra em "Quem entrou nas abas"**. O app **só registra**: não sugere treino, série nem carga, e não tem vídeo de exercício.
+- **Visível para todos** (interruptor do root, no fim da sub-aba; começa desligado): desligado, só o root vê, e o servidor não deixa os outros gravarem treinos (mantém o que já estava no dia).
+- **Ficha**: colada e editada em **texto** (o formato está na tela e em `shared/treino.js`), sem catálogo de exercícios, de propósito: a pessoa só põe os da própria ficha. Linha que não dá para entender é apontada e **nada é gravado**. Vale do dia em que muda em diante; num dia anterior à primeira ficha, usa a de hoje, para dar para anotar o que passou.
+- **Registro**: a carga vem preenchida com a **última feita** em qualquer treino; sem nenhuma, a da ficha. **Feito** grava na hora; mudar a carga de um exercício já feito corrige. Kg ou lb, uma carga para todas as séries ou uma por série. Exercício sem carga também conta.
+- O primeiro exercício marcado liga a **Atividade física** do dia; desmarcar todos desliga, só se foi o treino que ligou.
+- **Evolução**: a maior carga do dia, em kg (lb convertida). O exercício é reconhecido **pelo nome**: trocar de ficha não quebra a evolução, trocar o nome começa outra.
+
 ### Gratidão 21 dias (sub-aba do Diário)
 
-- O exercício: **3 gratidões por dia, por 21 dias**. Fica numa sub-aba do Diário (**Diário | Saúde | Gratidão 21 dias**) e é tão pessoal quanto ele: cada um vê só a própria.
+- O exercício: **3 gratidões por dia, por 21 dias**. Fica numa sub-aba do Diário (**Diário | Saúde | Treinos | Gratidão 21 dias**) e é tão pessoal quanto ele: cada um vê só a própria.
 - **Quem vê**: quem vê o Diário, e só com o **Visível para todos** da Gratidão ligado (interruptor próprio, no fim da sub-aba, só o root; começa desligado). Desligado, só o root vê a sub-aba, e o servidor não deixa os outros gravarem gratidões (mantém o que já estava no dia).
 - Sem jornada: a apresentação e **Começar hoje**, que marca hoje como o **dia 1**. A jornada vai do dia 1 ao dia 21 corridos.
 - Na jornada: o **anel** com os dias completos (Dia X de 21 no meio), **dias seguidos** com gratidão (com hoje ainda em branco, conta até ontem), **gratidões escritas** e quantos dias faltam; o **dia aberto** com 3 campos numerados (até 280 caracteres) e uma **inspiração** que muda a cada dia da jornada (só um empurrão); o **mapa dos 21 dias** em 3 linhas de 7 — cheio com as 3 gratidões, meio com 1 ou 2, tracejado quando ficou em branco, apagado o que ainda não chegou; tocar num dia que já passou abre ele para escrever ou ler; e **Suas gratidões**, do dia mais recente (3 dias e **Ver todas**).
