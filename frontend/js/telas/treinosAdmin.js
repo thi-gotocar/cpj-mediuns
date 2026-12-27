@@ -7,6 +7,7 @@ import { esc, toast, hoje } from '../util.js';
 import { idDoYoutube } from '/shared/videos.js';
 import { MAX_SERIES, MAX_REPS, MAX_NOME_TREINO, MAX_OBS_TREINO, MAX_EXERCICIOS, MAX_CATALOGO, MAX_PRONTOS, MAX_BLOCOS, CATALOGO_VAZIO, blocosDe, mesmoNome, linkVideo, videoSugerido, catalogoTreinos, fichaEm, fichaNoCatalogo, lerFicha, MAX_TEXTO_FICHA } from '/shared/treino.js';
 import { TREINOS_MINIBAND } from '/shared/treinosMiniband.js';
+import { TREINOS_BASICO2, TREINOS_INTERMEDIARIO2 } from '/shared/treinosNivel2.js';
 import { TREINOS_AVANCADO2 } from '/shared/treinosAvancado2.js';
 
 // sec: parte aberta; ex: exercício em edição ({ id, n, v, s, r, i } como digitado); tr: treino em edição ({ id, nome, obs, ex });
@@ -14,7 +15,7 @@ import { TREINOS_AVANCADO2 } from '/shared/treinosAvancado2.js';
 const ad = { sec: 'treinos', ex: null, tr: null, bl: null, col: null, tirar: false, busca: '' };
 const cat = () => estado.diario?.catalogo || CATALOGO_VAZIO;
 // Conjuntos de treinos que vêm com o app; o nome da ficha é o do bloco.
-const CONJUNTOS = [TREINOS_AVANCADO2, TREINOS_MINIBAND].map((x) => lerFicha(x).ficha);
+const CONJUNTOS = [TREINOS_BASICO2, TREINOS_INTERMEDIARIO2, TREINOS_AVANCADO2, TREINOS_MINIBAND].map((x) => lerFicha(x).ficha);
 const faltaDe = (F) => F.treinos.filter((t) => !cat().treinos.some((x) => mesmoNome(x.nome, t.nome))).length;
 const minhaFicha = () => fichaEm(estado.diario?.dias, hoje());
 const novoId = () => Math.random().toString(36).slice(2, 12) || 'x1';

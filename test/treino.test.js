@@ -69,15 +69,16 @@ test('treino: ficha que vale, última carga e evolução em kg', () => {
 import { catalogoTreinos, treinoPronto, comTreino, mesmoTreino, fichaNoCatalogo, CATALOGO_VAZIO, prontosPorBloco, blocosDe, comBloco, videoDe } from '../shared/treino.js';
 import { VIDEOS_EXERCICIOS } from '../shared/videosExercicios.js';
 import { TREINOS_MINIBAND } from '../shared/treinosMiniband.js';
+import { TREINOS_BASICO2, TREINOS_INTERMEDIARIO2 } from '../shared/treinosNivel2.js';
 import { TREINOS_AVANCADO2 } from '../shared/treinosAvancado2.js';
 
-for (const [bloco, texto] of [['Miniband', TREINOS_MINIBAND], ['Avançado 2', TREINOS_AVANCADO2]]) test(`treino: treinos do ${bloco} entram no cadastro, todos com vídeo`, () => {
+for (const [bloco, texto, n] of [['Básico 2', TREINOS_BASICO2, 3], ['Intermediário 2', TREINOS_INTERMEDIARIO2, 4], ['Avançado 2', TREINOS_AVANCADO2, 3], ['Miniband', TREINOS_MINIBAND, 3]]) test(`treino: treinos do ${bloco} entram no cadastro, todos com vídeo`, () => {
   const { ficha, erros } = lerFicha(texto);
   assert.deepEqual(erros, []);
   let i = 0;
   const C = fichaNoCatalogo(CATALOGO_VAZIO, ficha, () => 'n' + ++i);
   assert.ok(catalogoTreinos(C));
-  assert.deepEqual(prontosPorBloco(C).map((b) => [b.n, b.treinos.length]), [[bloco, 3]]);
+  assert.deepEqual(prontosPorBloco(C).map((b) => [b.n, b.treinos.length]), [[bloco, n]]);
   assert.deepEqual(C.exercicios.filter((x) => !VIDEOS_EXERCICIOS[x.n.toLowerCase()]).map((x) => x.n), []);
 });
 
