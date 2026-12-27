@@ -3,11 +3,13 @@
 //   telaHoje(ui, glic, pres) → { acoes, formulario, dia, fechar, enviar, cliques, mudancas }; ui é o da sub-aba.
 //   ui.abre: formulário aberto ('medi' | 'tomei' | 'comi' | 'extra' | null); ui.ed: o registro sendo corrigido (como
 //   está no dia) ou null; ui.rem: remédio escolhido no Tomei; ui.ref: tipo da refeição escolhido no Comi;
-//   ui.med: o que o Medi está medindo ('glicemia' | 'pressao'; null: o que a pessoa mediu por último).
+//   ui.med: o que o Medi está medindo ('glicemia' | 'pressao'; null: o que a pessoa mediu por último);
+//   ui.det: detalhe da refeição aberto (quantidade, proteína e calorias, que a pessoa digita).
 
 import { estado, avisar } from '../estado.js';
 import { esc, toast, hoje, dDM } from '../util.js';
-import { REFEICOES, INSULINAS, MAX_REFEICOES, MAX_TOMADOS, MAX_ALIMENTOS, MAX_ALIMENTO, MAX_PRESSOES, medicacaoEm, dosesDoDia, dosePrevistaPerto, refeicaoPelaHora,
+import { REFEICOES, INSULINAS, MAX_REFEICOES, MAX_TOMADOS, MAX_ALIMENTOS, MAX_ALIMENTO, MAX_PRESSOES, MAX_QTD, MAX_PROTEINA, MAX_CALORIAS, lerProteina,
+  lerCalorias, totaisRefeicoes, medicacaoEm, dosesDoDia, dosePrevistaPerto, refeicaoPelaHora,
   alimentosFrequentes, ultimaRefeicao, semRegistro } from '/shared/diario.js';
 import { dadosDe } from './diarioComum.js';
 
@@ -25,9 +27,9 @@ export function telaHoje(ui, glic, pres) {
   const ehHoje = () => ui.dia === hoje();
   const rasc = (k) => ui.rasc[ui.dia]?.[k];
   const porRasc = (k, v) => { (ui.rasc[ui.dia] ||= {})[k] = v; };
-  const tirarRasc = (data = ui.dia) => ['smH', 'smTxt', 'glV', 'glH', 'glU', 'prS', 'prD', 'prB'].forEach((k) => { if (ui.rasc[data]) delete ui.rasc[data][k]; });
+  const tirarRasc = (data = ui.dia) => ['smH', 'smTxt', 'glV', 'glH', 'glU', 'prS', 'prD', 'prB', 'rfP', 'rfK', ...Object.keys(ui.rasc[data] || {}).filter((k) => k.startsWith('qt:'))].forEach((k) => { if (ui.rasc[data]) delete ui.rasc[data][k]; });
 
-  function fechar() { ui.abre = null; ui.ed = null; ui.rem = null; ui.ref = null; ui.med = null; tirarRasc(); glic.soltarMomento(); }
+  function fechar() { ui.abre = null; ui.ed = null; ui.rem = null; ui.ref = null; ui.med = null; ui.det = false; tirarRasc(); glic.soltarMomento(); }
   function abrir(qual, ed = null) { fechar(); ui.abre = qual; ui.ed = ed; avisar(); }
   // Grava e fecha o formulário (só se deu certo: com erro, o que foi digitado continua lá).
   async function gravar(muda, aviso) {
@@ -75,6 +77,20 @@ export function telaHoje(ui, glic, pres) {
   }
   const textoItens = () => rasc('smTxt') ?? (ui.ed?.itens || []).join(', ');
 
+  // Detalhe opcional: a quantidade fica guardada pelo nome do alimento (mudar a lista não troca a de lugar).
+  const chaveQtd = (nome) => 'qt:' + nome.toLowerCase();
+  const qtdDe = (nome) => rasc(chaveQtd(nome)) ?? ui.ed?.qtd?.[(ui.ed.itens || []).findIndex((x) => x.toLowerCase() === nome.toLowerCase())] ?? '';
+  const temDetalhe = (r) => !!(r && (r.qtd || r.prot !== undefined || r.kcal !== undefined));
+  const numero = (n) => (n === undefined ? '' : String(n).replace('.', ','));
+  function detalhe(itens) {
+    if (!ui.det && !temDetalhe(ui.ed)) return '<button type="button" class="btn link small di-mais" data-act="sddet">＋ Detalhar (quantidade, proteína, calorias)</button>';
+    const macro = (k, rotulo, v, ex) => `<label class="field"><span>${rotulo}</span><input type="text" inputmode="decimal" id="di-${k}" data-diario="${k}" value="${esc(rasc(k) ?? numero(v))}" maxlength="6" placeholder="Ex.: ${ex}" autocomplete="off"></label>`;
+    return `<div class="sd-det"><p class="di-rot">Detalhes <span class="muted">(tudo opcional)</span></p>
+      ${itens.length ? itens.slice(0, MAX_ALIMENTOS).map((x, i) => `<label class="sd-qt"><span>${esc(x)}</span><input type="text" id="di-qt${i}" data-diario="${esc(chaveQtd(x))}" value="${esc(qtdDe(x))}" maxlength="${MAX_QTD}" placeholder="Ex.: 150 g" autocomplete="off"></label>`).join('') : '<p class="muted di-ac-nota">Escreva os alimentos para pôr a quantidade de cada um.</p>'}
+      <div class="sd-pr">${macro('rfP', 'Proteína (g)', ui.ed?.prot, '32')}${macro('rfK', 'Calorias (kcal)', ui.ed?.kcal, '450')}</div>
+      <p class="muted di-ac-nota">Da refeição inteira, como no rótulo ou na sua dieta. O app só soma, não calcula.</p></div>`;
+  }
+
   function formComi() {
     const extra = ui.abre === 'extra';
     const { t, h } = refeicaoAtual();
@@ -88,7 +104,7 @@ export function telaHoje(ui, glic, pres) {
         <textarea id="di-smTxt" rows="2" maxlength="700" data-diario="smTxt" data-act="sdtxt" placeholder="${extra ? 'Ex.: bolo, suco de laranja' : 'Ex.: arroz, feijão, frango, salada'}">${esc(txt)}</textarea></label>
       ${ult ? `<button type="button" class="btn small di-mais sd-rep" data-act="sdrepetir">↻ Repetir ${dDM(ult.data)}: ${esc(ult.itens.join(', '))}</button>` : ''}
       ${F.length ? `<p class="di-rot">Você costuma anotar</p><div class="di-chips">${F.map((x) => `<button type="button" class="di-chip" data-act="sditem" data-v="${esc(x.nome)}" aria-pressed="${temItem(itens, x.nome)}">${esc(x.nome)}</button>`).join('')}</div>` : ''}
-      ${campoHora(h)}${botoes()}</form></div>`;
+      ${detalhe(itens)}${campoHora(h)}${botoes()}</form></div>`;
   }
 
   // O que o Medi abre: na correção, o próprio registro; senão o escolhido ou o que foi medido por último.
@@ -141,6 +157,17 @@ export function telaHoje(ui, glic, pres) {
   }
 
   // ---------- linha do tempo ----------
+  // "Arroz (150 g), feijão · 32 g de proteína · 450 kcal"
+  const descrever = (r) => [(r.itens || []).map((x, i) => (r.qtd?.[i] ? `${x} (${r.qtd[i]})` : x)).join(', '),
+    r.prot !== undefined && `${numero(r.prot)} g de proteína`, r.kcal !== undefined && `${r.kcal.toLocaleString('pt-BR')} kcal`].filter(Boolean).join(' · ');
+  // Total do que foi detalhado no dia; se só parte das refeições tem o valor, diz quantas.
+  function totalDoDia(d) {
+    const T = totaisRefeicoes(d.refeicoes);
+    const um = (x, texto) => (x.n ? `<b>${x.soma.toLocaleString('pt-BR')}</b> ${texto}${x.n < T.n ? ` <span class="muted">(${x.n} de ${T.n} refeições)</span>` : ''}` : '');
+    const partes = [um(T.prot, 'g de proteína'), um(T.kcal, 'kcal')].filter(Boolean);
+    return partes.length ? `<p class="di-gl-res">Total do dia: ${partes.join(' · ')}</p>` : '';
+  }
+
   function linhaDoTempo() {
     const d = dadosDe(ui.dia);
     const itens = [
@@ -148,7 +175,7 @@ export function telaHoje(ui, glic, pres) {
       ...(d.pressao || []).map((x, i) => ({ k: 'pressao', i, h: x.h, ico: '🫀', ...pres.resumo(x) })),
       ...(d.tomados || []).map((x, i) => ({ k: 'tomados', i, h: x.h, ico: '💊', nome: esc(x.nome), sub: [x.dose, x.p && x.p !== x.h ? `das ${x.p}` : ''].filter(Boolean).map(esc).join(' · ') })),
       ...(d.insulina || []).map((x, i) => ({ k: 'insulina', i, h: x.h || '', ico: '💉', nome: 'Insulina', sub: esc(INSULINAS.find(([t]) => t === x.tipo)?.[1] || ''), valor: `${String(x.u).replace('.', ',')} un.`, fixo: true })),
-      ...(d.refeicoes || []).map((x, i) => ({ k: 'refeicoes', i, h: x.h, ico: x.t === 'extra' ? '🍪' : '🍽️', nome: nomeRefeicao(x.t), sub: esc((x.itens || []).join(', ')) })),
+      ...(d.refeicoes || []).map((x, i) => ({ k: 'refeicoes', i, h: x.h, ico: x.t === 'extra' ? '🍪' : '🍽️', nome: nomeRefeicao(x.t), sub: esc(descrever(x)) })),
       ...(d.remedio ? [{ k: 'remedio', i: 0, h: '', ico: '💊', nome: 'Tomei os remédios', sub: '', fixo: true }] : []),
     ].sort((a, b) => (a.h || '99').localeCompare(b.h || '99'));
     const corpo = itens.length ? `<ul class="sd-l sd-tl">${itens.map((x) => {
@@ -157,7 +184,7 @@ export function telaHoje(ui, glic, pres) {
         <button type="button" class="di-gl-x" data-act="sdtirar" data-k="${x.k}" data-i="${x.i}" aria-label="Tirar ${x.nome}${x.h ? ` das ${x.h}` : ''}">×</button></li>`;
     }).join('')}</ul>${itens.some((x) => !x.fixo) ? '<p class="muted di-ac-nota">Toque num registro para corrigir.</p>' : ''}`
       : '<p class="muted di-ac-vazio">Nada anotado ainda. Comece por um dos botões acima.</p>';
-    return `<div class="card di-gl"><h3>🕐 ${ehHoje() ? 'Seu dia até agora' : `O dia ${dDM(ui.dia)}`}</h3>${corpo}</div>`;
+    return `<div class="card di-gl"><h3>🕐 ${ehHoje() ? 'Seu dia até agora' : `O dia ${dDM(ui.dia)}`}</h3>${corpo}${totalDoDia(d)}</div>`;
   }
 
   const hipo = () => { const h = glic.painelHipo(dadosDe(ui.dia)); return h ? `<div class="card di-gl">${h}</div>` : ''; };
@@ -195,7 +222,17 @@ export function telaHoje(ui, glic, pres) {
     if (itens.length > MAX_ALIMENTOS) { toast(`Máximo de ${MAX_ALIMENTOS} alimentos por refeição.`); return; }
     if (itens.some((x) => x.length > MAX_ALIMENTO)) { toast('Separe os alimentos por vírgula.'); return; }
     if (!ui.ed && (dadosDe(ui.dia).refeicoes || []).length >= MAX_REFEICOES) { toast(`Máximo de ${MAX_REFEICOES} refeições por dia.`); return; }
-    await gravar((d) => { d.refeicoes = trocar(d.refeicoes, { t, h, ...(itens.length ? { itens } : {}) }).sort((a, b) => a.h.localeCompare(b.h)); }, ui.ed ? 'Corrigido.' : t === 'extra' ? 'Extra anotado.' : 'Refeição anotada.');
+    const det = {};
+    const qtd = itens.map((x) => qtdDe(x).trim());
+    if (qtd.some(Boolean)) det.qtd = qtd;
+    for (const [id, k, ler, recado] of [['rfP', 'prot', lerProteina, `Proteína em gramas, até ${MAX_PROTEINA}.`], ['rfK', 'kcal', lerCalorias, `Calorias da refeição, até ${MAX_CALORIAS}.`]]) {
+      const v = document.getElementById('di-' + id)?.value.trim();
+      if (!v) continue;
+      const n = ler(v);
+      if (n === null) { toast(recado); document.getElementById('di-' + id).focus(); return; }
+      det[k] = n;
+    }
+    await gravar((d) => { d.refeicoes = trocar(d.refeicoes, { t, h, ...(itens.length ? { itens } : {}), ...det }).sort((a, b) => a.h.localeCompare(b.h)); }, ui.ed ? 'Corrigido.' : t === 'extra' ? 'Extra anotado.' : 'Refeição anotada.');
   }
 
   const ABRE = { glicemia: 'medi', pressao: 'medi', tomados: 'tomei' };
@@ -211,7 +248,19 @@ export function telaHoje(ui, glic, pres) {
       porRasc('smTxt', (temItem(L, v) ? L.filter((x) => x.toLowerCase() !== v.toLowerCase()) : [...L, v]).join(', '));
       avisar();
     },
-    sdrepetir() { const u = ultimaRefeicao(dias(), ui.dia, refeicaoAtual().t); if (u) porRasc('smTxt', u.itens.join(', ')); avisar(); },
+    sddet() { ui.det = true; avisar(); },
+    // Repete também o detalhe, aberto para a pessoa conferir.
+    sdrepetir() {
+      const u = ultimaRefeicao(dias(), ui.dia, refeicaoAtual().t);
+      if (u) {
+        porRasc('smTxt', u.itens.join(', '));
+        u.itens.forEach((x, i) => { if (u.qtd?.[i]) porRasc(chaveQtd(x), u.qtd[i]); });
+        if (u.prot !== undefined) porRasc('rfP', numero(u.prot));
+        if (u.kcal !== undefined) porRasc('rfK', String(u.kcal));
+        ui.det = temDetalhe(u) || ui.det;
+      }
+      avisar();
+    },
     sdtomar(el) {
       const r = medicacaoEm(dias(), ui.dia).find((x) => x.id === el.dataset.id);
       if (!r) return;

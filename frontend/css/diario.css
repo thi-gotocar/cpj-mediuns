@@ -279,6 +279,9 @@ button.sd-lin{cursor:pointer}
 .sd-ed{color:var(--accent);font-size:.85rem;font-weight:700;padding-right:12px}
 .sd-pe{margin:0}
 .sd-form{gap:10px}
+.sd-det{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:10px;border:1px solid var(--line);border-radius:12px}
+.sd-qt{display:grid;grid-template-columns:minmax(0,1fr) 8.5em;gap:8px;align-items:center;overflow-wrap:anywhere}
+.sd-qt input{min-width:0;max-width:100%!important}
 .sd-pr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .sd-pr input{min-width:0;max-width:100%!important}
 .sd-pr-b{stroke:var(--muted);stroke-width:2;opacity:.55}

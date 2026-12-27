@@ -403,3 +403,17 @@ test('saúde: médias da pressão por período e por turno, com a meta de hoje',
   assert.deepEqual(A.turnos.map((t) => [t.k, t.n]), [['manha', 1], ['noite', 1]]);
   assert.equal(analisePressao([], '2026-12-10').periodos[0].s, null);
 });
+
+import { lerCalorias, lerProteina, totaisRefeicoes, mediaRefeicoes, normalizarDia as limparDia } from '../shared/diario.js';
+
+test('saúde: detalhe da refeição (quantidade na ordem dos itens, proteína e calorias), totais e média', () => {
+  const r = (x) => limparDia({ refeicoes: [{ t: 'almoco', h: '12:00', ...x }] }).refeicoes[0];
+  assert.deepEqual(r({ itens: ['Arroz', 'arroz', '', 'Ovo'], qtd: ['100 g', 'x', 'y', ' 2  un '], prot: '32,55', kcal: 450.4 }), { t: 'almoco', h: '12:00', itens: ['Arroz', 'Ovo'], qtd: ['100 g', '2 un'], prot: 32.6, kcal: 450 });
+  assert.deepEqual(r({ itens: ['Ovo'], qtd: 'abc', prot: -1, kcal: 99999 }).kcal, undefined);
+  assert.deepEqual(r({ itens: ['Ovo'], qtd: [''] }), { t: 'almoco', h: '12:00', itens: ['Ovo'] });
+  assert.deepEqual([lerCalorias('1.450'), lerCalorias('0'), lerCalorias('abc'), lerCalorias('9000'), lerProteina('32,5'), lerProteina('')], [1450, 0, null, null, 32.5, null]);
+  const dia = [{ prot: 0.1, kcal: 400 }, { prot: 0.2 }, {}];
+  assert.deepEqual(totaisRefeicoes(dia), { n: 3, prot: { soma: 0.3, n: 2 }, kcal: { soma: 400, n: 1 } });
+  const dias = [['2026-12-02', 900], ['2026-12-03', 100], ['2026-12-09', 300], ['2026-12-10', 5000]].map(([data, kcal]) => ({ data, dados: { refeicoes: [{ kcal }] } }));
+  assert.deepEqual(mediaRefeicoes(dias, '2026-12-10'), { prot: { media: null, dias: 0 }, kcal: { media: 200, dias: 2 } });
+});

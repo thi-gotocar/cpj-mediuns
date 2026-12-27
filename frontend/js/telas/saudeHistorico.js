@@ -5,7 +5,7 @@
 
 import { estado } from '../estado.js';
 import { esc, hoje, dDM } from '../util.js';
-import { REFEICOES, medicacaoEm, resumoDoses, refeicoesComGlicemia, alimentosComGlicemia, alimentosFrequentes } from '/shared/diario.js';
+import { REFEICOES, medicacaoEm, resumoDoses, refeicoesComGlicemia, alimentosComGlicemia, alimentosFrequentes, mediaRefeicoes } from '/shared/diario.js';
 import { maisDias } from './diarioComum.js';
 
 const DIAS = 30;
@@ -43,8 +43,12 @@ export function telaHistorico(glic, pres) {
     if (!tem) h = '<p class="muted di-ac-vazio">Anote o que comeu no Hoje e o resumo aparece aqui.</p>';
     else {
       const n = contarExtras();
+      const Md = mediaRefeicoes(dias(), hoje());
+      const media = [[Md.prot, 'g de proteína'], [Md.kcal, 'kcal']].filter(([x]) => x.dias)
+        .map(([x, t]) => `<b>${x.media.toLocaleString('pt-BR')}</b> ${t} <span class="muted">(${x.dias} ${x.dias === 1 ? 'dia' : 'dias'})</span>`).join(' · ');
       h = `${F.length ? `<p class="di-rot">O que você mais anota</p><div class="di-chips">${F.map((x) => `<span class="di-chip sd-ch">${esc(x.nome)} <small class="muted">${x.n}×</small></span>`).join('')}</div>` : ''}
-        <p class="di-gl-res">Extras, fora das refeições: <b>${vezes(n)}</b> em ${DIAS} dias.</p>`;
+        <p class="di-gl-res">Extras, fora das refeições: <b>${vezes(n)}</b> em ${DIAS} dias.</p>
+        ${media ? `<p class="di-gl-res">Média por dia: ${media}</p><p class="muted di-ac-nota">Dos últimos 7 dias, até ontem, só do que você detalhou.</p>` : ''}`;
     }
     if (tem && glic.ativo()) {
       const M = medidas().slice(0, 8);

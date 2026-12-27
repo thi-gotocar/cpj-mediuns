@@ -16,8 +16,8 @@ import { telaPressao } from './saudePressao.js';
 import { telaRemedios } from './saudeRemedios.js';
 
 // sec: parte aberta; dia: data aberta; mes/mesAberto: calendário do mês; rasc: campos ainda não salvos, por data;
-// abre, ed, rem, ref, med: o formulário aberto no Hoje (saudeHoje.js).
-const ui = { sec: 'hoje', dia: hoje(), mes: hoje().slice(0, 7), mesAberto: false, rasc: {}, abre: null, ed: null, rem: null, ref: null, med: null };
+// abre, ed, rem, ref, med, det: o formulário aberto no Hoje (saudeHoje.js).
+const ui = { sec: 'hoje', dia: hoje(), mes: hoje().slice(0, 7), mesAberto: false, rasc: {}, abre: null, ed: null, rem: null, ref: null, med: null, det: false };
 const glic = telaGlicemia(ui, () => hist.cartoes());
 const pres = telaPressao(ui, glic);
 const hist = telaHistorico(glic, pres);

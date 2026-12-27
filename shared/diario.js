@@ -446,6 +446,9 @@ export const REFEICOES = [['cafe', 'Café da manhã'], ['almoco', 'Almoço'], ['
 export const MAX_REFEICOES = 12;    // por dia
 export const MAX_ALIMENTOS = 12;    // por refeição
 export const MAX_ALIMENTO = 60;
+export const MAX_QTD = 20;         // letras da quantidade de um alimento
+export const MAX_PROTEINA = 300;    // g por refeição
+export const MAX_CALORIAS = 5000;   // kcal por refeição
 
 const minutos = (h) => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
 const porHora = (a, b) => a.h.localeCompare(b.h);
@@ -479,14 +482,17 @@ function tomados(v) {
   return L.length ? L : undefined;
 }
 // Refeições: [{ t: tipo, h, itens: [alimentos] }]. O Extra precisa de pelo menos um alimento; as outras, não.
+// Detalhe opcional, digitado pela pessoa (o app não calcula): qtd: ['150 g', ''] na ordem dos itens, prot (g) e kcal.
 function refeicoes(v) {
   if (!Array.isArray(v)) return undefined;
   const L = v.map((r) => {
     const t = umDe(r?.t, REFEICOES), h = hora(r?.h);
     const vistos = new Set();
-    const itens = (Array.isArray(r?.itens) ? r.itens : []).map((x) => nomeLimpo(x, MAX_ALIMENTO))
-      .filter((x) => x && !vistos.has(x.toLowerCase()) && vistos.add(x.toLowerCase())).slice(0, MAX_ALIMENTOS);
-    return t && h && (itens.length || t !== 'extra') ? limpo({ t, h, itens: itens.length ? itens : undefined }) : null;
+    const pares = (Array.isArray(r?.itens) ? r.itens : []).map((x, i) => [nomeLimpo(x, MAX_ALIMENTO), nomeLimpo(r.qtd?.[i], MAX_QTD) || ''])
+      .filter(([x]) => x && !vistos.has(x.toLowerCase()) && vistos.add(x.toLowerCase())).slice(0, MAX_ALIMENTOS);
+    const itens = pares.map(([x]) => x), qtd = pares.map(([, q]) => q);
+    return t && h && (itens.length || t !== 'extra') ? limpo({ t, h, itens: itens.length ? itens : undefined, qtd: qtd.some(Boolean) ? qtd : undefined,
+      prot: decimal(r.prot, 0, MAX_PROTEINA, 1), kcal: decimal(r.kcal, 0, MAX_CALORIAS, 0) }) : null;
   }).filter(Boolean).slice(0, MAX_REFEICOES).sort(porHora);
   return L.length ? L : undefined;
 }
@@ -588,6 +594,22 @@ export function refeicoesComGlicemia(dados) {
       .sort((a, b) => Math.abs(minutos(a.h) - m - 120) - Math.abs(minutos(b.h) - m - 120))[0] || null;
     return { ...r, antes, depois, variacao: antes && depois ? depois.v - antes.v : null };
   });
+}
+
+// Calorias digitadas: '1.450' é mil quatrocentos e cinquenta (o ponto separa o milhar). null: valor inválido.
+export const lerCalorias = (v) => decimal(String(v ?? '').replace(/[.\s]/g, ''), 0, MAX_CALORIAS, 0) ?? null;
+export const lerProteina = (v) => decimal(v, 0, MAX_PROTEINA, 1) ?? null;
+// Soma do que foi detalhado nas refeições de um dia. → { n: refeições, prot: { soma, n }, kcal: { soma, n } } (n: quantas têm o valor)
+export function totaisRefeicoes(refeicoesDoDia) {
+  const R = refeicoesDoDia || [];
+  const conta = (k) => { const L = R.filter((r) => r[k] !== undefined); return { soma: Math.round(L.reduce((s, r) => s + r[k], 0) * 10) / 10, n: L.length }; };
+  return { n: R.length, prot: conta('prot'), kcal: conta('kcal') };
+}
+// Média por dia nos 7 dias até ontem (hoje ainda não acabou), só dos dias com o valor. → { prot: { media, dias }, kcal: { media, dias } }
+export function mediaRefeicoes(dias, hoje) {
+  const T = (dias || []).filter((x) => x.data < hoje && x.data >= somar(hoje, -7)).map((x) => totaisRefeicoes(x.dados?.refeicoes));
+  const conta = (k) => { const L = T.filter((t) => t[k].n); return { media: L.length ? Math.round(L.reduce((s, t) => s + t[k].soma, 0) / L.length) : null, dias: L.length }; };
+  return { prot: conta('prot'), kcal: conta('kcal') };
 }
 
 // Os alimentos que a pessoa mais anota: dos últimos 30 dias, do mais frequente. → [{ nome, n }]
