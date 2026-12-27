@@ -6,11 +6,14 @@ import { estado, avisar, salvarCatalogoTreinos } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
 import { idDoYoutube } from '/shared/videos.js';
 import { MAX_SERIES, MAX_REPS, MAX_NOME_TREINO, MAX_OBS_TREINO, MAX_EXERCICIOS, MAX_CATALOGO, MAX_PRONTOS, MAX_BLOCOS, CATALOGO_VAZIO, blocosDe, mesmoNome, linkVideo, videoSugerido, catalogoTreinos, fichaEm, fichaNoCatalogo, lerFicha, MAX_TEXTO_FICHA } from '/shared/treino.js';
+import { TREINOS_MINIBAND } from '/shared/treinosMiniband.js';
 
 // sec: parte aberta; ex: exercício em edição ({ id, n, v, s, r, i } como digitado); tr: treino em edição ({ id, nome, obs, ex });
 // col: ficha sendo colada ({ b: bloco, txt, erros }); bl: bloco em edição ({ id, n, ts: ids dos treinos }); tirar: pedindo a confirmação de excluir; busca: filtro dos exercícios.
 const ad = { sec: 'treinos', ex: null, tr: null, bl: null, col: null, tirar: false, busca: '' };
 const cat = () => estado.diario?.catalogo || CATALOGO_VAZIO;
+const miniband = lerFicha(TREINOS_MINIBAND).ficha;
+const faltaMiniband = () => miniband.treinos.filter((t) => !cat().treinos.some((x) => mesmoNome(x.nome, t.nome))).length;
 const minhaFicha = () => fichaEm(estado.diario?.dias, hoje());
 const novoId = () => Math.random().toString(36).slice(2, 12) || 'x1';
 const porNome = (L) => [...L].sort((a, b) => a.n.localeCompare(b.n, 'pt-BR'));
@@ -82,6 +85,7 @@ function telaProntos() {
     <p class="muted di-ac-nota">${estado.diario.treinos ? 'Quem vê a sub-aba Treinos escolhe os daqui.' : 'Por enquanto só veem você e quem você escolheu para testar, no fim de Meus treinos.'} Mudar um treino aqui não mexe na ficha de quem já escolheu.</p>
     <button type="button" class="btn primary di-mais" data-act="tatrabrir" data-v="">＋ Novo treino</button>
     <button type="button" class="btn small di-mais" data-act="tacolar">Colar uma ficha</button>
+    ${faltaMiniband() ? `<button type="button" class="btn small di-mais" data-act="taminiband">＋ Treinos de miniband</button><p class="muted di-ac-nota">Cria o bloco <b>Miniband</b> com ${nTreinos(miniband.treinos.length)} prontos, já com vídeo. Depois dá para mudar.</p>` : ''}
     ${C.treinos.length ? `<ul class="sd-l">${C.treinos.map((t) => `<li><button type="button" class="sd-lin" data-act="tatrabrir" data-v="${t.id}"><span class="sd-n">${esc(t.nome)}<small class="muted">${esc(blocosDe(C).find((b) => b.id === t.b)?.n || 'Sem bloco')} · ${t.ex.length} ${t.ex.length === 1 ? 'exercício' : 'exercícios'}</small></span><span class="sd-ed">Editar</span></button></li>`).join('')}</ul>` : '<p class="muted di-ac-vazio">Nenhum treino pronto.</p>'}
     ${F ? `<button type="button" class="btn small di-mais" data-act="taimportar">Trazer da minha ficha</button><p class="muted di-ac-nota">Traz os exercícios e os treinos da sua ficha que ainda não estão no cadastro, sem as suas cargas. ${F.nome ? `Eles ficam no bloco <b>${esc(F.nome)}</b>, menos os que já têm bloco.` : ''}</p>` : ''}</div>`;
 }
@@ -235,6 +239,11 @@ export const cliques = {
     }
     const k = ad.sec === 'exercicios' ? 'exercicios' : 'treinos', { id } = k === 'exercicios' ? ad.ex : ad.tr;
     gravar((C) => { C[k] = C[k].filter((x) => x.id !== id); }, k === 'exercicios' ? 'Exercício excluído.' : 'Treino excluído.');
+  },
+  taminiband() {
+    const N = fichaNoCatalogo(cat(), miniband, novoId), n = faltaMiniband();
+    if (N.exercicios.length > MAX_CATALOGO || N.treinos.length > MAX_PRONTOS || N.blocos.length > MAX_BLOCOS) { toast('Não cabe: o cadastro passaria do limite.'); return; }
+    gravar((c) => { c.exercicios = N.exercicios; c.treinos = N.treinos; c.blocos = N.blocos; }, `${nTreinos(n)} no bloco Miniband.`);
   },
   taimportar() {
     const C = cat(), N = fichaNoCatalogo(C, minhaFicha(), novoId);

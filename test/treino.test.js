@@ -68,6 +68,17 @@ test('treino: ficha que vale, última carga e evolução em kg', () => {
 
 import { catalogoTreinos, treinoPronto, comTreino, mesmoTreino, fichaNoCatalogo, CATALOGO_VAZIO, prontosPorBloco, blocosDe, comBloco, videoDe } from '../shared/treino.js';
 import { VIDEOS_EXERCICIOS } from '../shared/videosExercicios.js';
+import { TREINOS_MINIBAND } from '../shared/treinosMiniband.js';
+
+test('treino: treinos de miniband entram no cadastro, todos com vídeo', () => {
+  const { ficha, erros } = lerFicha(TREINOS_MINIBAND);
+  assert.deepEqual(erros, []);
+  let i = 0;
+  const C = fichaNoCatalogo(CATALOGO_VAZIO, ficha, () => 'n' + ++i);
+  assert.ok(catalogoTreinos(C));
+  assert.deepEqual(prontosPorBloco(C).map((b) => [b.n, b.treinos.length]), [['Miniband', 3]]);
+  assert.deepEqual(C.exercicios.filter((x) => !VIDEOS_EXERCICIOS[x.n.toLowerCase()]).map((x) => x.n), []);
+});
 
 test('treino: vídeo na ficha em texto', () => {
   const { ficha } = lerFicha('# A\nSupino | 3x12 | https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3');
