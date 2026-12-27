@@ -278,8 +278,104 @@ test('diabetes: exames de HbA1c, remédio na semana e peso (tendência e IMC com
   ];
   const A = analiseGlicemia(dias, '2026-12-06');
   assert.deepEqual(A.exames, [{ data: '2026-11-20', v: 7.1 }, { data: '2026-08-05', v: 7.8 }]);
-  assert.equal(A.remedioSemana, 2);
   assert.deepEqual([A.peso.atual, A.peso.ref, A.peso.variacao, A.peso.tendencia, A.peso.imc], [82.9, { data: '2026-10-20', v: 85 }, -2.1, 'descendo', 28.7]);
   const pouco = analiseGlicemia([{ data: '2026-12-03', dados: { peso: 80 } }, { data: '2026-12-06', dados: { peso: 80.2 } }], '2026-12-06').peso;
   assert.deepEqual([pouco.ref, pouco.tendencia, pouco.imc], [null, null, null], 'sem 7 dias de registro, sem tendência; sem altura, sem IMC');
+});
+
+// ---------- remédios e refeições (sub-aba Saúde) ----------
+import { medicacaoEm, dosesDoDia, resumoDoses, refeicoesComGlicemia, alimentosFrequentes, alimentosComGlicemia } from '../shared/diario.js';
+
+test('saúde: lista de remédios, doses tomadas e refeições só com o que vale', () => {
+  assert.deepEqual(normalizarDia({
+    medicacao: [{ id: 'a1', nome: '  Metformina  XR ', dose: '500 mg', horas: ['20:00', '08:00', '08:00', '25:00'], extra: 1 }, { id: 'a1', nome: 'Repetido' }, { id: 'B!', nome: 'Id ruim' }, { id: 'c3' }, { id: 'd4', nome: 'Dipirona' }],
+    tomados: [{ id: 'a1', nome: 'Metformina XR', p: '08:00', h: '08:12' }, { id: 'a1', nome: 'Metformina XR', p: '08:00', h: '09:00' }, { id: 'd4', nome: 'Dipirona', h: '07:00' }, { id: 'd4', nome: 'Dipirona' }],
+    refeicoes: [{ t: 'almoco', h: '12:30', itens: ['Arroz', 'arroz', ' Feijão '] }, { t: 'extra', h: '15:00', itens: [] }, { t: 'cafe', h: '07:30' }, { t: 'brunch', h: '10:00' }, { t: 'extra', h: '16:00', itens: ['Bolo'] }],
+  }), {
+    medicacao: [{ id: 'a1', nome: 'Metformina XR', dose: '500 mg', horas: ['08:00', '20:00'] }, { id: 'd4', nome: 'Dipirona' }],
+    tomados: [{ id: 'd4', nome: 'Dipirona', h: '07:00' }, { id: 'a1', nome: 'Metformina XR', p: '08:00', h: '08:12' }],
+    refeicoes: [{ t: 'cafe', h: '07:30' }, { t: 'almoco', h: '12:30', itens: ['Arroz', 'Feijão'] }, { t: 'extra', h: '16:00', itens: ['Bolo'] }],
+  });
+  assert.deepEqual(normalizarDia({ medicacao: [] }), { medicacao: [] }, 'lista vazia: parou com todos');
+  assert.deepEqual(normalizarDia({ medicacao: [{ nome: 'sem id' }], tomados: 'x', refeicoes: {} }), {}, 'só itens inválidos não apaga a lista que valia');
+  assert.deepEqual(normalizarDia(normalizarDia({ medicacao: [{ id: 'a', nome: 'X' }] })), { medicacao: [{ id: 'a', nome: 'X' }] });
+});
+
+test('saúde: a lista vale dali em diante e as doses do dia têm estado', () => {
+  const met = { id: 'm', nome: 'Metformina', dose: '500 mg', horas: ['08:00', '20:00'] };
+  const dias = [
+    { data: '2026-12-05', dados: { medicacao: [] } },
+    { data: '2026-12-01', dados: { medicacao: [met], tomados: [{ id: 'm', nome: 'Metformina', dose: '500 mg', p: '08:00', h: '08:05' }] } },
+    { data: '2026-12-03', dados: { medicacao: [{ ...met, dose: '850 mg' }] } },
+  ];
+  assert.deepEqual(medicacaoEm(dias, '2026-11-30'), []);
+  assert.equal(medicacaoEm(dias, '2026-12-02')[0].dose, '500 mg');
+  assert.equal(medicacaoEm(dias, '2026-12-04')[0].dose, '850 mg');
+  assert.deepEqual(medicacaoEm(dias, '2026-12-06'), []);
+  const est = (data, hj, agora) => dosesDoDia(dias, data, hj, agora).map((x) => [x.p, x.estado]);
+  assert.deepEqual(est('2026-12-01', '2026-12-01', '20:30'), [['08:00', 'tomado'], ['20:00', 'pendente']]);
+  assert.deepEqual(est('2026-12-01', '2026-12-01', '21:01'), [['08:00', 'tomado'], ['20:00', 'atrasado']]);
+  assert.deepEqual(est('2026-12-02', '2026-12-04', '10:00'), [['08:00', 'semRegistro'], ['20:00', 'semRegistro']]);
+  // Tirou da lista no mesmo dia em que tomou: a dose tomada continua.
+  const saiu = [{ data: '2026-12-01', dados: { medicacao: [], tomados: dias[1].dados.tomados } }];
+  assert.deepEqual(dosesDoDia(saiu, '2026-12-01', '2026-12-01', '10:00').map((x) => [x.nome, x.dose, x.estado]), [['Metformina', '500 mg', 'tomado']]);
+  // Cadastrado em 01/12: conta de 02 a 04 (6 previstas); hoje (05) não entra nas previstas, só nas avulsas.
+  const comMais = [...dias, { data: '2026-12-02', dados: { tomados: [{ id: 'm', nome: 'Metformina', p: '20:00', h: '20:10' }, { id: 'd', nome: 'Dipirona', h: '15:00' }] } }];
+  comMais[0] = { data: '2026-12-05', dados: { medicacao: [], tomados: [{ id: 'd', nome: 'Dipirona', h: '09:00' }] } };
+  assert.deepEqual(resumoDoses(comMais, '2026-12-05', 7), { previstas: 6, tomadas: 1, remedios: [
+    { previstas: 0, tomadas: 0, avulsas: 2, id: 'd', nome: 'Dipirona' }, { previstas: 6, tomadas: 1, avulsas: 0, id: 'm', nome: 'Metformina', dose: '850 mg' }] });
+  assert.deepEqual(resumoDoses([], '2026-12-05', 7), { previstas: 0, tomadas: 0, remedios: [] });
+});
+
+test('saúde: glicemia antes e depois da refeição, sem outra comida no meio', () => {
+  const G = (h, v) => ({ h, v, m: 'jejum' });
+  const [a] = refeicoesComGlicemia({ glicemia: [G('10:00', 90), G('12:10', 110), G('13:35', 190), G('14:20', 170)], refeicoes: [{ t: 'almoco', h: '12:30', itens: ['Arroz'] }] });
+  assert.deepEqual([a.antes.v, a.depois.v, a.variacao], [110, 170, 60], 'a de depois é a mais perto de 2 h');
+  const [b, c] = refeicoesComGlicemia({ glicemia: [G('14:30', 200)], refeicoes: [{ t: 'almoco', h: '12:30' }, { t: 'extra', h: '13:20', itens: ['Bolo'] }] });
+  assert.deepEqual([b.depois, b.variacao, c.depois.v], [null, null, 200], 'a medição é do que foi comido por último');
+  assert.deepEqual(refeicoesComGlicemia({}), []);
+});
+
+test('saúde: alimentos mais anotados e a glicemia de depois (só com 5 medições)', () => {
+  const dia = (n, itens, v) => ({ data: `2026-12-0${n}`, dados: { refeicoes: [{ t: 'almoco', h: '12:00', itens }], glicemia: [{ h: '14:00', v, m: 'depoisAlmoco' }] } });
+  const dias = [dia(1, ['Arroz'], 200), dia(2, ['arroz', 'Salada'], 170), dia(3, ['Arroz'], 190), dia(4, ['Arroz'], 150), { data: '2026-10-01', dados: { refeicoes: [{ t: 'extra', h: '15:00', itens: ['Bolo'] }] } }];
+  assert.deepEqual(alimentosFrequentes(dias, '2026-12-06'), [{ nome: 'Arroz', n: 4 }, { nome: 'Salada', n: 1 }]);
+  assert.deepEqual(alimentosComGlicemia(dias, '2026-12-06'), [], 'com 4 medições ainda não mostra');
+  assert.deepEqual(alimentosComGlicemia([...dias, dia(5, ['Arroz'], 190)], '2026-12-06'), [{ nome: 'Arroz', n: 5, media: 180, acima: 60 }]);
+});
+
+import { dosePrevistaPerto, refeicaoPelaHora, ultimaRefeicao } from '../shared/diario.js';
+
+test('saúde: a dose cumpre o horário mais perto; refeição pela hora e a última para repetir', () => {
+  const dias = [{ data: '2026-12-01', dados: { medicacao: [{ id: 'm', nome: 'X', horas: ['08:00', '12:00', '20:00'] }, { id: 's', nome: 'Y' }], tomados: [{ id: 'm', nome: 'X', p: '08:00', h: '08:00' }],
+    refeicoes: [{ t: 'almoco', h: '12:00', itens: ['Arroz'] }, { t: 'jantar', h: '20:00' }] } }];
+  const p = (id, h) => dosePrevistaPerto(dias, '2026-12-01', id, h);
+  assert.deepEqual([p('m', '09:30'), p('m', '08:10'), p('m', '19:00'), p('m', '16:01'), p('s', '08:00')], ['12:00', undefined, '20:00', undefined, undefined]);
+  assert.deepEqual(['03:00', '08:00', '11:00', '12:30', '16:00', '19:00', '23:00'].map((h) => refeicaoPelaHora(h)), ['ceia', 'cafe', 'lanche', 'almoco', 'lanche', 'jantar', 'ceia']);
+  assert.equal(refeicaoPelaHora('13:30', [{ t: 'almoco', h: '12:00' }]), 'lanche');
+  assert.deepEqual(ultimaRefeicao(dias, '2026-12-02', 'almoco'), { data: '2026-12-01', t: 'almoco', h: '12:00', itens: ['Arroz'] });
+  assert.deepEqual([ultimaRefeicao(dias, '2026-12-01', 'almoco'), ultimaRefeicao(dias, '2026-12-02', 'jantar')], [null, null]);
+});
+
+import { resumoDoses as resumo, semRegistro } from '../shared/diario.js';
+
+test('saúde: troca de horário não conta como dose perdida; nome e dose de hoje; 30 dias exatos', () => {
+  const m = (dose, horas) => [{ id: 'm', nome: 'X', ...(dose ? { dose } : {}), horas }];
+  const dias = [
+    { data: '2026-11-01', dados: { medicacao: m('5 mg', ['08:00']) } },
+    { data: '2026-12-02', dados: { tomados: [{ id: 'm', nome: 'X', dose: '5 mg', p: '08:00', h: '08:00' }] } },
+    { data: '2026-12-03', dados: { medicacao: m('5 mg', ['09:00']), tomados: [{ id: 'm', nome: 'X', dose: '5 mg', p: '08:00', h: '08:00' }] } },
+    { data: '2026-12-01', dados: { tomados: [{ id: 'm', nome: 'X', dose: '5 mg', h: '10:00' }] } },
+    { data: '2026-12-05', dados: { medicacao: m('', ['09:00']) } },
+  ];
+  // Previstas: 01, 02 e 04 (03 é o dia da troca); a avulsa do dia 01 fica fora dos 4 dias até hoje (02 a 05).
+  assert.deepEqual(resumo(dias, '2026-12-05', 4), { previstas: 3, tomadas: 1, remedios: [{ id: 'm', nome: 'X', previstas: 3, tomadas: 1, avulsas: 0 }] });
+  assert.equal(resumo(dias, '2026-12-05', 5).remedios[0].avulsas, 1);
+});
+
+test('saúde: corrigir acha o registro em qualquer ordem de campos e tira só um', () => {
+  const L = [{ h: '08:00', t: 'cafe', itens: ['Pão'] }, { h: '08:00', t: 'cafe', itens: ['Pão'] }];
+  assert.equal(semRegistro(L, { t: 'cafe', h: '08:00', itens: ['Pão'] }).length, 1);
+  assert.equal(semRegistro(L, null).length, 2);
+  assert.deepEqual(semRegistro(undefined, null), []);
 });

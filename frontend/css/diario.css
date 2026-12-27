@@ -197,8 +197,7 @@
 .di-banho{display:grid;gap:10px}
 .di-cuid-ciclo{--c:var(--di-rosa)}
 .di-cuids.seis{grid-template-columns:repeat(3,minmax(0,1fr))}
-.di-cuid-glic{--c:var(--di-azul)}
-/* Glicemia (só para quem liga): bloco nos cuidados do dia e o card Sua glicemia */
+/* Sub-aba Saúde: glicemia (só para quem liga): registros do dia e o card Sua glicemia */
 .di-gl{display:grid;gap:10px;min-width:0}
 .di-gl-form{display:grid;gap:10px;min-width:0}
 .di-gl-form .di-priv{font-size:.82rem}
@@ -245,6 +244,48 @@
 .di-gl-tab>div>span:first-child{text-align:left}
 .di-gl-tab>.cab{background:none;color:var(--muted);font-size:.76rem;padding-block:0}
 .di-gl-rel{display:block;width:100%;border-radius:12px;border:1px solid var(--line)}
+/* Saúde: Hoje e Meus remédios */
+.sd-acoes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.sd-ac{--c:var(--di-rosa)}
+.sd-ac-tomei{--c:var(--di-azul)}
+.sd-ac-comi{--c:var(--di-verde)}
+.sd-ac-extra{--c:var(--di-pessego)}
+.sd-ac .di-cuid-i{width:44px;height:44px;font-size:1.35rem;background:color-mix(in srgb,var(--c) 18%,transparent)}
+.sd-ac .di-cuid-t{font-size:.92rem}
+.sd-form{display:grid;grid-template-columns:minmax(0,1fr);scroll-margin-top:70px}
+.sd-form h2 small{font:400 .85rem var(--f-body)}
+.sd-medi{grid-template-columns:minmax(0,1fr) 7.6em}
+.sd-rep{max-width:100%;text-align:left;white-space:normal}
+.sd-outra{justify-self:start}
+.sd-outra input,.di-gl-form>.field>input[type=time]{max-width:9em;font:inherit;font-size:1rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}
+.sd-doses{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.sd-l{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.sd-l>li{display:flex;align-items:center;gap:8px;min-width:0;border-radius:12px;background:var(--bg);border:1px solid var(--line)}
+.sd-doses .sd-l>li{padding:8px 10px;flex-wrap:wrap}
+.sd-doses .atrasado{border-color:color-mix(in srgb,var(--warn) 55%,transparent)}
+.sd-h{font-variant-numeric:tabular-nums;min-width:2.9em}
+.sd-n{flex:1 1 7em;min-width:0;line-height:1.25;overflow-wrap:anywhere;font-weight:600}
+.sd-n small{font-weight:400;font-size:.82rem}
+.sd-n>small:last-child{display:block}
+.sd-atr{color:var(--warn);font-weight:700}
+.sd-bts{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.sd-bts .btn{min-height:40px}
+.sd-ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 50%,transparent)}
+.sd-lin{flex:1;display:flex;align-items:center;gap:8px;min-width:0;min-height:48px;padding:6px 0 6px 10px;border:0;background:none;color:var(--ink);font:inherit;text-align:left}
+button.sd-lin{cursor:pointer}
+.sd-v{text-align:right;white-space:nowrap}
+.sd-v small{font-size:.75rem;font-weight:700}
+.sd-tl .di-gl-x{min-width:40px;min-height:44px}
+.sd-ed{color:var(--accent);font-size:.85rem;font-weight:700;padding-right:12px}
+.sd-pe{margin:0}
+.sd-hl{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.sd-hl>li{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:8px 10px;border-radius:10px;background:var(--bg)}
+.sd-hr{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:.92rem}
+.sd-hr>span:last-child{text-align:right;font-variant-numeric:tabular-nums;flex:none}
+.sd-ad small{display:block}
+.sd-barra{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.sd-barra i{display:block;height:100%;border-radius:3px;background:var(--ok)}
+.sd-ch{cursor:default}
 .di-p-ciclo{background:var(--di-rosa)}
 .di-p-escape{background:transparent;box-shadow:inset 0 0 0 2px var(--di-rosa);opacity:.85}
 .di-p-glic{background:var(--di-azul)}

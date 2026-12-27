@@ -295,7 +295,7 @@ function episodiosHipo(med) {
 //   config: a de hoje (configDiabetesEm) · periodos: [{ dias: 7|14|30, n, diasCom, media, noAlvo, abaixo, acima (%) }]
 //   porMomento: [{ m, nome, n, media, noAlvo }] nos últimos 30 dias · hipos: { semana, mes } (episódios)
 //   hba1cEstimada: { v, media, dias, estimativa: true } (fórmula da ADA, 90 dias, com DIAS_ESTIMATIVA dias ou mais) | null
-//   exames: [{ data, v }] HbA1c de exame, do mais recente · remedioSemana: dias com remédio nos últimos 7
+//   exames: [{ data, v }] HbA1c de exame, do mais recente
 //   peso: { atual, data, ref: { v, data } | null, variacao, tendencia: 'subindo'|'descendo'|'estavel'|null, imc, historico } | null
 //   avisos: [{ k, texto }] (não é diagnóstico)
 // A faixa de cada medição é a da configuração que valia no dia dela.
@@ -332,7 +332,6 @@ export function analiseGlicemia(dias, hoje) {
 
   const exames = [...new Map(L.filter((x) => x.dados?.hba1c).map((x) => [x.dados.hba1c.data || x.data, x.dados.hba1c.v])).entries()]
     .map(([data, v]) => ({ data, v })).sort((a, b) => b.data.localeCompare(a.data));
-  const remedioSemana = L.filter((x) => x.data >= desde(7) && x.dados?.remedio).length;
 
   // Peso: o último registrado e a tendência contra o de 4 semanas antes (ou o mais antigo, se tiver 7 dias ou mais).
   const pesos = L.filter((x) => x.dados?.peso).map((x) => ({ data: x.data, v: x.dados.peso }));
@@ -360,8 +359,197 @@ export function analiseGlicemia(dias, hoje) {
   const altas = semana.filter((g) => g.v > ALTA_GRAVE).length;
   if (altas >= 2) avisos.push({ k: 'alta', texto: `Você teve ${altas} medições acima de ${ALTA_GRAVE} mg/dL nos últimos 7 dias.${fim}` });
 
-  return { config, periodos, porMomento, hipos, hba1cEstimada, exames, remedioSemana, peso, avisos };
+  return { config, periodos, porMomento, hipos, hba1cEstimada, exames, peso, avisos };
 }
+
+// ---------- remédios e refeições (sub-aba Saúde) ----------
+// Remédios: a lista inteira fica no dia em que muda e vale dali em diante (medicacao; lista vazia: não toma mais nenhum).
+// Cada dose tomada fica no dia (tomados), com o nome e a dose da hora em que foi marcada: mudar a lista não mexe no
+// que já passou. O app só registra: a dose é o texto da receita.
+export const MAX_REMEDIOS = 15;
+export const MAX_HORARIOS = 8;      // por remédio
+export const MAX_TOMADOS = 40;      // por dia
+export const MAX_NOME_REMEDIO = 60;
+export const MAX_DOSE = 40;
+export const TOLERANCIA_DOSE = 60;  // minutos depois do horário até a dose aparecer como atrasada
+// Refeições do dia; Extra é o que foi comido fora delas.
+export const REFEICOES = [['cafe', 'Café da manhã'], ['almoco', 'Almoço'], ['lanche', 'Lanche'], ['jantar', 'Jantar'], ['ceia', 'Ceia'], ['extra', 'Extra']];
+export const MAX_REFEICOES = 12;    // por dia
+export const MAX_ALIMENTOS = 12;    // por refeição
+export const MAX_ALIMENTO = 60;
+
+const minutos = (h) => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
+const porHora = (a, b) => a.h.localeCompare(b.h);
+const nomeLimpo = (v, max) => texto(typeof v === 'string' ? v.replace(/\s+/g, ' ') : v, max);
+const idRemedio = (v) => (typeof v === 'string' && /^[a-z0-9]{1,12}$/.test(v) ? v : undefined);
+
+// Lista de remédios: [{ id, nome, dose, horas: ['HH:MM'] }]; sem horas: só quando precisa. undefined: a lista não mudou neste dia.
+function medicacao(v) {
+  if (!Array.isArray(v)) return undefined;
+  const ids = new Set();
+  const L = v.map((r) => {
+    const id = idRemedio(r?.id), nome = nomeLimpo(r?.nome, MAX_NOME_REMEDIO);
+    if (!id || !nome || ids.has(id)) return null;
+    ids.add(id);
+    const horas = [...new Set((Array.isArray(r.horas) ? r.horas : []).filter(hora))].sort().slice(0, MAX_HORARIOS);
+    return limpo({ id, nome, dose: nomeLimpo(r.dose, MAX_DOSE), horas: horas.length ? horas : undefined });
+  }).filter(Boolean).slice(0, MAX_REMEDIOS);
+  return L.length || !v.length ? L : undefined;   // só itens inválidos não apaga a lista que valia
+}
+// Doses tomadas: [{ id, nome, dose, p: horário previsto (sem ele, avulsa), h: hora em que tomou }]. Cada prevista conta uma vez.
+function tomados(v) {
+  if (!Array.isArray(v)) return undefined;
+  const vistos = new Set();
+  const L = v.map((t) => {
+    const id = idRemedio(t?.id), nome = nomeLimpo(t?.nome, MAX_NOME_REMEDIO), h = hora(t?.h), p = hora(t?.p);
+    const chave = p ? `${id}|p${p}` : `${id}|h${h}`;
+    if (!id || !nome || !h || vistos.has(chave)) return null;
+    vistos.add(chave);
+    return limpo({ id, nome, dose: nomeLimpo(t.dose, MAX_DOSE), p, h });
+  }).filter(Boolean).slice(0, MAX_TOMADOS).sort(porHora);
+  return L.length ? L : undefined;
+}
+// Refeições: [{ t: tipo, h, itens: [alimentos] }]. O Extra precisa de pelo menos um alimento; as outras, não.
+function refeicoes(v) {
+  if (!Array.isArray(v)) return undefined;
+  const L = v.map((r) => {
+    const t = umDe(r?.t, REFEICOES), h = hora(r?.h);
+    const vistos = new Set();
+    const itens = (Array.isArray(r?.itens) ? r.itens : []).map((x) => nomeLimpo(x, MAX_ALIMENTO))
+      .filter((x) => x && !vistos.has(x.toLowerCase()) && vistos.add(x.toLowerCase())).slice(0, MAX_ALIMENTOS);
+    return t && h && (itens.length || t !== 'extra') ? limpo({ t, h, itens: itens.length ? itens : undefined }) : null;
+  }).filter(Boolean).slice(0, MAX_REFEICOES).sort(porHora);
+  return L.length ? L : undefined;
+}
+
+// Lista de remédios que vale numa data: a última gravada até ela ([] se nenhuma).
+export function medicacaoEm(dias, data) {
+  let L = [], em = '';
+  for (const x of dias || []) if (x.dados?.medicacao && x.data <= data && x.data >= em) { L = x.dados.medicacao; em = x.data; }
+  return L;
+}
+
+// Doses de um dia, pela hora: [{ id, nome, dose, p, h, estado }]. estado: 'tomado' | 'atrasado' | 'pendente' (hoje) |
+// 'semRegistro' (dia que passou: não dá para dizer que não tomou). agora: 'HH:MM', só usado em hoje.
+// Dose tomada de um remédio que saiu da lista, ou fora do horário previsto, continua aparecendo.
+export function dosesDoDia(dias, data, hoje, agora) {
+  const T = (dias || []).find((x) => x.data === data)?.dados?.tomados || [];
+  const usados = new Set();
+  const previstas = medicacaoEm(dias, data).flatMap((r) => (r.horas || []).map((p) => {
+    const t = T.find((x) => x.id === r.id && x.p === p);
+    if (t) { usados.add(t); return { ...t, estado: 'tomado' }; }
+    const estado = data < hoje ? 'semRegistro' : data === hoje && minutos(agora) > minutos(p) + TOLERANCIA_DOSE ? 'atrasado' : 'pendente';
+    return { ...limpo({ id: r.id, nome: r.nome, dose: r.dose }), p, estado };
+  }));
+  return [...previstas, ...T.filter((t) => !usados.has(t)).map((t) => ({ ...t, estado: 'tomado' }))]
+    .sort((a, b) => (a.p || a.h).localeCompare(b.p || b.h) || a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
+// Horário previsto que uma dose tomada às h cumpre: o mais perto, até 3 h, dos que ainda não foram marcados no dia
+// (undefined: dose avulsa).
+export function dosePrevistaPerto(dias, data, id, h) {
+  const T = (dias || []).find((x) => x.data === data)?.dados?.tomados || [];
+  const longe = (p) => Math.abs(minutos(p) - minutos(h));
+  return (medicacaoEm(dias, data).find((r) => r.id === id)?.horas || [])
+    .filter((p) => longe(p) <= 180 && !T.some((t) => t.id === id && t.p === p)).sort((a, b) => longe(a) - longe(b))[0];
+}
+
+// Refeição sugerida pela hora; se o café, o almoço ou o jantar já foi anotado no dia, sugere o lanche.
+export function refeicaoPelaHora(h, refeicoesDoDia) {
+  const m = minutos(h);
+  const t = m < 300 ? 'ceia' : m < 630 ? 'cafe' : m < 690 ? 'lanche' : m < 900 ? 'almoco' : m < 1080 ? 'lanche' : m < 1320 ? 'jantar' : 'ceia';
+  return ['cafe', 'almoco', 'jantar'].includes(t) && (refeicoesDoDia || []).some((r) => r.t === t) ? 'lanche' : t;
+}
+
+// A última refeição desse tipo, com alimentos, antes da data (para o Repetir). → { data, t, h, itens } | null
+export function ultimaRefeicao(dias, data, t) {
+  let u = null;
+  for (const x of dias || []) if (x.data < data && (!u || x.data > u.data)) {
+    const r = (x.dados?.refeicoes || []).filter((y) => y.t === t && y.itens?.length).at(-1);
+    if (r) u = { data: x.data, ...r };
+  }
+  return u;
+}
+
+// Doses por remédio. As previstas são as dos n dias até ontem (hoje ainda não acabou), e só dos dias em que os horários do
+// remédio já eram os mesmos na véspera (no dia do cadastro ou da troca, parte deles podia já ter passado). avulsas: as sem
+// horário previsto, nos n dias até hoje. O nome e a dose são os da lista de hoje (ou os últimos, se saiu dela).
+// → { previstas, tomadas, remedios: [{ id, nome, dose, previstas, tomadas, avulsas }] }
+export function resumoDoses(dias, hoje, n) {
+  const M = new Map();
+  const de = (r) => {
+    const x = M.get(r.id) || { previstas: 0, tomadas: 0, avulsas: 0 };
+    M.set(r.id, Object.assign(x, { id: r.id, nome: r.nome, dose: r.dose }));
+    return x;
+  };
+  const horasDe = (L, id) => (L.find((r) => r.id === id)?.horas || []).join();
+  for (let i = n; i >= 0; i--) {
+    const data = somar(hoje, -i);
+    const T = (dias || []).find((x) => x.data === data)?.dados?.tomados || [];
+    if (i < n) T.filter((t) => !t.p).forEach((t) => { de(t).avulsas++; });
+    if (!i) break;
+    const vespera = medicacaoEm(dias, somar(data, -1));
+    for (const r of medicacaoEm(dias, data)) if (r.horas && horasDe(vespera, r.id) === r.horas.join()) {
+      const x = de(r);
+      x.previstas += r.horas.length;
+      x.tomadas += r.horas.filter((p) => T.some((t) => t.id === r.id && t.p === p)).length;
+    }
+  }
+  medicacaoEm(dias, hoje).filter((r) => M.has(r.id)).forEach(de);
+  const remedios = [...M.values()].map(limpo).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  return { previstas: remedios.reduce((s, r) => s + r.previstas, 0), tomadas: remedios.reduce((s, r) => s + r.tomadas, 0), remedios };
+}
+
+// Lista sem o registro x (só o primeiro igual). Compara os campos em qualquer ordem: o banco (jsonb) devolve em outra.
+export function semRegistro(L, x) {
+  const chave = (o) => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]));
+  const i = x ? (L || []).findIndex((y) => chave(y) === chave(x)) : -1;
+  return (L || []).filter((_, j) => j !== i);
+}
+
+// Cada refeição do dia com a medição de antes (até 1 h antes) e a de depois (de 1 a 3 h depois, a mais perto de 2 h),
+// se nada mais foi comido entre a refeição e a medição de depois. → [{ t, h, itens, antes, depois, variacao }]
+export function refeicoesComGlicemia(dados) {
+  const G = dados?.glicemia || [], R = dados?.refeicoes || [];
+  return R.map((r, i) => {
+    const m = minutos(r.h);
+    const antes = G.filter((g) => minutos(g.h) <= m && m - minutos(g.h) <= 60).at(-1) || null;
+    const seguinte = R.slice(i + 1).map((x) => minutos(x.h)).find((x) => x > m) ?? Infinity;
+    const depois = G.filter((g) => { const d = minutos(g.h) - m; return d >= 60 && d <= 180 && minutos(g.h) <= seguinte; })
+      .sort((a, b) => Math.abs(minutos(a.h) - m - 120) - Math.abs(minutos(b.h) - m - 120))[0] || null;
+    return { ...r, antes, depois, variacao: antes && depois ? depois.v - antes.v : null };
+  });
+}
+
+// Os alimentos que a pessoa mais anota: dos últimos 30 dias, do mais frequente. → [{ nome, n }]
+export function alimentosFrequentes(dias, hoje, max = 8) {
+  const M = new Map();
+  for (const x of [...(dias || [])].filter((d) => d.data > somar(hoje, -30) && d.data <= hoje).sort((a, b) => a.data.localeCompare(b.data))) {
+    for (const nome of (x.dados?.refeicoes || []).flatMap((r) => r.itens || [])) {
+      const k = nome.toLowerCase();
+      M.set(k, { nome, n: (M.get(k)?.n || 0) + 1 });
+    }
+  }
+  return [...M.values()].sort((a, b) => b.n - a.n || a.nome.localeCompare(b.nome, 'pt-BR')).slice(0, max);
+}
+
+// Alimentos e a glicemia de depois da refeição, nos últimos 90 dias: só com MIN_COMPARAR medições ou mais. Mostra o que
+// aparece junto, não a causa. → [{ nome, n, media, acima (% acima da faixa que valia no dia) }] da maior média à menor.
+export function alimentosComGlicemia(dias, hoje) {
+  const M = new Map();
+  for (const x of (dias || []).filter((d) => d.data > somar(hoje, -90) && d.data <= hoje)) {
+    const max = configDiabetesEm(dias, x.data)?.alvo.max ?? FAIXA_PADRAO.max;
+    for (const r of refeicoesComGlicemia(x.dados)) if (r.depois) for (const nome of r.itens || []) {
+      const a = M.get(nome.toLowerCase()) || { nome, n: 0, soma: 0, altas: 0 };
+      a.n++; a.soma += r.depois.v; if (r.depois.v > max) a.altas++;
+      M.set(nome.toLowerCase(), a);
+    }
+  }
+  return [...M.values()].filter((a) => a.n >= MIN_COMPARAR)
+    .map((a) => ({ nome: a.nome, n: a.n, media: Math.round(a.soma / a.n), acima: Math.round((100 * a.altas) / a.n) }))
+    .sort((a, b) => b.media - a.media || a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
 export const SONO = [['bem', 'Dormi bem'], ['pouco', 'Dormi pouco'], ['agitado', 'Sono agitado'], ['sonhos', 'Sonhos marcantes']];
 // Linhas que dá para escolher no conselho do guia (sem o Encontro das Linhas, que não é um guia).
 export const LINHAS_DIARIO = LINHAS.flatMap((g) => g.itens).filter(([k]) => k !== 'mista');
@@ -539,6 +727,7 @@ export function jornadaGratidao(dias, hoje) {
 //   diabetes (só quem liga): glicemia: [{ h: 'HH:MM', v: mg/dL, m: momento }] · remedio: true · insulina: [{ tipo, u, h }]
 //     hipo: { sintomas, fiz, obs } (só com medição abaixo de 70) · peso (kg) · hba1c: { v (%), data do exame }
 //     diabetes: a configuração a partir deste dia (só os campos que mudaram; configDiabetesEm junta)
+//   medicacao: a lista de remédios a partir deste dia · tomados: as doses do dia · refeicoes: [{ t, h, itens }]
 export function normalizarDia(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return {};
   const ervas = Array.isArray(d.banho?.ervas)
@@ -552,6 +741,9 @@ export function normalizarDia(d) {
     peso: decimal(d.peso, 20, 350, 1),
     hba1c: hba1c(d.hba1c),
     diabetes: configDiabetes(d.diabetes),
+    medicacao: medicacao(d.medicacao),
+    tomados: tomados(d.tomados),
+    refeicoes: refeicoes(d.refeicoes),
     gira: typeof d.gira === 'boolean' ? d.gira : undefined,
     habitos: habitos(d.habitos),
     ciclo: ciclo(d.ciclo),

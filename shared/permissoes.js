@@ -63,7 +63,7 @@ export const MODULOS = [
   ['amaci', 'Amaci', 'Estudo dos orixás, com a apostila que veio com o app.'],
   ['curimba', 'Curimba', 'Aulas e presença.'],
   ['videos', 'Vídeos', 'Vídeos das giras.'],
-  ['diario', 'Diário', 'Diário pessoal e Gratidão 21 dias.'],
+  ['diario', 'Diário', 'Diário pessoal, Saúde e Gratidão 21 dias.'],
   ['oraculo', 'Oráculo', 'Agenda de consultas pagas.'],
   ['galeria', 'Galeria de fotos', 'Bloco da aba Geral.'],
 ];

@@ -2,9 +2,8 @@
 // No topo, "Como você está hoje?" com a faixa da semana (o botão Mês abre o calendário inteiro; ponto dourado: gira
 // registrada; lilás: dia comum com manhã e noite; 🌿: banho tomado; 🏋️: atividade física), a lua do dia, o Dia de gira e
 // os cuidados do dia em blocos de toque (preceito, atividade física, água e banho de ervas). Depois o Registro em
-// passos, um aberto por vez, o card Para hoje (Pílula de sabedoria e banhos para tomar), o ciclo, a glicemia (para quem liga:
-// diarioGlicemia.js) e o Seu acompanhamento
-// (a Galeria de fotos foi para a aba Geral: giraGaleria.js). O dia muda conforme a agenda (ou o interruptor "Dia de gira"): na gira, Chegada, Saída,
+// passos, um aberto por vez, o card Para hoje (Pílula de sabedoria e banhos para tomar), o ciclo e o Seu acompanhamento
+// (a Galeria de fotos foi para a aba Geral: giraGaleria.js; a glicemia, para a sub-aba Saúde: saude.js). O dia muda conforme a agenda (ou o interruptor "Dia de gira"): na gira, Chegada, Saída,
 // Orientações do guia e Banho; no dia comum, Manhã, Fim do dia e Banho (com o Orientador, que sugere um banho quando o
 // estado é pesado). No fim, o bloco do root.
 // Cada check-in tem a escala de rostos (1 a 5), a energia (barra de 1 a 5, do vermelho ao verde) e, opcionais e
@@ -16,18 +15,16 @@
 import { estado, avisar, carregarDiario, salvarDiaDiario, publicarDiario, orientadorDiario } from '../estado.js';
 import { esc, toast, hoje, dLong, dDM, pd, quadroPrivado } from '../util.js';
 import { LINHA_LABEL } from '/shared/regras.js';
-import { EMOCOES, GRUPOS_EMOCOES, HUMOR, MAX_EMOCOES, GRUPOS_SENSACOES, SONO, LINHAS_DIARIO, TEMPERATURAS, AVISO_QUENTE, ERVAS_SUGESTOES, MAX_CONSELHO, MAX_REFLEXAO, ORIXAS_BANHO, ERVAS_APOSTILA, MAX_ERVAS_BANHO, litros, temperaturaDaErva, sugestaoOrientador, faseDaLua, deltaAxe, FLUXOS, resumoCiclo, analiseCiclo, banhosParaTomar, DIAS_BANHO_PENDENTE, LIMITE_HIPO } from '/shared/diario.js';
+import { EMOCOES, GRUPOS_EMOCOES, HUMOR, MAX_EMOCOES, GRUPOS_SENSACOES, SONO, LINHAS_DIARIO, TEMPERATURAS, AVISO_QUENTE, ERVAS_SUGESTOES, MAX_CONSELHO, MAX_REFLEXAO, ORIXAS_BANHO, ERVAS_APOSTILA, MAX_ERVAS_BANHO, litros, temperaturaDaErva, sugestaoOrientador, faseDaLua, deltaAxe, FLUXOS, resumoCiclo, analiseCiclo, banhosParaTomar, DIAS_BANHO_PENDENTE } from '/shared/diario.js';
 import { BANHO_ORIXA } from '/shared/banhos.js';
 import { calendarioMes, mesMais } from '../calendario.js';
-import { telaGlicemia } from './diarioGlicemia.js';
-import { ui, copia, dadosDe, giraDaAgenda, amaciNaAgenda, agendaTemGira, ehGira, completo, linhaDoDia, salvar, corEnergia } from './diarioComum.js';
+import { ui, copia, dadosDe, giraDaAgenda, amaciNaAgenda, agendaTemGira, ehGira, completo, linhaDoDia, salvar, corEnergia, maisDias, faixaSemana } from './diarioComum.js';
 import { cartaDoDia, cliquesCarta, mudancasCarta } from './diarioCarta.js';
 import { sinoExuPombaGira, cliquesSino, mudancasSino } from './diarioSino.js';
 import { sintomasCiclo, usaCiclo, painelCiclo, num, cardCiclo, cardAcompanhamento, cliquesAcompanhamento, mudancasAcompanhamento } from './diarioAcompanhamento.js';
 
 let reconhecimento = null;
-const glic = telaGlicemia(ui);
-export function limpar() { ui.dia = hoje(); ui.mes = ui.dia.slice(0, 7); ui.mesAberto = false; ui.passo = {}; ui.emoEd.clear(); ui.txtAberto.clear(); ui.cuid = null; glic.limpar(); }
+export function limpar() { ui.dia = hoje(); ui.mes = ui.dia.slice(0, 7); ui.mesAberto = false; ui.passo = {}; ui.emoEd.clear(); ui.txtAberto.clear(); ui.cuid = null; }
 
 const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
 // Olhinho dos sentimentos: esconde as descrições (o que é cada emoção e o subtítulo dos grupos); fica no aparelho.
@@ -101,7 +98,6 @@ const ICONE_CUIDADO = {
   agua: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
   banho: '<path d="M5 19c8 0 13-5 14-14-9 1-14 6-14 14z"/><path d="M5 19l7-7"/>',
   ciclo: '<path d="M12 3s5.5 6 5.5 10.5a5.5 5.5 0 0 1-11 0C6.5 9 12 3 12 3z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/>',
-  glic: '<rect x="6" y="2.5" width="12" height="16" rx="2.5"/><rect x="8.5" y="5" width="7" height="4.5" rx="1"/><circle cx="12" cy="13.5" r="1.3"/><path d="M11 18.5h2v3h-2z"/>',
 };
 
 function cuidados(d) {
@@ -117,14 +113,8 @@ function cuidados(d) {
   const blocoCiclo = `<button type="button" class="di-cuid di-cuid-ciclo" data-act="diciclo" aria-pressed="${!!(C.menstruada || C.escape)}">
       <span class="di-cuid-i"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONE_CUIDADO.ciclo}</svg></span>
       <span class="di-cuid-t">Menstruada</span><small>${C.escape ? 'Escape' : C.menstruada ? (FLUXOS.find(([k]) => k === C.fluxo)?.[1] || 'sim') : 'tocar'}</small></button>`;
-  // Glicemia: sempre ao lado da Menstruada; quem ainda não acompanha toca para ligar.
-  const usaGlic = glic.ativo();
-  const nGlic = (d.glicemia || []).length;
-  const blocoGlic = `<button type="button" class="di-cuid di-cuid-glic" data-act="diglic" aria-pressed="${!!nGlic}" aria-expanded="${ui.cuid === 'glic'}">
-      <span class="di-cuid-i"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONE_CUIDADO.glic}</svg></span>
-      <span class="di-cuid-t">Glicemia</span><small>${!usaGlic ? 'ativar' : nGlic ? `${nGlic} ${nGlic === 1 ? 'medição' : 'medições'}` : 'tocar'}</small></button>`;
   let h = `<div class="di-hab"><p class="muted di-hab-n">Cuidados do dia · ${feitos} de 4</p>
-    <div class="di-cuids seis">${bloco('preceito', 'Preceito')}${bloco('atividade', 'Atividade física')}${bloco('agua', 'Água')}${bloco('banho', 'Banho de ervas')}${blocoCiclo}${blocoGlic}</div>`;
+    <div class="di-cuids seis">${bloco('preceito', 'Preceito')}${bloco('atividade', 'Atividade física')}${bloco('agua', 'Água')}${bloco('banho', 'Banho de ervas')}${blocoCiclo}</div>`;
   // Só os detalhes do último bloco tocado (e marcado): Água, Banho de ervas ou Menstruada.
   if (ui.cuid === 'ciclo' && (C.menstruada || C.escape)) h += painelCiclo(C);
   // Fora da menstruação, para quem usa o ciclo: os sintomas (TPM) em qualquer dia.
@@ -152,16 +142,14 @@ function cuidados(d) {
     }
     h += '</div>';
   }
-  if (ui.cuid === 'glic') h += usaGlic ? glic.painel() : glic.formAtivar();
   return h + '</div>';
 }
 
-// Marcas do calendário (faixa da semana e mês): gira, manhã e noite, banho, atividade física, amaci, ciclo e glicemia.
+// Marcas do calendário (faixa da semana e mês): gira, manhã e noite, banho, atividade física, amaci e ciclo.
 function marcasDosDias(D) {
   const porData = Object.fromEntries(D.dias.map((x) => [x.data, x.dados]));
   // Dias previstos da próxima menstruação (só os de amanhã em diante; é estimativa).
   const hj = hoje();
-  const usaGlic = glic.ativo();
   const prev = new Set(analiseCiclo(D.dias, hj).previsoes.flatMap((p) => { const L = []; for (let d = p.inicio; d <= p.fim; d = maisDias(d, 1)) if (d > hj) L.push(d); return L; }));
   const marcas = (data) => {
     const x = porData[data];
@@ -174,13 +162,10 @@ function marcasDosDias(D) {
     if (x?.ciclo?.menstruada) M.push('<i class="di-p di-p-ciclo"></i>');
     else if (x?.ciclo?.escape) M.push('<i class="di-p di-p-escape"></i>');
     else if (prev.has(data)) M.push('<i class="di-p di-p-prev"></i>');
-    if (usaGlic && x?.glicemia?.length) M.push(x.glicemia.some((g) => g.v < LIMITE_HIPO) ? '<i class="di-p di-p-hipo"></i>' : '<i class="di-p di-p-glic"></i>');
     return M.join('');
   };
   return { porData, marcas };
 }
-const maisDias = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
-const diaSemana = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); };
 
 // O dia escolhido: a faixa da semana (‹ ›, até hoje) ou, com Mês, o calendário inteiro com a legenda.
 function seletorDia(D) {
@@ -188,18 +173,9 @@ function seletorDia(D) {
   const hj = hoje();
   if (ui.mesAberto) {
     return `<div class="di-cal">${calendarioMes({ mes: ui.mes, sel: ui.dia, acaoDia: 'didia', acaoMes: 'dimes', ate: hj, marcas, classe: (data) => (!porData[data] && agendaTemGira(data) ? 'agenda' : '') })}
-      <div class="di-leg muted"><span><i class="di-p di-p-gira"></i> gira</span><span><i class="di-p di-p-dia"></i> manhã e noite</span><span>🌿 banho tomado</span><span>🏋️ atividade física</span><span>🕊️ amaci</span><span><i class="di-p di-p-ciclo"></i> ciclo</span><span><i class="di-p di-p-escape"></i> escape</span><span><i class="di-p di-p-prev"></i> previsto</span>${glic.ativo() ? '<span><i class="di-p di-p-glic"></i> glicemia</span><span><i class="di-p di-p-hipo"></i> hipoglicemia</span>' : ''}</div></div>`;
+      <div class="di-leg muted"><span><i class="di-p di-p-gira"></i> gira</span><span><i class="di-p di-p-dia"></i> manhã e noite</span><span>🌿 banho tomado</span><span>🏋️ atividade física</span><span>🕊️ amaci</span><span><i class="di-p di-p-ciclo"></i> ciclo</span><span><i class="di-p di-p-escape"></i> escape</span><span><i class="di-p di-p-prev"></i> previsto</span></div></div>`;
   }
-  // Os 7 dias em volta do escolhido (até 3 depois dele), sem passar de hoje.
-  const fim = maisDias(ui.dia, 3) > hj ? hj : maisDias(ui.dia, 3);
-  const ini = maisDias(fim, -6);
-  const dias = Array.from({ length: 7 }, (_, i) => maisDias(ini, i));
-  const prox = maisDias(fim, 1);
-  return `<div class="di-semana">
-    <button type="button" class="btn small di-sem-s" data-act="disemana" data-v="-7" aria-label="Semana anterior">‹</button>
-    ${dias.map((d, i) => `<button type="button" class="di-sem-d${d === ui.dia ? ' sel' : ''}${!porData[d] && agendaTemGira(d) ? ' agenda' : ''}" data-act="didia" data-d="${d}" ${d > hj ? 'disabled' : ''} aria-pressed="${d === ui.dia}" aria-label="${dLong(d)}">
-      <small>${'DSTQQSS'[diaSemana(d)]}</small><b>${Number(d.slice(8))}</b><span class="di-marcas">${marcas(d)}</span></button>`).join('')}
-    <button type="button" class="btn small di-sem-s" data-act="disemana" data-v="7" aria-label="Próxima semana" ${prox > hj ? 'disabled' : ''}>›</button></div>`;
+  return faixaSemana(ui.dia, { marcas, classe: (d) => (!porData[d] && agendaTemGira(d) ? 'agenda' : '') });
 }
 
 function cabecalho(D) {
@@ -346,7 +322,7 @@ export function render() {
   if (D.privado) return quadroPrivado(estado.me?.nome);
   if (ui.dia > hoje()) limpar();
   // O Registro vem logo depois do Como você está hoje? (é o que a pessoa veio fazer).
-  return `<section class="panel di-tela">${cabecalho(D)}${dia()}${cartaDoDia(D)}${sinoExuPombaGira(D)}${paraHoje(D)}${cardCiclo(D)}${glic.card()}${cardAcompanhamento(D)}${cardRoot(D)}</section>`;
+  return `<section class="panel di-tela">${cabecalho(D)}${dia()}${cartaDoDia(D)}${sinoExuPombaGira(D)}${paraHoje(D)}${cardCiclo(D)}${cardAcompanhamento(D)}${cardRoot(D)}</section>`;
 }
 
 // ---------- ações ----------
@@ -421,14 +397,10 @@ function ouvir(campo) {
   avisar();
 }
 
-// Formulários da glicemia (f-di-glic…).
-export const enviar = (form) => glic.enviar(form);
-
 export const cliques = {
   ...cliquesCarta,
   ...cliquesSino,
   ...cliquesAcompanhamento,
-  ...glic.cliques,
   direcarregar() { estado.diario = null; avisar(); },
   didia(el) { if (reconhecimento) reconhecimento.stop(); ui.dia = el.dataset.d; ui.mes = ui.dia.slice(0, 7); ui.cuid = null; avisar(); },
   // Faixa da semana: anda 7 dias (nunca depois de hoje).
@@ -526,7 +498,6 @@ export const mudancas = {
   ...mudancasCarta,
   ...mudancasSino,
   ...mudancasAcompanhamento,
-  ...glic.mudancas,
   async dipub(t) {
     if (await publicarDiario(t.checked)) toast(t.checked ? 'Diário visível para todos.' : 'Diário: só o root vê.');
     else t.checked = !t.checked;

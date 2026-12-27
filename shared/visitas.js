@@ -8,6 +8,7 @@ export const VISITAS_DIAS = 7;
 // Opção da lista que junta todas as abas.
 export const TODAS_ABAS = 'todas';
 
+// A sub-aba Saúde fica de fora de propósito: quem a abre é dado de saúde, e o Diário é privado.
 // Abas que contam, com o nome que aparece na tela (data-tab do index.html → rótulo).
 export const ABAS_VISITA = [
   ['gira', 'Geral'], ['agenda', 'Gira'], ['hist', 'Histórico'], ['diario', 'Diário'], ['perfil', 'Perfil'],

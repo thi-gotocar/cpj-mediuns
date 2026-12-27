@@ -1,7 +1,7 @@
 // Diário: estado da tela e ajudantes usados pela tela e pelas peças (dados do dia, se é dia de gira, salvar).
 
 import { estado, ehConsulente, salvarDiaDiario } from '../estado.js';
-import { hoje } from '../util.js';
+import { hoje, dLong } from '../util.js';
 import { linhaDaEntidade } from '/shared/regras.js';
 import { LINHAS_DIARIO } from '/shared/diario.js';
 
@@ -47,3 +47,20 @@ export function salvar(muda) {
 }
 
 export const corEnergia = (n) => `var(--di-en-${n})`;
+
+export const maisDias = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
+const diaSemana = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); };
+
+// Faixa da semana (Diário e Saúde): os 7 dias em volta do escolhido (até 3 depois dele), sem passar de hoje.
+// marcas(data) → HTML das marcas; classe(data) → classe extra do dia; prefixo das ações: <pre>dia e <pre>semana.
+export function faixaSemana(dia, { marcas, classe = () => '', pre = 'di' }) {
+  const hj = hoje();
+  const fim = maisDias(dia, 3) > hj ? hj : maisDias(dia, 3);
+  const ini = maisDias(fim, -6);
+  const dias = Array.from({ length: 7 }, (_, i) => maisDias(ini, i));
+  return `<div class="di-semana">
+    <button type="button" class="btn small di-sem-s" data-act="${pre}semana" data-v="-7" aria-label="Semana anterior">‹</button>
+    ${dias.map((d) => `<button type="button" class="di-sem-d${d === dia ? ' sel' : ''}${classe(d) ? ' ' + classe(d) : ''}" data-act="${pre}dia" data-d="${d}" aria-pressed="${d === dia}" aria-label="${dLong(d)}">
+      <small>${'DSTQQSS'[diaSemana(d)]}</small><b>${Number(d.slice(8))}</b><span class="di-marcas">${marcas(d)}</span></button>`).join('')}
+    <button type="button" class="btn small di-sem-s" data-act="${pre}semana" data-v="7" aria-label="Próxima semana" ${fim >= hj ? 'disabled' : ''}>›</button></div>`;
+}

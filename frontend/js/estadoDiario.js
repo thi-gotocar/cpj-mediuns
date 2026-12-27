@@ -26,12 +26,12 @@ export async function carregarDiario() {
 // Toques seguidos no mesmo dia: as gravações vão em fila (o servidor recebe na ordem dos toques) e só a resposta da
 // última é aplicada. Sem isso, a resposta de um toque antigo chegava depois de um toque novo e a tela voltava atrás, e
 // o toque seguinte partia desse estado velho.
-const filaDiario = {};   // data → { ultima: número do último toque, promessa: a gravação em curso, ok: o último estado salvo }
+const filaDiario = {};   // conta|data → { ultima: número do último toque, promessa: a gravação em curso, ok: o último estado salvo }
 
 export async function salvarDiaDiario(data, dados) {
   const D = estado.diario;
   if (!D?.dias) return false;
-  const F = (filaDiario[data] ||= { ultima: 0, promessa: Promise.resolve(), ok: D.dias.find((x) => x.data === data) });
+  const F = (filaDiario[`${estado.me?.id}|${data}`] ||= { ultima: 0, promessa: Promise.resolve(), ok: D.dias.find((x) => x.data === data) });
   const meu = ++F.ultima;
   const trocar = (dia) => { const L = estado.diario?.dias; if (!L) return; estado.diario.dias = [...L.filter((x) => x.data !== data), ...(dia && Object.keys(dia.dados || {}).length ? [dia] : [])].sort((a, b) => a.data.localeCompare(b.data)); };
   trocar({ data, dados });

@@ -1,14 +1,16 @@
-// Glicemia na aba Diário (só para quem liga o acompanhamento): a ativação e a configuração, o bloco de toque nos cuidados
+// Peças da sub-aba Saúde (saude.js; só para quem liga o acompanhamento): a ativação e a configuração, os registros
 // do dia (medições, remédios, insulina e hipoglicemia), o card 📈 Sua glicemia e o relatório em imagem para a consulta.
 // As regras e as contas ficam em shared/diario.js. O app só registra: nunca calcula nem sugere dose.
-//   telaGlicemia(ui) → { ativo, formAtivar, painel, card, limpar, enviar, cliques, mudancas }; ui é o da aba (dia e cuid).
+//   telaGlicemia(ui, cartoesExtras) → as peças e ações usadas por saude.js, saudeHoje.js, saudeRemedios.js e saudeHistorico.js (gravar grava um dia);
+//   ui é o da sub-aba (dia, rasc e, na correção de uma medição, ed); cartoesExtras() são os
+//   cartões do relatório que vêm depois dos da glicemia (remédios e refeições: saudeHistorico.js).
 
 import { estado, avisar, salvarDiaDiario } from '../estado.js';
 import { esc, toast, hoje, dDM, dShort, baixar, podeCompartilharImagem, compartilharImagem } from '../util.js';
 import {
   MOMENTOS_GLICEMIA, GLICEMIA_MIN, GLICEMIA_MAX, MAX_GLICEMIAS, LIMITE_HIPO, INSULINAS, MAX_INSULINAS, MAX_UNIDADES, SINTOMAS_HIPO, FIZ_HIPO,
   MAX_OBS_HIPO, TIPOS_DIABETES, FAIXA_PADRAO, FAIXA_JEJUM, DIAS_ESTIMATIVA, momentoPelaHora, sugerirMomento, classificarGlicemia, configDiabetesEm,
-  analiseGlicemia,
+  analiseGlicemia, semRegistro,
 } from '/shared/diario.js';
 
 const SITUACAO = { hipo: 'hipo', baixa: 'baixa', alvo: 'na faixa', alta: 'alta' };
@@ -29,11 +31,12 @@ const menosDias = (data, n) => { const [y, m, d] = data.split('-').map(Number); 
 const config = () => configDiabetesEm(dias(), hoje());
 const ativo = () => !!config()?.ativo;
 
-export function telaGlicemia(ui) {
+export function telaGlicemia(ui, cartoesExtras) {
   // form: 'ativar' | 'config' | 'peso' | 'hba1c' aberto; m: momento escolhido por dia; ins: tipo de insulina; rel: relatório.
-  const gl = { form: null, m: {}, ins: 'rapida', rel: null, gerando: false };
+  const gl = { form: null, m: {}, ins: 'rapida', rel: null, gerando: false, versao: 0 };
 
   function soltarRelatorio() {
+    gl.versao++;
     if (gl.rel) URL.revokeObjectURL(gl.rel.url);
     gl.rel = null;
   }
@@ -74,11 +77,11 @@ export function telaGlicemia(ui) {
       ${novo ? '' : '<button type="button" class="btn link small di-gl-parar" data-act="diglicparar">Parar de acompanhar (os registros ficam)</button>'}</form>`;
   }
 
-  // Para quem não usa: tocar no bloco Glicemia dos cuidados abre a ativação.
+  // Para quem não usa: a apresentação e, ao tocar em Começar, a ativação.
   function formAtivar() {
-    if (ativo() || gl.form !== 'ativar') return '';
-    return `<div class="di-hab-sub di-gl"><p class="di-rot">🩸 Acompanhar glicemia</p>
-      <p class="muted di-ac-nota">Para anotar o que você mede e toma. O app não calcula dose nem faz diagnóstico.</p>${formConfig(true)}</div>`;
+    return `<div class="card di-gl"><h2>🩸 Acompanhar glicemia</h2>
+      <p class="muted di-ac-nota">Para anotar o que você mede e toma. O app não calcula dose nem faz diagnóstico.</p>
+      ${gl.form === 'ativar' ? formConfig(true) : '<button type="button" class="btn primary di-mais" data-act="diglicform" data-v="ativar">Começar a acompanhar</button>'}</div>`;
   }
 
   async function salvarConfig() {
@@ -99,14 +102,13 @@ export function telaGlicemia(ui) {
     const mudou = { ativo: true, tipo: v('glTipo'), insulina: v('glIns') === 'sim', alvo, jejum, altura: altura ? Math.round(altura) : 0 };   // 0: sem altura (apagada)
     const data = ui.dia;
     gl.form = null;
-    if (novo) ui.cuid = 'glic';
     if (await gravar(hoje(), (d) => { d.diabetes = { ...(d.diabetes || {}), ...mudou }; })) {
       tirarRasc(data, 'glTipo', 'glIns', 'glAlvoMin', 'glAlvoMax', 'glJejumMin', 'glJejumMax', 'glAltura');
       toast(novo ? 'Acompanhamento ligado.' : 'Configuração salva.');
     }
   }
 
-  // ---------- bloco nos cuidados do dia ----------
+  // ---------- registros do dia ----------
   // Momento e hora da nova medição. Hoje: a hora de agora sugere o momento; num dia que passou, o momento sugere a hora.
   function nova() {
     const G = dadosDe(ui.dia).glicemia || [];
@@ -118,14 +120,10 @@ export function telaGlicemia(ui) {
 
   const classeDe = (g) => classificarGlicemia(g.v, g.m, configDiabetesEm(dias(), ui.dia));
 
-  function listaMedicoes(G) {
-    if (!G.length) return '';
-    return `<ul class="di-gl-l">${G.map((g, i) => {
-      const c = classeDe(g);
-      return `<li><span class="muted">${g.h}</span><span class="di-gl-m">${nomeMomento(g.m)}</span>
-        <b class="di-gl-v ${c}">${g.v}</b><span class="di-gl-s ${c}">${SITUACAO[c]}</span>
-        <button type="button" class="di-gl-x" data-act="diglicrm" data-i="${i}" aria-label="Tirar a medição das ${g.h}">×</button></li>`;
-    }).join('')}</ul>`;
+  // Medição na linha do tempo: o momento e o valor pintado pela faixa que valia no dia.
+  function resumoMedicao(g) {
+    const c = classeDe(g);
+    return { nome: 'Glicemia', sub: nomeMomento(g.m), valor: `<b class="di-gl-v ${c}">${g.v}</b> <small class="${c}">${SITUACAO[c]}</small>` };
   }
 
   function painelHipo(d) {
@@ -135,38 +133,34 @@ export function telaGlicemia(ui) {
     return `<div class="di-gl-hipo"><p class="di-rot">⚠️ Hipoglicemia <span class="muted">(abaixo de ${LIMITE_HIPO})</span></p>
       <p class="di-rot">O que sentiu?</p>${chips('sintomas', SINTOMAS_HIPO)}
       <p class="di-rot">O que fez?</p>${chips('fiz', FIZ_HIPO)}
-      <label class="field">Observação <span class="muted">(opcional)</span><textarea id="di-glObs" rows="2" maxlength="${MAX_OBS_HIPO}" data-diario="glObs" data-act="diglicobs">${esc(rasc('glObs') ?? H.obs ?? '')}</textarea></label></div>`;
+      <label class="field di-txt"><span>Observação <span class="muted">(opcional)</span></span><textarea id="di-glObs" rows="2" maxlength="${MAX_OBS_HIPO}" data-diario="glObs" data-act="diglicobs">${esc(rasc('glObs') ?? H.obs ?? '')}</textarea></label></div>`;
   }
 
-  function painelInsulina(d) {
-    const L = d.insulina || [];
-    const lista = L.length ? `<ul class="di-gl-l">${L.map((x, i) => `<li><span class="muted">${x.h || '—'}</span><span class="di-gl-m">${INSULINAS.find(([k]) => k === x.tipo)?.[1] || ''}</span>
-      <b class="di-gl-v">${num(x.u)}</b><span class="di-gl-s muted">un.</span>
-      <button type="button" class="di-gl-x" data-act="diglicinsrm" data-i="${i}" aria-label="Tirar a insulina">×</button></li>`).join('')}</ul>` : '';
-    return `<p class="di-rot">Insulina aplicada</p>${lista}
+  const usaInsulina = (d) => ativo() && !!(config()?.insulina || d.insulina);
+  function painelInsulina() {
+    return `<p class="di-rot">Insulina aplicada</p>
       <div class="di-chips">${INSULINAS.map(([k, t]) => `<button type="button" class="di-chip" data-act="diglictipo" data-v="${k}" aria-pressed="${gl.ins === k}">${t}</button>`).join('')}</div>
       <form id="f-di-glic-ins" class="di-add"><input type="text" inputmode="decimal" id="di-glU" data-diario="glU" value="${esc(rasc('glU') ?? '')}" maxlength="5" placeholder="Unidades" aria-label="Unidades de insulina" autocomplete="off">
         <button class="btn small">Anotar</button></form>`;
   }
 
-  function painel() {
-    const d = dadosDe(ui.dia);
-    const G = d.glicemia || [];
+  function formMedicao() {
     const n = nova();
-    return `<div class="di-hab-sub di-gl">
+    return `<div class="card di-gl"><h2>🩸 ${ui.ed ? 'Corrigir medição' : 'Quanto deu?'}${ui.dia === hoje() ? '' : ` <small class="muted">${dDM(ui.dia)}</small>`}</h2>
       <form id="f-di-glic" class="di-gl-form">
-        <div class="di-gl-nova">
+        <div class="di-gl-nova sd-medi">
           <label class="field">Glicemia (mg/dL)<input type="text" inputmode="numeric" id="di-glV" data-diario="glV" value="${esc(rasc('glV') ?? '')}" maxlength="3" placeholder="Ex.: 110" autocomplete="off"></label>
-          <label class="field">Hora<input type="time" id="di-glH" data-diario="glH" data-act="diglich" value="${esc(n.h)}"></label>
-          <button class="btn primary">Salvar</button></div>
+          <label class="field">Hora<input type="time" id="di-glH" data-diario="glH" data-act="diglich" value="${esc(n.h)}"></label></div>
         <div class="di-chips" role="group" aria-label="Momento da medição">${MOMENTOS_GLICEMIA.map(([k, t]) => `<button type="button" class="di-chip" data-act="diglicm" data-v="${k}" aria-pressed="${n.m === k}">${t}</button>`).join('')}</div>
-      </form>
-      ${listaMedicoes(G)}
-      ${painelHipo(d)}
-      <div class="di-chips"><button type="button" class="di-chip" data-act="diglicrem" aria-pressed="${!!d.remedio}">💊 Tomei os remédios</button></div>
-      ${config()?.insulina || d.insulina ? painelInsulina(d) : ''}
-      <button type="button" class="btn link small di-gl-parar" data-act="diglicparar">Parar de acompanhar (os registros ficam)</button>
-    </div>`;
+        <div class="di-gl-bts"><button class="btn primary">Salvar</button><button type="button" class="btn" data-act="sdfechar">Cancelar</button></div>
+      </form></div>`;
+  }
+  const soltarMomento = () => { delete gl.m[ui.dia]; };
+  // Põe no formulário a medição que vai ser corrigida (ui.ed).
+  function corrigir(g) {
+    Object.assign(ui.rasc[ui.dia] ||= {}, { glV: String(g.v), glH: g.h });
+    gl.m[ui.dia] = g.m;
+    avisar();
   }
 
   async function salvarMedicao() {
@@ -175,15 +169,26 @@ export function telaGlicemia(ui) {
     const h = document.getElementById('di-glH')?.value;
     if (!(v >= GLICEMIA_MIN && v <= GLICEMIA_MAX)) { toast(`Digite a glicemia, de ${GLICEMIA_MIN} a ${GLICEMIA_MAX} mg/dL.`); document.getElementById('di-glV')?.focus(); return; }
     if (!h) { toast('Informe a hora da medição.'); return; }
-    if ((dadosDe(data).glicemia || []).length >= MAX_GLICEMIAS) { toast(`Máximo de ${MAX_GLICEMIAS} medições por dia.`); return; }
+    if (data === hoje() && h > agora()) { toast('Essa hora ainda não chegou.'); return; }
+    const { ed, abre } = ui;
+    if (!ed && (dadosDe(data).glicemia || []).length >= MAX_GLICEMIAS) { toast(`Máximo de ${MAX_GLICEMIAS} medições por dia.`); return; }
     // O momento é o que está marcado na tela (nova() de novo pode virar de faixa de hora entre o desenho e o toque em Salvar).
     const m = gl.m[data] || document.querySelector('[data-act=diglicm][aria-pressed=true]')?.dataset.v || nova().m;
-    delete gl.m[data];
-    tirarRasc(data, 'glV', 'glH');
     document.activeElement?.blur();   // fecha o teclado para a medição aparecer
-    await gravar(data, (d) => {
-      d.glicemia = [...(d.glicemia || []), { h, v: Math.round(v), m: m || momentoPelaHora(h) }].sort((a, b) => a.h.localeCompare(b.h));
+    const ok = await gravar(data, (d) => {
+      d.glicemia = [...semRegistro(d.glicemia, ed), { h, v: Math.round(v), m: m || momentoPelaHora(h) }].sort((a, b) => a.h.localeCompare(b.h));
+      if (!d.glicemia.some((g) => g.v < LIMITE_HIPO)) delete d.hipo;
     });
+    if (!ok) return;
+    // Só fecha o formulário que foi salvo (a pessoa pode já ter aberto outro).
+    if (ui.dia === data && ui.abre === abre && ui.ed === ed) {
+      delete gl.m[data];
+      tirarRasc(data, 'glV', 'glH');
+      ui.abre = null;
+      ui.ed = null;
+    }
+    toast(ed ? 'Corrigido.' : 'Medição anotada.');
+    avisar();
   }
 
   async function salvarInsulina() {
@@ -191,9 +196,11 @@ export function telaGlicemia(ui) {
     const u = decimal(document.getElementById('di-glU')?.value);
     if (!(u >= 0.5 && u <= MAX_UNIDADES)) { toast(`Unidades: de 0,5 a ${MAX_UNIDADES}.`); return; }
     if ((dadosDe(data).insulina || []).length >= MAX_INSULINAS) { toast(`Máximo de ${MAX_INSULINAS} aplicações por dia.`); return; }
-    tirarRasc(data, 'glU');
     document.activeElement?.blur();
-    await gravar(data, (d) => { d.insulina = [...(d.insulina || []), { tipo: gl.ins, u: Math.round(u * 10) / 10, ...(data === hoje() ? { h: agora() } : {}) }]; });
+    if (!await gravar(data, (d) => { d.insulina = [...(d.insulina || []), { tipo: gl.ins, u: Math.round(u * 10) / 10, ...(data === hoje() ? { h: agora() } : {}) }]; })) return;
+    tirarRasc(data, 'glU');
+    toast('Insulina anotada.');
+    avisar();
   }
 
   // ---------- card 📈 Sua glicemia ----------
@@ -267,11 +274,15 @@ export function telaGlicemia(ui) {
     return `<div class="di-ac-sec"><h3>🧪 HbA1c</h3>${quadros}${hist}${form}</div>`;
   }
 
+  // Relatório: com qualquer registro de saúde nos últimos 30 dias (ou a lista de remédios).
   function secaoRelatorio() {
-    if (!gl.rel) return `<div class="di-ac-sec"><h3>🩺 Para a consulta</h3><button type="button" class="btn small di-mais" data-act="diglicrel" ${gl.gerando ? 'disabled' : ''}>${gl.gerando ? 'Gerando…' : 'Gerar relatório em imagem'}</button></div>`;
-    return `<div class="di-ac-sec"><h3>🩺 Para a consulta</h3><img class="di-gl-rel" src="${gl.rel.url}" alt="Relatório de glicemia dos últimos 30 dias">
+    if (!cartoesGlicemia().length && !cartoesExtras().length) return '';
+    const corpo = !gl.rel ? `<p class="muted di-ac-nota">Uma imagem com o resumo dos últimos 30 dias, para mostrar ou mandar ao seu médico.</p>
+        <button type="button" class="btn primary di-mais" data-act="diglicrel" ${gl.gerando ? 'disabled' : ''}>${gl.gerando ? 'Gerando…' : 'Gerar relatório em imagem'}</button>`
+      : `<img class="di-gl-rel" src="${gl.rel.url}" alt="Relatório de saúde dos últimos 30 dias">
       <div class="di-gl-bts">${podeCompartilharImagem(gl.rel.blob, gl.rel.nome) ? '<button type="button" class="btn primary small" data-act="diglicenviar">Compartilhar</button>' : ''}
-        <button type="button" class="btn small" data-act="diglicbaixar">Salvar imagem</button></div></div>`;
+        <button type="button" class="btn small" data-act="diglicbaixar">Salvar imagem</button></div>`;
+    return `<div class="card di-acomp"><h2>🩺 Para a consulta</h2>${corpo}</div>`;
   }
 
   function card() {
@@ -285,12 +296,11 @@ export function telaGlicemia(ui) {
       <div class="di-gl-tab"><div class="cab"><span>Momento</span><span>Média</span><span>Na faixa</span></div>
       ${A.porMomento.map((x) => `<div><span>${x.nome} <small class="muted">(${x.n})</small></span><b>${x.media}</b><span>${x.noAlvo}%</span></div>`).join('')}</div></div>` : '';
     const vezes = (n) => `${n} ${n === 1 ? 'vez' : 'vezes'}`;
-    const outros = `<p class="di-gl-res">Hipoglicemias: <b>${vezes(A.hipos.semana)}</b> em 7 dias · <b>${vezes(A.hipos.mes)}</b> em 30 dias.</p>
-      <p class="di-gl-res">Remédios: <b>${A.remedioSemana}</b> dos últimos 7 dias marcados.</p>`;
+    const outros = `<p class="di-gl-res">Hipoglicemias: <b>${vezes(A.hipos.semana)}</b> em 7 dias · <b>${vezes(A.hipos.mes)}</b> em 30 dias.</p>`;
     const conf = gl.form === 'config' ? `<div class="di-ac-sec"><h3>⚙️ Configuração</h3>${formConfig(false)}</div>`
       : '<button type="button" class="btn link small di-mais" data-act="diglicform" data-v="config">⚙️ Configuração</button>';
     return `<div class="card di-acomp di-gl-card"><h2>📈 Sua glicemia</h2>${avisos}${medias}${outros}
-      <div class="di-ac-sec"><h3>Últimos 14 dias</h3>${grafico(A)}</div>${momentos}${secaoPeso(A)}${secaoHba1c(A)}${mes.n ? secaoRelatorio() : ''}${conf}
+      <div class="di-ac-sec"><h3>Últimos 14 dias</h3>${grafico(A)}</div>${momentos}${secaoPeso(A)}${secaoHba1c(A)}${conf}
       <p class="muted di-ac-nota">Só você vê. São os seus registros, não um diagnóstico.</p></div>`;
   }
 
@@ -299,8 +309,7 @@ export function telaGlicemia(ui) {
     const p = decimal(document.getElementById('di-glPeso')?.value);
     if (!(p >= 20 && p <= 350)) { toast('Peso em kg, de 20 a 350 (ex.: 72,5).'); return; }
     gl.form = null;
-    tirarRasc(data, 'glPeso');
-    if (await gravar(hoje(), (d) => { d.peso = Math.round(p * 10) / 10; })) toast('Peso salvo.');
+    if (await gravar(hoje(), (d) => { d.peso = Math.round(p * 10) / 10; })) { tirarRasc(data, 'glPeso'); toast('Peso salvo.'); }
   }
 
   // O exame fica guardado no dia da data dele (um por data).
@@ -311,12 +320,12 @@ export function telaGlicemia(ui) {
     if (!(v >= 3 && v <= 20)) { toast('HbA1c em %, de 3 a 20 (ex.: 7,1).'); return; }
     if (!data || data > hoje()) { toast('Informe a data do exame (até hoje).'); return; }
     gl.form = null;
-    tirarRasc(aberto, 'glA1c', 'glA1cData');
-    if (await gravar(data, (d) => { d.hba1c = { v: Math.round(v * 10) / 10, data }; })) toast('Exame anotado.');
+    if (await gravar(data, (d) => { d.hba1c = { v: Math.round(v * 10) / 10, data }; })) { tirarRasc(aberto, 'glA1c', 'glA1cData'); toast('Exame anotado.'); }
   }
 
   // ---------- relatório em imagem (para a consulta) ----------
-  function dadosRelatorio() {
+  function cartoesGlicemia() {
+    if (!ativo()) return [];
     const hj = hoje();
     const de = menosDias(hj, 29);
     const A = analiseGlicemia(dias(), hj);
@@ -332,11 +341,7 @@ export function telaGlicemia(ui) {
       ...(A.peso.imc ? [`IMC ${num(A.peso.imc)} (altura ${C.altura} cm)`] : [])] : ['Não registrado'];
     const exame = [A.exames[0] ? `Último exame: ${num(A.exames[0].v)}% em ${dShort(A.exames[0].data)}` : 'Nenhum exame anotado',
       ...(A.hba1cEstimada ? [`Estimativa pelas medições: ${num(A.hba1cEstimada.v)}% (não substitui o exame)`] : [])];
-    return {
-      rotulo: 'RELATÓRIO DE GLICEMIA',
-      titulo: estado.me?.nome || 'Minha glicemia',
-      subtitulo: `${dShort(de)} a ${dShort(hj)}`,
-      cartoes: [
+    const medidas = !A.periodos[2].n ? [] : [
         { titulo: 'Média (mg/dL)', cor: COR.azul, quadros: quadros((p) => p.media ?? '—', COR.azul), grupos: [grupo('Acompanhamento', COR.azul, [
           [TIPOS_DIABETES.find(([k]) => k === C.tipo)?.[1], C.insulina ? 'usa insulina' : 'sem insulina'].filter(Boolean).join(' · '),
           `Faixa alvo ${C.alvo.min}–${C.alvo.max}; jejum e antes das refeições ${C.jejum.min}–${C.jejum.max}`,
@@ -348,10 +353,19 @@ export function telaGlicemia(ui) {
         { titulo: 'Hipoglicemias', direita: `abaixo de ${LIMITE_HIPO}`, cor: COR.vermelho,
           quadros: [['7 dias', A.hipos.semana, COR.vermelho], ['30 dias', A.hipos.mes, COR.vermelho]],
           grupos: [grupo(`Medições abaixo de ${LIMITE_HIPO}`, COR.vermelho, [...hipos.slice(-10), ...(hipos.length > 10 ? [`e mais ${hipos.length - 10}`] : [])])].filter((g) => g.linhas.length) },
-        { titulo: 'Peso e HbA1c', cor: COR.ouro, grupos: [grupo('Peso', COR.ouro, peso), grupo('HbA1c', COR.azul, exame)], nota: 'Anotado pela própria pessoa. Não é diagnóstico.' },
-      ],
-    };
+    ];
+    const corpo = A.peso || A.exames.length || A.hba1cEstimada ? [
+        { titulo: 'Peso e HbA1c', cor: COR.ouro, grupos: [grupo('Peso', COR.ouro, peso), grupo('HbA1c', COR.azul, exame)] },
+    ] : [];
+    return [...medidas, ...corpo];
   }
+
+  const dadosRelatorio = () => ({
+    rotulo: 'RELATÓRIO DE SAÚDE',
+    titulo: estado.me?.nome || 'Minha saúde',
+    subtitulo: `${dShort(menosDias(hoje(), 29))} a ${dShort(hoje())} · anotado pela própria pessoa; não é diagnóstico`,
+    cartoes: [...cartoesGlicemia(), ...cartoesExtras()],
+  });
 
   async function gerarRelatorio() {
     if (gl.gerando) return;
@@ -359,25 +373,28 @@ export function telaGlicemia(ui) {
     avisar();
     try {
       const { gerarImagemResumo } = await import('../imagemResumo.js');
+      const { versao } = gl;
       const blob = await gerarImagemResumo(dadosRelatorio());
-      soltarRelatorio();
-      gl.rel = { blob, url: URL.createObjectURL(blob), nome: `glicemia-${hoje()}.png` };
+      // Um registro gravado enquanto a imagem era feita: ela já nasceu velha.
+      if (versao === gl.versao) gl.rel = { blob, url: URL.createObjectURL(blob), nome: `saude-${hoje()}.png` };
     } catch (e) { toast(e.message); }
     gl.gerando = false;
     avisar();
   }
 
+  function tirarMedicao(i) {
+    gravar(ui.dia, (d) => {
+      d.glicemia = (d.glicemia || []).filter((_, j) => j !== i);
+      if (!d.glicemia.some((g) => g.v < LIMITE_HIPO)) delete d.hipo;
+      if (!d.glicemia.length) delete d.glicemia;
+    });
+  }
+
   // ---------- ações ----------
   const cliques = {
-    diglic() {
-      if (!ativo()) gl.form = ui.cuid === 'glic' && gl.form === 'ativar' ? null : 'ativar';
-      ui.cuid = ui.cuid === 'glic' ? null : 'glic';
-      avisar();   // sem foco no campo: o teclado só abre quando a pessoa toca nele
-    },
     diglicform(el) {
-      // Cancelar a ativação fecha o bloco e esquece o que foi escolhido.
-      if (!el.dataset.v && gl.form === 'ativar') {
-        ui.cuid = null;
+      // Cancelar a ativação ou a configuração esquece o que foi escolhido.
+      if (!el.dataset.v) {
         tirarRasc(ui.dia, 'glTipo', 'glIns', 'glAlvoMin', 'glAlvoMax', 'glJejumMin', 'glJejumMax', 'glAltura');
       }
       gl.form = el.dataset.v || null;
@@ -385,18 +402,9 @@ export function telaGlicemia(ui) {
     },
     diglicparar() {
       gl.form = null;
-      ui.cuid = null;
       gravar(hoje(), (d) => { d.diabetes = { ...(d.diabetes || {}), ativo: false }; }).then((ok) => { if (ok) toast('Acompanhamento desligado.'); });
     },
     diglicm(el) { gl.m[ui.dia] = el.dataset.v; avisar(); },
-    diglicrm(el) {
-      const i = Number(el.dataset.i);
-      gravar(ui.dia, (d) => {
-        d.glicemia = (d.glicemia || []).filter((_, j) => j !== i);
-        if (!d.glicemia.some((g) => g.v < LIMITE_HIPO)) delete d.hipo;
-        if (!d.glicemia.length) delete d.glicemia;
-      });
-    },
     diglichipo(el) {
       const { k, v } = el.dataset;
       gravar(ui.dia, (d) => {
@@ -408,10 +416,6 @@ export function telaGlicemia(ui) {
     },
     diglicrem() { gravar(ui.dia, (d) => { if (d.remedio) delete d.remedio; else d.remedio = true; }); },
     diglictipo(el) { gl.ins = el.dataset.v; avisar(); },
-    diglicinsrm(el) {
-      const i = Number(el.dataset.i);
-      gravar(ui.dia, (d) => { d.insulina = (d.insulina || []).filter((_, j) => j !== i); if (!d.insulina.length) delete d.insulina; });
-    },
     diglicpesorm() { gl.form = null; tirarRasc(ui.dia, 'glPeso'); gravar(hoje(), (d) => { delete d.peso; }); },
     // Tira o exame daquela data de todos os dias em que ele foi anotado.
     diglicexrm(el) {
@@ -420,7 +424,7 @@ export function telaGlicemia(ui) {
     },
     diglicrel() { gerarRelatorio(); },
     async diglicenviar() {
-      if (gl.rel && !(await compartilharImagem(gl.rel.blob, gl.rel.nome, 'Relatório de glicemia'))) toast('Não deu para compartilhar daqui. Use Salvar imagem.');
+      if (gl.rel && !(await compartilharImagem(gl.rel.blob, gl.rel.nome, 'Relatório de saúde'))) toast('Não deu para compartilhar daqui. Use Salvar imagem.');
     },
     diglicbaixar() { if (gl.rel) baixar(gl.rel.blob, gl.rel.nome); },
   };
@@ -440,5 +444,5 @@ export function telaGlicemia(ui) {
   const FORMS = { 'f-di-glic': salvarMedicao, 'f-di-glic-cfg': salvarConfig, 'f-di-glic-ins': salvarInsulina, 'f-di-glic-peso': salvarPeso, 'f-di-glic-hba1c': salvarExame };
   const enviar = (form) => FORMS[form.id]?.();
 
-  return { ativo, formAtivar, painel, card, limpar, enviar, cliques, mudancas };
+  return { ativo, formAtivar, formMedicao, painelHipo, painelInsulina, usaInsulina, resumoMedicao, corrigir, tirarMedicao, soltarMomento, gravar, card, secaoRelatorio, limpar, enviar, cliques, mudancas };
 }
