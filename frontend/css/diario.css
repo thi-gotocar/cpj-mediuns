@@ -313,9 +313,12 @@ button.sd-lin{cursor:pointer}
 .sd-tr-c input{width:4.4em!important;min-width:0;min-height:44px;text-align:center;font-variant-numeric:tabular-nums}
 .sd-tr-c .btn{min-height:44px;min-width:44px}
 .sd-tr-ok{margin-left:auto}
-.sd-tr-r{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.9rem}
-.sd-tr-r input{width:9em!important;min-width:0;min-height:44px;text-align:center;font-variant-numeric:tabular-nums}
-.sd-tr-s{justify-self:start;align-self:flex-start}
+.sd-tr-c input.sd-tr-r{flex:1 1 4.4em;max-width:7em}
+.sd-tr-s{border:0;background:none;color:var(--accent);font:600 1em var(--f-body);padding:10px 4px;margin:-10px -4px;cursor:pointer}
+.sd-l.sd-tr-l>li.rec{padding:0}
+.sd-tr-l>.rec .sd-n{color:var(--ok)}
+.sd-tr-l>.rec .sd-n>small{display:inline}
+.tn-fixo{position:sticky;top:calc(env(safe-area-inset-top,0px) + 46px);z-index:4;margin:0 -8px;padding:12px 8px 6px;background:var(--bg);border-bottom:1px solid var(--line)}
 .sd-tr-par{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:8px;border:1px dashed var(--line);border-radius:12px}
 .sd-tr-fim{margin:0;text-align:center;font-weight:700;color:var(--ok)}
 .sd-tr-ex{margin:0;padding:8px 10px;border-radius:10px;background:var(--bg);font-size:.8rem;white-space:pre-wrap;overflow-wrap:anywhere}

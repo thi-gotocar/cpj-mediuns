@@ -17,9 +17,9 @@ const PONTOS = 12;   // no gráfico
 const num = (n) => String(n).replace('.', ',');
 const agora = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 
-// aberto: nome do treino aberto; serie e uni: exercícios com uma carga por série e com a unidade trocada (chave 'treino-exercício');
+// aberto: nome do treino aberto; serie e uni: exercícios com uma carga por série e com a unidade trocada (chave 'treino-exercício'); exp: exercícios feitos abertos de novo (os outros feitos ficam numa linha só);
 // ed: editando a ficha; erros: linhas que não deu para ler; tirar: pedindo a confirmação; dur: digitando a duração do treino aberto; sair: treino da ficha a confirmar a saída; pronto: treino pronto aberto; troca: pedindo a confirmação de trocar; evo: exercício com o gráfico aberto; todos: a lista inteira da evolução.
-const tr = { aberto: null, serie: new Set(), uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, pronto: null, troca: false, evo: null, todos: false };
+const tr = { aberto: null, exp: new Set(), serie: new Set(), uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, pronto: null, troca: false, evo: null, todos: false };
 // dia: data aberta; rasc: campos ainda não salvos, por data.
 const ui = { dia: hoje(), rasc: {} };
 const relatorio = telaRelatorio();
@@ -32,7 +32,7 @@ const registro = (t) => feitos().find((x) => mesmoNome(x.t, t));
 const feito = (t, n) => registro(t)?.ex.find((e) => mesmoNome(e.n, n));
 
 function tirarRasc(prefixo) { const R = ui.rasc[ui.dia]; if (R) for (const k of Object.keys(R)) if (k.startsWith(prefixo)) delete R[k]; }
-function fechar() { Object.assign(tr, { aberto: null, serie: new Set(), uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, pronto: null, troca: false }); tirarRasc('tr-'); }
+function fechar() { Object.assign(tr, { aberto: null, exp: new Set(), serie: new Set(), uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, pronto: null, troca: false }); tirarRasc('tr-'); }
 
 const planoDe = (x) => [x.s ? `${x.s} × ${x.r || '1'}` : x.r, x.i ? `descanso ${x.i} s` : ''].filter(Boolean).join(' · ');
 const botaoVideo = (x) => (x.v ? `<a class="btn small sd-tr-v" href="${linkVideo(x.v)}" target="_blank" rel="noopener" aria-label="Ver o vídeo de ${esc(x.n)}">▶ Vídeo</a>` : '');
@@ -66,18 +66,20 @@ function daTela(ti, ei) {
 }
 
 function linhaExercicio(ti, ei) {
-  const t = ficha().treinos[ti], x = t.ex[ei], ok = !!feito(t.nome, x.n);
+  const t = ficha().treinos[ti], x = t.ex[ei], F = feito(t.nome, x.n), ok = !!F;
+  if (ok && !tr.exp.has(`${ti}-${ei}`)) {
+    return `<li class="feito rec"><button type="button" class="sd-lin" data-act="sdtrexp" data-t="${ti}" data-e="${ei}" aria-expanded="false"><span class="sd-n">✓ ${esc(x.n)}${textoFeito(F) ? ` <small class="muted">${textoFeito(F)}</small>` : ''}</span><span class="sd-ed" aria-hidden="true">▾</span></button></li>`;
+  }
   const ult = ultimaCarga(dias(), ui.dia, x.n) || ultimaCarga(dias(), ui.dia, x.n, 'r'), serie = porSerie(ti, ei), n = campos(ti, ei), un = unidade(ti, ei);
   const plano = planoDe(x);
   const antes = ult ? `Última: ${textoFeito(ult)} (${dDM(ult.data)})` : x.c ? `Na ficha: ${textoCarga(x)}` : '';
   const alvo = `data-t="${ti}" data-e="${ei}"`;
   return `<li class="${ok ? 'feito' : ''}">
-    <div class="sd-tr-h"><span class="sd-n">${esc(x.n)}${plano ? `<small class="muted">${esc(plano)}</small>` : ''}${antes ? `<small class="muted sd-tr-ant">${antes}</small>` : ''}</span>${botaoVideo(x)}</div>
+    <div class="sd-tr-h"><span class="sd-n">${esc(x.n)}<small class="muted">${esc(plano)}${!serie && x.s > 1 ? `${plano ? ' · ' : ''}<button type="button" class="sd-tr-s" data-act="sdtrserie" ${alvo}>Carga por série</button>` : ''}</small>${antes ? `<small class="muted sd-tr-ant">${antes}</small>` : ''}</span>${botaoVideo(x)}${ok ? `<button type="button" class="btn small sd-tr-v" data-act="sdtrexp" ${alvo} aria-expanded="true" aria-label="Recolher ${esc(x.n)}">▴</button>` : ''}</div>
     <div class="sd-tr-c">${Array.from({ length: n }, (_, s) => `<input type="text" inputmode="decimal" maxlength="7" id="di-tr-${ti}-${ei}-${s}" data-diario="tr-${ti}-${ei}-${s}" data-act="sdtrcarga" ${alvo} value="${esc(valor(ti, ei, s))}" placeholder="0" autocomplete="off" aria-label="Carga de ${esc(x.n)}${serie ? `, série ${s + 1}` : ''}">`).join('')}
       <button type="button" class="btn small" data-act="sdtruni" ${alvo} aria-label="Unidade: ${un}. Trocar">${un}</button>
-      <button type="button" class="btn small sd-tr-ok${ok ? ' sd-ok' : ' primary'}" data-act="sdtrfeito" ${alvo} aria-pressed="${ok}">${ok ? '✓ Feito' : 'Feito'}</button></div>
-    ${porTempo(x) ? '' : `<label class="sd-tr-r"><span>Repetições feitas <small class="muted">(opcional)</small></span><input type="text" inputmode="decimal" maxlength="40" id="di-tr-${ti}-${ei}-r" data-diario="tr-${ti}-${ei}-r" data-act="sdtrcarga" ${alvo} value="${esc(repsTela(ti, ei))}" placeholder="12 ou 12,10,8" autocomplete="off"></label>`}
-    ${!serie && x.s > 1 ? `<button type="button" class="btn link small sd-tr-s" data-act="sdtrserie" ${alvo}>Carga diferente por série</button>` : ''}</li>`;
+      ${porTempo(x) ? '' : `<input type="text" class="sd-tr-r" inputmode="decimal" maxlength="40" id="di-tr-${ti}-${ei}-r" data-diario="tr-${ti}-${ei}-r" data-act="sdtrcarga" ${alvo} value="${esc(repsTela(ti, ei))}" placeholder="reps" autocomplete="off" aria-label="Repetições feitas de ${esc(x.n)} (opcional)">`}
+      <button type="button" class="btn small sd-tr-ok${ok ? ' sd-ok' : ' primary'}" data-act="sdtrfeito" ${alvo} aria-pressed="${ok}">${ok ? '✓ Feito' : 'Feito'}</button></div></li>`;
 }
 
 // ---------- iniciar, finalizar e a duração ----------
@@ -104,7 +106,7 @@ function barraTempo(t) {
   const R = registro(t.nome), v = `data-v="${esc(t.nome)}"`;
   if (tr.dur) return `<div class="tn-tempo"><label class="field">Duração (minutos)<input type="text" id="di-tr-min" data-diario="tr-min" inputmode="numeric" maxlength="3" value="${esc(ui.rasc[ui.dia]?.['tr-min'] ?? R?.min ?? '')}" placeholder="60" autocomplete="off"></label>
     <button type="button" class="btn primary" data-act="tndursalvar" ${v}>Salvar</button><button type="button" class="btn" data-act="tndur">Cancelar</button></div>`;
-  if (emAndamento(R)) return `<div class="tn-tempo"><span>⏱ ${mostrador(ui.dia, R)}</span><button type="button" class="btn primary" data-act="tnfim" ${v}>Finalizar treino</button>${R.ex.length ? '' : `<button type="button" class="btn" data-act="tncancelar" ${v}>Cancelar</button>`}</div>`;
+  if (emAndamento(R)) return `<div class="tn-tempo tn-fixo"><span>⏱ ${mostrador(ui.dia, R)} <small class="muted">${t.ex.filter((x) => feito(t.nome, x.n)).length} de ${t.ex.length}</small></span><button type="button" class="btn primary" data-act="tnfim" ${v}>Finalizar</button>${R.ex.length ? '' : `<button type="button" class="btn" data-act="tncancelar" ${v}>Cancelar</button>`}</div>`;
   if (R?.min) return `<div class="tn-tempo"><span>⏱ <b>${textoDuracao(R.min)}</b></span><button type="button" class="btn link small" data-act="tndur">Corrigir</button></div>`;
   const anotar = R ? '<button type="button" class="btn link small" data-act="tndur">Anotar a duração</button>' : '';
   if (ui.dia !== hoje()) return anotar && `<div class="tn-tempo">${anotar}</div>`;
@@ -122,9 +124,9 @@ function listaExercicios(ti) {
   t.ex.forEach((x, ei) => { if (x.par) partes.at(-1).push(ei); else partes.push([ei]); });
   const n = t.ex.filter((x) => feito(t.nome, x.n)).length;
   return `<div class="sd-tr-corpo">${barraTempo(t)}${t.obs ? `<p class="sd-tr-obs">${esc(t.obs).replace(/\n/g, '<br>')}</p>` : ''}
+    ${n === t.ex.length || t.ex.every(porTempo) ? '' : '<p class="muted di-ac-nota"><b>Reps</b> é opcional: 12, ou 12,10,8 para uma por série.</p>'}
     ${partes.map((P) => `${P.length > 1 ? '<div class="sd-tr-par"><p class="di-rot">Combinados <span class="muted">(alterne estes exercícios)</span></p>' : ''}<ul class="sd-l sd-tr-l">${P.map((ei) => linhaExercicio(ti, ei)).join('')}</ul>${P.length > 1 ? '</div>' : ''}`).join('')}
     ${n === t.ex.length ? '<p class="sd-tr-fim" role="status">Treino completo! 💪</p>' : `<button type="button" class="btn" data-act="sdtrtodos" data-t="${ti}">✓ Marcar ${n ? 'os que faltam' : 'todos'}</button>`}
-    ${n && emAndamento(registro(t.nome)) ? `<button type="button" class="btn primary" data-act="tnfim" data-v="${esc(t.nome)}">Finalizar treino</button>` : ''}
     ${tr.sair === t.nome ? `<p class="di-aviso">Tirar <b>${esc(t.nome)}</b> da sua ficha? O que você já fez continua nos dias.</p><div class="di-gl-bts"><button type="button" class="btn danger" data-act="tnsair" data-v="sim" data-t="${ti}">Tirar</button><button type="button" class="btn" data-act="tnsair" data-v="nao" data-t="${ti}">Voltar</button></div>`
     : `<button type="button" class="btn link small di-gl-parar" data-act="tnsair" data-v="pedir" data-t="${ti}">Tirar da minha ficha</button>`}</div>`;
 }
@@ -320,9 +322,11 @@ export const cliques = {
   tnrecarregar() { estado.diario = null; avisar(); },
   tndia(el) { irPara(el.dataset.d); avisar(); },
   tnsemana(el) { irPara(maisDias(ui.dia, Number(el.dataset.v))); avisar(); },
-  sdtrabrir(el) { tr.dur = false; tirarRasc('tr-min'); tr.aberto = tr.aberto === el.dataset.v ? null : el.dataset.v; avisar(); },
+  sdtrexp(el) { const k = alvo(el).join('-'); if (!tr.exp.delete(k)) tr.exp.add(k); avisar(); },
+  sdtrabrir(el) { tr.dur = false; tr.exp.clear(); tirarRasc('tr-min'); tr.aberto = tr.aberto === el.dataset.v ? null : el.dataset.v; avisar(); },
   sdtrfeito(el) {
     const [ti, ei] = alvo(el), t = ficha().treinos[ti], n = t.ex[ei].n;
+    tr.exp.delete(`${ti}-${ei}`);
     if (!feito(t.nome, n)) { marcar(ti, [ei]); return; }
     tirarRasc(`tr-${ti}-${ei}-`);
     gravar(ui.dia, (d) => ajustar(d, semEx(d.treinos, t.nome, n)));
