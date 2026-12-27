@@ -314,6 +314,8 @@ button.sd-lin{cursor:pointer}
 .sd-tr-c .btn{min-height:44px;min-width:44px}
 .sd-tr-ok{margin-left:auto}
 .sd-tr-c input.sd-tr-r{flex:1 1 4.4em;max-width:7em}
+.sd-tr-ss{display:grid;gap:6px}
+.sd-tr-ns{width:1.6em;color:var(--muted);font-weight:700}
 .sd-tr-s{border:0;background:none;color:var(--accent);font:600 1em var(--f-body);padding:10px 4px;margin:-10px -4px;cursor:pointer}
 .sd-l.sd-tr-l>li.rec{padding:0}
 .sd-tr-l>.rec .sd-n{color:var(--ok)}

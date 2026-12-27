@@ -119,7 +119,11 @@ test('treino: repetições feitas', () => {
   assert.deepEqual(ex({ r: [12, 12, 12] }), { n: 'Supino', r: [12] });
   assert.deepEqual(ex({ r: [12, 10, 0] }), { n: 'Supino', r: [12, 10, 0] });
   for (const r of [[0], ['12'], [12.5], [999], 12, []]) assert.deepEqual(ex({ r }), { n: 'Supino' });
-  assert.equal(textoFeito({ c: [20], r: [12, 10] }), '20 kg · 12/10 reps');
+  assert.deepEqual([{ c: [20], r: [12, 10] }, { c: [20], r: [12] }, { c: [5, 7], r: [10, 8] }, { c: [5, 7.5], r: [10], u: 'lb' }, { c: [5, 7, 0], r: [10, 0, 6] }, { r: [12, 0] }, { c: [5, 7] }, {}].map(textoFeito),
+    ['20 kg × 12/10', '20 kg × 12', '5 kg × 10 · 7 kg × 8', '5 lb × 10 · 7,5 lb × 10', '5 kg × 10 · 7 kg · sem peso × 6', '12/– reps', '5/7 kg', '']);
+  // Pesos diferentes: as repetições do ponto são as do maior peso.
+  const [E] = evolucaoCargas([{ data: '2026-12-01', dados: { treinos: [{ t: 'A', ex: [{ n: 'Supino', c: [5, 7], r: [10, 8] }] }] } }], '2026-12-02');
+  assert.deepEqual(E.pontos, [{ data: '2026-12-01', v: 7, rep: 8, texto: '5 kg × 10 · 7 kg × 8' }]);
 });
 
 test('treino: evolução com repetições e relatório', () => {

@@ -5,7 +5,7 @@
 //   treinos: [{ t: nome do treino, h, ini: 'HH:MM:SS', min, auto, ex: [{ n, c, u, r }] }], só os exercícios feitos. ini: tocou em
 //     Iniciar; min: duração em minutos (Finalizar ou digitada); com ini e sem min, está em andamento. c: uma carga (todas as séries) ou
 //     uma por série; sem u, em kg. auto: foi o treino que marcou a atividade física do dia.
-//     r (no dia): repetições feitas, opcional; uma (todas as séries) ou uma por série, como a carga.
+//     r (no dia): repetições feitas, opcional; uma (todas as séries) ou uma por série, na mesma ordem da carga (0: não anotada).
 //     v (na ficha): o código do vídeo no YouTube.
 // O exercício é reconhecido pelo nome: trocar de ficha não quebra a evolução.
 // O cadastro do root (exercícios com vídeo e treinos prontos) está no fim do arquivo.
@@ -122,12 +122,26 @@ const numero = (n) => String(n).replace('.', ',');
 export const textoCarga = (x) => (x?.c ? `${x.c.map(numero).join('/')} ${x.u || 'kg'}` : '');
 const maiorKg = (x) => Math.round(Math.max(...x.c) * (x.u === 'lb' ? KG_POR_LB : 1) * 10) / 10;
 
-// O que foi feito no exercício: '20 kg · 12/10/8 reps'
-export const textoFeito = (x) => [textoCarga(x), x?.r ? `${x.r.join('/')} reps` : ''].filter(Boolean).join(' · ');
+// O que foi feito no exercício: '20 kg × 12', '20 kg × 12/10/8' ou, com pesos diferentes, série a série: '5 kg × 10 · 7 kg × 8'.
+// Série sem repetição anotada: só o peso.
+export function textoFeito(x) {
+  if (!x?.r) return textoCarga(x);
+  if (!x.c) return `${x.r.map((n) => n || '–').join('/')} reps`;
+  if (x.c.length === 1) return `${textoCarga(x)} × ${x.r.map((n) => n || '–').join('/')}`;
+  if (x.r.length > 1 && x.r.length !== x.c.length) return `${textoCarga(x)} · ${x.r.join('/')} reps`;
+  return x.c.map((c, i) => { const r = x.r[x.r.length > 1 ? i : 0], p = c ? `${numero(c)} ${x.u || 'kg'}` : 'sem peso'; return r ? `${p} × ${r}` : p; }).join(' · ');
+}
+// Média de repetições por série (as em branco não contam) ou null. Com pesos diferentes, só das séries do maior peso.
+function mediaReps(x) {
+  if (!x.r) return null;
+  const maior = Math.max(...(x.c || [0]));
+  const L = x.r.filter((n, i) => n && (!x.c || x.c.length !== x.r.length || x.c[i] === maior));
+  return L.length ? umaCasa(L.reduce((s, n) => s + n, 0) / L.length) : null;
+}
 const umaCasa = (n) => Math.round(n * 10) / 10;
 
 // Evolução por exercício, até hoje, do feito há menos tempo. un 'kg': pela maior carga do dia (lb convertida); un 'rep':
-// exercício sem nenhuma carga, pela média de repetições por série. rep: essa média no ponto (ou null).
+// exercício sem nenhuma carga, pela média de repetições por série. rep: a média no ponto (ou null; com pesos diferentes, a das séries do maior peso).
 // → [{ n, un, pontos: [{ data, v, rep, texto }], primeira, ultima, recorde }]
 export function evolucaoCargas(dias, hoje) {
   const M = new Map();
@@ -135,7 +149,7 @@ export function evolucaoCargas(dias, hoje) {
     for (const e of (x.dados?.treinos || []).flatMap((t) => t.ex)) {
       if (!e.c && !e.r) continue;
       const k = e.n.toLowerCase();
-      const p = { data: x.data, kg: e.c ? maiorKg(e) : 0, rep: e.r ? umaCasa(e.r.reduce((s, n) => s + n, 0) / e.r.length) : null, texto: textoFeito(e) };
+      const p = { data: x.data, kg: e.c ? maiorKg(e) : 0, rep: mediaReps(e), texto: textoFeito(e) };
       const E = M.get(k) || M.set(k, { n: e.n, P: [] }).get(k);
       const ult = E.P.at(-1);
       E.n = e.n;
