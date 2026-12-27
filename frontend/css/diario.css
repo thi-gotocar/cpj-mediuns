@@ -328,6 +328,7 @@ button.sd-lin{cursor:pointer}
 .tn-tempo input{max-width:7em!important}
 .tn-rel{font-variant-numeric:tabular-nums;font-size:1.25rem}
 .tn-corre{border-color:var(--ok)}
+.ta-partes{display:flex;gap:6px}
 .ta-pl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:end}
 .ta-pl input{min-width:0;max-width:100%!important;width:100%}
 .ta-pl .field{font-size:.85rem}

@@ -1,6 +1,6 @@
 // Sub-aba Treinos (dentro do Diário; só a própria pessoa vê): a ficha (colada e editada em texto), o registro de cada exercício com a carga e a evolução.
 // As regras e o formato do texto ficam em shared/treino.js. O app só registra: não sugere treino, carga nem série.
-// Os treinos prontos vêm do cadastro do root (treinosAdmin.js): escolher um copia para a própria ficha.
+// Os treinos prontos vêm do cadastro do root (treinosAdmin.js, que abre aqui dentro e só baixa quando ele abre): escolher um copia para a própria ficha.
 // Usa o mesmo registro do Diário (estado.diario). Só veem o root e quem ele escolher, até ligar o Visível para todos (no fim da sub-aba).
 
 import { estado, avisar, carregarDiario, salvarDiaDiario, publicarTreinos, testadorTreinos, carregarAlunos, pessoasOrd } from '../estado.js';
@@ -195,7 +195,19 @@ function cardEvolucao() {
 }
 
 function irPara(data) { fechar(); ui.dia = data > hoje() ? hoje() : data; }
-export function limpar() { irPara(hoje()); }
+export function limpar() { irPara(hoje()); cad = false; adm?.limpar(); }
+
+// Cadastro de treinos (só o root): cad = aberto; adm = o módulo, baixado na primeira vez.
+let cad = false, adm = null;
+function abrirCadastro() {
+  cad = true;
+  if (!adm) {
+    import('./treinosAdmin.js').then((m) => { adm = m; Object.assign(cliques, m.cliques); Object.assign(mudancas, m.mudancas); avisar(); })
+      .catch(() => { cad = false; toast('Sem conexão para abrir isto agora.'); avisar(); });
+  }
+  avisar();
+}
+const partesRoot = (D) => (D.root ? `<div class="subabas" role="tablist" aria-label="Treinos">${[['', 'Meus treinos'], ['1', 'Cadastro de treinos']].map(([v, t]) => `<button type="button" class="subaba" role="tab" data-act="tncad" data-v="${v}" aria-selected="${cad === !!v}">${t}</button>`).join('')}</div>` : '');
 
 // Outra conta no mesmo aparelho: nada da anterior pode aparecer.
 let dono = null;
@@ -206,8 +218,9 @@ export function render() {
   if (D.erro) return `<section class="panel"><div class="card"><p class="erro">${esc(D.erro)}</p><button class="btn" data-act="tnrecarregar">Tentar de novo</button></div></section>`;
   if (D.privado) return quadroPrivado(estado.me?.nome);
   if (ui.dia > hoje()) limpar();
+  if (cad && D.root) return `<section class="panel di-tela">${partesRoot(D)}${adm ? adm.corpo() : '<div class="loading">Carregando…</div>'}</section>`;
   if (correndo()) ligarRelogio();
-  return `<section class="panel di-tela">${conteudo()}
+  return `<section class="panel di-tela">${partesRoot(D)}${conteudo()}
     <p class="di-priv"><span aria-hidden="true">🔒</span> <span><b>Só você vê.</b> Ninguém da Casa lê o que você registra aqui, nem a administração.</span></p>${blocoPublicar()}</section>`;
 }
 function conteudo() {
@@ -274,7 +287,8 @@ function marcar(ti, eis) {
 }
 // Um envio de cada vez (dois toques em Salvar).
 let enviando = false;
-export async function enviar() {
+export async function enviar(form) {
+  if (form.id !== 'f-tn-ficha') { await adm?.enviar(form); return; }
   if (enviando) return;
   enviando = true;
   try { await salvarFicha(); } finally { enviando = false; }
@@ -288,8 +302,9 @@ async function salvarFicha() {
 }
 
 const alvo = (el) => [Number(el.dataset.t), Number(el.dataset.e)];
-export function digitando(t) { (ui.rasc[ui.dia] ||= {})[t.dataset.diario] = t.value; }
+export function digitando(t) { if (cad) { adm?.digitando(t); return; } (ui.rasc[ui.dia] ||= {})[t.dataset.diario] = t.value; }
 export const cliques = {
+  tncad(el) { if (el.dataset.v) abrirCadastro(); else { cad = false; adm?.limpar(); avisar(); } },
   tnrecarregar() { estado.diario = null; avisar(); },
   tndia(el) { irPara(el.dataset.d); avisar(); },
   tnsemana(el) { irPara(maisDias(ui.dia, Number(el.dataset.v))); avisar(); },

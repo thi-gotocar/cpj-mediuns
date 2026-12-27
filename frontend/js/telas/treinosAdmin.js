@@ -1,8 +1,8 @@
-// Sub-aba Cadastro de treinos (dentro do Diário; só o root): os exercícios, com o vídeo do YouTube, e os treinos prontos que
-// cada pessoa escolhe na sub-aba Treinos (treinos.js). As regras ficam em shared/treino.js; o cadastro vem com o diário
+// Cadastro de treinos (dentro da sub-aba Treinos do Diário; só o root): os exercícios, com o vídeo do YouTube, e os treinos prontos que
+// cada pessoa escolhe. Quem abre e repassa os toques é o treinos.js. As regras ficam em shared/treino.js; o cadastro vem com o diário
 // (estado.diario.catalogo) e é gravado inteiro.
 
-import { estado, avisar, carregarDiario, salvarCatalogoTreinos } from '../estado.js';
+import { estado, avisar, salvarCatalogoTreinos } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
 import { idDoYoutube } from '/shared/videos.js';
 import { MAX_SERIES, MAX_REPS, MAX_NOME_TREINO, MAX_OBS_TREINO, MAX_EXERCICIOS, MAX_CATALOGO, MAX_PRONTOS, CATALOGO_VAZIO, mesmoNome, linkVideo, catalogoTreinos, fichaEm, fichaNoCatalogo } from '/shared/treino.js';
@@ -65,20 +65,15 @@ function telaProntos() {
   if (ad.tr) return formTreino();
   const C = cat(), F = minhaFicha();
   return `<div class="card di-gl"><div class="grp-h"><h2>Treinos prontos</h2>${C.treinos.length ? `<span class="count">${C.treinos.length}</span>` : ''}</div>
-    <p class="muted di-ac-nota">${estado.diario.treinos ? 'Quem vê a sub-aba Treinos escolhe os daqui.' : 'Por enquanto só veem você e quem você escolheu para testar, no fim da sub-aba Treinos.'} Mudar um treino aqui não mexe na ficha de quem já escolheu.</p>
+    <p class="muted di-ac-nota">${estado.diario.treinos ? 'Quem vê a sub-aba Treinos escolhe os daqui.' : 'Por enquanto só veem você e quem você escolheu para testar, no fim de Meus treinos.'} Mudar um treino aqui não mexe na ficha de quem já escolheu.</p>
     <button type="button" class="btn primary di-mais" data-act="tatrabrir" data-v="">＋ Novo treino</button>
     ${C.treinos.length ? `<ul class="sd-l">${C.treinos.map((t) => `<li><button type="button" class="sd-lin" data-act="tatrabrir" data-v="${t.id}"><span class="sd-n">${esc(t.nome)}<small class="muted">${t.ex.length} ${t.ex.length === 1 ? 'exercício' : 'exercícios'}</small></span><span class="sd-ed">Editar</span></button></li>`).join('')}</ul>` : '<p class="muted di-ac-vazio">Nenhum treino pronto.</p>'}
     ${F ? `<button type="button" class="btn small di-mais" data-act="taimportar">Trazer da minha ficha</button><p class="muted di-ac-nota">Traz os exercícios e os treinos da sua ficha que ainda não estão no cadastro, sem as suas cargas.</p>` : ''}</div>`;
 }
 
-let dono = null;
-export function render() {
-  if (dono !== estado.me?.id) { limpar(); dono = estado.me?.id; }
-  const D = estado.diario;
-  if (D === null) { carregarDiario(); return '<div class="loading">Carregando…</div>'; }
-  if (D.erro) return `<section class="panel"><div class="card"><p class="erro">${esc(D.erro)}</p><button class="btn" data-act="tarecarregar">Tentar de novo</button></div></section>`;
-  const partes = `<div class="subabas" role="tablist" aria-label="Cadastro de treinos">${[['treinos', 'Treinos prontos'], ['exercicios', 'Exercícios']].map(([k, t]) => `<button type="button" class="subaba" role="tab" data-act="tasec" data-v="${k}" aria-selected="${ad.sec === k}">${t}</button>`).join('')}</div>`;
-  return `<section class="panel di-tela">${partes}${ad.sec === 'exercicios' ? telaExercicios() : telaProntos()}</section>`;
+export function corpo() {
+  const partes = `<div class="ta-partes" role="tablist" aria-label="Cadastro de treinos">${[['treinos', 'Treinos prontos'], ['exercicios', 'Exercícios']].map(([k, t]) => `<button type="button" class="di-chip" role="tab" data-act="tasec" data-v="${k}" aria-pressed="${ad.sec === k}" aria-selected="${ad.sec === k}">${t}</button>`).join('')}</div>`;
+  return partes + (ad.sec === 'exercicios' ? telaExercicios() : telaProntos());
 }
 
 // ---------- gravar ----------
@@ -138,7 +133,6 @@ export function digitando(t) {
 }
 const topo = () => document.querySelector('.di-tela')?.scrollIntoView({ block: 'nearest' });
 export const cliques = {
-  tarecarregar() { estado.diario = null; avisar(); },
   tasec(el) { ad.sec = el.dataset.v; ad.tirar = false; avisar(); },
   tafechar() { limpar(); avisar(); },
   taexabrir(el) {
