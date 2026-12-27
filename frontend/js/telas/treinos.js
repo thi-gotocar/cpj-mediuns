@@ -244,12 +244,13 @@ function blocoPublicar() {
 // Quem vê os Treinos com o interruptor desligado.
 function blocoTestadores(D) {
   if (estado.alunos === null) { estado.alunos = undefined; carregarAlunos(); }
-  const T = D.testadores || [], alunos = estado.alunos?.alunos || [];
-  const nome = (k) => (k[0] === 'p' ? estado.pessoas : alunos).find((x) => x.id === k.slice(2))?.nome || (k[0] === 'a' && !estado.alunos ? 'Carregando…' : '(pessoa removida)');
+  // O consulente e o ex-aluno também são alunos no cadastro (chave 'a:'), só vêm em listas separadas.
+  const T = D.testadores || [], A = estado.alunos, alunos = A?.alunos || [], consulentes = A?.cadastros?.consulentes || [], ex = (A?.exAlunos || []).filter((a) => !a.bloqueado);
+  const nome = (k) => (k[0] === 'p' ? estado.pessoas : [...alunos, ...consulentes, ...(A?.exAlunos || [])]).find((x) => x.id === k.slice(2))?.nome || (k[0] === 'a' && !estado.alunos ? 'Carregando…' : '(pessoa removida)');
   const grupo = (rot, pre, L) => { const X = L.filter((x) => !T.includes(pre + x.id)); return X.length ? `<optgroup label="${rot}">${X.map((x) => `<option value="${pre}${esc(x.id)}">${esc(x.nome)}</option>`).join('')}</optgroup>` : ''; };
   return `<p class="di-rot">Quem pode testar</p>
     ${T.length ? `<div class="rf-chips">${T.map((k) => `<span class="rf-chip">${esc(nome(k))}<button type="button" class="rf-chip-x" data-act="tntesttira" data-v="${esc(k)}" aria-label="Tirar ${esc(nome(k))}">−</button></span>`).join('')}</div>` : '<p class="muted" style="margin:0">Ninguém além de você por enquanto.</p>'}
-    <div class="rf-add"><select id="tn-test" aria-label="Pessoa para testar"><option value="">Escolher pessoa…</option>${grupo('Corrente', 'p:', pessoasOrd())}${grupo('Alunos', 'a:', alunos)}</select>
+    <div class="rf-add"><select id="tn-test" aria-label="Pessoa para testar"><option value="">Escolher pessoa…</option>${grupo('Corrente', 'p:', pessoasOrd())}${grupo('Alunos', 'a:', alunos)}${grupo('Consulentes', 'a:', consulentes)}${grupo('Ex-alunos', 'a:', ex)}</select>
       <button type="button" class="btn small primary pp-ico" data-act="tntestpoe" aria-label="Deixar testar">＋</button></div>
     ${D.publicada ? '' : '<p class="di-aviso">O Diário está desligado para todos: enquanto isso, quem você escolher não consegue abrir os Treinos.</p>'}`;
 }
