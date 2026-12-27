@@ -1,9 +1,9 @@
 // Sub-aba Treinos (dentro do Diário; só a própria pessoa vê): a ficha (colada e editada em texto), o registro de cada exercício com a carga e a evolução.
 // As regras e o formato do texto ficam em shared/treino.js. O app só registra: não sugere treino, carga nem série.
 // Os treinos prontos vêm do cadastro do root (treinosAdmin.js): escolher um copia para a própria ficha.
-// Usa o mesmo registro do Diário (estado.diario). Só o root vê, até ligar o Visível para todos (no fim da sub-aba).
+// Usa o mesmo registro do Diário (estado.diario). Só veem o root e quem ele escolher, até ligar o Visível para todos (no fim da sub-aba).
 
-import { estado, avisar, carregarDiario, salvarDiaDiario, publicarTreinos } from '../estado.js';
+import { estado, avisar, carregarDiario, salvarDiaDiario, publicarTreinos, testadorTreinos, carregarAlunos, pessoasOrd } from '../estado.js';
 import { esc, toast, hoje, dDM, dLong, quadroPrivado } from '../util.js';
 import { MAX_TREINOS, MAX_DURACAO, emAndamento, duracaoMedia, textoDuracao, MAX_TREINOS_DIA, linkVideo, treinoPronto, mesmoTreino, comTreino, MAX_TEXTO_FICHA, mesmoNome, lerCarga, cargas, textoCarga, fichaEm, fichaTexto, lerFicha, ultimaCarga, ultimoTreino, evolucaoCargas } from '/shared/treino.js';
 import { copia, dadosDe, maisDias, faixaSemana } from './diarioComum.js';
@@ -226,7 +226,19 @@ function blocoPublicar() {
   const D = estado.diario;
   if (!D?.root) return '';
   return `<div class="card adm ervas-pub"><label class="of-sw"><input type="checkbox" role="switch" data-act="sdtrpub" ${D.treinos ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Visível para todos</b></label>
-    <p class="muted" style="margin:0;font-size:.85rem">${D.treinos ? 'Quem vê o Diário vê os Treinos (cada um, só os próprios).' : 'Desligado: só o root vê esta sub-aba.'}</p></div>`;
+    <p class="muted" style="margin:0;font-size:.85rem">${D.treinos ? 'Quem vê o Diário vê os Treinos (cada um, só os próprios).' : 'Desligado: só o root e as pessoas abaixo veem esta sub-aba.'}</p>${D.treinos ? '' : blocoTestadores(D)}</div>`;
+}
+// Quem vê os Treinos com o interruptor desligado.
+function blocoTestadores(D) {
+  if (estado.alunos === null) { estado.alunos = undefined; carregarAlunos(); }
+  const T = D.testadores || [], alunos = estado.alunos?.alunos || [];
+  const nome = (k) => (k[0] === 'p' ? estado.pessoas : alunos).find((x) => x.id === k.slice(2))?.nome || (k[0] === 'a' && !estado.alunos ? 'Carregando…' : '(pessoa removida)');
+  const grupo = (rot, pre, L) => { const X = L.filter((x) => !T.includes(pre + x.id)); return X.length ? `<optgroup label="${rot}">${X.map((x) => `<option value="${pre}${esc(x.id)}">${esc(x.nome)}</option>`).join('')}</optgroup>` : ''; };
+  return `<p class="di-rot">Quem pode testar</p>
+    ${T.length ? `<div class="rf-chips">${T.map((k) => `<span class="rf-chip">${esc(nome(k))}<button type="button" class="rf-chip-x" data-act="tntesttira" data-v="${esc(k)}" aria-label="Tirar ${esc(nome(k))}">−</button></span>`).join('')}</div>` : '<p class="muted" style="margin:0">Ninguém além de você por enquanto.</p>'}
+    <div class="rf-add"><select id="tn-test" aria-label="Pessoa para testar"><option value="">Escolher pessoa…</option>${grupo('Corrente', 'p:', pessoasOrd())}${grupo('Alunos', 'a:', alunos)}</select>
+      <button type="button" class="btn small primary pp-ico" data-act="tntestpoe" aria-label="Deixar testar">＋</button></div>
+    ${D.publicada ? '' : '<p class="di-aviso">O Diário está desligado para todos: enquanto isso, quem você escolher não consegue abrir os Treinos.</p>'}`;
 }
 
 // ---------- gravar ----------
@@ -326,6 +338,12 @@ export const cliques = {
     gravar(ui.dia, (d) => { d.treinos.find((x) => mesmoNome(x.t, el.dataset.v)).min = min; });
   },
   tncorre() { const C = correndo(); if (!C) return; irPara(C.data); tr.aberto = ficha()?.treinos.find((t) => mesmoNome(t.nome, C.x.t))?.nome || null; avisar(); },
+  async tntestpoe() {
+    const k = document.getElementById('tn-test')?.value;
+    if (!k) { toast('Escolha a pessoa.'); return; }
+    if (await testadorTreinos(k, true)) toast('Pessoa liberada para testar os Treinos.');
+  },
+  async tntesttira(el) { if (await testadorTreinos(el.dataset.v, false)) toast('Pessoa tirada do teste.'); },
   tnpronto(el) { tr.pronto = tr.pronto === el.dataset.v ? null : el.dataset.v; tr.troca = false; avisar(); },
   tntroca(el) { tr.troca = el.dataset.v === 'sim'; avisar(); },
   async tnusar(el) {
@@ -353,7 +371,7 @@ export const cliques = {
 };
 // Exercício já feito: mudar a carga grava ao sair do campo. Espera um instante: redesenhar na hora perderia o toque no botão seguinte.
 export const mudancas = {
-  async sdtrpub(el) { if (await publicarTreinos(el.checked)) toast(el.checked ? 'Treinos visíveis para todos.' : 'Treinos: só o root vê.'); else el.checked = !el.checked; },
+  async sdtrpub(el) { if (await publicarTreinos(el.checked)) toast(el.checked ? 'Treinos visíveis para todos.' : 'Treinos: só o root e quem testa veem.'); else el.checked = !el.checked; },
   sdtrcarga(el) {
     const [ti, ei] = alvo(el), dia = ui.dia;
     setTimeout(() => {

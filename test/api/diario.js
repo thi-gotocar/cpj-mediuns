@@ -87,6 +87,22 @@ caso(98, 'diário: diabetes (glicemia, remédio, insulina, hipo, peso, HbA1c e c
   assert.equal((await op(ADMIN, { op: 'treinos', publicada: false })).json.treinos, false);
   assert.deepEqual(await salvarSaude(semTreinos), saude);
   assert.equal('catalogo' in (await lerDiario(ana)), false);
+  // Desligados, quem o root escolheu vê e grava; só o root escolhe e só ele recebe a lista.
+  const chaveAna = 'p:' + (await api('GET', '/api/auth/me', ana)).json.pessoaId;
+  const testador = (tok, chave, incluir) => op(tok, { op: 'testador', chave, incluir });
+  assert.equal((await testador(ana, chaveAna, true)).status, 403);
+  assert.equal((await testador(ADMIN, 'p:00000000-0000-4000-8000-000000000000', true)).status, 400);
+  assert.equal((await testador(ADMIN, 'x', true)).status, 400);
+  await testador(ADMIN, chaveAna, true);
+  const posta = (await testador(ADMIN, chaveAna, true)).json;
+  assert.deepEqual([posta.treinos, posta.testadores], [false, [chaveAna]], 'pôr de novo não repete');
+  const vista = await lerDiario(ana);
+  assert.deepEqual([vista.treinos, vista.catalogo.rev, 'testadores' in vista], [true, 1, false]);
+  assert.deepEqual(await salvarSaude(semTreinos), semTreinos, 'quem testa grava (aqui, apaga) os treinos');
+  assert.deepEqual(await salvarSaude(saude), saude);
+  assert.equal((await lerDiario(await tokenCorrente('Bruno'))).treinos, false, 'os outros não veem');
+  assert.deepEqual((await testador(ADMIN, chaveAna, false)).json.testadores, []);
+  assert.equal((await lerDiario(ana)).treinos, false);
   await op(ADMIN, { op: 'treinos', publicada: true });
   assert.deepEqual((await op(ana, { op: 'salvar', data: '2024-03-06', dados: { medicacao: [] } })).json.dados, { medicacao: [] });
   await op(ana, { op: 'salvar', data: '2024-03-06', dados: {} });
