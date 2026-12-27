@@ -379,3 +379,27 @@ test('saúde: corrigir acha o registro em qualquer ordem de campos e tira só um
   assert.equal(semRegistro(L, null).length, 2);
   assert.deepEqual(semRegistro(undefined, null), []);
 });
+
+import { lerPressao, analisePressao, classificarPressao, normalizarDia as normalizar } from '../shared/diario.js';
+
+test('saúde: pressão digitada de vários jeitos, limpeza do dia e situação', () => {
+  const p = (a, b) => { const r = lerPressao(a, b); return r && `${r.s}/${r.d}`; };
+  assert.deepEqual([p('120', '80'), p('12', '8'), p('12,5', '8,5'), p('12/8'), p('13 por 9'), p('140x90', ''), p('18', '11')], ['120/80', '120/80', '125/85', '120/80', '130/90', '140/90', '180/110']);
+  assert.deepEqual([p('80', '120'), p('', '80'), p('120', ''), p('abc', '8'), p('400', '80')], [null, null, null, null, null]);
+  assert.deepEqual(normalizar({ pressao: [{ h: '20:00', s: 130, d: 85, b: 999 }, { h: '08:00', s: 120, d: 80, b: 70, x: 1 }, { h: '08:00', s: 120, d: 80 }, { h: '9', s: 120, d: 80 }], metaPressao: { s: 140, d: 90 } }),
+    { pressao: [{ h: '08:00', s: 120, d: 80, b: 70 }, { h: '20:00', s: 130, d: 85 }], metaPressao: { s: 140, d: 90 } });
+  const c = (s, d) => classificarPressao({ s, d }, { s: 130, d: 80 });
+  assert.deepEqual([c(129, 79), c(130, 70), c(120, 80), c(180, 70), c(150, 110)], ['alvo', 'alta', 'alta', 'grave', 'grave']);
+});
+
+test('saúde: médias da pressão por período e por turno, com a meta de hoje', () => {
+  const A = analisePressao([
+    { data: '2026-12-10', dados: { metaPressao: { s: 140, d: 90 }, pressao: [{ h: '02:00', s: 134, d: 84 }] } },
+    { data: '2026-12-01', dados: { pressao: [{ h: '08:00', s: 134, d: 84, b: 70 }] } },
+    { data: '2026-11-10', dados: { pressao: [{ h: '08:00', s: 200, d: 100 }] } },
+  ], '2026-12-10');
+  assert.deepEqual([A.total, A.meta, A.medicoes.length], [3, { s: 140, d: 90 }, 2]);
+  assert.deepEqual(A.periodos, [{ dias: 7, n: 1, diasCom: 1, s: 134, d: 84, b: null, noAlvo: 100 }, { dias: 30, n: 2, diasCom: 2, s: 134, d: 84, b: 70, noAlvo: 100 }]);
+  assert.deepEqual(A.turnos.map((t) => [t.k, t.n]), [['manha', 1], ['noite', 1]]);
+  assert.equal(analisePressao([], '2026-12-10').periodos[0].s, null);
+});

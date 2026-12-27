@@ -1,16 +1,17 @@
 // Sub-aba Saúde → Hoje: os botões Medi, Tomei, Comi e Extra (cada um abre um formulário curto, já com a hora), os
 // remédios do dia (um toque marca) e a linha do tempo com tudo do dia (tocar corrige; × tira).
-//   telaHoje(ui, glic) → { acoes, formulario, dia, fechar, enviar, cliques, mudancas }; ui é o da sub-aba.
+//   telaHoje(ui, glic, pres) → { acoes, formulario, dia, fechar, enviar, cliques, mudancas }; ui é o da sub-aba.
 //   ui.abre: formulário aberto ('medi' | 'tomei' | 'comi' | 'extra' | null); ui.ed: o registro sendo corrigido (como
-//   está no dia) ou null; ui.rem: remédio escolhido no Tomei; ui.ref: tipo da refeição escolhido no Comi.
+//   está no dia) ou null; ui.rem: remédio escolhido no Tomei; ui.ref: tipo da refeição escolhido no Comi;
+//   ui.med: o que o Medi está medindo ('glicemia' | 'pressao'; null: o que a pessoa mediu por último).
 
 import { estado, avisar } from '../estado.js';
 import { esc, toast, hoje, dDM } from '../util.js';
-import { REFEICOES, INSULINAS, MAX_REFEICOES, MAX_TOMADOS, MAX_ALIMENTOS, MAX_ALIMENTO, medicacaoEm, dosesDoDia, dosePrevistaPerto, refeicaoPelaHora,
+import { REFEICOES, INSULINAS, MAX_REFEICOES, MAX_TOMADOS, MAX_ALIMENTOS, MAX_ALIMENTO, MAX_PRESSOES, medicacaoEm, dosesDoDia, dosePrevistaPerto, refeicaoPelaHora,
   alimentosFrequentes, ultimaRefeicao, semRegistro } from '/shared/diario.js';
 import { dadosDe } from './diarioComum.js';
 
-const ACOES = [['medi', '🩸', 'Medi'], ['tomei', '💊', 'Tomei'], ['comi', '🍽️', 'Comi'], ['extra', '🍪', 'Extra']];
+const ACOES = [['medi', '🩺', 'Medi'], ['tomei', '💊', 'Tomei'], ['comi', '🍽️', 'Comi'], ['extra', '🍪', 'Extra']];
 // Hora sugerida para a refeição de um dia que já passou.
 const HORA_REFEICAO = { cafe: '07:30', almoco: '12:30', lanche: '16:00', jantar: '19:30', ceia: '22:00', extra: '15:00' };
 const nomeRefeicao = (t) => REFEICOES.find(([k]) => k === t)?.[1] || '';
@@ -19,14 +20,14 @@ export const agora = () => { const d = new Date(); return String(d.getHours()).p
 const separar = (t) => String(t || '').split(/,(?!\d)|;|\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
 const temItem = (L, nome) => L.some((x) => x.toLowerCase() === nome.toLowerCase());
 
-export function telaHoje(ui, glic) {
+export function telaHoje(ui, glic, pres) {
   const dias = () => estado.diario?.dias || [];
   const ehHoje = () => ui.dia === hoje();
   const rasc = (k) => ui.rasc[ui.dia]?.[k];
   const porRasc = (k, v) => { (ui.rasc[ui.dia] ||= {})[k] = v; };
-  const tirarRasc = (data = ui.dia) => ['smH', 'smTxt', 'glV', 'glH', 'glU'].forEach((k) => { if (ui.rasc[data]) delete ui.rasc[data][k]; });
+  const tirarRasc = (data = ui.dia) => ['smH', 'smTxt', 'glV', 'glH', 'glU', 'prS', 'prD', 'prB'].forEach((k) => { if (ui.rasc[data]) delete ui.rasc[data][k]; });
 
-  function fechar() { ui.abre = null; ui.ed = null; ui.rem = null; ui.ref = null; tirarRasc(); glic.soltarMomento(); }
+  function fechar() { ui.abre = null; ui.ed = null; ui.rem = null; ui.ref = null; ui.med = null; tirarRasc(); glic.soltarMomento(); }
   function abrir(qual, ed = null) { fechar(); ui.abre = qual; ui.ed = ed; avisar(); }
   // Grava e fecha o formulário (só se deu certo: com erro, o que foi digitado continua lá).
   async function gravar(muda, aviso) {
@@ -90,8 +91,32 @@ export function telaHoje(ui, glic) {
       ${campoHora(h)}${botoes()}</form></div>`;
   }
 
+  // O que o Medi abre: na correção, o próprio registro; senão o escolhido ou o que foi medido por último.
+  function medindo() {
+    if (ui.ed) return ui.ed.s ? 'pressao' : 'glicemia';
+    if (ui.med) return ui.med;
+    if (!glic.ativo()) return 'pressao';
+    const u = [...dias()].filter((x) => x.dados.glicemia || x.dados.pressao).sort((a, b) => a.data.localeCompare(b.data)).at(-1)?.dados;
+    return (u?.pressao?.at(-1).h || '') > (u?.glicemia?.at(-1).h || '') ? 'pressao' : 'glicemia';
+  }
+  function formMedi() {
+    const m = medindo();
+    const escolha = ui.ed ? '' : `<div class="di-chips sd-qual" role="group" aria-label="O que você mediu">${[['glicemia', '🩸 Glicemia'], ['pressao', '🫀 Pressão']].map(([k, t]) => `<button type="button" class="di-chip" data-act="sdmed" data-v="${k}" aria-pressed="${m === k}">${t}</button>`).join('')}</div>`;
+    if (m === 'glicemia') return escolha + (glic.ativo() ? glic.formMedicao() : glic.formAtivar());
+    return `${escolha}<div class="card di-gl">${titulo('🫀', ui.ed ? 'pressão' : 'Quanto deu a pressão?')}<form id="f-sd-pressao" class="di-gl-form">${pres.campos()}
+      ${campoHora(rasc('smH') ?? ui.ed?.h ?? (ehHoje() ? agora() : '08:00'))}${botoes()}</form></div>`;
+  }
+  async function salvarPressao() {
+    const p = pres.ler();
+    if (!p) return;
+    const h = horaDoForm();
+    if (!h) return;
+    if (!ui.ed && (dadosDe(ui.dia).pressao || []).length >= MAX_PRESSOES) { toast(`Máximo de ${MAX_PRESSOES} medições por dia.`); return; }
+    await gravar((d) => { d.pressao = trocar(d.pressao, { h, ...p }).sort((a, b) => a.h.localeCompare(b.h)); }, ui.ed ? 'Corrigido.' : 'Pressão anotada.');
+  }
+
   function formulario() {
-    if (ui.abre === 'medi') return glic.ativo() ? glic.formMedicao() : glic.formAtivar();
+    if (ui.abre === 'medi') return formMedi();
     if (ui.abre === 'tomei') return formTomei();
     return ui.abre ? formComi() : '';
   }
@@ -120,6 +145,7 @@ export function telaHoje(ui, glic) {
     const d = dadosDe(ui.dia);
     const itens = [
       ...(d.glicemia || []).map((x, i) => ({ k: 'glicemia', i, h: x.h, ico: '🩸', fixo: !glic.ativo(), ...glic.resumoMedicao(x) })),
+      ...(d.pressao || []).map((x, i) => ({ k: 'pressao', i, h: x.h, ico: '🫀', ...pres.resumo(x) })),
       ...(d.tomados || []).map((x, i) => ({ k: 'tomados', i, h: x.h, ico: '💊', nome: esc(x.nome), sub: [x.dose, x.p && x.p !== x.h ? `das ${x.p}` : ''].filter(Boolean).map(esc).join(' · ') })),
       ...(d.insulina || []).map((x, i) => ({ k: 'insulina', i, h: x.h || '', ico: '💉', nome: 'Insulina', sub: esc(INSULINAS.find(([t]) => t === x.tipo)?.[1] || ''), valor: `${String(x.u).replace('.', ',')} un.`, fixo: true })),
       ...(d.refeicoes || []).map((x, i) => ({ k: 'refeicoes', i, h: x.h, ico: x.t === 'extra' ? '🍪' : '🍽️', nome: nomeRefeicao(x.t), sub: esc((x.itens || []).join(', ')) })),
@@ -135,7 +161,7 @@ export function telaHoje(ui, glic) {
   }
 
   const hipo = () => { const h = glic.painelHipo(dadosDe(ui.dia)); return h ? `<div class="card di-gl">${h}</div>` : ''; };
-  const dia = () => `${hipo()}${cartaoDoses()}${linhaDoTempo()}`;
+  const dia = () => `${pres.aviso()}${hipo()}${cartaoDoses()}${linhaDoTempo()}`;
 
   // ---------- salvar ----------
   function horaDoForm() {
@@ -172,10 +198,11 @@ export function telaHoje(ui, glic) {
     await gravar((d) => { d.refeicoes = trocar(d.refeicoes, { t, h, ...(itens.length ? { itens } : {}) }).sort((a, b) => a.h.localeCompare(b.h)); }, ui.ed ? 'Corrigido.' : t === 'extra' ? 'Extra anotado.' : 'Refeição anotada.');
   }
 
-  const ABRE = { glicemia: 'medi', tomados: 'tomei' };
+  const ABRE = { glicemia: 'medi', pressao: 'medi', tomados: 'tomei' };
   const cliques = {
     sdabrir(el) { if (ui.abre === el.dataset.v && !ui.ed) { fechar(); avisar(); } else abrir(el.dataset.v); },
     sdfechar() { fechar(); avisar(); },
+    sdmed(el) { ui.med = el.dataset.v; avisar(); },
     sdrem(el) { ui.rem = el.dataset.v; avisar(); },
     sdref(el) { ui.ref = el.dataset.v; avisar(); },
     sditem(el) {
@@ -216,7 +243,7 @@ export function telaHoje(ui, glic) {
     },
   };
   const mudancas = { sdhora() { avisar(); }, sdtxt() { avisar(); } };
-  const FORMS = { 'f-sd-tomei': salvarTomei, 'f-sd-comi': salvarComi };
+  const FORMS = { 'f-sd-tomei': salvarTomei, 'f-sd-comi': salvarComi, 'f-sd-pressao': salvarPressao };
   const enviar = (form) => FORMS[form.id]?.();
   return { acoes, formulario, dia, fechar, enviar, cliques, mudancas };
 }

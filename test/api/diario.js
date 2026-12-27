@@ -67,7 +67,7 @@ caso(98, 'diário: diabetes (glicemia, remédio, insulina, hipo, peso, HbA1c e c
   assert.deepEqual(sem.json.dados, { glicemia: [{ h: '08:00', v: 110, m: 'jejum' }] }, 'sem medição abaixo de 70, a hipo cai fora');
   // Sub-aba Saúde: remédios e refeições; a lista vazia (parou com todos) fica gravada.
   const saude = { medicacao: [{ id: 'm1', nome: 'Metformina', dose: '500 mg', horas: ['08:00'] }], tomados: [{ id: 'm1', nome: 'Metformina', p: '08:00', h: '08:10' }],
-    refeicoes: [{ t: 'almoco', h: '12:30', itens: ['Arroz'] }] };
+    refeicoes: [{ t: 'almoco', h: '12:30', itens: ['Arroz'] }], pressao: [{ h: '08:00', s: 120, d: 80, b: 70 }], metaPressao: { s: 130, d: 80 } };
   assert.deepEqual((await op(ana, { op: 'salvar', data: '2024-03-06', dados: { ...saude, inventado: 1 } })).json.dados, saude);
   assert.deepEqual((await op(ana, { op: 'salvar', data: '2024-03-06', dados: { medicacao: [] } })).json.dados, { medicacao: [] });
   await op(ana, { op: 'salvar', data: '2024-03-06', dados: {} });

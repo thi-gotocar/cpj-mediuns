@@ -362,6 +362,75 @@ export function analiseGlicemia(dias, hoje) {
   return { config, periodos, porMomento, hipos, hba1cEstimada, exames, peso, avisos };
 }
 
+// ---------- pressão arterial (sub-aba Saúde) ----------
+// Referências: Diretriz Brasileira de Hipertensão Arterial 2025 (média em casa abaixo de 130/80; estágio 3 a partir de 180
+// e/ou 110). A meta é a da pessoa, se o médico indicou outra. O app não classifica a pessoa, só a medição contra a meta.
+export const META_PRESSAO = { s: 130, d: 80 };
+export const PRESSAO_GRAVE = { s: 180, d: 110 };
+export const MAX_PRESSOES = 12;     // por dia
+export const BATIMENTOS_MIN = 30;
+export const BATIMENTOS_MAX = 220;
+const TURNOS = [['manha', 'Manhã', 5, 12], ['tarde', 'Tarde', 12, 18], ['noite', 'Noite', 18, 29]];
+
+function valoresPressao(p) {
+  const s = decimal(p?.s, 60, 280, 0), d = decimal(p?.d, 30, 180, 0);
+  return s !== undefined && d !== undefined && s > d ? { s, d } : undefined;
+}
+// Do que foi digitado: 120 e 80, 12 e 8 (vira 120 e 80; 12,5 vira 125) ou tudo no primeiro campo (12/8, 12 por 8).
+export function lerPressao(max, min) {
+  const junto = String(max ?? '').match(/^\s*([\d.,]+)\s*(?:\/|x|por)\s*([\d.,]+)\s*$/i);
+  const [a, b] = (junto ? [junto[1], junto[2]] : [max, min]).map((v) => {
+    const n = decimal(v, 1, 999, 1);
+    return n !== undefined && n < 30 ? n * 10 : n;
+  });
+  return valoresPressao({ s: a, d: b }) || null;
+}
+function pressoes(v) {
+  if (!Array.isArray(v)) return undefined;
+  const vistos = new Set();
+  const L = v.map((p) => {
+    const h = hora(p?.h), x = valoresPressao(p);
+    const chave = x && `${h}|${x.s}|${x.d}`;
+    if (!h || !x || vistos.has(chave)) return null;
+    vistos.add(chave);
+    return limpo({ h, ...x, b: decimal(p.b, BATIMENTOS_MIN, BATIMENTOS_MAX, 0) });
+  }).filter(Boolean).slice(0, MAX_PRESSOES).sort((a, b) => a.h.localeCompare(b.h));
+  return L.length ? L : undefined;
+}
+// Meta gravada no dia em que muda; vale dali em diante.
+export function metaPressao(m) {
+  const s = decimal(m?.s, 90, 180, 0), d = decimal(m?.d, 50, 110, 0);
+  return s !== undefined && d !== undefined && s > d ? { s, d } : undefined;
+}
+export function metaPressaoEm(dias, data) {
+  let m = META_PRESSAO, em = '';
+  for (const x of dias || []) if (x.dados?.metaPressao && x.data <= data && x.data >= em) { m = x.dados.metaPressao; em = x.data; }
+  return m;
+}
+// 'grave' (180 ou 110 para cima) | 'alta' (a máxima ou a mínima na meta ou acima dela) | 'alvo' (as duas abaixo).
+export function classificarPressao(p, meta) {
+  if (p.s >= PRESSAO_GRAVE.s || p.d >= PRESSAO_GRAVE.d) return 'grave';
+  return p.s < meta.s && p.d < meta.d ? 'alvo' : 'alta';
+}
+// → { meta (a de hoje), total, periodos: [{ dias: 7|30, n, diasCom, s, d, b (médias), noAlvo (%) }], turnos: os mesmos
+//   campos por período do dia em 30 dias, só os medidos, medicoes: as dos 30 dias, da mais antiga }
+// Tudo é comparado com a meta de hoje: é ela que aparece ao lado dos números, na tela e no relatório.
+export function analisePressao(dias, hoje) {
+  const meta = metaPressaoEm(dias, hoje);
+  const todas = [...(dias || [])].filter((x) => x.data <= hoje).sort((a, b) => a.data.localeCompare(b.data))
+    .flatMap((x) => (x.dados?.pressao || []).map((p) => ({ data: x.data, ...p })));
+  const conta = (M) => {
+    const media = (k) => { const L = M.filter((p) => p[k]); return L.length ? Math.round(L.reduce((t, p) => t + p[k], 0) / L.length) : null; };
+    return { n: M.length, diasCom: new Set(M.map((p) => p.data)).size, s: media('s'), d: media('d'), b: media('b'),
+      noAlvo: M.length ? Math.round((100 * M.filter((p) => classificarPressao(p, meta) === 'alvo').length) / M.length) : null };
+  };
+  const desde = (n) => todas.filter((p) => p.data > somar(hoje, -n));
+  const medicoes = desde(30);
+  const noTurno = (p, de, ate) => { const h = Number(p.h.slice(0, 2)); return (h >= de && h < ate) || h + 24 < ate; };
+  return { meta, total: todas.length, periodos: [7, 30].map((n) => ({ dias: n, ...conta(desde(n)) })),
+    turnos: TURNOS.map(([k, nome, de, ate]) => ({ k, nome, ...conta(medicoes.filter((p) => noTurno(p, de, ate))) })).filter((t) => t.n), medicoes };
+}
+
 // ---------- remédios e refeições (sub-aba Saúde) ----------
 // Remédios: a lista inteira fica no dia em que muda e vale dali em diante (medicacao; lista vazia: não toma mais nenhum).
 // Cada dose tomada fica no dia (tomados), com o nome e a dose da hora em que foi marcada: mudar a lista não mexe no
@@ -728,6 +797,7 @@ export function jornadaGratidao(dias, hoje) {
 //     hipo: { sintomas, fiz, obs } (só com medição abaixo de 70) · peso (kg) · hba1c: { v (%), data do exame }
 //     diabetes: a configuração a partir deste dia (só os campos que mudaram; configDiabetesEm junta)
 //   medicacao: a lista de remédios a partir deste dia · tomados: as doses do dia · refeicoes: [{ t, h, itens }]
+//   pressao: [{ h, s: máxima, d: mínima, b: batimentos }] · metaPressao: { s, d } a partir deste dia
 export function normalizarDia(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return {};
   const ervas = Array.isArray(d.banho?.ervas)
@@ -744,6 +814,8 @@ export function normalizarDia(d) {
     medicacao: medicacao(d.medicacao),
     tomados: tomados(d.tomados),
     refeicoes: refeicoes(d.refeicoes),
+    pressao: pressoes(d.pressao),
+    metaPressao: metaPressao(d.metaPressao),
     gira: typeof d.gira === 'boolean' ? d.gira : undefined,
     habitos: habitos(d.habitos),
     ciclo: ciclo(d.ciclo),

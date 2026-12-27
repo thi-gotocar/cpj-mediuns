@@ -1,6 +1,7 @@
 // Sub-aba Saúde → Histórico: as doses marcadas por remédio, as refeições (glicemia antes e depois, alimentos), o card Sua
 // glicemia (diarioGlicemia.js) e o relatório em imagem para a consulta. As contas ficam em shared/diario.js.
-//   telaHistorico(glic) → { render, cartoes }; cartoes() são os cartões de remédios e refeições do relatório.
+//   telaHistorico(glic, pres) → { render, cartoes }; cartoes() são os do relatório depois dos da glicemia (pressão, remédios e
+//   refeições). O card Sua pressão vem de saudePressao.js.
 
 import { estado } from '../estado.js';
 import { esc, hoje, dDM } from '../util.js';
@@ -15,7 +16,7 @@ const sinal = (n) => `${n > 0 ? '+' : ''}${n}`;
 const curto = (t, max = 70) => (t.length > max ? t.slice(0, max).trimEnd() + '…' : t);
 const comDose = (r) => `${r.nome}${r.dose ? ` ${r.dose}` : ''}`;
 
-export function telaHistorico(glic) {
+export function telaHistorico(glic, pres) {
   const dias = () => estado.diario?.dias || [];
   const doMes = () => { const de = maisDias(hoje(), 1 - DIAS); return dias().filter((x) => x.data >= de && x.data <= hoje()); };
   // Refeições dos últimos 30 dias com medição de depois, da mais recente.
@@ -65,7 +66,7 @@ export function telaHistorico(glic) {
     const COR = { azul: '#2c4ea3', verde: '#24785a', ouro: '#a8771c' };
     const L = medicacaoEm(dias(), hoje());
     const R = resumoDoses(dias(), hoje(), DIAS);
-    const out = [];
+    const out = pres.cartoes();
     if (L.length || R.remedios.length) {
       out.push({ titulo: 'Remédios', direita: `${DIAS} dias`, cor: COR.azul,
         ...(R.previstas ? { quadros: [['Doses previstas', R.previstas, COR.azul], ['Doses marcadas', R.tomadas, COR.verde]], nota: SEM_MARCA } : {}),
@@ -86,6 +87,6 @@ export function telaHistorico(glic) {
     return out;
   }
 
-  const render = () => `${glic.ativo() ? glic.card() : ''}${cardDoses()}${cardRefeicoes()}${glic.secaoRelatorio()}${glic.ativo() ? '' : glic.formAtivar()}`;
+  const render = () => `${glic.ativo() ? glic.card() : ''}${pres.card()}${cardDoses()}${cardRefeicoes()}${glic.secaoRelatorio()}${glic.ativo() ? '' : glic.formAtivar()}`;
   return { render, cartoes };
 }

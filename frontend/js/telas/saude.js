@@ -1,6 +1,6 @@
 // Sub-aba Saúde (dentro do Diário): usa o mesmo registro do Diário (estado.diario; regras em shared/diario.js), só a
 // própria pessoa vê. Três partes: Hoje (saudeHoje.js), Meus remédios (saudeRemedios.js) e Histórico (saudeHistorico.js,
-// com o card Sua glicemia de diarioGlicemia.js). Remédios e refeições são para todos; a glicemia, para quem liga o acompanhamento.
+// com o card Sua glicemia de diarioGlicemia.js). Pressão (saudePressao.js), remédios e refeições são para todos; a glicemia, para quem liga o acompanhamento.
 // No Hoje, a escolha do dia é a faixa da semana ou, com Mês, o calendário (ponto azul: dia com medição; vermelho: abaixo
 // de 70).
 
@@ -12,28 +12,30 @@ import { dadosDe, maisDias, faixaSemana } from './diarioComum.js';
 import { telaGlicemia } from './diarioGlicemia.js';
 import { telaHoje } from './saudeHoje.js';
 import { telaHistorico } from './saudeHistorico.js';
+import { telaPressao } from './saudePressao.js';
 import { telaRemedios } from './saudeRemedios.js';
 
 // sec: parte aberta; dia: data aberta; mes/mesAberto: calendário do mês; rasc: campos ainda não salvos, por data;
-// abre, ed, rem, ref: o formulário aberto no Hoje (saudeHoje.js).
-const ui = { sec: 'hoje', dia: hoje(), mes: hoje().slice(0, 7), mesAberto: false, rasc: {}, abre: null, ed: null, rem: null, ref: null };
+// abre, ed, rem, ref, med: o formulário aberto no Hoje (saudeHoje.js).
+const ui = { sec: 'hoje', dia: hoje(), mes: hoje().slice(0, 7), mesAberto: false, rasc: {}, abre: null, ed: null, rem: null, ref: null, med: null };
 const glic = telaGlicemia(ui, () => hist.cartoes());
-const hist = telaHistorico(glic);
-const dia = telaHoje(ui, glic);
+const pres = telaPressao(ui, glic);
+const hist = telaHistorico(glic, pres);
+const dia = telaHoje(ui, glic, pres);
 const rem = telaRemedios(ui, glic);
 const SECOES = [['hoje', 'Hoje'], ['remedios', 'Meus remédios'], ['historico', 'Histórico']];
-function irPara(data) { dia.fechar(); rem.limpar(); ui.dia = data > hoje() ? hoje() : data; ui.mes = ui.dia.slice(0, 7); }
+function irPara(data) { dia.fechar(); rem.limpar(); pres.limpar(); ui.dia = data > hoje() ? hoje() : data; ui.mes = ui.dia.slice(0, 7); }
 export function limpar() { irPara(hoje()); ui.sec = 'hoje'; ui.mesAberto = false; glic.limpar(); }
 
 function marcas(data) {
-  const G = dadosDe(data).glicemia;
-  return G?.length ? `<i class="di-p ${G.some((g) => g.v < LIMITE_HIPO) ? 'di-p-hipo' : 'di-p-glic'}"></i>` : '';
+  const { glicemia: G = [], pressao: P = [] } = dadosDe(data);
+  return G.length || P.length ? `<i class="di-p ${G.some((g) => g.v < LIMITE_HIPO) ? 'di-p-hipo' : 'di-p-glic'}"></i>` : '';
 }
 
 function cabecalho() {
   const seletor = ui.mesAberto
     ? `<div class="di-cal">${calendarioMes({ mes: ui.mes, sel: ui.dia, acaoDia: 'gldia', acaoMes: 'glmes', ate: hoje(), marcas })}
-      <div class="di-leg muted"><span><i class="di-p di-p-glic"></i> com medição</span><span><i class="di-p di-p-hipo"></i> abaixo de ${LIMITE_HIPO}</span></div></div>`
+      <div class="di-leg muted"><span><i class="di-p di-p-glic"></i> com medição</span><span><i class="di-p di-p-hipo"></i> glicemia abaixo de ${LIMITE_HIPO}</span></div></div>`
     : faixaSemana(ui.dia, { marcas, pre: 'gl' });
   return `<div class="card di-cab"><div class="di-cab-l"><h2>${ui.dia === hoje() ? 'Hoje' : dLong(ui.dia)}</h2>
       <button type="button" class="btn small" data-act="glmesabrir" aria-expanded="${ui.mesAberto}">${ui.mesAberto ? 'Semana' : 'Mês'}</button></div>
@@ -65,14 +67,15 @@ export async function enviar(form) {
   const { id } = form;
   if (enviando.has(id)) return;
   enviando.add(id);
-  try { await (id === 'f-sd-rem' ? rem : id.startsWith('f-sd-') ? dia : glic).enviar(form); } finally { enviando.delete(id); }
+  try { await (id === 'f-sd-rem' ? rem : id === 'f-sd-meta' ? pres : id.startsWith('f-sd-') ? dia : glic).enviar(form); } finally { enviando.delete(id); }
 }
 
 export const cliques = {
   ...glic.cliques,
   ...dia.cliques,
   ...rem.cliques,
-  sdsec(el) { dia.fechar(); rem.limpar(); ui.sec = el.dataset.v; avisar(); },
+  ...pres.cliques,
+  sdsec(el) { dia.fechar(); rem.limpar(); pres.limpar(); ui.sec = el.dataset.v; avisar(); },
   glrecarregar() { estado.diario = null; avisar(); },
   gldia(el) { irPara(el.dataset.d); avisar(); },
   glsemana(el) { irPara(maisDias(ui.dia, Number(el.dataset.v))); avisar(); },
