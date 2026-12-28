@@ -8,7 +8,7 @@ import { esc, toast, conferirPagamentoAos } from '../util.js';
 import { telefoneBR } from '/shared/perfil.js';
 import {
   configOraculo, horariosDoDia, diaTemVaga, proximasVagas, linkGoogleAgenda, icsConsulta, agoraBR, somarDias, diaDaSemana, SEMANA_CURTA, MESES, STATUS, moeda, dataLonga,
-  linkWhats, mensagemPedirCancelamento, enderecoCasa, nomeOraculo, textoDuracao,
+  linkWhats, mensagemPedirCancelamento, enderecoCasa, nomeOraculo, textoDuracao, duracaoDe,
 } from '/shared/oraculo.js';
 import { config } from '/shared/config.js';
 import { horaBR as horaDe } from '/shared/formato.js';
@@ -87,10 +87,13 @@ function horarios(O, ignorar) {
     : `<span class="oc-hora tomado" title="Indisponível"><s>${x.hora}</s></span>`).join('')}</div>
     <p class="oc-dica">Cada consulta dura ${textoDuracao(O.config.duracao)} e é feita a distância.</p>`;
 }
+// A consulta reagendada passa a ter a duração atual da agenda: avisa quando muda.
+const avisoReagendar = (O, c) => `<p class="oc-aviso">Reagendando a consulta de ${esc(dataLonga(c.data))}, às ${c.hora}. Você não paga de novo.${
+  duracaoDe(c) !== O.config.duracao ? ` A sua dura ${textoDuracao(duracaoDe(c))}; no novo horário, ${textoDuracao(O.config.duracao)}.` : ''}</p>`;
 // Sem nenhum horário livre na agenda aberta: em vez do calendário vazio, o recado de que logo abre.
 function emBreve(O, reagendando) {
   return `<div class="oc-bloco oc-embreve">
-    ${reagendando ? `<p class="oc-aviso">Reagendando a consulta de ${esc(dataLonga(reagendando.data))}, às ${reagendando.hora}. Você não paga de novo.</p>` : ''}
+    ${reagendando ? avisoReagendar(O, reagendando) : ''}
     <h2 class="oc-h2">Em breve, novos horários</h2>
     <p class="oc-embreve-txt">A agenda do Oráculo está sendo preparada e, no momento, todos os horários estão tomados.
       Volte em alguns dias ou fale com a casa para ser avisado(a) assim que abrir.</p>
@@ -103,11 +106,11 @@ function agenda(O, reagendando) {
   const prox = proximasVagas(O, agoraBR(), 1, ignorar);
   if (!prox.length) return emBreve(O, reagendando);
   return `<div class="oc-bloco">
-    ${reagendando ? `<p class="oc-aviso">Reagendando a consulta de ${esc(dataLonga(reagendando.data))}, às ${reagendando.hora}. Você não paga de novo.</p>` : ''}
+    ${reagendando ? avisoReagendar(O, reagendando) : ''}
     <h2 class="oc-h2">Escolha a data</h2>${calendario(O, ignorar, prox)}
     ${horarios(O, ignorar)}
     <button class="oc-cta" data-act="occonfirmar" ${ui.data && ui.hora && !ui.enviando ? '' : 'disabled'}>${reagendando ? 'Confirmar novo horário' : 'Confirmar agendamento'}</button>
-    ${reagendando ? '<button class="oc-link" data-act="ocvoltar">Manter o horário atual</button>' : `<p class="oc-dica">Valor da consulta: ${moeda(O.config.valor)}.</p>`}
+    ${reagendando ? '<button class="oc-link" data-act="ocvoltar">Manter o horário atual</button>' : `<p class="oc-dica">Consulta de ${textoDuracao(O.config.duracao)}: ${moeda(O.config.valor)}.</p>`}
   </div>`;
 }
 
@@ -116,7 +119,7 @@ function formulario(O, c) {
   const ct = O.contato || {};
   return `<form class="oc-bloco oc-form" id="f-oraculo" data-rascunho data-id="${c.id}" autocomplete="off">
     <h2 class="oc-h2">Seus dados</h2>
-    <p class="oc-resumo"><b>${esc(dataLonga(c.data))}</b>, às <b>${c.hora}</b> · ${moeda(O.config.valor)}</p>
+    <p class="oc-resumo"><b>${esc(dataLonga(c.data))}</b>, às <b>${c.hora}</b> · ${textoDuracao(duracaoDe(c))} · ${moeda(O.config.valor)}</p>
     <p class="oc-dica">Horário guardado para você até ${horaDe(c.expiraEm)}.</p>
     <label class="oc-campo">Nome completo<input name="nome" required maxlength="120" value="${esc(c.nome || ct.nome || '')}"></label>
     <label class="oc-campo">Data de nascimento<input name="nascimento" required type="text" inputmode="numeric" maxlength="10" data-mascara="data" placeholder="dd/mm/aa" value="${esc(c.nascimento)}"></label>
@@ -156,7 +159,7 @@ function pix(b, titulo) {
 }
 function aguardando(O, c, b) {
   return `<div class="oc-bloco oc-altar"><h2 class="oc-h2">Pagamento</h2>
-    <p class="oc-resumo"><b>${esc(dataLonga(c.data))}</b>, às <b>${c.hora}</b> · ${moeda(b.valor)}</p>
+    <p class="oc-resumo"><b>${esc(dataLonga(c.data))}</b>, às <b>${c.hora}</b> · ${textoDuracao(duracaoDe(c))} · ${moeda(b.valor)}</p>
     ${pix(b, 'Link gerado. Pague para garantir o horário.')}
     <p class="oc-dica">O horário fica guardado até ${horaDe(c.expiraEm)}. Pago depois disso, você escolhe outro horário se este tiver sido tomado.</p>
     ${ui.editar === c.id ? formEditar(c) : `<button class="oc-link" data-act="oceditar" data-id="${c.id}">Corrigir meus dados</button>`}
@@ -180,6 +183,7 @@ function marcada(O, c) {
     <p class="oc-selo-st">${STATUS[c.status]}</p>
     <p class="oc-quando">${esc(dataLonga(c.data))}<b>${c.hora}</b></p>
     <p class="oc-modo ${presencial ? 'pres' : ''}">${presencial ? `Atendimento presencial${enderecoCasa() ? ' · ' + esc(enderecoCasa()) : ''}` : 'Atendimento a distância'}</p>
+    <p class="oc-modo">Duração: ${textoDuracao(duracaoDe(c))}</p>
     ${ui.editar === c.id ? formEditar(c) : `<dl class="oc-dados"><dt>Nome</dt><dd>${esc(c.nome)}</dd><dt>Nascimento</dt><dd>${esc(c.nascimento)}</dd><dt>Mãe</dt><dd>${esc(c.mae)}</dd><dt>WhatsApp</dt><dd>${esc(telefoneBR(c.whatsapp) || c.whatsapp)}</dd></dl>
     <button class="oc-link" data-act="oceditar" data-id="${c.id}">Editar meus dados</button>`}
     ${pres}
