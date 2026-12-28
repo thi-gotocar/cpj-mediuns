@@ -295,9 +295,9 @@ export function treinoPronto(C, t) {
   return fichaTreino({ treinos: [{ nome: t.nome, obs: t.obs, ex: t.ex.filter((x) => E.has(x.e)).map((x) => ({ ...x, n: E.get(x.e).n })) }] }).treinos[0];
 }
 // O vídeo do exercício: o da ficha da pessoa; senão, o do cadastro, pelo nome (link posto depois vale para quem já escolheu o treino);
-// senão, o sugerido.
+// senão, o da casa, que vem como endereço (/exercicios/…); os outros são o código do YouTube.
 export const videoDe = (C, x) => x.v || C?.exercicios.find((y) => mesmoNome(y.n, x.n))?.v || videoSugerido(x.n);
-export const videoSugerido = (n) => VIDEOS_EXERCICIOS[String(n).toLowerCase()];
+export const videoSugerido = (n) => { const v = VIDEOS_EXERCICIOS[String(n).toLowerCase()]; return v && `/exercicios/${v}.mp4`; };
 // Sem as cargas e sem o vídeo, que vem do cadastro.
 const semCarga = (t) => JSON.stringify([t.nome, t.obs, t.ex.map((x) => [x.n, x.s, x.r, x.i, x.par])]);
 export const mesmoTreino = (a, b) => semCarga(a) === semCarga(b);

@@ -1,6 +1,7 @@
 // Testes das regras de Treinos (sem banco): a ficha em texto, o registro do dia e a evolução.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { lerFicha, fichaTexto, fichaEm, ultimaCarga, ultimoTreino, evolucaoCargas, textoCarga, lerCarga } from '../shared/treino.js';
 import { normalizarDia } from '../shared/diario.js';
 
@@ -106,8 +107,9 @@ test('treino: cadastro do root, do cadastro para a ficha e da ficha para o cadas
   assert.deepEqual([N.nome, N.treinos.length, N.treinos[0].ex[0].c, N.treinos[0].ex[0].u, mesmoTreino(N.treinos[0], T)], ['Minha', 2, [20], 'lb', true]);
   // Vídeo posto no cadastro depois: aparece para quem já tem o treino, que continua sendo o mesmo; o link da pessoa vem antes.
   assert.deepEqual([videoDe(C, { n: 'supino' }), videoDe(C, { n: 'Supino', v: 'meu' }), videoDe(C, { n: 'Prancha' }), videoDe(null, { n: 'Supino' })], ['dQw4w9WgXcQ', 'meu', undefined, undefined]);
-  assert.equal(videoDe(C, { n: 'HACK Machine' }), VIDEOS_EXERCICIOS['hack machine'], 'sem link em lugar nenhum: o sugerido');
-  assert.ok(Object.entries(VIDEOS_EXERCICIOS).every(([n, v]) => n === n.toLowerCase() && /^[\w-]{11}$/.test(v)));
+  assert.equal(videoDe(C, { n: 'HACK Machine' }), '/exercicios/agachamento-hack.mp4', 'sem link em lugar nenhum: o da casa');
+  const arquivos = new Set(readdirSync(new URL('../frontend/exercicios/', import.meta.url)));
+  assert.deepEqual(Object.entries(VIDEOS_EXERCICIOS).filter(([n, v]) => n !== n.toLowerCase() || !arquivos.has(`${v}.mp4`) || !arquivos.has(`${v}.jpg`)), [], 'todo exercício com vídeo e capa');
   assert.equal(mesmoTreino({ ...T, ex: T.ex.map((x) => ({ ...x, v: 'antigo' })) }, T), true);
   let i = 0;
   const D = fichaNoCatalogo(CATALOGO_VAZIO, lerFicha(TEXTO).ficha, () => 'n' + ++i);

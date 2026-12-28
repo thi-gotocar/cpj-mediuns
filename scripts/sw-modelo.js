@@ -103,6 +103,7 @@ const ehPaginaPropria = (u) => Object.prototype.hasOwnProperty.call(PAGINAS, new
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
+  if (url.pathname.startsWith('/exercicios/')) return;   // vídeo é pedido em pedaços (Range): o navegador cuida direto com a rede
   if (e.request.mode === 'navigate' && ehPaginaPropria(e.request.url)) return;   // a página: direto da rede
   // Navegação abre o app ('/').
   const chave = e.request.mode !== 'navigate' ? url.pathname : '/';

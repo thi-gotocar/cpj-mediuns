@@ -31,6 +31,7 @@
     },
     { "source": "/", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
     { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+    { "source": "/exercicios/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }] },
     { "source": "/(js|css|shared)/(.*)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
   ]
 }

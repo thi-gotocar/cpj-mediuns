@@ -36,7 +36,7 @@ function formExercicio() {
   return `<form id="f-ta-ex" class="card di-gl di-gl-form"><h2>${x.id ? 'Editar exercício' : 'Novo exercício'}</h2>
     <label class="field">Nome<input type="text" id="ta-n" data-diario="n" maxlength="${MAX_NOME_TREINO}" value="${esc(x.n)}" placeholder="Ex.: Supino reto com barra" autocomplete="off"></label>
     <label class="field"><span>Vídeo no YouTube <span class="muted">(opcional)</span></span><input type="text" id="ta-v" data-diario="v" inputmode="url" value="${esc(x.v)}" placeholder="https://youtu.be/…" autocomplete="off"></label>
-    ${x.id && !x.v && videoSugerido(x.n) ? `<p class="muted di-ac-nota">Sem o seu link, aparece o <a href="${linkVideo(videoSugerido(x.n))}" target="_blank" rel="noopener">vídeo sugerido</a>. Para trocar, cole outro aqui.</p>` : ''}
+    ${x.id && !x.v && videoSugerido(x.n) ? `<p class="muted di-ac-nota">Sem o seu link, aparece o <a href="${videoSugerido(x.n)}" target="_blank" rel="noopener">vídeo da casa</a>. Para trocar, cole um link aqui.</p>` : ''}
     ${camposPlano(x, '')}
     <p class="muted di-ac-nota">Séries, repetições e descanso são só o ponto de partida: dá para mudar em cada treino.</p>
     <div class="di-gl-bts"><button class="btn primary">Salvar</button><button type="button" class="btn" data-act="tafechar">Cancelar</button></div>

@@ -88,7 +88,8 @@ await writeFile(path.join(DIST, 'index.html'), previa(html).replace(SCRIPT_MAIN,
 
 // A versão muda só quando algum arquivo do app muda; deploy que mexe só na API não obriga a baixar nada.
 // Cada arquivo leva a própria marca (hash do conteúdo): na versão nova, o aparelho baixa só os que mudaram.
-const urls = await listar(DIST);
+// Os vídeos dos exercícios ficam fora: o service worker não guarda nem intercepta (sw-modelo.js).
+const urls = (await listar(DIST)).filter((u) => !u.startsWith('/exercicios/'));
 const hash = createHash('sha256');
 const arquivos = {};
 for (const u of urls) {
