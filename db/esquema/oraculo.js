@@ -95,19 +95,6 @@ export default [
        (select jsonb_build_object('nome', nome, 'celular', '') from usuarios where left(p_chave, 2) = 'u:' and id::text = substr(p_chave, 3)),
        jsonb_build_object('nome', '', 'celular', ''))
    $$`],
-  // A consulta para a tela. pix: manda o QR das cobranças pendentes (só para a própria pessoa).
-  [672, `create or replace function oraculo_json(c oraculo_consultas, pix boolean)
-   returns jsonb language sql stable as $$
-     select jsonb_build_object('id', c.id, 'data', c.data, 'hora', c.hora, 'status', c.status, 'expiraEm', c.expira_em,
-       'nome', c.nome, 'nascimento', c.nascimento, 'mae', c.mae, 'whatsapp', c.whatsapp,
-       'presencial', c.presencial, 'presencialValor', c.presencial_valor, 'motivo', c.motivo,
-       'criadoEm', c.criado_em, 'pagoEm', c.pago_em, 'canceladoEm', c.cancelado_em,
-       'cobrancas', coalesce((select jsonb_agg(jsonb_build_object('id', b.id, 'tipo', b.oraculo_tipo, 'valor', b.valor, 'status', b.status,
-             'link', b.link, 'criadoEm', b.criado_em, 'pagoEm', b.pago_em,
-             'pixPayload', case when pix and b.status = 'pendente' then b.pix_payload end,
-             'pixImagem', case when pix and b.status = 'pendente' then b.pix_imagem end) order by b.criado_em)
-           from asaas_cobrancas b where b.oraculo_id = c.id and b.status in ('criando', 'pendente', 'paga', 'estornada')), '[]'::jsonb))
-   $$`],
   // p = { id, chave, nome, nascimento, mae, whatsapp, presencial } — os dados do formulário (antes de gerar o link).
   [673, `create or replace function oraculo_dados(p jsonb)
    returns jsonb language plpgsql as $$
@@ -287,87 +274,6 @@ export default [
      check (fim > inicio)
    )`],
   [690, `create index if not exists oraculo_eventos_data on oraculo_eventos (data, inicio)`],
-  // 'HH:MM' + 1 hora (a duração da consulta); depois da meia-noite, fica em 24:00 para comparar como texto.
-  [691, `create or replace function oraculo_mais_hora(h text)
-   returns text language sql immutable as $$
-     select case when h >= '23:00' then '24:00' else to_char(h::time + interval '1 hour', 'HH24:MI') end
-   $$`],
-  // p = { chave, admin } — tudo o que a aba precisa numa ida: agenda, horários ocupados e compromissos da admin (sem
-  // nomes), as consultas da pessoa e, para quem administra, as consultas e os compromissos de todos (de 60 dias atrás em diante).
-  // Substitui a da v181.
-  [692, `create or replace function oraculo_tela(p jsonb)
-   returns jsonb language plpgsql as $$
-   begin
-     perform oraculo_expirar();
-     return jsonb_build_object(
-       'config', oraculo_config(),
-       'publicado', oraculo_publicado(),
-       'hoje', oraculo_hoje(),
-       'bloqueios', coalesce((select jsonb_agg(jsonb_build_object('data', data, 'hora', hora) order by data, hora) from oraculo_bloqueios where data >= oraculo_hoje()), '[]'::jsonb),
-       'ocupados', coalesce((select jsonb_agg(jsonb_build_object('data', c.data, 'hora', c.hora)) from oraculo_consultas c where c.data >= oraculo_hoje() and oraculo_ocupa(c)), '[]'::jsonb),
-       'tomados', coalesce((select jsonb_agg(jsonb_build_object('data', data, 'inicio', inicio, 'fim', fim)) from oraculo_eventos where data >= oraculo_hoje()), '[]'::jsonb),
-       'contato', oraculo_contato(p ->> 'chave'),
-       'cliente', exists (select 1 from asaas_clientes where chave = p ->> 'chave' and conta = 'A'),
-       'minhas', coalesce((select jsonb_agg(oraculo_json(c, true) order by c.criado_em desc) from oraculo_consultas c
-                            where c.chave = p ->> 'chave' and (c.status in ('reservada', 'confirmada', 'conflito') or c.criado_em > now() - interval '30 days')), '[]'::jsonb),
-       'todas', case when coalesce((p ->> 'admin')::boolean, false) then
-                  coalesce((select jsonb_agg(oraculo_json(c, false) order by c.data, c.hora) from oraculo_consultas c
-                             where c.data >= oraculo_hoje() - 60 and c.status <> 'expirada'), '[]'::jsonb) end,
-       'eventos', case when coalesce((p ->> 'admin')::boolean, false) then
-                  coalesce((select jsonb_agg(jsonb_build_object('id', id, 'data', data, 'inicio', inicio, 'fim', fim, 'nome', nome, 'telefone', telefone, 'nota', nota) order by data, inicio)
-                             from oraculo_eventos where data >= oraculo_hoje() - 60), '[]'::jsonb) end);
-   end;
-   $$`],
-  // p = { chave, nome, whatsapp, data, hora, consultaId? } — segura o horário (ou, com consultaId, reagenda a consulta paga).
-  // O servidor já conferiu a agenda (dia, horário, bloqueio); aqui a trava do dia garante que dois pedidos juntos não
-  // peguem o mesmo horário nem passem do limite do dia, nem caiam em cima de um compromisso da admin. Substitui a da v181.
-  [693, `create or replace function oraculo_reservar(p jsonb)
-   returns jsonb language plpgsql as $$
-   declare
-     v_data date := (p ->> 'data')::date;
-     v_hora text := p ->> 'hora';
-     v_id uuid := nullif(p ->> 'consultaId', '')::uuid;
-     v oraculo_consultas%rowtype;
-     v_limite int := coalesce((oraculo_config() ->> 'limiteDia')::int, 4);
-   begin
-     perform pg_advisory_xact_lock(hashtext('oraculo:' || v_data::text));
-     perform oraculo_expirar();
-     if v_id is null then
-       -- Reserva ainda segura da mesma pessoa: troca o horário dela (não cria outra).
-       select * into v from oraculo_consultas where chave = p ->> 'chave' and status = 'reservada' order by criado_em desc limit 1 for update;
-       if found then
-         if exists (select 1 from asaas_cobrancas where oraculo_id = v.id and status in ('criando', 'pendente')) then
-           raise exception 'Você já gerou um link de pagamento. Pague ou cancele esse pedido antes de escolher outro horário.';
-         end if;
-         v_id := v.id;
-       elsif exists (select 1 from oraculo_consultas where chave = p ->> 'chave' and (status = 'conflito' or (status = 'confirmada' and data >= oraculo_hoje()))) then
-         raise exception 'Você já tem uma consulta marcada. Para mudar o dia, use Reagendar.';
-       end if;
-     else
-       select * into v from oraculo_consultas where id = v_id and chave = p ->> 'chave' for update;
-       if not found then raise exception 'Consulta não encontrada.'; end if;
-       if v.status not in ('confirmada', 'conflito') then raise exception 'Só dá para reagendar uma consulta já paga.'; end if;
-     end if;
-     if exists (select 1 from oraculo_consultas c where c.data = v_data and c.hora = v_hora and c.id is distinct from v_id and oraculo_ocupa(c)) then
-       raise exception 'Este horário acabou de ser reservado. Escolha outro.';
-     end if;
-     if exists (select 1 from oraculo_eventos e where e.data = v_data and e.inicio < oraculo_mais_hora(v_hora) and e.fim > v_hora) then
-       raise exception 'Este horário acabou de ser reservado. Escolha outro.';
-     end if;
-     if (select count(*) from oraculo_consultas c where c.data = v_data and c.id is distinct from v_id and oraculo_ocupa(c)) >= v_limite then
-       raise exception 'Este dia acabou de lotar. Escolha outro dia.';
-     end if;
-     if v_id is null then
-       insert into oraculo_consultas (chave, data, hora, nome, whatsapp, expira_em)
-       values (p ->> 'chave', v_data, v_hora, coalesce(p ->> 'nome', ''), coalesce(p ->> 'whatsapp', ''), now() + interval '15 minutes');
-     elsif v.status = 'reservada' then
-       update oraculo_consultas set data = v_data, hora = v_hora, expira_em = now() + interval '15 minutes' where id = v_id;
-     else
-       update oraculo_consultas set data = v_data, hora = v_hora, status = 'confirmada' where id = v_id;
-     end if;
-     return oraculo_tela(jsonb_build_object('chave', p ->> 'chave'));
-   end;
-   $$`],
   // p = { id?, data, inicio, fim, nome, telefone, nota } — grava (sem id: cria) o compromisso. Já validado no servidor.
   [694, `create or replace function oraculo_evento_salvar(p jsonb)
    returns jsonb language plpgsql as $$
@@ -432,18 +338,6 @@ export default [
      return to_jsonb(coalesce((select valor from sistema where chave = 'oraculo_agenda_chave'), ''));
    end;
    $$`],
-  // p = { chave } — o que vai no calendário (consultas confirmadas e compromissos da admin, do último mês em diante);
-  // null quando a chave não confere.
-  [775, `create or replace function oraculo_agenda_ics(p jsonb)
-   returns jsonb language sql stable as $$
-     select case when coalesce(p ->> 'chave', '') <> '' and p ->> 'chave' = (select valor from sistema where chave = 'oraculo_agenda_chave') then
-       jsonb_build_object(
-         'consultas', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'data', data, 'hora', hora, 'nome', nome, 'presencial', presencial) order by data, hora)
-                                from oraculo_consultas where status = 'confirmada' and data >= oraculo_hoje() - 30), '[]'::jsonb),
-         'eventos', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'data', data, 'inicio', inicio, 'fim', fim, 'nome', nome, 'nota', nota) order by data, inicio)
-                              from oraculo_eventos where data >= oraculo_hoje() - 30), '[]'::jsonb))
-     end
-   $$`],
   // p = { id?, tipo, titulo, descricao, valor (null no link sem valor e no aviso), link, visivel, popup, capa? ('' apaga) }.
   // O tipo não muda em PDF com compra. O aviso só existe no popup: Visível acompanha o Destaque.
   // ================================================== v213: Carta do dia (aba Diário, dia de gira)
@@ -498,4 +392,138 @@ export default [
                 and case when p ->> 'dia' is null then c.marcada_em > now() - interval '2 hours' else c.data = (p ->> 'dia')::date end) x
       where not exists (select 1 from notificacoes n where n.casa = p ->> 'casa' and n.ref = x.ref)
    $$`],
+  // ================================================== v265: duração da consulta (sistema.oraculo_config.duracao, padrão 60)
+  // Cada consulta guarda a duração de quando foi reservada (ou reagendada): mudar a agenda não mexe nas marcadas.
+  [1085, `alter table oraculo_consultas add column if not exists duracao int not null default 60 check (duracao between 5 and 480)`],
+  // 'HH:MM' + minutos; depois da meia-noite, fica em 24:00 para comparar como texto.
+  [1086, `create or replace function oraculo_fim(h text, m int)
+   returns text language sql immutable as $$
+     select case when x >= 1440 then '24:00' else lpad((x / 60)::text, 2, '0') || ':' || lpad((x % 60)::text, 2, '0') end
+       from (select left(h, 2)::int * 60 + right(h, 2)::int + m as x) q
+   $$`],
+  // A consulta para a tela. pix: manda o QR das cobranças pendentes (só para a própria pessoa).
+  [1087, `create or replace function oraculo_json(c oraculo_consultas, pix boolean)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object('id', c.id, 'data', c.data, 'hora', c.hora, 'duracao', c.duracao, 'status', c.status, 'expiraEm', c.expira_em,
+       'nome', c.nome, 'nascimento', c.nascimento, 'mae', c.mae, 'whatsapp', c.whatsapp,
+       'presencial', c.presencial, 'presencialValor', c.presencial_valor, 'motivo', c.motivo,
+       'criadoEm', c.criado_em, 'pagoEm', c.pago_em, 'canceladoEm', c.cancelado_em,
+       'cobrancas', coalesce((select jsonb_agg(jsonb_build_object('id', b.id, 'tipo', b.oraculo_tipo, 'valor', b.valor, 'status', b.status,
+             'link', b.link, 'criadoEm', b.criado_em, 'pagoEm', b.pago_em,
+             'pixPayload', case when pix and b.status = 'pendente' then b.pix_payload end,
+             'pixImagem', case when pix and b.status = 'pendente' then b.pix_imagem end) order by b.criado_em)
+           from asaas_cobrancas b where b.oraculo_id = c.id and b.status in ('criando', 'pendente', 'paga', 'estornada')), '[]'::jsonb))
+   $$`],
+  // Pago com a reserva vencida: o horário só está livre se nenhuma outra consulta encosta nele. Substitui a 675 (o gatilho nasce com ela).
+  [1088, `create or replace function oraculo_cobranca_paga()
+   returns trigger language plpgsql as $$
+   declare v oraculo_consultas%rowtype;
+   begin
+     if new.status <> 'paga' or old.status = 'paga' then return new; end if;
+     select * into v from oraculo_consultas where id = new.oraculo_id for update;
+     if not found then return new; end if;
+     if new.oraculo_tipo = 'presencial' then
+       update oraculo_consultas set presencial = 'pago', avisar = true where id = v.id;
+     elsif v.status <> 'confirmada' then
+       update oraculo_consultas set pago_em = now(), avisar = true,
+         status = case
+           when v.status = 'reservada' and v.expira_em > now() then 'confirmada'
+           when (v.data > oraculo_hoje() or (v.data = oraculo_hoje() and v.hora > oraculo_agora_hora()))
+                and not exists (select 1 from oraculo_consultas c where c.data = v.data and c.hora < oraculo_fim(v.hora, v.duracao) and oraculo_fim(c.hora, c.duracao) > v.hora
+                                  and c.id <> v.id and oraculo_ocupa(c)) then 'confirmada'
+           else 'conflito' end
+        where id = v.id;
+     end if;
+     return new;
+   end;
+   $$`],
+  // p = { chave, admin } — tudo o que a aba precisa numa ida: agenda, horários ocupados e compromissos da admin (sem
+  // nomes), as consultas da pessoa e, para quem administra, as consultas e os compromissos de todos (de 60 dias atrás em diante).
+  [1089, `create or replace function oraculo_tela(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     perform oraculo_expirar();
+     return jsonb_build_object(
+       'config', oraculo_config(),
+       'publicado', oraculo_publicado(),
+       'hoje', oraculo_hoje(),
+       'bloqueios', coalesce((select jsonb_agg(jsonb_build_object('data', data, 'hora', hora) order by data, hora) from oraculo_bloqueios where data >= oraculo_hoje()), '[]'::jsonb),
+       'ocupados', coalesce((select jsonb_agg(jsonb_build_object('data', c.data, 'hora', c.hora, 'duracao', c.duracao)) from oraculo_consultas c where c.data >= oraculo_hoje() and oraculo_ocupa(c)), '[]'::jsonb),
+       'tomados', coalesce((select jsonb_agg(jsonb_build_object('data', data, 'inicio', inicio, 'fim', fim)) from oraculo_eventos where data >= oraculo_hoje()), '[]'::jsonb),
+       'contato', oraculo_contato(p ->> 'chave'),
+       'cliente', exists (select 1 from asaas_clientes where chave = p ->> 'chave' and conta = 'A'),
+       'minhas', coalesce((select jsonb_agg(oraculo_json(c, true) order by c.criado_em desc) from oraculo_consultas c
+                            where c.chave = p ->> 'chave' and (c.status in ('reservada', 'confirmada', 'conflito') or c.criado_em > now() - interval '30 days')), '[]'::jsonb),
+       'todas', case when coalesce((p ->> 'admin')::boolean, false) then
+                  coalesce((select jsonb_agg(oraculo_json(c, false) order by c.data, c.hora) from oraculo_consultas c
+                             where c.data >= oraculo_hoje() - 60 and c.status <> 'expirada'), '[]'::jsonb) end,
+       'eventos', case when coalesce((p ->> 'admin')::boolean, false) then
+                  coalesce((select jsonb_agg(jsonb_build_object('id', id, 'data', data, 'inicio', inicio, 'fim', fim, 'nome', nome, 'telefone', telefone, 'nota', nota) order by data, inicio)
+                             from oraculo_eventos where data >= oraculo_hoje() - 60), '[]'::jsonb) end);
+   end;
+   $$`],
+  // p = { chave, nome, whatsapp, data, hora, consultaId? } — segura o horário (ou, com consultaId, reagenda a consulta paga).
+  // O servidor já conferiu a agenda (dia, horário, bloqueio); aqui a trava do dia garante que dois pedidos juntos não
+  // peguem horários que se encontram nem passem do limite do dia, nem caiam em cima de um compromisso da admin.
+  [1090, `create or replace function oraculo_reservar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v_data date := (p ->> 'data')::date;
+     v_hora text := p ->> 'hora';
+     v_id uuid := nullif(p ->> 'consultaId', '')::uuid;
+     v oraculo_consultas%rowtype;
+     v_limite int := coalesce((oraculo_config() ->> 'limiteDia')::int, 4);
+     v_dur int := coalesce((oraculo_config() ->> 'duracao')::int, 60);
+   begin
+     perform pg_advisory_xact_lock(hashtext('oraculo:' || v_data::text));
+     perform oraculo_expirar();
+     if v_id is null then
+       -- Reserva ainda segura da mesma pessoa: troca o horário dela (não cria outra).
+       select * into v from oraculo_consultas where chave = p ->> 'chave' and status = 'reservada' order by criado_em desc limit 1 for update;
+       if found then
+         if exists (select 1 from asaas_cobrancas where oraculo_id = v.id and status in ('criando', 'pendente')) then
+           raise exception 'Você já gerou um link de pagamento. Pague ou cancele esse pedido antes de escolher outro horário.';
+         end if;
+         v_id := v.id;
+       elsif exists (select 1 from oraculo_consultas where chave = p ->> 'chave' and (status = 'conflito' or (status = 'confirmada' and data >= oraculo_hoje()))) then
+         raise exception 'Você já tem uma consulta marcada. Para mudar o dia, use Reagendar.';
+       end if;
+     else
+       select * into v from oraculo_consultas where id = v_id and chave = p ->> 'chave' for update;
+       if not found then raise exception 'Consulta não encontrada.'; end if;
+       if v.status not in ('confirmada', 'conflito') then raise exception 'Só dá para reagendar uma consulta já paga.'; end if;
+     end if;
+     if exists (select 1 from oraculo_consultas c where c.data = v_data and c.hora < oraculo_fim(v_hora, v_dur) and oraculo_fim(c.hora, c.duracao) > v_hora and c.id is distinct from v_id and oraculo_ocupa(c)) then
+       raise exception 'Este horário acabou de ser reservado. Escolha outro.';
+     end if;
+     if exists (select 1 from oraculo_eventos e where e.data = v_data and e.inicio < oraculo_fim(v_hora, v_dur) and e.fim > v_hora) then
+       raise exception 'Este horário acabou de ser reservado. Escolha outro.';
+     end if;
+     if (select count(*) from oraculo_consultas c where c.data = v_data and c.id is distinct from v_id and oraculo_ocupa(c)) >= v_limite then
+       raise exception 'Este dia acabou de lotar. Escolha outro dia.';
+     end if;
+     if v_id is null then
+       insert into oraculo_consultas (chave, data, hora, duracao, nome, whatsapp, expira_em)
+       values (p ->> 'chave', v_data, v_hora, v_dur, coalesce(p ->> 'nome', ''), coalesce(p ->> 'whatsapp', ''), now() + interval '15 minutes');
+     elsif v.status = 'reservada' then
+       update oraculo_consultas set data = v_data, hora = v_hora, duracao = v_dur, expira_em = now() + interval '15 minutes' where id = v_id;
+     else
+       update oraculo_consultas set data = v_data, hora = v_hora, duracao = v_dur, status = 'confirmada' where id = v_id;
+     end if;
+     return oraculo_tela(jsonb_build_object('chave', p ->> 'chave'));
+   end;
+   $$`],
+  // p = { chave } — o que vai no calendário (consultas confirmadas e compromissos da admin, do último mês em diante);
+  // null quando a chave não confere.
+  [1091, `create or replace function oraculo_agenda_ics(p jsonb)
+   returns jsonb language sql stable as $$
+     select case when coalesce(p ->> 'chave', '') <> '' and p ->> 'chave' = (select valor from sistema where chave = 'oraculo_agenda_chave') then
+       jsonb_build_object(
+         'consultas', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'data', data, 'hora', hora, 'duracao', duracao, 'nome', nome, 'presencial', presencial) order by data, hora)
+                                from oraculo_consultas where status = 'confirmada' and data >= oraculo_hoje() - 30), '[]'::jsonb),
+         'eventos', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'data', data, 'inicio', inicio, 'fim', fim, 'nome', nome, 'nota', nota) order by data, inicio)
+                              from oraculo_eventos where data >= oraculo_hoje() - 30), '[]'::jsonb))
+     end
+   $$`],
+  [1092, `drop function if exists oraculo_mais_hora(text)`],
 ];
