@@ -1,7 +1,7 @@
-// Tela "Amaci": a apostila do orixá em primeiro lugar. De cima para baixo: o trono e o nome do orixá com a trilha dos 14
+// Tela "Amaci": a apostila do orixá em primeiro lugar. De cima para baixo: o recado da casa; o trono e o nome do orixá com a trilha dos 14
 // (na ordem da apostila; o aluno só abre os liberados para a turma, os outros ficam tracejados); para o aluno, o cartão
 // Hoje (confirmar a presença no terreiro, pela localização do celular) e Minha presença (todos os amacis da turma, com os
-// retroativos para marcar); a apostila (recado da casa, ervas, velas, ponto riscado e fatores, texto literal). Sub-abas:
+// retroativos para marcar); a apostila (ervas, velas, ponto riscado e fatores, texto literal). Sub-abas:
 // Ex-alunos (amaciExtra.js) e, para o root, Configuração (visibilidade e orixás por turma, presenças, ex-alunos e teste de
 // localização).
 
@@ -128,7 +128,7 @@ function cabecalho(A, sel) {
     const ok = libs.has(o.k);
     const cls = o.k === sel ? ' sel' : ok ? '' : ' bloq';
     return `<button type="button" class="am-passo${cls}" data-act="amsel" data-k="${ok ? o.k : ''}" ${ok ? '' : 'disabled'} aria-pressed="${o.k === sel}" aria-label="${i + 1}º ${esc(o.curto)}${ok ? '' : ' (ainda não liberado)'}">
-      <span class="am-passo-n">${i + 1}</span><span class="am-passo-t">${esc(o.curto)}</span></button>`;
+      <span class="am-passo-n">${esc(o.curto)}</span></button>`;
   }).join('');
   const barra = aluno ? `<div class="am-trilha-bar" aria-hidden="true"><span style="width:${Math.round((libs.size / ORIXAS.length) * 100)}%"></span></div>` : '';
   return `<div class="am-topo">
@@ -171,7 +171,7 @@ function blocoOrientacao(o) {
   if (ed) {
     const n = linhas(ed.texto);
     return `<form class="card am-bloco am-ori" id="f-amaci-ori" data-k="${o.k}" autocomplete="off">
-      <div class="am-bloco-h">${iconeCasa()}<h3>Recados</h3></div>
+      <div class="am-bloco-h">${iconeCasa()}<h3>Recados · ${esc(NOME[o.k].nome)}</h3></div>
       <textarea id="am-ori" rows="${ORIENTACAO_VISIVEIS}" maxlength="${ORIENTACAO_LETRAS}" placeholder="Escreva o recado para ${esc(NOME[o.k].nome)}.">${esc(ed.texto)}</textarea>
       <span class="muted am-conta">Cabem até ${ORIENTACAO_LINHAS} linhas (${ORIENTACAO_LETRAS} letras) · <span id="am-ori-n">${n}/${ORIENTACAO_LINHAS} linhas</span></span>
       <div class="row" style="justify-content:flex-end;gap:8px"><button type="button" class="btn" data-act="amoricancel">Cancelar</button><button class="btn primary" type="submit">Salvar</button></div>
@@ -180,7 +180,7 @@ function blocoOrientacao(o) {
   // Sem texto, o bloco não aparece; quem administra vê para poder escrever.
   if (!o.orientacao && !admin()) return '';
   const bt = admin() ? `<button class="btn link small" data-act="amoried">✎ ${o.orientacao ? 'Editar' : 'Escrever'}</button>` : '';
-  return `<div class="am-recado">${iconeCasa()}<div class="am-recado-c"><div class="am-recado-h"><span>Recados</span>${bt}</div>
+  return `<div class="am-recado">${iconeCasa()}<div class="am-recado-c"><div class="am-recado-h"><span>Recados · ${esc(NOME[o.k].nome)}</span>${bt}</div>
     ${o.orientacao ? `<p class="am-ori-txt">${esc(o.orientacao)}</p>` : '<p class="muted" style="margin:0">Sem recado: o bloco fica escondido para a corrente e os alunos.</p>'}</div></div>`;
 }
 
@@ -203,10 +203,10 @@ export function render() {
   const libs = A.orixas.map((o) => o.k);
   const sel = libs.includes(ui.sel) ? ui.sel : ultimoLiberado(libs);
   const o = A.orixas.find((x) => x.k === sel);
-  h += (diaHoje ? cardHoje(A) + cabecalho(A, sel) : cabecalho(A, sel) + cardHoje(A)) + cardPresenca(A);
+  h += blocoOrientacao(o) + (diaHoje ? cardHoje(A) + cabecalho(A, sel) : cabecalho(A, sel) + cardHoje(A)) + cardPresenca(A);
   // Atalhos para as seções que este orixá tem.
   const secs = [[o.ervas.length, 'ervas', 'Ervas'], [o.velas.length, 'velas', 'Velas'], [o.pontos.length, 'ponto', 'Ponto Riscado'], [o.fatores?.length, 'fatores', 'Fatores']].filter(([n]) => n);
-  h += `<div class="am-apostila">${blocoOrientacao(o)}`;
+  h += `<div class="am-apostila">`;
   if (secs.length > 1) h += `<nav class="am-atalhos" aria-label="Seções da apostila">${secs.map(([, id, t]) => `<button type="button" class="am-atalho" data-act="amir" data-id="${id}">${t}</button>`).join('')}</nav>`;
   if (o.ervas.length) h += bloco('ervas', 'Ervas', lista(o.ervas));
   if (o.velas.length) h += bloco('velas', 'Velas', lista(o.velas));
