@@ -3,7 +3,7 @@
 //   telaHoje(ui, glic, pres) → { acoes, formulario, dia, fechar, enviar, cliques, mudancas }; ui é o da sub-aba.
 //   ui.abre: formulário aberto ('medi' | 'tomei' | 'comi' | 'extra' | null); ui.ed: o registro sendo corrigido (como
 //   está no dia) ou null; ui.rem: remédio escolhido no Tomei; ui.ref: tipo da refeição escolhido no Comi;
-//   ui.med: o que o Medi está medindo ('glicemia' | 'pressao'; null: o que a pessoa mediu por último);
+//   ui.med: o que o Medi está medindo ('glicemia' | 'pressao'; escolhido na janela que o botão abre);
 //   ui.det: detalhe da refeição aberto (quantidade, proteína e calorias, que a pessoa digita).
 
 import { estado, avisar } from '../estado.js';
@@ -107,19 +107,30 @@ export function telaHoje(ui, glic, pres) {
       ${detalhe(itens)}${campoHora(h)}${botoes()}</form></div>`;
   }
 
-  // O que o Medi abre: na correção, o próprio registro; senão o escolhido ou o que foi medido por último.
-  function medindo() {
-    if (ui.ed) return ui.ed.s ? 'pressao' : 'glicemia';
-    if (ui.med) return ui.med;
-    if (!glic.ativo()) return 'pressao';
-    const u = [...dias()].filter((x) => x.dados.glicemia || x.dados.pressao).sort((a, b) => a.data.localeCompare(b.data)).at(-1)?.dados;
-    return (u?.pressao?.at(-1).h || '') > (u?.glicemia?.at(-1).h || '') ? 'pressao' : 'glicemia';
+  // Janela do Medi: escolher o que mediu. Fora do <main>, para redesenhar a tela não fechar.
+  function escolherMedida() {
+    document.getElementById('sd-medida')?.remove();
+    const d = document.createElement('dialog');
+    d.id = 'sd-medida';
+    d.className = 'tn-vd sd-jan';
+    d.setAttribute('aria-labelledby', 'sd-medida-t');
+    const op = (k, ico, t, nota) => `<button type="button" class="di-cuid sd-ac sd-ac-${k}" data-v="${k}"><span class="di-cuid-i" aria-hidden="true">${ico}</span><span class="di-cuid-t">${t}</span>${nota ? `<small class="muted">${nota}</small>` : ''}</button>`;
+    d.innerHTML = `<div class="tn-vd-box"><div class="tn-vd-h"><b id="sd-medida-t">O que você mediu?</b><button type="button" class="btn small" data-fechar aria-label="Fechar">✕</button></div>
+      <div class="sd-jan-op">${op('glicemia', '🩸', 'Glicemia', glic.ativo() ? '' : 'Ligue o acompanhamento')}${op('pressao', '🫀', 'Pressão', '')}</div></div>`;
+    d.addEventListener('click', (e) => {
+      const v = e.target.closest('[data-v]')?.dataset.v;
+      if (v || e.target === d || e.target.closest('[data-fechar]')) d.close();
+      if (v) { fechar(); ui.abre = 'medi'; ui.med = v; avisar(); }
+    });
+    d.addEventListener('close', () => d.remove());
+    document.body.append(d);
+    d.showModal();
   }
+  const medindo = () => (ui.ed ? (ui.ed.s ? 'pressao' : 'glicemia') : ui.med);
   function formMedi() {
     const m = medindo();
-    const escolha = ui.ed ? '' : `<div class="di-chips sd-qual" role="group" aria-label="O que você mediu">${[['glicemia', '🩸 Glicemia'], ['pressao', '🫀 Pressão']].map(([k, t]) => `<button type="button" class="di-chip" data-act="sdmed" data-v="${k}" aria-pressed="${m === k}">${t}</button>`).join('')}</div>`;
-    if (m === 'glicemia') return escolha + (glic.ativo() ? glic.formMedicao() : glic.formAtivar());
-    return `${escolha}<div class="card di-gl">${titulo('🫀', ui.ed ? 'pressão' : 'Quanto deu a pressão?')}<form id="f-sd-pressao" class="di-gl-form">${pres.campos()}
+    if (m === 'glicemia') return glic.ativo() ? glic.formMedicao() : glic.formAtivar();
+    return `<div class="card di-gl">${titulo('🫀', ui.ed ? 'pressão' : 'Quanto deu a pressão?')}<form id="f-sd-pressao" class="di-gl-form">${pres.campos()}
       ${campoHora(rasc('smH') ?? ui.ed?.h ?? (ehHoje() ? agora() : '08:00'))}${botoes()}</form></div>`;
   }
   async function salvarPressao() {
@@ -237,9 +248,8 @@ export function telaHoje(ui, glic, pres) {
 
   const ABRE = { glicemia: 'medi', pressao: 'medi', tomados: 'tomei' };
   const cliques = {
-    sdabrir(el) { if (ui.abre === el.dataset.v && !ui.ed) { fechar(); avisar(); } else abrir(el.dataset.v); },
+    sdabrir(el) { if (ui.abre === el.dataset.v && !ui.ed) { fechar(); avisar(); } else if (el.dataset.v === 'medi') escolherMedida(); else abrir(el.dataset.v); },
     sdfechar() { fechar(); avisar(); },
-    sdmed(el) { ui.med = el.dataset.v; avisar(); },
     sdrem(el) { ui.rem = el.dataset.v; avisar(); },
     sdref(el) { ui.ref = el.dataset.v; avisar(); },
     sditem(el) {

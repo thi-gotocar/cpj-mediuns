@@ -252,6 +252,10 @@
 .sd-ac-extra{--c:var(--di-pessego)}
 .sd-ac .di-cuid-i{width:44px;height:44px;font-size:1.35rem;background:color-mix(in srgb,var(--c) 18%,transparent)}
 .sd-ac .di-cuid-t{font-size:.92rem}
+.sd-jan{width:min(380px,calc(100vw - 32px))}
+.sd-jan-op{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sd-jan .di-cuid{min-height:120px;justify-content:center}
+.sd-ac-pressao{--c:var(--di-azul)}
 .sd-form{display:grid;grid-template-columns:minmax(0,1fr);scroll-margin-top:70px}
 .sd-form h2 small{font:400 .85rem var(--f-body)}
 .sd-medi{grid-template-columns:minmax(0,1fr) 7.6em}
