@@ -204,6 +204,15 @@ async function cpfParaCliente(eu, chave, b, outra) {
   return null;
 }
 
+// Nome para criar o cliente: o Nome completo do Perfil (pessoa ou aluno); vazio ou sem cadastro, o nome do app.
+async function nomeParaCliente(eu) {
+  try {
+    const perfil = eu.alunoId ? await db.rpc('aluno_perfil_ler', { alunoId: eu.alunoId })
+      : eu.pessoaId ? (await db.rpc('perfil_ler', { pessoaId: eu.pessoaId })).perfil : null;
+    return String(perfil?.info?.nome || '').trim() || eu.nome;
+  } catch { return eu.nome; }
+}
+
 export async function gerarPix(eu, b) {
   if (!(await pixLigado())) throw new HttpError(403, 'O pagamento por Pix não está disponível no momento.');
   const pedido = Number(b.pedido);
@@ -231,7 +240,7 @@ async function gerarNaConta(eu, chave, pedido, conta, b) {
     const outra = conta === 'B' ? { conta: 'A', cliente: minhas.cliente } : { conta: 'B', cliente: minhas.clienteB };
     const cpf = await cpfParaCliente(eu, chave, b, outra);
     if (!cpf) throw new HttpError(400, 'Informe um CPF válido para gerar o Pix.');
-    cliente = (await chamarAsaas(pref, 'POST', '/customers', { name: eu.nome, cpfCnpj: cpf, externalReference: chave, notificationDisabled: true })).id;
+    cliente = (await chamarAsaas(pref, 'POST', '/customers', { name: await nomeParaCliente(eu), cpfCnpj: cpf, externalReference: chave, notificationDisabled: true })).id;
     await db.rpc('asaas_cliente_salvar', { chave, conta, clienteId: cliente });
   }
   // A descrição começa com a sigla da casa; asaas_buscar (db/esquema/financeiro.js) remonta o mesmo texto.
@@ -302,7 +311,7 @@ export async function cobrarAvulso(eu, chave, reserva, descricao, b) {
     if (!cliente) {
       const cpf = await cpfParaCliente(eu, chave, b, null);
       if (!cpf) throw new HttpError(400, 'Informe um CPF válido para gerar o link de pagamento.');
-      cliente = (await chamarAsaas(PREFIXO.A, 'POST', '/customers', { name: eu.nome, cpfCnpj: cpf, externalReference: chave, notificationDisabled: true })).id;
+      cliente = (await chamarAsaas(PREFIXO.A, 'POST', '/customers', { name: await nomeParaCliente(eu), cpfCnpj: cpf, externalReference: chave, notificationDisabled: true })).id;
       await db.rpc('asaas_cliente_salvar', { chave, conta: 'A', clienteId: cliente });
     }
     pg = await chamarAsaas(PREFIXO.A, 'POST', '/payments', {
