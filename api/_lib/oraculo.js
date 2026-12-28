@@ -5,7 +5,7 @@
 //             editarDados { id, nome, nascimento, mae, whatsapp } (reservada, marcada ou em conflito: corrige os próprios dados)
 //             desistir { id } (reserva ainda não paga) · presencial { id } (pedir atendimento presencial)
 //             pagarPresencial { id, cpf? } · push { endpoint, remover? } (só quem administra inscreve o aparelho)
-//     admin:  publicar { publicado } (Visível para todos; nasce desligado) · config { config } · bloquear { data, hora ('' = dia todo), bloquear } · cancelar { id, motivo }
+//     admin:  publicar { publicado } (Visível para todos; nasce desligado) · config { config } · semana { semana } (null volta à agenda antiga) · dia { data, pausas, extras } · bloquear { data, hora ('' = dia todo), bloquear } · cancelar { id, motivo }
 //             bloquearPeriodo { de, ate, bloquear } (o dia todo, em cada dia do período)
 //             responderPresencial { id, aceitar, valor }
 //             evento { id?, data, inicio, fim, nome, telefone, nota } · eventoExcluir { id }  (compromissos da agenda da admin)
@@ -18,7 +18,7 @@ import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
 import { chavePessoa } from '../../shared/ervas.js';
 import { randomBytes } from 'node:crypto';
-import { configOraculo, validarConfig, validarEvento, horariosDoDia, agoraBR, nascimentoValido, telefoneValido, mensagemCancelamento, icsAgenda, descricaoCobranca } from '../../shared/oraculo.js';
+import { configOraculo, validarConfig, validarSemana, validarAjuste, somarDias, validarEvento, horariosDoDia, agoraBR, nascimentoValido, telefoneValido, mensagemCancelamento, icsAgenda, descricaoCobranca } from '../../shared/oraculo.js';
 import { definirConfig } from '../../shared/config.js';
 import { configurado as asaasConfigurado, cobrarAvulso, conferirPagamento, cancelarNoAsaas, conferirReservas } from './asaas.js';
 import { avisarMarcadas } from './oraculoWhats.js';
@@ -31,6 +31,8 @@ async function tela(eu, extra = {}) {
   const t = await db.rpc('oraculo_tela', { chave: chavePessoa(eu), admin: veTodas(eu) });
   return { ...t, config: configOraculo(t.config), pagamento: asaasConfigurado(), push: ehAdmin(eu) ? chavePublicaPush() : '', admin: ehAdmin(eu), veTodas: veTodas(eu), ...extra };
 }
+
+const configAtual = async (eu) => configOraculo((await db.rpc('oraculo_tela', { chave: chavePessoa(eu) })).config);
 
 // Consultas pagas que ainda não foram avisadas: notificação nos aparelhos de quem administra e o WhatsApp do cliente.
 export async function avisarPagos() {
@@ -174,9 +176,28 @@ export async function acaoOraculo(eu, b) {
       await db.rpc('oraculo_publicar', { publicado: b.publicado === true });
       return tela(eu);
     case 'config': {
-      const v = validarConfig(b.config);
+      // Os horários por dia têm ações próprias (semana e dia): aqui continuam os que já estavam.
+      const atual = await configAtual(eu);
+      const v = validarConfig({ ...atual, ...b.config, semana: atual.semana, datas: atual.datas });
       if (v.erro) throw new HttpError(400, v.erro);
       await db.rpc('oraculo_config_salvar', { config: v.config });
+      return tela(eu);
+    }
+    case 'semana': {
+      const v = b.semana === null ? { semana: null } : validarSemana(b.semana);
+      if (v.erro) throw new HttpError(400, v.erro);
+      await db.rpc('oraculo_config_salvar', { config: { ...(await configAtual(eu)), semana: v.semana } });
+      return tela(eu);
+    }
+    case 'dia': {
+      const data = validarData(b.data), hoje = agoraBR().data;
+      if (data < hoje || data > somarDias(hoje, 366)) throw new HttpError(400, 'Escolha um dia de hoje até 1 ano à frente.');
+      const v = validarAjuste(b);
+      if (v.erro) throw new HttpError(400, v.erro);
+      const c = await configAtual(eu);
+      const datas = Object.fromEntries(Object.entries(c.datas).filter(([d]) => d >= hoje && d !== data));
+      if (v.ajuste) datas[data] = v.ajuste;
+      await db.rpc('oraculo_config_salvar', { config: { ...c, datas } });
       return tela(eu);
     }
     case 'bloquear':

@@ -32,6 +32,81 @@ const HORA = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 export const minutos = (h) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
 const inteiro = (v, min, max) => { const n = Number(v); return Number.isInteger(n) && n >= min && n <= max ? n : null; };
 
+const naHora = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+export const somarMin = (h, n) => naHora(Math.max(0, Math.min(1440, minutos(h) + n)));
+const horaFim = (h) => HORA.test(h) || h === '24:00';
+// Duas consultas (ou uma consulta e um horário) se encontram se começam a menos de 1 hora uma da outra.
+export const encosta = (a, b) => Math.abs(minutos(a) - minutos(b)) < DURACAO_MIN;
+const naPausa = (h, p) => minutos(p.inicio) < minutos(h) + DURACAO_MIN && minutos(p.fim) > minutos(h);
+
+// ---------- horários por dia da semana e ajustes de uma data ----------
+// config.semana: 7 posições (0 = domingo), null = não atende, ou { inicio, fim, descanso (min entre consultas), pausas: [{ inicio, fim }] }.
+// Sem ela (agenda salva antes disso), valem horarios + dias, iguais para todos os dias.
+// config.datas: { 'AAAA-MM-DD': { pausas: [{ inicio, fim }], extras: ['HH:MM'] } }, só para aquela data.
+export function horariosDoTurno(t) {
+  if (!t) return [];
+  const r = [];
+  for (let m = minutos(t.inicio); m + DURACAO_MIN <= minutos(t.fim);) {
+    const p = t.pausas.find((x) => naPausa(naHora(m), x));
+    if (p) { m = minutos(p.fim); continue; }
+    r.push(naHora(m));
+    m += DURACAO_MIN + t.descanso;
+  }
+  return r;
+}
+function lerPausas(l) {
+  if (!Array.isArray(l) || l.length > 10) return null;
+  const r = l.map((p) => ({ inicio: String(p?.inicio ?? ''), fim: String(p?.fim ?? '') }));
+  if (r.some((p) => !HORA.test(p.inicio) || !horaFim(p.fim) || p.fim <= p.inicio)) return null;
+  return r.sort((a, b) => a.inicio.localeCompare(b.inicio));
+}
+function lerTurno(t) {
+  const pausas = lerPausas(t?.pausas ?? []);
+  const descanso = inteiro(t?.descanso, 0, 240);
+  if (!pausas || descanso === null || !HORA.test(t.inicio) || !horaFim(t.fim) || t.fim <= t.inicio) return null;
+  return { inicio: t.inicio, fim: t.fim, descanso, pausas };
+}
+// Devolve { semana } limpa ou { erro }.
+export function validarSemana(s) {
+  if (!Array.isArray(s) || s.length !== 7) return { erro: 'Horários da semana inválidos.' };
+  const semana = [];
+  for (let i = 0; i < 7; i++) {
+    if (!s[i]) { semana.push(null); continue; }
+    const t = lerTurno(s[i]);
+    if (!t) return { erro: `${SEMANA_CURTA[i]}: confira o começo, o fim e as pausas.` };
+    if (!horariosDoTurno(t).length) return { erro: `${SEMANA_CURTA[i]}: não cabe nenhuma consulta de 1 hora.` };
+    semana.push(t);
+  }
+  return semana.some(Boolean) ? { semana } : { erro: 'Marque ao menos um dia da semana.' };
+}
+// O ajuste de uma data: devolve { ajuste } (null = nada diferente da semana) ou { erro }.
+export function validarAjuste(a) {
+  const pausas = lerPausas(a?.pausas ?? []);
+  if (!pausas) return { erro: 'Confira o começo e o fim da pausa.' };
+  const extras = Array.isArray(a?.extras) ? [...new Set(a.extras.map(String))].sort() : [];
+  if (extras.length > 24 || extras.some((h) => !HORA.test(h) || h > '23:00')) return { erro: 'Horário inválido.' };
+  for (let i = 1; i < extras.length; i++) if (encosta(extras[i - 1], extras[i])) return { erro: `Cada consulta dura 1 hora: ${extras[i - 1]} e ${extras[i]} se encontram.` };
+  return { ajuste: pausas.length || extras.length ? { pausas, extras } : null };
+}
+// A semana para editar. A agenda antiga (horarios + dias) vira turno sem mudar nenhum horário: o menor intervalo é o
+// descanso e os maiores viram pausa.
+export function semanaDe(c) {
+  if (c.semana) return structuredClone(c.semana);
+  const h = c.horarios, vaos = h.slice(1).map((x, i) => minutos(x) - minutos(h[i]) - DURACAO_MIN);
+  const descanso = vaos.length ? Math.max(0, Math.min(240, ...vaos)) : 0;
+  const turno = () => ({ inicio: h[0], fim: somarMin(h[h.length - 1], DURACAO_MIN), descanso,
+    pausas: vaos.flatMap((v, i) => (v > descanso ? [{ inicio: somarMin(h[i], DURACAO_MIN), fim: h[i + 1] }] : [])) });
+  return Array.from({ length: 7 }, (_, i) => (h.length && c.dias.includes(i) ? turno() : null));
+}
+// Os horários de início de uma data, sem olhar o que está ocupado (c: config completa). O horário aberto só nesta data
+// toma o lugar do da semana que ele encosta.
+export function horariosDaData(c, data) {
+  const d = diaDaSemana(data);
+  const base = c.semana ? horariosDoTurno(c.semana[d]) : c.dias.includes(d) ? c.horarios : [];
+  const extras = c.datas[data]?.extras || [];
+  return [...base.filter((h) => !extras.some((x) => encosta(x, h))), ...extras].sort();
+}
+
 // Config guardada → config completa (o que faltar ou vier errado vale o padrão).
 export function configOraculo(c) {
   const o = c && typeof c === 'object' ? c : {};
@@ -45,6 +120,9 @@ export function configOraculo(c) {
     limiteDia: inteiro(o.limiteDia, 1, 24) ?? CONFIG_PADRAO.limiteDia,
     diasFuturos: inteiro(o.diasFuturos, 1, 365) ?? CONFIG_PADRAO.diasFuturos,
     contato: String(o.contato ?? CONFIG_PADRAO.contato).replace(/\D/g, '').slice(0, 13) || CONFIG_PADRAO.contato,
+    semana: validarSemana(o.semana).semana || null,
+    datas: Object.fromEntries(Object.entries(o.datas && typeof o.datas === 'object' ? o.datas : {})
+      .filter(([d]) => /^\d{4}-\d{2}-\d{2}$/.test(d)).map(([d, a]) => [d, validarAjuste(a).ajuste]).filter(([, a]) => a)),
   };
 }
 
@@ -65,7 +143,7 @@ export function validarConfig(c) {
   if (inteiro(o.diasFuturos, 1, 365) === null) return { erro: 'Agenda aberta: de 1 a 365 dias.' };
   const contato = String(o.contato ?? '').replace(/\D/g, '');
   if (contato.length < 10 || contato.length > 13) return { erro: 'WhatsApp para contato inválido (DDD e número).' };
-  return { config: configOraculo({ valor, horarios: ord, dias, limiteDia: Number(o.limiteDia), diasFuturos: Number(o.diasFuturos), contato }) };
+  return { config: configOraculo({ valor, horarios: ord, dias, limiteDia: Number(o.limiteDia), diasFuturos: Number(o.diasFuturos), contato, semana: o.semana, datas: o.datas }) };
 }
 
 // Datas no formato AAAA-MM-DD, sem fuso (todas são de Brasília).
@@ -82,22 +160,25 @@ export function agoraBR(d = new Date()) {
 
 // t = { config, bloqueios: [{ data, hora }] (hora '' = dia todo), ocupados: [{ data, hora }], tomados: [{ data, inicio, fim }] }
 // (ocupados: confirmadas e reservas ainda seguras; tomados: compromissos da admin, que ocupam o horário que encostam).
-// Horários do dia: [{ hora, livre, motivo }]; o dia fora da agenda devolve [].
+// Horários do dia: [{ hora, livre, motivo }]; o dia fora da agenda devolve []. A consulta marcada ocupa a hora inteira:
+// mudou a agenda, o horário novo que encosta nela não fica livre.
 export const maisHora = (h) => (h >= '23:00' ? '24:00' : `${String(Number(h.slice(0, 2)) + 1).padStart(2, '0')}${h.slice(2)}`);
 export function horariosDoDia(t, data, agora = agoraBR(), ignorar = null) {
   const c = configOraculo(t.config);
   const ultimo = somarDias(agora.data, c.diasFuturos);
-  if (data < agora.data || data > ultimo || !c.dias.includes(diaDaSemana(data))) return [];
+  if (data < agora.data || data > ultimo) return [];
   const bloq = (t.bloqueios || []).filter((b) => b.data === data);
   if (bloq.some((b) => !b.hora)) return [];
   const ocup = (t.ocupados || []).filter((o) => o.data === data && !(ignorar && o.data === ignorar.data && o.hora === ignorar.hora));
   const cheio = ocup.length >= c.limiteDia;
   const tom = (t.tomados || []).filter((e) => e.data === data);
-  return c.horarios.map((hora) => {
+  const pausas = c.datas[data]?.pausas || [];
+  return horariosDaData(c, data).map((hora) => {
     let motivo = '';
     if (data === agora.data && hora <= agora.hora) motivo = 'passou';
     else if (bloq.some((b) => b.hora === hora)) motivo = 'bloqueado';
-    else if (ocup.some((o) => o.hora === hora) || tom.some((e) => e.inicio < maisHora(hora) && e.fim > hora)) motivo = 'ocupado';
+    else if (ocup.some((o) => encosta(o.hora, hora)) || tom.some((e) => e.inicio < maisHora(hora) && e.fim > hora)) motivo = 'ocupado';
+    else if (pausas.some((p) => naPausa(hora, p))) motivo = 'pausa';
     else if (cheio) motivo = 'cheio';
     return { hora, livre: !motivo, motivo };
   });

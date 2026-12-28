@@ -325,3 +325,40 @@ caso(130, 'v242: Oráculo — aviso da consulta marcada e lembrete pelo WhatsApp
     sql(`delete from asaas_clientes_info where id in ('cus_wa_novo', 'cus_wa_sem')`);
   }
 });
+
+caso(146, 'Oráculo — horários por dia da semana, ajuste de uma data e consulta que ocupa a hora inteira', async () => {
+  const { somarDias, agoraBR } = await import('../../shared/oraculo.js');
+  const or = (tok, b) => api('POST', '/api/oferendas', tok, { acao: 'oraculo', ...b });
+  const d = somarDias(agoraBR().data, 2);
+  const turno = { inicio: '14:00', fim: '18:00', descanso: 0, pausas: [{ inicio: '15:00', fim: '16:00' }] };
+  const semana = Array(7).fill(turno);
+  try {
+    assert.equal((await or(ADMIN, { op: 'publicar', publicado: true })).status, 200);
+    assert.equal((await or(USER, { op: 'semana', semana })).status, 403);
+    assert.equal((await or(USER, { op: 'dia', data: d, pausas: [], extras: [] })).status, 403);
+    assert.equal((await or(ADMIN, { op: 'semana', semana: Array(7).fill(null) })).status, 400);
+    let r = await or(ADMIN, { op: 'semana', semana });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.deepEqual(r.json.config.semana[0], turno);
+    // Salvar valor e limite não apaga os horários por dia (nem precisa mandá-los).
+    r = await or(ADMIN, { op: 'config', config: { valor: '300', limiteDia: 5, diasFuturos: 30, contato: '11985546979' } });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.deepEqual([r.json.config.valor, r.json.config.semana[0].inicio], [300, '14:00']);
+    assert.equal((await or(ADMIN, { op: 'dia', data: somarDias(d, -5), pausas: [], extras: [] })).status, 400, 'dia que passou');
+    r = await or(ADMIN, { op: 'dia', data: d, pausas: [{ inicio: '17:00', fim: '18:00' }], extras: ['10:00'] });
+    assert.deepEqual(r.json.config.datas[d], { pausas: [{ inicio: '17:00', fim: '18:00' }], extras: ['10:00'] });
+    assert.equal((await or(USER, { op: 'reservar', data: d, hora: '15:00' })).status, 400, 'pausa da semana');
+    assert.equal((await or(USER, { op: 'reservar', data: d, hora: '17:00' })).status, 409, 'pausa só nesta data');
+    // A consulta das 15:30 ocupa a hora inteira: o horário das 16:00 não abre por cima.
+    sql(`insert into oraculo_consultas (chave, data, hora, nome, status) values ('p:teste-hora', '${d}', '15:30', 'Outra pessoa', 'confirmada')`);
+    assert.equal((await or(USER, { op: 'reservar', data: d, hora: '16:00' })).status, 409);
+    // Sem ajuste, a data volta à semana; semana null volta à agenda antiga.
+    r = await or(ADMIN, { op: 'dia', data: d, pausas: [], extras: [] });
+    assert.deepEqual(r.json.config.datas, {});
+    assert.equal((await or(ADMIN, { op: 'semana', semana: null })).json.config.semana, null);
+  } finally {
+    sql(`delete from oraculo_consultas where chave = 'p:teste-hora'`);
+    sql(`update sistema set valor = '{}' where chave = 'oraculo_config'`);
+    sql(`update sistema set valor = 'false' where chave = 'oraculo_publicado'`);
+  }
+});
