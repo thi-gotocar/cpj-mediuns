@@ -21,7 +21,7 @@
 //          GET ?lista=oraculo-ics&chave=… — a agenda para o calendário do celular, sem sessão (a chave do link é a senha).
 // ASAAS (veja api/_lib/asaas.js): webhook sem sessão, com token, em POST ?webhook=asaas; aba ASAAS (root e quem tem a aba no perfil) em GET ?lista=asaas e POST { acao: 'asaas', op, ... }.
 // WhatsApp (veja api/_lib/whatsapp.js e avisosCobranca.js): os webhooks do ASAAS também mandam os avisos de cobrança;
-//          GET/POST ?webhook=meta[&casa=] (sem sessão: verify token e assinatura da Meta); GET ?cron=lembretes (cron diário, CRON_SECRET).
+//          GET/POST ?webhook=meta[&casa=] (sem sessão: verify token e assinatura da Meta); GET ?cron=diario | lembretes | oraculo (crons da Vercel, CRON_SECRET).
 // Quem não administra as oferendas vê as publicadas (e doa nelas) e as bloqueadas (sem os itens).
 // O grupo Oferenda (oferendas:ver) vê o mesmo, mas não doa: o admin é quem atribui.
 //                doarPor { itemId, pessoaId | chave, quantidade }  — doação de outra pessoa (0 = exclui)
@@ -131,9 +131,23 @@ async function respostaGeral(req) {
   return { oferendas, ...Object.fromEntries(nomes.map((nome, i) => [nome, outras[i]])) };
 }
 
+// Cron das 9h: os lembretes das cobranças e os do Oráculo num pedido só. Eram dois crons na mesma hora, mas o Hobby roda
+// cada um num minuto qualquer dela e o banco acordava duas vezes. Juntos (em paralelo) cabem nos 15 s da função; a falha
+// de um não impede o outro.
+async function cronDiario(req) {
+  const [lembretes, oraculo] = await Promise.allSettled([cronLembretes(req), cronOraculo(req)]);
+  const falhas = [lembretes, oraculo].filter((r) => r.status === 'rejected').map((r) => r.reason);
+  if (falhas.length) {
+    if (falhas[1]) console.error('[cron] oraculo', falhas[1]?.message || falhas[1]);
+    throw falhas[0];
+  }
+  return { ok: true, lembretes: lembretes.value, oraculo: oraculo.value };
+}
+
 export default rota({
   GET: async (req, res) => {
     if (req.query.webhook === 'meta') return webhookMeta(req, res);
+    if (req.query.cron === 'diario') return cronDiario(req);
     if (req.query.cron === 'lembretes') return cronLembretes(req);
     if (req.query.cron === 'oraculo') return cronOraculo(req);
     if (req.query.lista === 'iemanja') return respostaIemanja(await exigir(req));

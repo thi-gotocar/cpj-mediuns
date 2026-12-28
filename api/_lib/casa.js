@@ -37,7 +37,7 @@ export async function imagemLogo(req, res) {
 
 export async function rotaCasa(res) {
   const { casa } = await db.rpc('config_casa');
-  res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300');
+  res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=3600');
   return casaPublica(casa);
 }
 
@@ -46,7 +46,7 @@ export async function manifesto(res) {
   const { nome, sigla, logo } = dadosCasa((await db.rpc('config_casa')).casa);
   res.statusCode = 200;
   res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300');
+  res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=3600');
   res.end(JSON.stringify({
     name: nome, short_name: sigla || nome, lang: 'pt-BR', start_url: '/', display: 'standalone',
     background_color: '#11151c', theme_color: '#11151c',

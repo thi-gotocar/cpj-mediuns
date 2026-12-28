@@ -144,7 +144,6 @@ export function render() {
 
   const secaoSorteio = () => {
     const nome = nomeNaGira(g);   // encerrada: nomes do retrato
-    historicoCompleto();   // quem cambonou quem pesa o histórico inteiro
     const map = custos(girasLista(), g.data, 'pares');
     const mapP = custos(girasLista(), g.data, 'passes');
     const psg = pessoasDaGira(ps, g);
@@ -221,6 +220,7 @@ export function render() {
     }
     if (!lista.length) h += `<p class="muted">Nenhum médium presente.</p>`;
     else {
+      historicoCompleto();   // os selos de quem cambonou quem pesam o histórico inteiro; só com as duplas à vista
       const tirar = (k, i) => (manual ? `<button class="lock rm" data-act="remover" data-k="${k}" data-i="${i}" title="Tirar deste médium" aria-label="Tirar">✕</button>` : '');
       h += `<div class="pairs">`;
       lista.forEach((x) => {
@@ -273,8 +273,9 @@ export function render() {
     calendario: seletorData(g), marcas: marcasDosDias(),
     escala: editar ? '' : escala,
     presenca: editar ? secaoPresenca() : '',
-    sorteio: editar && !g.evento ? secaoSorteio() : '',
-    sugestao: editar && !g.evento ? blocoSugestao(ps, g) : '',
+    // Funções: só montadas com o passo Escala aberto (as duplas e a Sugestão aberta baixam o histórico inteiro).
+    sorteio: () => (editar && !g.evento ? secaoSorteio() : ''),
+    sugestao: () => (editar && !g.evento ? blocoSugestao(ps, g) : ''),
     funcoes: editar && !g.evento ? blocoFuncoes(ps, g, temDuplas) : '',
     trava: editar ? htmlTrava() : '',
     entidade: seletorEntidade(g.entidade, g.entidadeNome || '', publicada),

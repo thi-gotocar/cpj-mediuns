@@ -217,7 +217,7 @@ caso(130, 'v242: Oráculo — aviso da consulta marcada e lembrete pelo WhatsApp
   const env = Object.fromEntries(nomes.map((k) => [k, process.env[k]]));
   Object.assign(process.env, { SEGREDOS_CHAVE: 's'.repeat(40), CRON_SECRET: 'cron-teste' });
   const wa = (tok, b) => api('POST', '/api/usuarios', tok, { acao: 'whatsapp', origem: 'oraculo', ...b });
-  const cron = (chave) => fetchReal(base + '/api/oferendas?cron=oraculo', { headers: { Authorization: 'Bearer ' + chave } }).then(async (r) => ({ status: r.status, json: await r.json() }));
+  const cron = (chave, qual = 'oraculo') => fetchReal(base + '/api/oferendas?cron=' + qual, { headers: { Authorization: 'Bearer ' + chave } }).then(async (r) => ({ status: r.status, json: await r.json() }));
   const textos = (m) => m.template.components[0].parameters.map((p) => p.text);
   const amanha = somarDias(agoraBR().data, 1), depois = somarDias(agoraBR().data, 2);
   const nova = (data, hora) => sql(`insert into oraculo_consultas (chave, data, hora, nome, whatsapp, expira_em)
@@ -262,6 +262,10 @@ caso(130, 'v242: Oráculo — aviso da consulta marcada e lembrete pelo WhatsApp
     assert.equal(c.status, 200, JSON.stringify(c.json));
     assert.deepEqual([enviadas.length, enviadas[2].template.name, textos(enviadas[2]).length], [3, 'oraculo_lembrete', 3]);
     assert.equal((await cron('cron-teste')).json.enviados, 0);
+    // O cron das 9h leva os dois lembretes juntos.
+    assert.equal((await cron('errado', 'diario')).status, 401);
+    const dois = await cron('cron-teste', 'diario');
+    assert.deepEqual([dois.status, dois.json.lembretes?.ok, dois.json.oraculo?.enviados], [200, true, 0], JSON.stringify(dois.json));
     assert.equal(enviadas.length, 3);
 
     // Teste pela tela e o painel só com as mensagens do Oráculo.

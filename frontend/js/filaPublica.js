@@ -26,7 +26,7 @@ const ATUALIZAR_MS = MODO === 'tv' ? 5000 : 8000;
 // Com senha aguardando, consulta menos quando a vez está longe: mais de 20 na frente, a cada 30 s; de 5 a 20, a cada 15 s;
 // perto (menos de 5) ou fora da espera (chamada, ausente), no ritmo normal, para o aviso chegar na hora.
 // Fila fechada e sem ninguém, fora do horário da gira (20h às 22h30, com meia hora de folga antes): quase nada a mostrar,
-// então a TV consulta a cada 30 min e o celular a cada minuto. Às 19h30 volta ao ritmo normal. Fila aberta ou com senha
+// então a TV consulta a cada 30 min e o celular a cada 10 min (menos que isso não deixa o banco dormir). Às 19h30 volta ao ritmo normal. Fila aberta ou com senha
 // aguardando ou chamada fica sempre no ritmo normal, em qualquer horário.
 const HORARIO_FILA = ['19:30', '22:30'];
 const filaParada = () => !!fila && !fila.aberta && !fila.minha && !fila.chamadas?.length
@@ -34,7 +34,7 @@ const filaParada = () => !!fila && !fila.aberta && !fila.minha && !fila.chamadas
 function intervalo() {
   if (filaParada()) {
     const [inicio, fim] = HORARIO_FILA.map((h) => Date.parse(`${hoje()}T${h}:00-03:00`) - Date.now());
-    const lento = MODO === 'tv' ? 30 * 60000 : 60000;
+    const lento = MODO === 'tv' ? 30 * 60000 : 10 * 60000;
     if (inicio > 0) return Math.min(lento, inicio + 1000);
     if (fim < 0) return lento;
   }

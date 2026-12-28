@@ -5,7 +5,7 @@
 //   criada / vencida / paga — pelo webhook de cada conta (PAYMENT_CREATED, PAYMENT_OVERDUE, PAYMENT_RECEIVED ou
 //                             PAYMENT_CONFIRMED: os dois viram o mesmo aviso 'paga', que sai uma vez só);
 //   lembrete               — o webhook do ASAAS não avisa antes do vencimento: os crons da Vercel (vercel.json: 9h, 10h e
-//                             11h de Brasília) chamam GET /api/oferendas?cron=lembretes com o CRON_SECRET, que lê as
+//                             11h de Brasília) chamam GET /api/oferendas?cron=diario (9h, junto com o do Oráculo) e ?cron=lembretes, com o CRON_SECRET, que lê as
 //                             pendentes a N dias do vencimento (N de cada conta) e manda; no mesmo pedido, tenta de novo as que falharam.
 // Quem recebe: a pessoa ou o aluno do cadastro (referência do cliente que o app criou ou hash do CPF), com o celular do
 // cadastro; sem cadastro ligado, o celular do cliente no ASAAS. Variáveis do modelo: nome, valor, vencimento, descrição, link.
@@ -58,7 +58,7 @@ export function somarDias(dia, n) {
   return d.toISOString().slice(0, 10);
 }
 
-// Crons (GET /api/oferendas?cron=lembretes). A Vercel manda Authorization: Bearer <CRON_SECRET>.
+// Crons (GET /api/oferendas?cron=diario e ?cron=lembretes). A Vercel manda Authorization: Bearer <CRON_SECRET>.
 // Termina antes dos 15 s da função; o que não deu tempo sai na hora seguinte ou nos outros dias, até a véspera do
 // vencimento: por isso lê de amanhã até N dias à frente, e não só o dia exato (o ref do lembrete leva o vencimento,
 // então não repete). Cobrança criada já com menos de N dias até o vencimento não entra: o aviso dela é o de criada.

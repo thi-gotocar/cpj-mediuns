@@ -86,9 +86,10 @@ export async function filaPublica(req, data) {
 // GET ?lista=filaResumo — só o que é igual para todos (sem a própria senha, sem cadastro): a Vercel guarda a resposta
 // por 3 s e entrega a todos os celulares sem chamar a função. Vem a lista dos números aguardando, para a página
 // calcular sozinha quantos estão na frente da senha dela (api/_lib/fila.js e frontend/js/filaPublica.js).
+// Dia sem gira: guarda por 10 min (a tela de login pergunta a cada abertura, e isso acordava o banco).
 export async function filaResumo(res, data) {
   const r = await db.rpc('fila_resumo', { data });
-  res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=3');
+  res.setHeader('Cache-Control', `public, max-age=0, s-maxage=${r?.existe === false ? 600 : 3}`);
   return r;
 }
 

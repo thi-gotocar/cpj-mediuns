@@ -34,14 +34,20 @@ export function operadorFila(g = {}) {
   return estado.pessoas.find((p) => p.id === id)?.funcao === 'senha' || g.papeis?.[id] === 'sen';
 }
 
-// Atualização de tempos em tempos, só enquanto o painel está na tela.
+// Atualização de tempos em tempos, só enquanto o painel está na tela e o app à vista (aba esquecida no computador
+// mantinha o banco acordado). Ao voltar, busca na hora e recomeça.
+const painelNaTela = (data) => prefs.tab === 'fila' && hoje() === data && document.visibilityState === 'visible' && !!document.querySelector('.fila-card');
+function buscarESeguir(data) {
+  if (painelNaTela(data)) carregarFila(data, { silencioso: true }).finally(() => agendar(data));
+}
 function agendar(data) {
   clearTimeout(timer);
-  timer = setTimeout(() => {
-    if (prefs.tab !== 'fila' || hoje() !== data || !document.querySelector('.fila-card')) return;
-    carregarFila(data, { silencioso: true }).finally(() => agendar(data));
-  }, ATUALIZAR_MS);
+  timer = setTimeout(() => buscarESeguir(data), ATUALIZAR_MS);
 }
+document.addEventListener('visibilitychange', () => {
+  clearTimeout(timer);
+  if (giraDaFila()) buscarESeguir(hoje());
+});
 
 const rot = (s) => rotuloSenha(s.tipo, s.numero);
 const SIGLA = { preferencial: 'P', atendimento: 'A', passe: 'PS' };

@@ -9,8 +9,7 @@
     "api/**/*.js": { "maxDuration": 15 }
   },
   "crons": [
-    { "path": "/api/oferendas?cron=oraculo", "schedule": "0 12 * * *" },
-    { "path": "/api/oferendas?cron=lembretes", "schedule": "0 12 * * *" },
+    { "path": "/api/oferendas?cron=diario", "schedule": "0 12 * * *" },
     { "path": "/api/oferendas?cron=lembretes", "schedule": "0 13 * * *" },
     { "path": "/api/oferendas?cron=lembretes", "schedule": "0 14 * * *" }
   ],

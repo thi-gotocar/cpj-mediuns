@@ -60,6 +60,9 @@ caso(105, 'v164: fila de senhas — sem login, no terreiro, preferencial primeir
   const rr = await fetch(base + rota + '?lista=filaResumo');
   assert.equal(rr.status, 200);
   assert.match(rr.headers.get('cache-control'), /public.*s-maxage=3/);
+  const semGira = await fetch(base + '/api/giras/2001-01-01?lista=filaResumo');
+  assert.match(semGira.headers.get('cache-control'), /public.*s-maxage=600/, 'dia sem gira fica mais tempo na Vercel');
+  assert.equal((await semGira.json()).existe, false);
   const res = await rr.json();
   assert.equal(res.minha, undefined);
   assert.equal(res.eu, undefined);
