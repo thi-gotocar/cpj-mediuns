@@ -164,16 +164,52 @@ export function evolucaoCargas(dias, hoje) {
     return { n, un, pontos, primeira: pontos[0].v, ultima: pontos.at(-1).v, recorde: Math.max(...pontos.map((p) => p.v)) };
   }).sort((a, b) => b.pontos.at(-1).data.localeCompare(a.pontos.at(-1).data) || a.n.localeCompare(b.n, 'pt-BR'));
 }
-export const unidadeEvolucao = (un) => (un === 'kg' ? 'kg' : 'reps');
+export const unidadeEvolucao = (un) => (un === 'rep' ? 'reps' : un);
 // Do primeiro ao último ponto: { dif, un }. Com a mesma carga, conta a média de repetições.
 export function mudancaEvolucao(E) {
   const a = E.pontos[0], b = E.pontos.at(-1), dif = umaCasa(b.v - a.v);
   return !dif && E.un === 'kg' && a.rep && b.rep ? { dif: umaCasa(b.rep - a.rep), un: 'rep' } : { dif, un: E.un };
 }
+// O gráfico do exercício, com o histórico todo. Carga que nunca mudou: vai pela média de repetições, se ela mudou (só os dias
+// com repetição anotada). pos: lugar do dia no tempo, de 0 (primeiro) a 1 (último). → { un, pontos: [{ data, v, texto, pos }] }
+export function pontosGrafico(E) {
+  const R = E.pontos.filter((p) => p.rep), muda = (L) => new Set(L).size > 1;
+  const porRep = E.un === 'kg' && !muda(E.pontos.map((p) => p.v)) && muda(R.map((p) => p.rep));
+  return { un: porRep ? 'rep' : E.un, pontos: noTempo((porRep ? R : E.pontos).map((p) => ({ data: p.data, v: porRep ? p.rep : p.v, texto: p.texto }))) };
+}
+function noTempo(P) {
+  const ini = Date.parse(P[0].data), total = Date.parse(P.at(-1).data) - ini;
+  return P.map((p) => ({ ...p, pos: total ? (Date.parse(p.data) - ini) / total : 0.5 }));
+}
 // '+4 kg', '−2 reps' ou '' (igual).
 export function textoMudanca(E) {
   const { dif, un } = mudancaEvolucao(E);
   return dif ? `${dif > 0 ? '+' : '−'}${numero(Math.abs(dif))} ${unidadeEvolucao(un)}` : '';
+}
+
+// ---------- o corpo (peso e medidas) ----------
+// No dia: peso (kg, o mesmo da Saúde) e medidas: { cintura, … } em cm, todas opcionais. [chave, nome, unidade, mínimo, máximo]
+export const CORPO = [['peso', 'Peso', 'kg', 20, 350], ['cintura', 'Cintura', 'cm', 30, 250], ['quadril', 'Quadril', 'cm', 30, 250],
+  ['peito', 'Peito', 'cm', 30, 250], ['braco', 'Braço', 'cm', 10, 100], ['coxa', 'Coxa', 'cm', 20, 150]];
+// Valor digitado (vírgula aceita, 1 casa); vazio = 0; null = inválido.
+export function lerCorpo(k, v) {
+  const t = String(v ?? '').replace(',', '.').trim(), [, , , min, max] = CORPO.find((c) => c[0] === k);
+  if (!t) return 0;
+  const n = /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+  return n >= min && n <= max ? umaCasa(n) : null;
+}
+export function medidasDoDia(v) {
+  if (!v || typeof v !== 'object') return undefined;
+  const M = limpo(Object.fromEntries(CORPO.slice(1).map(([k]) => [k, (typeof v[k] === 'number' && lerCorpo(k, v[k])) || undefined])));
+  return Object.keys(M).length ? M : undefined;
+}
+// Só o que tem registro até hoje → [{ k, n, un, pontos: [{ data, v, texto, pos }], ultima }]
+export function evolucaoCorpo(dias, hoje) {
+  const D = (dias || []).filter((x) => x.data <= hoje).sort((a, b) => a.data.localeCompare(b.data));
+  return CORPO.map(([k, n, un]) => {
+    const P = D.map((x) => ({ data: x.data, v: k === 'peso' ? x.dados?.peso : x.dados?.medidas?.[k] })).filter((p) => p.v);
+    return P.length ? { k, n, un, pontos: noTempo(P.map((p) => ({ ...p, texto: `${numero(p.v)} ${un}` }))), ultima: P.at(-1).v } : null;
+  }).filter(Boolean);
 }
 
 // Os números do relatório, nas datas de desde a ate. subiu, igual e desceu: a evolução de quem tem dois registros ou mais no

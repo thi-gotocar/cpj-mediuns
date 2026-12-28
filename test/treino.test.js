@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
-import { lerFicha, fichaTexto, fichaEm, ultimaCarga, ultimoTreino, evolucaoCargas, textoCarga, lerCarga } from '../shared/treino.js';
+import { lerFicha, fichaTexto, fichaEm, ultimaCarga, ultimoTreino, evolucaoCargas, pontosGrafico, evolucaoCorpo, lerCorpo, textoCarga, lerCarga } from '../shared/treino.js';
 import { normalizarDia } from '../shared/diario.js';
 
 const TEXTO = `Ficha: Força
@@ -183,4 +183,24 @@ test('treino: evolução com repetições e relatório', () => {
   assert.deepEqual(R.desceu.map((e) => [e.n, textoMudanca(e)]), [['Remada', '−5 kg']]);
   assert.deepEqual(R.recordes, [{ n: 'Rosca', texto: '12 kg' }]);
   assert.equal(relatorioTreinos(dias, '2026-01-01', '2026-01-30').dias, 0);
+});
+
+test('treino: gráfico com datas proporcionais, histórico todo e repetições', () => {
+  const E = (...L) => evolucaoCargas(L.map(([data, c, r]) => ({ data, dados: { treinos: [{ t: 'A', ex: [{ n: 'X', ...(c ? { c: [c] } : {}), ...(r ? { r: [r] } : {}) }] }] } })), '2026-12-30')[0];
+  const G = (...L) => { const g = pontosGrafico(E(...L)); return [g.un, g.pontos.map((p) => [p.v, p.pos])]; };
+  assert.deepEqual(G(['2026-12-01', 20], ['2026-12-02', 22], ['2026-12-11', 26]), ['kg', [[20, 0], [22, 0.1], [26, 1]]]);
+  assert.deepEqual(G(['2026-12-01', 30, 8], ['2026-12-06', 30], ['2026-12-11', 30, 12]), ['rep', [[8, 0], [12, 1]]]);
+  assert.deepEqual(G(['2026-12-01', 30, 8], ['2026-12-11', 30, 8]), ['kg', [[30, 0], [30, 1]]]);
+  assert.deepEqual(G(['2026-12-01', 30, 8], ['2026-12-11', 32, 6]), ['kg', [[30, 0], [32, 1]]]);
+  assert.deepEqual(G(['2026-12-01', 0, 9]), ['rep', [[9, 0.5]]]);
+  const longo = Array.from({ length: 30 }, (_, i) => [`2026-11-${String(i + 1).padStart(2, '0')}`, 20 + i]);
+  assert.equal(pontosGrafico(E(...longo)).pontos.length, 30);
+});
+
+test('treino: peso e medidas do corpo', () => {
+  assert.deepEqual([lerCorpo('peso', '72,54'), lerCorpo('peso', ''), lerCorpo('peso', '7'), lerCorpo('braco', '34'), lerCorpo('braco', 'abc')], [72.5, 0, null, 34, null]);
+  assert.deepEqual(normalizarDia({ peso: 72.5, medidas: { cintura: 82.54, coxa: 500, braco: '34', outra: 3 } }), { peso: 72.5, medidas: { cintura: 82.5 } });
+  assert.deepEqual(normalizarDia({ medidas: { coxa: 1 } }), {});
+  const E = evolucaoCorpo([{ data: '2026-12-11', dados: { peso: 71, medidas: { cintura: 80 } } }, { data: '2026-12-01', dados: { peso: 72.5 } }, { data: '2027-01-01', dados: { peso: 60 } }], '2026-12-30');
+  assert.deepEqual(E.map((e) => [e.k, e.ultima, textoMudanca(e), e.pontos.map((p) => p.pos)]), [['peso', 71, '−1,5 kg', [0, 1]], ['cintura', 80, '', [0.5]]]);
 });

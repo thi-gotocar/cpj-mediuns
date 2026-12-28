@@ -4,7 +4,7 @@
 
 import { LINHAS } from './regras.js';
 import { BANHO_ORIXA, BANHO_GUIA } from './banhos.js';
-import { fichaTreino, treinosDoDia } from './treino.js';
+import { fichaTreino, treinosDoDia, medidasDoDia } from './treino.js';
 
 // Escala de 1 a 5 com rostos: como a pessoa se sente, no geral.
 export const HUMOR = [[1, '😣', 'Muito mal'], [2, '😟', 'Mal'], [3, '😐', 'Mais ou menos'], [4, '🙂', 'Bem'], [5, '😄', 'Muito bem']];
@@ -821,7 +821,7 @@ export function jornadaGratidao(dias, hoje) {
 //     diabetes: a configuração a partir deste dia (só os campos que mudaram; configDiabetesEm junta)
 //   medicacao: a lista de remédios a partir deste dia · tomados: as doses do dia · refeicoes: [{ t, h, itens }]
 //   pressao: [{ h, s: máxima, d: mínima, b: batimentos }] · metaPressao: { s, d } a partir deste dia
-//   fichaTreino (a partir deste dia) e treinos (os feitos no dia): shared/treino.js
+//   fichaTreino (a partir deste dia), treinos (os feitos no dia) e medidas (do corpo, em cm): shared/treino.js
 export function normalizarDia(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return {};
   const ervas = Array.isArray(d.banho?.ervas)
@@ -842,6 +842,7 @@ export function normalizarDia(d) {
     metaPressao: metaPressao(d.metaPressao),
     fichaTreino: fichaTreino(d.fichaTreino),
     treinos: treinosDoDia(d.treinos),
+    medidas: medidasDoDia(d.medidas),
     gira: typeof d.gira === 'boolean' ? d.gira : undefined,
     habitos: habitos(d.habitos),
     ciclo: ciclo(d.ciclo),

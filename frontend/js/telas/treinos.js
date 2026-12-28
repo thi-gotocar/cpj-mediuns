@@ -6,15 +6,16 @@
 import { estado, avisar, carregarDiario, salvarDiaDiario, publicarTreinos, testadorTreinos, carregarAlunos, pessoasOrd } from '../estado.js';
 import { esc, toast, hoje, dDM, dLong, quadroPrivado } from '../util.js';
 import { abrirVideo } from './treinosVideo.js';
-import { MAX_TREINOS, MAX_SERIES, MAX_DURACAO, emAndamento, duracaoMedia, textoDuracao, MAX_TREINOS_DIA, videoDe, treinoPronto, prontosPorBloco, comBloco, mesmoTreino, comTreino, MAX_TEXTO_FICHA, mesmoNome, lerCarga, cargas, lerReps, reps, textoCarga, textoFeito, textoMudanca, mudancaEvolucao, unidadeEvolucao, fichaEm, fichaTexto, lerFicha, ultimaCarga, ultimoTreino, evolucaoCargas } from '/shared/treino.js';
+import { MAX_TREINOS, MAX_SERIES, MAX_DURACAO, emAndamento, duracaoMedia, textoDuracao, MAX_TREINOS_DIA, videoDe, treinoPronto, prontosPorBloco, comBloco, mesmoTreino, comTreino, MAX_TEXTO_FICHA, mesmoNome, lerCarga, cargas, lerReps, reps, textoCarga, textoFeito, textoMudanca, mudancaEvolucao, unidadeEvolucao, pontosGrafico, fichaEm, fichaTexto, lerFicha, ultimaCarga, ultimoTreino, evolucaoCargas } from '/shared/treino.js';
 import { copia, dadosDe, maisDias, faixaSemana } from './diarioComum.js';
 import { telaRelatorio } from './treinosRelatorio.js';
+import { telaCorpo } from './treinosCorpo.js';
+import { graficoLinha, dataCurta } from './treinosGrafico.js';
 
 const EXEMPLO = `# Treino A
 Supino reto | 3x12 | 40s | 20 kg
 Rosca direta | 3x12 | 40s
 + Prancha | 3x1 min | 30s`;
-const PONTOS = 12;   // no gráfico
 const num = (n) => String(n).replace('.', ',');
 const agora = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 
@@ -33,7 +34,8 @@ const registro = (t) => feitos().find((x) => mesmoNome(x.t, t));
 const feito = (t, n) => registro(t)?.ex.find((e) => mesmoNome(e.n, n));
 
 function tirarRasc(prefixo) { const R = ui.rasc[ui.dia]; if (R) for (const k of Object.keys(R)) if (k.startsWith(prefixo)) delete R[k]; }
-function fechar() { Object.assign(tr, { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, prontos: null, bloco: null, levar: false, pronto: null, troca: false }); tirarRasc('tr-'); }
+const corpo = telaCorpo({ dia: () => ui.dia, rasc: (k) => ui.rasc[ui.dia]?.[k], dadosDe, gravar, limpar: () => tirarRasc('tr-co-') });
+function fechar() { corpo.fechar(); Object.assign(tr, { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, prontos: null, bloco: null, levar: false, pronto: null, troca: false }); tirarRasc('tr-'); }
 
 const planoDe = (x) => [x.s ? `${x.s} × ${x.r || '1'}` : x.r, x.i ? `descanso ${x.i} s` : ''].filter(Boolean).join(' · ');
 function botaoVideo(x) {
@@ -222,17 +224,10 @@ function cardFicha(F) {
 }
 
 function grafico(E) {
-  const P = E.pontos.slice(-PONTOS);
-  const W = 326, H = 150, L = 34, D = 12, T = 18, B = 20;
-  const u = unidadeEvolucao(E.un), vals = P.map((p) => p.v), menor = Math.min(...vals), maior = Math.max(...vals), folga = Math.max((maior - menor) * 0.15, 1);
-  const min = Math.max(0, menor - folga), max = maior + folga;
-  const x = (i) => (P.length === 1 ? (L + W - D) / 2 : L + 8 + ((W - L - D - 16) * i) / (P.length - 1));
-  const y = (v) => T + (H - T - B) * (1 - (v - min) / (max - min));
-  const eixo = [...new Set([menor, maior])].map((v) => `<line class="di-gl-grade" x1="${L}" x2="${W - D}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text x="${L - 4}" y="${(y(v) + 3).toFixed(1)}" text-anchor="end">${num(v)}</text>`).join('');
-  const datas = [...new Set([0, Math.floor((P.length - 1) / 2), P.length - 1])].map((i) => `<text x="${x(i).toFixed(1)}" y="${H - 5}" text-anchor="middle">${dDM(P[i].data)}</text>`).join('');
-  return `<svg class="di-gl-graf" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(E.n)}: de ${num(P[0].v)} a ${num(P.at(-1).v)} ${u}">${eixo}${datas}
-    <polyline class="sd-tr-linha" points="${P.map((p, i) => `${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ')}"/>${P.map((p, i) => `<circle class="di-gl-p alvo" cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="3.5"><title>${dDM(p.data)} · ${p.texto}</title></circle>`).join('')}</svg>
-    <p class="muted di-ac-nota">${E.un === 'kg' ? 'Maior carga do dia, em kg' : 'Média de repetições por série'}. Recorde: ${num(E.recorde)} ${u}. Últimas: ${E.pontos.slice(-4).reverse().map((p) => `${dDM(p.data)} ${p.texto}`).join(' · ')}.</p>`;
+  const { un, pontos: P } = pontosGrafico(E), u = unidadeEvolucao(un), data = dataCurta(P);
+  const nota = un === 'kg' ? 'Maior carga do dia, em kg' : E.un === 'kg' ? `Carga sempre em ${num(E.ultima)} kg, então o gráfico mostra a média de repetições por série` : 'Média de repetições por série';
+  return `${graficoLinha(P, E.n, u)}
+    <p class="muted di-ac-nota">${nota}. Recorde: ${num(Math.max(...P.map((p) => p.v)))} ${u}. Últimas: ${P.slice(-4).reverse().map((p) => `${data(p.data)} ${p.texto}`).join(' · ')}.</p>`;
 }
 function cardEvolucao() {
   const doPeriodo = (n) => dias().filter((d) => d.data > maisDias(hoje(), -n) && d.data <= hoje() && d.dados.treinos?.some((x) => x.ex.length)).length;
@@ -285,7 +280,7 @@ function conteudo() {
     ${ui.dia === hoje() ? `<p class="muted di-data">${dLong(ui.dia)}</p>` : ''}${faixaSemana(ui.dia, { marcas: (d) => (feitos(d).length ? '<i class="di-p sd-tr-p"></i>' : ''), pre: 'tn' })}</div>`;
   const vazio = `<div class="card di-gl"><h2>🏋️ Treinos</h2><p class="muted di-ac-vazio">${estado.diario.catalogo?.treinos.length ? 'Escolha um treino pronto aqui embaixo ou cole a sua ficha.' : 'Cole a ficha do seu treino uma vez.'} Depois é só abrir o treino do dia, conferir a carga e tocar em Feito.</p>
     <button type="button" class="btn primary di-mais" data-act="sdtred">Colar minha ficha</button>${cardFora(feitos())}</div>`;
-  return `${avisoCorrendo()}${topo}${F ? cardTreinos(F) : vazio}${cardProntos()}${cardEvolucao()}${relatorio.card()}
+  return `${avisoCorrendo()}${topo}${F ? cardTreinos(F) : vazio}${cardProntos()}${cardEvolucao()}${corpo.card()}${relatorio.card()}
     <p class="muted di-ac-nota sd-pe">Siga o treino do seu profissional de educação física. O app só registra.</p>`;
 }
 
@@ -349,10 +344,10 @@ function marcar(ti, eis) {
 // Um envio de cada vez (dois toques em Salvar).
 let enviando = false;
 export async function enviar(form) {
-  if (form.id !== 'f-tn-ficha') { await adm?.enviar(form); return; }
+  if (!form.id.startsWith('f-tn-')) { await adm?.enviar(form); return; }
   if (enviando) return;
   enviando = true;
-  try { await salvarFicha(); } finally { enviando = false; }
+  try { await (form.id === 'f-tn-corpo' ? corpo.salvar() : salvarFicha()); } finally { enviando = false; }
 }
 async function salvarFicha() {
   const { ficha: F, erros } = lerFicha(document.getElementById('di-tr-ficha')?.value);
@@ -366,6 +361,7 @@ const alvo = (el) => [Number(el.dataset.t), Number(el.dataset.e)];
 export function digitando(t) { if (cad) { adm?.digitando(t); return; } (ui.rasc[ui.dia] ||= {})[t.dataset.diario] = t.value; }
 export const cliques = {
   ...relatorio.cliques,
+  ...corpo.cliques,
   tncad(el) { if (el.dataset.v) abrirCadastro(); else { cad = false; adm?.limpar(); avisar(); } },
   tnrecarregar() { estado.diario = null; avisar(); },
   tndia(el) { irPara(el.dataset.d); avisar(); },

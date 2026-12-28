@@ -804,7 +804,7 @@ main.addEventListener('submit', async (e) => {
     await (await telaDe('diario')).addErva(e.target);
   } else if (id.startsWith('f-di-glic') || id.startsWith('f-sd-')) {
     await (await telaDe('saude')).enviar(e.target);
-  } else if (id === 'f-tn-ficha' || id.startsWith('f-ta-')) {
+  } else if (id.startsWith('f-tn-') || id.startsWith('f-ta-')) {
     await (await telaDe('treinos')).enviar(e.target);
   } else if (id.startsWith('f-rf-')) {
     await (await telaDe('reformas')).enviar(e.target);
