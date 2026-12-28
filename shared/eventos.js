@@ -64,6 +64,11 @@ export const DIAS_ORIXAS = [
 export const orixasDoDia = (hoje) => DIAS_ORIXAS.filter(([, dias]) => dias.includes(hoje.slice(5)))
   .map(([orixa]) => ({ data: hoje, nome: 'Dia de ' + orixa, orixa: true }));
 
+// Um evento (dia inteiro) já preenchido no Google Agenda: a pessoa só toca em Salvar. No Android é o caminho pelo celular:
+// o app do Google Agenda não assina calendário por link (o Google só deixa pelo navegador do computador).
+export const linkGoogleEvento = (e) => 'https://calendar.google.com/calendar/render?' + new URLSearchParams({
+  action: 'TEMPLATE', text: e.nome, dates: `${e.data}/${somaDias(e.data, 1)}`.replace(/-/g, '') });
+
 export const dataCurta = (isoData) => `${isoData.slice(8, 10)}/${isoData.slice(5, 7)}`;
 
 // Quem faz aniversário no dia (aniversario = 'MM-DD', do nascimento do Perfil), sem quem saiu da corrente, por nome.

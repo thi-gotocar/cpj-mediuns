@@ -254,6 +254,10 @@ caso(145, 'tipos de evento: o root escolhe os perfis que veem cada tipo', async 
   const papel = (await api('GET', '/api/auth/me', USER)).json.papel;
   try {
     await confere({ root: true, usuario: true, corrente: true, aluno: true }, 'todos');
+    const L = (await api('GET', '/api/giras?lista=eventosLink', ADMIN)).json;
+    const arq = await fetch(`${base}/api/giras?lista=eventos-ics&p=${L.p}&chave=${L.chave}&baixar=1`);
+    assert.match(arq.headers.get('content-disposition'), /^attachment/);
+    assert.ok((await arq.text()).includes(nome), 'o arquivo para importar traz o evento');
     await tipo({ chave: 'gira', nome: 'Gira', turmas: [], perfis: ['aluno'] });
     await confere({ root: true, usuario: false, corrente: false, aluno: true }, 'só alunos');
     await tipo({ chave: 'gira', nome: 'Gira', turmas: [], perfis: [papel] });

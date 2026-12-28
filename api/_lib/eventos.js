@@ -6,7 +6,7 @@
 // e quem tem o link vê só o que aquele público já vê no app.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { db } from './db.js';
-import { HttpError } from './http.js';
+import { HttpError, hojeBR } from './http.js';
 import { rotuloTipo } from '../../shared/eventos.js';
 import { calendarioIcs, escIcs, stampIcs } from '../../shared/ics.js';
 import { dadosCasa } from '../../shared/config.js';
@@ -36,11 +36,13 @@ export async function linkEventos(eu) {
 }
 
 // O calendário, sem sessão. Chave que não confere responde 404.
+// &baixar=1 (Android): o mesmo como arquivo para importar de uma vez, só de hoje em diante.
 export async function eventosIcs(req, res) {
   const p = String(req.query.p ?? ''), chave = Buffer.from(String(req.query.chave ?? ''));
   const certa = PUBLICO.test(p) ? Buffer.from(await chaveDe(p)) : null;
   if (!certa || certa.length !== chave.length || !timingSafeEqual(certa, chave)) throw new HttpError(404, 'Calendário não encontrado.');
-  const desde = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
+  const baixar = req.query.baixar === '1';
+  const desde = baixar ? hojeBR() : new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
   const stamp = stampIcs();
   const dia = (d) => d.replace(/-/g, '');
   const seguinte = (d) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
@@ -50,6 +52,6 @@ export async function eventosIcs(req, res) {
   const casa = dadosCasa((await db.rpc('config_casa')).casa);
   res.statusCode = 200;
   res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
-  res.setHeader('Content-Disposition', 'inline; filename="eventos.ics"');
+  res.setHeader('Content-Disposition', `${baixar ? 'attachment' : 'inline'}; filename="eventos.ics"`);
   res.end(calendarioIcs(`Eventos · ${casa.nome}`, eventos));
 }

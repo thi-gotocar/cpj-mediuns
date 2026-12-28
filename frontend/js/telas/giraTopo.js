@@ -2,7 +2,7 @@
 
 import { estado, pode, visaoAtiva, carregarOferendas, acaoOracoes, avisar, veGuiasCompras, carregarVitrine, carregarCvGeral } from '../estado.js';
 import { esc, dDM, dLong, toast, hoje, pd, corDaFaixa } from '../util.js';
-import { eventosDoTopo, proximosEventos, orixasDoDia, dataCurta, rotuloTipo, aniversariantesDoDia } from '/shared/eventos.js';
+import { eventosDoTopo, proximosEventos, orixasDoDia, dataCurta, linkGoogleEvento, rotuloTipo, aniversariantesDoDia } from '/shared/eventos.js';
 import { moduloLigado } from '/shared/config.js';
 import { textoEntrega, dataBR, ROTULO_MEDIUM, compromissosDe, qtdTxt } from '/shared/oferendas.js';
 import { abertos, cabDobra, ICONE_WHATS } from './giraComum.js';
@@ -57,7 +57,7 @@ export function cardSemana({ ocultarAvisos = false, amaci = false, gira = null }
         <span class="evs-nome">${e.niver ? '<span class="evs-niver" aria-hidden="true">🎈🎂</span> ' : ''}${esc(e.nome)}${verConvite(e)}</span>
         <span class="evs-tipo ${k}">${rot}</span></div>`; }).join('')}</div>`
       : '<p class="muted" style="margin:0;font-size:.88rem">Nenhum evento cadastrado.</p>'}
-    ${mais}${estado.verComo ? '' : calendarioCelular()}</div>`;
+    ${mais}${estado.verComo ? '' : calendarioCelular(eventos.filter((e) => e.data >= hj).sort((a, b) => a.data.localeCompare(b.data)))}</div>`;
 }
 
 // Evento com convite na sub-aba Eventos na mesma data (ex.: a confraternização): "Ver mais ›" abre o convite lá
@@ -69,16 +69,21 @@ function verConvite(e) {
   return c ? `<button type="button" class="btn link small evs-conv" data-act="cvgmais" data-id="${esc(c.id)}">Ver mais ›</button>` : '';
 }
 
-// No fim do card (aberto pelo 📲 do cabeçalho, com ou sem o Ver mais): assinar os eventos no calendário do celular (o link é de quem está logado: alunos veem os da turma).
+// No fim do card (aberto pelo 📲 do cabeçalho, com ou sem o Ver mais): os eventos no calendário do celular. Android: baixa o arquivo
+// com todos (&baixar=1) ou, se ele não abrir na agenda, um toque por evento (linkGoogleEvento); iPhone: assina o link (o link é de quem está logado: alunos veem os da turma).
 export const linkEventosCal = (L, proto = location.protocol) => `${proto}//${location.host}/api/giras?lista=eventos-ics&p=${L.p}&chave=${L.chave}`;
-function calendarioCelular() {
+function calendarioCelular(futuros) {
   if (!estado.evsCal) return '';
   const L = estado.evsLink;
   const corpo = !L ? '<p class="muted evs-cal-dica">Gerando o link…</p>' : `
     <a class="btn small" href="${linkEventosCal(L, 'webcal:')}">iPhone (app Calendário)</a>
-    <a class="btn small" href="https://calendar.google.com/calendar/render?cid=${encodeURIComponent(linkEventosCal(L, 'webcal:'))}" target="_blank" rel="noopener">Android (Google Agenda)</a>
     <button class="btn small" data-act="evscalcopiar">Copiar o link</button>
-    <p class="muted evs-cal-dica">Os eventos aparecem no calendário do celular e se atualizam sozinhos; lá é só para ver. O iPhone busca de tempos em tempos; o Google Agenda pode levar algumas horas. Se o botão do iPhone não abrir o Calendário: copie o link e vá em Ajustes → Apps → Calendário → Contas → Adicionar Conta → Outra → Adicionar Calendário Assinado.</p>`;
+    <p class="muted evs-cal-dica">No iPhone, os eventos aparecem no Calendário e se atualizam sozinhos; lá é só para ver. Se o botão não abrir o Calendário: copie o link e vá em Ajustes → Apps → Calendário → Contas → Adicionar Conta → Outra → Adicionar Calendário Assinado.</p>
+    ${futuros.length ? `<b class="evs-cal-tit">Android (Samsung e outros)</b>
+    <a class="btn small" href="${linkEventosCal(L)}&baixar=1" download="eventos.ics">Adicionar todos de uma vez</a>
+    <p class="muted evs-cal-dica">Baixa um arquivo: abra-o, escolha o Calendário e confirme. Faça uma vez só, para não repetir os eventos; se uma data mudar aqui, corrija lá também.</p>
+    <p class="muted evs-cal-dica">Não abriu na agenda? Adicione um por um: toque no evento e depois em Salvar no Google Agenda.</p>
+    <div class="evs-cal-lista">${futuros.map((e) => `<a class="btn small" href="${esc(linkGoogleEvento(e))}" target="_blank" rel="noopener"><b>${dataCurta(e.data)}</b> ${esc(e.nome)}</a>`).join('')}</div>` : ''}`;
   return `<div class="evs-cal-box"><button class="btn link small evs-cal" data-act="evscal" aria-expanded="true">Fechar o calendário do celular</button>${corpo}</div>`;
 }
 

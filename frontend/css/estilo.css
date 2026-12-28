@@ -757,8 +757,11 @@ body.deslogado .rodape{display:none}
 .evs-mais{align-self:center}
 .evs-cal-ico{padding:4px 8px;font-size:1rem;line-height:1}.evs-cal-ico.ativo{border-color:var(--accent);background:var(--accent-soft)}
 .evs-cal-box{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.evs-cal-box .evs-cal{flex-basis:100%}.evs-cal-box a.btn{text-decoration:none}
+.evs-cal-box .evs-cal{flex-basis:100%}.evs-cal-box a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .evs-cal-dica{flex-basis:100%;margin:0;font-size:.82rem}
+.evs-cal-tit{flex-basis:100%;margin-top:6px}
+.evs-cal-lista{flex-basis:100%;min-width:0;display:flex;flex-direction:column;gap:6px;max-height:320px;overflow-y:auto}
+.evs-cal-lista a.btn{flex:none;justify-content:flex-start;gap:8px;text-align:left;white-space:normal}
 .evs-qtd{font-size:.75rem;font-weight:800;font-variant-numeric:tabular-nums;color:var(--surface);background:var(--accent);border-radius:20px;padding:1px 8px}
 .evs-lista{max-height:15.5rem;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:6px;margin-right:-6px;padding-right:6px}
 .evs-l{flex:none;display:flex;gap:10px;align-items:center;padding:6px 10px 6px 6px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:.95rem}

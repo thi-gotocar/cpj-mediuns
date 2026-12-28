@@ -368,6 +368,14 @@ test('eventos: data digitada 31/10 (ano automático) e a semana (hoje + 7 dias)'
   assert.deepEqual(eventosDaSemana(evs, hoje).map((e) => e.nome), ['Hoje', 'Daqui a 7']);
 });
 
+test('evento no Google Agenda: dia inteiro, já preenchido, também na virada do ano', async () => {
+  const { linkGoogleEvento } = await import('../shared/eventos.js');
+  const q = new URL(linkGoogleEvento({ data: '2026-12-31', nome: 'Gira & Amaci' })).searchParams;
+  assert.equal(q.get('action'), 'TEMPLATE');
+  assert.equal(q.get('text'), 'Gira & Amaci');
+  assert.equal(q.get('dates'), '20261231/20270101');
+});
+
 test('eventos: sem nada no dia, o próximo cadastrado (qualquer tipo, sem limite de data)', async () => {
   const { proximosEventos } = await import('../shared/eventos.js');
   const evs = [{ data: '2026-11-05', nome: 'Hoje' }, { data: '2027-03-01', nome: 'Longe', tipo: 'amaci' }, { data: '2027-03-01', nome: 'Junto', tipo: 'gira' }, { data: '2027-05-01', nome: 'Depois' }, { data: '2026-01-01', nome: 'Passou' }];
