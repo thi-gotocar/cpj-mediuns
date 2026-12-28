@@ -15,7 +15,8 @@
 //                     config?: { inicio, saldoInicial, valorMensalidade, descricaoDoacao, campos: { debitos, creditos } }, renomes? }
 //                   · { op: 'publicar', publicada } · { op: 'config', valorMensalidade?, descricaoDoacao?, pagadoresAporte?, ... }
 //                   (config, renomes, publicar e o op 'config': só o root; só os campos que vierem mudam)
-// Quem vê: quem tem a aba no perfil (Ver ou Editar) sempre; a corrente (não alunos nem curimba) quando está visível.
+// Quem vê: quem tem a aba no perfil (Ver ou Editar) sempre; a corrente (não alunos nem curimba) quando está visível,
+// e só o mês atual.
 // Os nomes das mensalidades e das doações só vão para o root e o Admin financeiro (quem vê a aba ASAAS).
 
 import { HttpError } from './http.js';
@@ -153,15 +154,18 @@ const aporteAsaas = (dados) => Number(dados?.aporte?.total) || 0;
 const resultado = (v, dados) => reais(centavos(doAsaas(dados)) + centavos(soma(v.creditos)) + centavos(v.aporte) + centavos(aporteAsaas(dados))
   - centavos(soma(v.debitos)));
 
+// Quem tem a aba no perfil vê todos os meses; a corrente, pelo Visível, só o atual e sem saldo (só o resultado do mês).
+const temAba = (eu) => pode(eu, 'transparencia:ver') || pode(eu, 'transparencia:editar');
 function podeVer(eu, publicada) {
   if (eu.grupo) return false;   // alunos e curimba nunca
-  return pode(eu, 'transparencia:ver') || pode(eu, 'transparencia:editar') || publicada;
+  return temAba(eu) || publicada;
 }
 
 export async function transparencia(eu, query) {
   if (eu.grupo) throw new HttpError(403, 'Este acesso não tem o Painel da Transparência.');
   // O estado vem com a leitura inteira só do mês pedido (dos outros, os totais do saldo); a corrente vai junto.
-  const pedido = MES.test(String(query.mes || '')) ? query.mes : mesAtual();
+  const todosMeses = temAba(eu);
+  const pedido = todosMeses && MES.test(String(query.mes || '')) ? query.mes : mesAtual();
   const correntePromessa = db.rpc('transparencia_corrente');
   correntePromessa.catch(() => {});   // se a aba for recusada abaixo, o erro desta consulta não fica solto
   let E = await db.rpc('transparencia_estado', { mes: pedido });
@@ -175,7 +179,7 @@ export async function transparencia(eu, query) {
   const inicio = MES.test(cfg.inicio || '') && cfg.inicio <= atual ? cfg.inicio : primeiro || atual;
   const disponiveis = [];
   for (let m = atual; m >= inicio && disponiveis.length < 240; m = somarMes(m, -1)) disponiveis.push(m);
-  const mes = MES.test(String(query.mes || '')) && disponiveis.includes(query.mes) ? query.mes : atual;
+  const mes = disponiveis.includes(pedido) ? pedido : atual;
   // Mês pedido fora do intervalo (antes do início ou no futuro): busca de novo com a leitura inteira do mês que vale.
   if (mes !== pedido) E = await db.rpc('transparencia_estado', { mes });
 
@@ -234,7 +238,7 @@ export async function transparencia(eu, query) {
       inicio: MES.test(cfg.inicio || '') ? cfg.inicio : '', saldoInicial: Number(cfg.saldoInicial) || 0,
       valorMensalidade: Number(cfg.valorMensalidade) || 0, descricaoDoacao: cfg.descricaoDoacao, pagadoresAporte: cfg.pagadoresAporte, campos: cfg.campos,
     } : null,
-    meses: disponiveis,
+    meses: todosMeses ? disponiveis : [mes],
     mes,
     debitos: v.debitos,
     totalDebitos: soma(v.debitos),
@@ -256,9 +260,7 @@ export async function transparencia(eu, query) {
     },
     creditos: reais(centavos(doAsaas(dados)) + centavos(soma(v.creditos))),
     resultado: resultado(v, dados),
-    saldoAnterior: reais(anterior),
-    saldo: reais(saldo),
-    saldoParcial: parcial,
+    ...(todosMeses ? { saldoAnterior: reais(anterior), saldo: reais(saldo), saldoParcial: parcial } : {}),
   };
 }
 

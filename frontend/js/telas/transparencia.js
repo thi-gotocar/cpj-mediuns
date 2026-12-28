@@ -70,10 +70,10 @@ function cardTopo(T) {
   return `<div class="card tr-topo">
     <div class="tr-topo-l1"><span class="eyebrow">Painel da transparência</span>
       ${T.root ? `<label class="of-sw tr-vis"><input type="checkbox" role="switch" data-act="trpublicar" ${T.publicada ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><span>Visível para a corrente</span></label>` : ''}</div>
-    <div class="tr-mes">
+    <div class="tr-mes">${T.meses.length === 1 ? `<b>${esc(nomeMes(T.mes))}</b>` : `
       <button class="btn small pp-ico" data-act="trmes" data-d="1" aria-label="Mês anterior"${i >= T.meses.length - 1 || ed ? ' disabled' : ''}>‹</button>
       <select id="tr-mes" aria-label="Escolher o mês"${ed ? ' disabled' : ''}>${T.meses.map((m) => `<option value="${m}"${m === T.mes ? ' selected' : ''}>${esc(nomeMes(m))}</option>`).join('')}</select>
-      <button class="btn small pp-ico" data-act="trmes" data-d="-1" aria-label="Próximo mês"${i <= 0 || ed ? ' disabled' : ''}>›</button>
+      <button class="btn small pp-ico" data-act="trmes" data-d="-1" aria-label="Próximo mês"${i <= 0 || ed ? ' disabled' : ''}>›</button>`}
     </div>
     ${ed ? `<p class="tr-aviso">Editando <b>${esc(nomeMes(T.mes))}</b>: os valores valem para este mês e os seguintes, até alguém mudar de novo.${T.root ? ' Linhas, início e saldo inicial valem para todos os meses.' : ''}</p>` : ''}
     ${bts}
@@ -87,9 +87,9 @@ function cardTotal(T) {
     ? `<div class="tr-ini"><label class="field">Início do saldo<input type="month" id="tr-inicio" value="${esc(ui.ed.inicio)}" max="${esc(T.meses[0])}" required></label>
         <label class="field">Saldo inicial (R$)<input type="text" id="tr-saldoini" inputmode="decimal" value="${esc(ui.ed.saldoIni)}" required></label></div>` : '';
   return `<div class="card tr-bloco tr-res">
-    <div class="tr-saldo"><span class="muted">Saldo total${T.saldoParcial ? ' (parcial)' : ''}</span><b class="${sinal(T.saldo)}">${R(T.saldo)}</b></div>
+    ${T.saldo === undefined ? '' : `<div class="tr-saldo"><span class="muted">Saldo total${T.saldoParcial ? ' (parcial)' : ''}</span><b class="${sinal(T.saldo)}">${R(T.saldo)}</b></div>`}
     <ul class="tr-lista">
-      <li><span>Saldo anterior</span><b class="${sinal(T.saldoAnterior)}">${R(T.saldoAnterior)}</b></li>
+      ${T.saldoAnterior === undefined ? '' : `<li><span>Saldo anterior</span><b class="${sinal(T.saldoAnterior)}">${R(T.saldoAnterior)}</b></li>`}
       <li><span>📈 Créditos</span><b class="tr-pos">+ ${R(T.creditos)}</b></li>
       <li><span>🤲 ${esc(rotuloAporte())}</span><b class="${aporte ? 'tr-pos' : ''}">+ ${R(aporte)}</b></li>
       <li><span>📉 Débitos</span><b class="tr-neg">− ${R(T.totalDebitos)}</b></li>
@@ -198,7 +198,7 @@ function cardAporte(T) {
     : totalItem('Valor do mês', T.aporte, T.aporte ? 'tr-pos' : ''));
   const total = T.aporte + aporteDoAsaas(T);
   return `<div class="card tr-bloco tr-apo"><div class="tr-h"><h3>🤲 ${esc(rotuloAporte())}</h3></div>
-    <p class="muted" style="margin:0;font-size:.85rem">Contribuição ${config().dirigente ? `de ${esc(config().dirigente)}` : 'da direção'} no mês. Entra no saldo junto com os créditos.</p>
+    <p class="muted" style="margin:0;font-size:.85rem">Contribuição ${config().dirigente ? `de ${esc(config().dirigente)}` : 'da direção'} no mês. Entra no resultado do mês junto com os créditos.</p>
     ${pelo}${mao}
     <div class="tr-tot tr-tot-g"><span>Total do aporte</span><b class="${total ? 'tr-pos' : ''}">${R(total)}</b></div></div>`;
 }
