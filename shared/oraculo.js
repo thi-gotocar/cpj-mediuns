@@ -51,11 +51,13 @@ export const encostaConsulta = (h, dur, c) => cruza(h, dur, { inicio: c.hora, fi
 const cabeNoDia = (h, dur) => minutos(h) + dur <= 1440;
 
 // ---------- horários por dia da semana e ajustes de uma data ----------
-// config.semana: 7 posições (0 = domingo), null = não atende, ou { inicio, fim, descanso (min entre consultas), pausas: [{ inicio, fim }] }.
+// config.semana: 7 posições (0 = domingo), null = não atende, ou { inicio, fim, descanso (min entre consultas), pausas: [{ inicio, fim }], horas? }.
+// horas: os inícios escolhidos à mão ['HH:MM']; com ela, o começo, o fim e o descanso não contam (a pausa ainda fecha o que encosta).
 // Sem ela (agenda salva antes disso), valem horarios + dias, iguais para todos os dias.
 // config.datas: { 'AAAA-MM-DD': { pausas: [{ inicio, fim }], extras: ['HH:MM'] } }, só para aquela data.
 export function horariosDoTurno(t, dur) {
   if (!t) return [];
+  if (t.horas) return t.horas.filter((h) => !t.pausas.some((p) => cruza(h, dur, p)));
   const r = [];
   for (let m = minutos(t.inicio); m + dur <= minutos(t.fim);) {
     const p = t.pausas.find((x) => cruza(naHora(m), dur, x));
@@ -64,6 +66,49 @@ export function horariosDoTurno(t, dur) {
     m += dur + t.descanso;
   }
   return r;
+}
+// Os inícios à mão cabem no dia sem se encontrar? Devolve o par que se encontra, o que passa da meia-noite ou null.
+export function choqueHoras(l, dur) {
+  for (let i = 1; i < l.length; i++) if (encosta(l[i - 1], l[i], dur)) return `${l[i - 1]} e ${l[i]} se encontram`;
+  return l.length && !cabeNoDia(l[l.length - 1], dur) ? `${l[l.length - 1]} passa da meia-noite` : null;
+}
+// Troca o início "de" por "para" (de null: inclui). Os seguintes que se encontrariam são empurrados só o necessário, pulando
+// as pausas. Devolve { turno, empurrados } ou { erro }.
+export function trocarHora(t, dur, de, para) {
+  const l = (t.horas || horariosDoTurno(t, dur)).filter((h) => h !== de);
+  if (l.includes(para)) return { erro: `${para} já está na lista.` };
+  if (t.pausas.some((p) => cruza(para, dur, p))) return { erro: `${para} cai numa pausa.` };
+  const antes = l.filter((h) => h < para), depois = l.filter((h) => h > para);
+  const ant = antes[antes.length - 1];
+  if (ant && encosta(ant, para, dur)) return { erro: `${para} encosta no das ${ant} (a consulta dura ${textoDuracao(dur)}).` };
+  const horas = [...antes, para];
+  let empurrados = 0;
+  for (const h of depois) {
+    let m = Math.max(minutos(h), minutos(horas[horas.length - 1]) + dur);
+    if (m !== minutos(h)) {
+      for (let p; (p = t.pausas.find((x) => m < 1440 && cruza(naHora(m), dur, x)));) m = minutos(p.fim);
+      empurrados++;
+    }
+    if (m + dur > 1440) return { erro: `Com ${para}, os horários seguintes passam da meia-noite.` };
+    horas.push(naHora(m));
+  }
+  if (!cabeNoDia(para, dur)) return { erro: `${para} passa da meia-noite.` };
+  return { turno: cobrir({ ...t, horas }, dur), empurrados };
+}
+// O começo e o fim do turno acompanham os inícios escolhidos à mão.
+function cobrir(t, dur) {
+  if (!t.horas.length) return t;
+  const fim = somarMin(t.horas[t.horas.length - 1], dur);
+  return { ...t, inicio: t.horas[0] < t.inicio ? t.horas[0] : t.inicio, fim: fim > t.fim ? fim : t.fim };
+}
+// Mudou a duração: os horários ficam onde estão. Só recalcula (sem horas) quando não cabem mais; se a conta já dá os
+// mesmos horários, também fica sem horas.
+export function comDuracao(t, antes, dur) {
+  if (!t) return t;
+  const horas = t.horas || horariosDoTurno(t, antes);
+  const { horas: _, ...conta } = t;
+  if (choqueHoras(horas, dur) || String(horariosDoTurno(conta, dur)) === String(horas)) return conta;
+  return cobrir({ ...t, horas }, dur);
 }
 function lerPausas(l) {
   if (!Array.isArray(l) || l.length > 10) return null;
@@ -75,7 +120,9 @@ function lerTurno(t) {
   const pausas = lerPausas(t?.pausas ?? []);
   const descanso = inteiro(t?.descanso, 0, 240);
   if (!pausas || descanso === null || !HORA.test(t.inicio) || !horaFim(t.fim) || t.fim <= t.inicio) return null;
-  return { inicio: t.inicio, fim: t.fim, descanso, pausas };
+  if (t.horas == null) return { inicio: t.inicio, fim: t.fim, descanso, pausas };
+  if (!Array.isArray(t.horas) || !t.horas.length || t.horas.length > 96 || t.horas.some((h) => !HORA.test(h))) return null;
+  return { inicio: t.inicio, fim: t.fim, descanso, pausas, horas: [...new Set(t.horas)].sort() };
 }
 // Devolve { semana } limpa ou { erro }.
 export function validarSemana(s, dur) {
@@ -85,6 +132,8 @@ export function validarSemana(s, dur) {
     if (!s[i]) { semana.push(null); continue; }
     const t = lerTurno(s[i]);
     if (!t) return { erro: `${SEMANA_CURTA[i]}: confira o começo, o fim e as pausas.` };
+    const choque = t.horas && choqueHoras(t.horas, dur);
+    if (choque) return { erro: `${SEMANA_CURTA[i]}: ${choque} (a consulta dura ${textoDuracao(dur)}).` };
     if (!horariosDoTurno(t, dur).length) return { erro: `${SEMANA_CURTA[i]}: não cabe nenhuma consulta de ${textoDuracao(dur)}.` };
     semana.push(t);
   }

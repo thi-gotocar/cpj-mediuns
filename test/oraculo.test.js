@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { textoDuracao, icsAgenda, configOraculo, validarConfig, validarSemana, validarAjuste, semanaDe, horariosDoTurno, horariosDaData, horariosDoDia, CONFIG_PADRAO } from '../shared/oraculo.js';
+import { trocarHora, comDuracao, textoDuracao, icsAgenda, configOraculo, validarConfig, validarSemana, validarAjuste, semanaDe, horariosDoTurno, horariosDaData, horariosDoDia, CONFIG_PADRAO } from '../shared/oraculo.js';
 
 const agora = { data: '2030-01-07', hora: '08:00' };   // segunda
 const turno = (o = {}) => ({ inicio: '14:00', fim: '19:30', descanso: 30, pausas: [], ...o });
@@ -60,6 +60,32 @@ test('duração da consulta: refaz os horários, e a marcada guarda a sua', () =
   assert.ok(!validarConfig({ ...CONFIG_PADRAO, contato: '11985546979', duracao: 120, semana: s }).erro, 'com a semana, a lista antiga não conta');
   const ics = icsAgenda({ consultas: [{ id: 'x', data: '2030-01-07', hora: '14:00', duracao: 30, nome: 'Ana' }] });
   assert.match(ics, /DTSTART:20300107T170000Z\r\nDTEND:20300107T173000Z/);
+});
+
+test('horário mudado à mão e duração que não desloca os horários', () => {
+  // 60 → 50 min: os inícios ficam; 60 → 120: se encontrariam, recalcula.
+  const t50 = comDuracao(turno(), 60, 50);
+  assert.deepEqual(horariosDoTurno(t50, 50), ['14:00', '15:30', '17:00', '18:30']);
+  assert.deepEqual(horariosDoTurno(comDuracao(turno(), 60, 120), 120), ['14:00', '16:30']);
+  assert.equal(comDuracao(null, 60, 50), null);
+  assert.deepEqual(comDuracao(t50, 50, 60), turno(), 'voltou a duração: fica como era');
+  // Colados de 50 em 50: o segundo vai para 15:00 e os seguintes são empurrados.
+  const colado = turno({ descanso: 0, fim: '17:20' });
+  assert.deepEqual(horariosDoTurno(colado, 50), ['14:00', '14:50', '15:40', '16:30']);
+  let r = trocarHora(colado, 50, '14:50', '15:00');
+  assert.deepEqual([r.turno.horas, r.empurrados, r.turno.fim], [['14:00', '15:00', '15:50', '16:40'], 2, '17:30']);
+  assert.match(trocarHora(colado, 50, '15:40', '15:30').erro, /encosta no das 14:50/);
+  assert.match(trocarHora(colado, 50, null, '14:50').erro, /já está/);
+  assert.match(trocarHora(colado, 50, null, '23:30').erro, /meia-noite/);
+  // Empurrado para dentro da pausa: pula para o fim dela.
+  const comPausa = turno({ descanso: 0, fim: '18:00', pausas: [{ inicio: '16:00', fim: '17:00' }] });
+  assert.deepEqual(trocarHora(comPausa, 60, '14:00', '14:30').turno.horas, ['14:30', '17:00', '18:00']);
+  assert.match(trocarHora(comPausa, 60, '15:00', '15:30').erro, /pausa/);
+  // Salvo e lido de volta; o encontro é recusado.
+  const s = semana({ 1: r.turno });
+  assert.deepEqual(horariosDaData(configOraculo({ duracao: 50, semana: s }), '2030-01-07'), ['14:00', '15:00', '15:50', '16:40']);
+  assert.match(validarSemana(s, 60).erro, /Seg: 15:00 e 15:50/);
+  assert.match(validarSemana(semana({ 1: turno({ horas: ['25:00'] }) }), 60).erro, /Seg/);
 });
 
 test('validação da semana, do ajuste e da configuração', () => {

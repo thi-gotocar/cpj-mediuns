@@ -371,6 +371,15 @@ caso(146, 'Oráculo — horários por dia da semana, ajuste de uma data e consul
     assert.equal(sql(`do $$ begin perform oraculo_reservar('{"chave":"p:teste-hora2","data":"${d}","hora":"16:15"}'); raise exception 'passou'; exception when others then if sqlerrm not like '%acabou de ser reservado%' then raise; end if; end $$; select 'travou'`).split('\n').pop(), 'travou');
     assert.equal((await or(ADMIN, { op: 'config', config: { valor: '300', limiteDia: 5, diasFuturos: 30, contato: '11985546979' } })).json.config.duracao, 30);
     assert.equal((await or(USER, { op: 'desistir', id: nova.id })).status, 200);
+    // Horários mudados à mão: valem para o cliente; os que se encontram são recusados.
+    const horas = ['14:00', '15:00', '16:45'];
+    assert.match((await or(ADMIN, { op: 'semana', semana: Array(7).fill({ ...turno, pausas: [], horas: ['14:00', '14:20'] }) })).json.erro, /se encontram/);
+    r = await or(ADMIN, { op: 'semana', semana: Array(7).fill({ ...turno, pausas: [], horas }) });
+    assert.deepEqual(r.json.config.semana[0].horas, horas, JSON.stringify(r.json));
+    assert.equal((await or(USER, { op: 'reservar', data: somarDias(d, 1), hora: '14:30' })).status, 400, 'fora da lista');
+    r = await or(USER, { op: 'reservar', data: somarDias(d, 1), hora: '16:45' });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal((await or(USER, { op: 'desistir', id: r.json.minhas.find((x) => x.hora === '16:45').id })).status, 200);
     // Sem ajuste, a data volta à semana; semana null volta à agenda antiga.
     r = await or(ADMIN, { op: 'dia', data: d, pausas: [], extras: [] });
     assert.deepEqual(r.json.config.datas, {});

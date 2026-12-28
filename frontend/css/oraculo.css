@@ -268,8 +268,12 @@
 .oc-x{flex:none;width:44px;height:44px;margin-left:auto;border:0;background:none;color:var(--muted);font-size:1rem;cursor:pointer}
 .oc-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}
 .oc-hor-l{display:flex;flex-wrap:wrap;gap:6px}
-.oc-hor-l span,.oc-hor-l button{padding:6px 10px;border-radius:8px;border:1px solid color-mix(in srgb,var(--ok) 55%,transparent);color:var(--ok);font-weight:700;font-variant-numeric:tabular-nums}
-.oc-hor-l button{min-height:40px;border-color:var(--line);background:var(--surface);color:var(--ink);font:600 .88rem var(--f-body);cursor:pointer}
+.oc-hor-l button{min-height:44px;min-width:44px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);font-variant-numeric:tabular-nums;border-color:var(--line);background:var(--surface);color:var(--ink);font:600 .88rem var(--f-body);cursor:pointer}
+.oc-hor-l button.h{border-color:color-mix(in srgb,var(--ok) 55%,transparent);color:var(--ok);font-weight:700}
+.oc-hor-l button.h.sel{border-color:var(--gold);color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+.oc-hor .oc-hor-dica{margin:6px 0 0}
+.oc-hor .oc-novo{margin:8px 0 0}
+.oc-hor .oc-link{color:var(--gold);padding:8px 0}
 .oc-hor-salvar{display:grid;grid-template-columns:1fr 2fr;gap:8px}
 .oc-hor-salvar .oc-mini{min-height:46px;margin:0}
 .oc-desf{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 6px 6px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:.9rem}
