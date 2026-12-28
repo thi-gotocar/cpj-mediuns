@@ -1,4 +1,4 @@
-// Pressão arterial na sub-aba Saúde: o formulário do Medi (saudeHoje.js), o aviso de pressão muito alta, o card Sua pressão
+// Pressão arterial na sub-aba Saúde: o formulário (saudeHoje.js), o aviso de pressão muito alta, o card Sua pressão
 // do Histórico e o cartão do relatório (saudeHistorico.js). Para todos, sem ligar nada. As regras e as contas ficam em
 // shared/diario.js. O app só registra: não diz se a pessoa tem hipertensão nem sugere remédio.
 //   telaPressao(ui, glic) → { campos, ler, aviso, resumo, card, cartoes, limpar, enviar, cliques }; ui é o da sub-aba.
@@ -19,7 +19,7 @@ export function telaPressao(ui, glic) {
   function limpar() { pr.form = false; ['mtS', 'mtD'].forEach((k) => { if (ui.rasc[ui.dia]) delete ui.rasc[ui.dia][k]; }); }
   const campo = (k, rotulo, valor, extra) => `<label class="field"><span>${rotulo}</span><input type="text" id="di-${k}" data-diario="${k}" value="${esc(rasc(k) ?? valor ?? '')}" autocomplete="off" ${extra}></label>`;
 
-  // ---------- Medi ----------
+  // ---------- formulário ----------
   const campos = () => `<div class="sd-pr">${campo('prS', 'Máxima', ui.ed?.s, 'inputmode="decimal" maxlength="8" placeholder="Ex.: 120"')}
       ${campo('prD', 'Mínima', ui.ed?.d, 'inputmode="decimal" maxlength="4" placeholder="Ex.: 80"')}
       ${campo('prB', 'Batimentos <span class="muted">(opcional)</span>', ui.ed?.b, 'inputmode="numeric" maxlength="3" placeholder="Ex.: 72"')}</div>
@@ -86,7 +86,7 @@ export function telaPressao(ui, glic) {
     const A = analisePressao(dias(), hoje());
     const quadro = (rotulo, p) => `<div class="di-gl-q"><small>${rotulo}</small><b>${p.n ? par(p) : '—'}</b><span>${p.n ? `${p.noAlvo}% na meta` : 'sem medição'}</span></div>`;
     const [, mes] = A.periodos;
-    const corpo = !A.total ? '<p class="muted di-ac-vazio">Anote em Hoje → Medi → Pressão e o resumo aparece aqui.</p>'
+    const corpo = !A.total ? '<p class="muted di-ac-vazio">Anote em Hoje → Pressão e o resumo aparece aqui.</p>'
       : `<div class="di-gl-qs dois">${A.periodos.map((p) => quadro(`${p.dias} dias`, p)).join('')}</div>
         <p class="muted di-ac-nota">Média da máxima e da mínima. Meta: abaixo de ${A.meta.s} por ${A.meta.d}.${mes.b ? ` Batimentos: média de ${mes.b} em 30 dias.` : ''}</p>
         <div class="di-ac-sec"><h3>Últimos 14 dias</h3>${grafico(A.meta)}</div>

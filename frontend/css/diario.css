@@ -245,17 +245,17 @@
 .di-gl-tab>.cab{background:none;color:var(--muted);font-size:.76rem;padding-block:0}
 .di-gl-rel{display:block;width:100%;border-radius:12px;border:1px solid var(--line)}
 /* Saúde: Hoje e Meus remédios */
-.sd-acoes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+/* Duas medições em cima, três registros embaixo. */
+.sd-acoes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:10px}
+.sd-acoes>*{grid-column:span 2}
+.sd-acoes>:nth-child(-n+2){grid-column:span 3}
 .sd-ac{--c:var(--di-rosa)}
 .sd-ac-tomei{--c:var(--di-azul)}
 .sd-ac-comi{--c:var(--di-verde)}
 .sd-ac-extra{--c:var(--di-pessego)}
 .sd-ac .di-cuid-i{width:44px;height:44px;font-size:1.35rem;background:color-mix(in srgb,var(--c) 18%,transparent)}
 .sd-ac .di-cuid-t{font-size:.92rem}
-.sd-jan{width:min(380px,calc(100vw - 32px))}
-.sd-jan-op{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.sd-jan .di-cuid{min-height:120px;justify-content:center}
-.sd-ac-pressao{--c:var(--di-azul)}
+.sd-ac-pressao{--c:var(--di-lilas)}
 .sd-form{display:grid;grid-template-columns:minmax(0,1fr);scroll-margin-top:70px}
 .sd-form h2 small{font:400 .85rem var(--f-body)}
 .sd-medi{grid-template-columns:minmax(0,1fr) 7.6em}
