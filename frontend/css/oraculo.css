@@ -261,6 +261,7 @@
 .oc-hor-d.sel,.oc-seg button.sel{border-color:var(--gold);color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
 .oc-hor-cab{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .oc-hor-cab h3{margin:0;font-size:1.1rem}
+.oc-hor-dur .oc-sel{flex:0 0 120px}
 .oc-pausa{display:flex;align-items:center;gap:8px;min-width:0}
 .oc-pausa-t{width:62px;flex:none;font-size:.88rem;color:var(--muted)}
 .oc-adm .oc-sel{flex:1 1 0;width:auto;min-width:0;max-width:120px;padding:8px;font-variant-numeric:tabular-nums}

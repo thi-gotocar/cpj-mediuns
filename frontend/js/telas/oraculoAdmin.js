@@ -11,7 +11,7 @@ import { esc, toast } from '../util.js';
 import { calendarioMes, mesMais } from '../calendario.js';
 import {
   configOraculo, agoraBR, somarDias, diaDaSemana, horariosDoDia, SEMANA_CURTA, MESES, STATUS, moeda, dataLonga, linkWhats, maisHora, mensagemLembrete,
-  validarConfig, validarSemana, semanaDe, horariosDoTurno, horariosDaData, encosta, somarMin,
+  validarConfig, validarSemana, semanaDe, horariosDoTurno, horariosDaData, encosta, encostaConsulta, cruza, fimConsulta, textoDuracao, somarMin,
 } from '/shared/oraculo.js';
 
 if (!document.querySelector('link[data-oraculo]')) {
@@ -23,9 +23,9 @@ if (!document.querySelector('link[data-oraculo]')) {
 // vista: 'prox' (lista dos próximos dias), 'sem', 'mes' ou 'hor' (horários da semana); proxDias: quantos dias a lista mostra; todasHoras: a grade do dia com todas as horas.
 const VISTA_KEY = 'sortmediuns:oraculoVista';
 const vistaSalva = () => { try { return localStorage.getItem(VISTA_KEY); } catch { return null; } };
-// semana: o rascunho dos horários (null = igual ao salvo); semDia: o dia da semana aberto nele; novo: { tipo: 'pausa' | 'hora', inicio, fim } em
+// semana e duracao: o rascunho dos horários (null = igual ao salvo); semDia: o dia da semana aberto nele; novo: { tipo: 'pausa' | 'hora', inicio, fim } em
 // preenchimento no dia; desfazer: { txt, op, dados } da última mudança de horário.
-const A = { semana: null, semDia: null, novo: null, desfazer: null, gravando: false, vista: ['prox', 'sem', 'mes', 'hor'].includes(vistaSalva()) ? vistaSalva() : 'prox', proxDias: 14, sem: null, mesCal: null, dia: null, form: null, aberta: null, cancelar: null, cancelada: null, cfg: false, periodo: false, todasHoras: false, agendaAberta: false, agenda: null, agendaTrocar: false, pushDiag: null, pushTestando: false };
+const A = { semana: null, duracao: null, semDia: null, novo: null, desfazer: null, gravando: false, vista: ['prox', 'sem', 'mes', 'hor'].includes(vistaSalva()) ? vistaSalva() : 'prox', proxDias: 14, sem: null, mesCal: null, dia: null, form: null, aberta: null, cancelar: null, cancelada: null, cfg: false, periodo: false, todasHoras: false, agendaAberta: false, agenda: null, agendaTrocar: false, pushDiag: null, pushTestando: false };
 export function limpar() { Object.assign(A, { dia: null, form: null, aberta: null, cancelar: null, cancelada: null, novo: null, desfazer: null }); }
 
 const ATIVAS = ['reservada', 'confirmada', 'conflito'];
@@ -153,16 +153,21 @@ function pausaSugerida(pausas, horarios) {
   return { inicio, fim: somarMin(inicio, 60) };
 }
 const barraDesfazer = () => `<div class="oc-desf" aria-live="polite">${A.desfazer ? `<span>${esc(A.desfazer.txt)}</span><button type="button" class="oc-mini" data-act="ocadesfazer">Desfazer</button>` : ''}</div>`;
-const mudouSemana = (O) => !!A.semana && JSON.stringify(A.semana) !== JSON.stringify(semanaDe(O.config));
+const DURACOES = [15, 20, 30, 40, 45, 50, 60, 75, 90, 105, 120, 150, 180, 240];
+const duracaoAtual = () => A.duracao ?? estado.oraculo.config.duracao;
+const mudouSemana = (O) => duracaoAtual() !== O.config.duracao || (!!A.semana && JSON.stringify(A.semana) !== JSON.stringify(semanaDe(O.config)));
 function telaHorarios(O) {
   const S = A.semana ||= semanaDe(O.config);
   if (A.semDia === null) A.semDia = Math.max(0, S.findIndex(Boolean));
   const t = S[A.semDia];
-  const lista = horariosDoTurno(t);
+  const dur = duracaoAtual();
+  const lista = horariosDoTurno(t, dur);
   const descansos = t ? [...new Set([0, 15, 30, 60, t.descanso])].sort((a, b) => a - b) : [];
   const hoje = agoraBR().data;
   const datas = Object.keys(O.config.datas).filter((d) => d >= hoje).sort();
   return `<div class="oc-hor">
+    <label class="oc-hor-cab oc-hor-dur"><span>Duração da consulta</span><select class="oc-in oc-sel" data-act="ochduracao">${[...new Set([...DURACOES, dur])].sort((a, b) => a - b)
+    .map((n) => `<option value="${n}" ${n === dur ? 'selected' : ''}>${textoDuracao(n)}</option>`).join('')}</select></label>
     <div class="oc-hor-dias">${SEMANA_CURTA.map((n, i) => `<button type="button" class="oc-hor-d${i === A.semDia ? ' sel' : ''}${S[i] ? '' : ' off'}" data-act="ochdia" data-i="${i}" aria-pressed="${i === A.semDia}" aria-label="${DIAS[i]}${S[i] ? '' : ', não atende'}">${n}</button>`).join('')}</div>
     <div class="oc-hor-cab"><h3>${DIAS[A.semDia]}</h3>
       <label class="of-sw"><input type="checkbox" role="switch" data-act="ochatende" ${t ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span>Atende</label></div>
@@ -171,13 +176,13 @@ function telaHorarios(O) {
     <button type="button" class="oc-sec" data-act="ochpausa">＋ Pausa</button>
     <div><p class="oc-dica">Descanso entre consultas</p><div class="oc-seg">${descansos.map((n) => `<button type="button" class="${t.descanso === n ? 'sel' : ''}" data-act="ochdesc" data-n="${n}" aria-pressed="${t.descanso === n}">${n ? n + ' min' : 'Sem'}</button>`).join('')}</div></div>
     <div><p class="oc-dica">O cliente vê ${lista.length} horário${lista.length === 1 ? '' : 's'}${lista.length > O.config.limiteDia ? ` (limite de ${O.config.limiteDia} consultas por dia)` : ''}</p>
-      <div class="oc-hor-l">${lista.map((h) => `<span>${h}</span>`).join('') || '<em>Não cabe nenhuma consulta de 1 hora.</em>'}</div></div>
+      <div class="oc-hor-l">${lista.map((h) => `<span>${h}</span>`).join('') || '<em>Não cabe nenhuma consulta de ${textoDuracao(dur)}.</em>'}</div></div>
     <button type="button" class="oc-sec" data-act="ochcopiar">Copiar para os outros dias</button>` : '<p class="oc-dica">Sem consultas neste dia da semana.</p>'}
     ${mudouSemana(O) ? `<div class="oc-hor-salvar"><button type="button" class="oc-mini" data-act="ochdescartar">Descartar</button>
       <button type="button" class="oc-mini primario" data-act="ochsalvar">Salvar horários</button></div>` : ''}
     ${barraDesfazer()}
     ${datas.length ? `<div><p class="oc-dica">Dias com horário diferente da semana</p><div class="oc-hor-l datas">${datas.map((d) => `<button type="button" data-act="ocaabrir" data-d="${d}">${SEMANA_CURTA[diaDaSemana(d)]} ${diaMes(d)}</button>`).join('')}</div></div>` : ''}
-    <p class="oc-dica">Para mudar uma data só, abra o dia em Semana ou Mês. Consultas já marcadas continuam.</p>
+    <p class="oc-dica">Para mudar uma data só, abra o dia em Semana ou Mês. Consultas já marcadas continuam, com a duração que tinham.</p>
   </div>`;
 }
 
@@ -185,11 +190,11 @@ function telaHorarios(O) {
 const ajusteDe = (O, d) => structuredClone(O.config.datas[d] || { pausas: [], extras: [] });
 // Sugestão para o ＋ Horário: a primeira hora cheia que não encosta em nada do dia.
 function horaExtra(O, d) {
-  const usados = [...horariosDaData(O.config, d), ...consultasDo(O, d).map((c) => c.hora)];
+  const dur = O.config.duracao, usados = horariosDaData(O.config, d), cons = consultasDo(O, d);
   const agora = agoraBR();
   for (let h = 9; h <= 22; h++) {
     const hh = `${String(h).padStart(2, '0')}:00`;
-    if (!(d === agora.data && hh <= agora.hora) && !usados.some((x) => encosta(x, hh)) && !eventosDo(O, d).some((e) => e.inicio < maisHora(hh) && e.fim > hh)) return hh;
+    if (!(d === agora.data && hh <= agora.hora) && !usados.some((x) => encosta(x, hh, dur)) && !cons.some((c) => encostaConsulta(hh, dur, c)) && !eventosDo(O, d).some((e) => cruza(hh, dur, e))) return hh;
   }
   return '09:00';
 }
@@ -237,7 +242,7 @@ function formEvento() {
 function novaHora(d, evs, cons) {
   const agora = agoraBR();
   let h = d === agora.data ? Math.min(23, Number(agora.hora.slice(0, 2)) + 1) : 9;
-  const tomada = (hh) => evs.some((e) => e.inicio < maisHora(hh) && e.fim > hh) || cons.some((c) => c.hora < maisHora(hh) && maisHora(c.hora) > hh);
+  const tomada = (hh) => evs.some((e) => e.inicio < maisHora(hh) && e.fim > hh) || cons.some((c) => encostaConsulta(hh, 60, c));
   for (let i = h; i < 23; i++) { const hh = `${String(i).padStart(2, '0')}:00`; if (!tomada(hh)) return hh; }
   return `${String(h).padStart(2, '0')}:00`;
 }
@@ -255,24 +260,24 @@ function telaDia(O) {
   const horas = [...cons.map((c) => c.hora), ...evs.map((e) => e.inicio), ...horarios, ...aj.pausas.map((p) => p.inicio)].map((h) => Number(h.slice(0, 2)));
   const de = Math.min(8, ...horas), ate = Math.max(20, ...horas);
   const linhas = [];
-  const ocupaEv = (hc) => evs.some((e) => e.inicio < maisHora(hc) && e.fim > hc);
+  const ocupaEv = (hc) => evs.some((e) => cruza(hc, cfg.duracao, e));
   const limite = cons.filter((c) => c.status !== 'cancelada').length >= cfg.limiteDia;
   for (let h = de; h <= ate; h++) {
     const hh = String(h).padStart(2, '0');
     const naHora = (x) => x.slice(0, 2) === hh;
     const itens = [
       ...cons.filter((c) => naHora(c.hora)).map((c) => ({ t: c.hora, html: `<button class="oc-g-item cons st-${c.status}${A.aberta === c.id ? ' aberto' : ''}" data-act="ocaconsulta" data-id="${c.id}" aria-expanded="${A.aberta === c.id}">
-          <b>${c.hora}–${maisHora(c.hora)}</b> ${esc(c.nome || '(sem nome)')}<span class="oc-tag">${esc(rotulo(c))}</span>${c.presencial === 'pago' ? '<span class="oc-tag pres">presencial</span>' : ''}</button>${A.aberta === c.id ? detalheConsulta(O, c) : ''}` })),
+          <b>${c.hora}–${fimConsulta(c)}</b> ${esc(c.nome || '(sem nome)')}<span class="oc-tag">${esc(rotulo(c))}</span>${c.presencial === 'pago' ? '<span class="oc-tag pres">presencial</span>' : ''}</button>${A.aberta === c.id ? detalheConsulta(O, c) : ''}` })),
       ...evs.filter((e) => naHora(e.inicio)).map((e) => ({ t: e.inicio, html: `<button class="oc-g-item ev" data-act="ocaev" data-id="${e.id}">
           <b>${e.inicio}–${e.fim}</b> ${esc(e.nome)}${e.telefone ? ` · ${esc(e.telefone)}` : ''}${e.nota ? `<small>${esc(e.nota)}</small>` : ''}</button>` })),
     ];
     // Horários de consulta desta hora ainda sem ninguém: um toque fecha ou abre. A pausa e o compromisso mandam no horário que encostam.
     if (!bloqDia) {
-      for (const hc of horarios.filter((x) => naHora(x) && !cons.some((c) => c.status !== 'conflito' && encosta(c.hora, x)))) {
+      for (const hc of horarios.filter((x) => naHora(x) && !cons.some((c) => c.status !== 'conflito' && encostaConsulta(x, cfg.duracao, c)))) {
         const bloq = O.bloqueios.some((b) => b.data === d && b.hora === hc);
         const passou = d < agora.data || (d === agora.data && hc <= agora.hora);
         const ev = !bloq && ocupaEv(hc);
-        const pausa = aj.pausas.some((p) => p.inicio < maisHora(hc) && p.fim > hc);
+        const pausa = aj.pausas.some((p) => cruza(hc, cfg.duracao, p));
         const extra = aj.extras.includes(hc);
         const toca = mexe && !passou && !ev && !pausa;
         const txt = passou ? 'Horário passou' : bloq ? 'Fechado' : ev ? 'Ocupado por compromisso' : pausa ? 'Em pausa' : limite ? 'Dia no limite de consultas' : 'Livre';
@@ -544,7 +549,7 @@ export const cliques = {
     if (await acaoOraculo('bloquearPeriodo', { de, ate, bloquear: false })) toast('Período liberado para consultas.');
   },
   ochdia: (el) => { A.semDia = Number(el.dataset.i); avisar(); },
-  ochpausa: () => { const t = A.semana[A.semDia]; t.pausas.push(pausaSugerida(t.pausas, horariosDoTurno(t))); ordenar(t.pausas); avisar(); },
+  ochpausa: () => { const t = A.semana[A.semDia]; t.pausas.push(pausaSugerida(t.pausas, horariosDoTurno(t, duracaoAtual()))); ordenar(t.pausas); avisar(); },
   ochpausax: (el) => { A.semana[A.semDia].pausas.splice(Number(el.dataset.i), 1); avisar(); },
   ochdesc: (el) => { A.semana[A.semDia].descanso = Number(el.dataset.n); avisar(); },
   ochcopiar: () => {
@@ -553,16 +558,16 @@ export const cliques = {
     toast(`${DIAS[A.semDia]} copiada para os dias em que atende. Falta salvar.`.replace(/^(Domingo|Sábado) copiada/, '$1 copiado'));
     avisar();
   },
-  ochdescartar: () => { A.semana = null; avisar(); },
+  ochdescartar: () => { A.semana = A.duracao = null; avisar(); },
   ochsalvar: async () => {
-    const v = validarSemana(A.semana);
+    const duracao = duracaoAtual(), v = validarSemana(A.semana, duracao);
     if (v.erro) { toast(v.erro); return; }
-    const antes = estado.oraculo.config.semana;
-    if (await gravar('semana', { semana: v.semana }, { txt: 'Horários da semana salvos.', op: 'semana', dados: { semana: antes } })) { A.semana = null; avisar(); }
+    const { semana, duracao: antes } = estado.oraculo.config;
+    if (await gravar('semana', { semana: v.semana, duracao }, { txt: 'Horários da semana salvos.', op: 'semana', dados: { semana, duracao: antes } })) { A.semana = A.duracao = null; avisar(); }
   },
   ocadesfazer: async () => {
     const u = A.desfazer;
-    if (u && await gravar(u.op, u.dados, null)) { if (u.op === 'semana') A.semana = null; toast('Desfeito.'); avisar(); }
+    if (u && await gravar(u.op, u.dados, null)) { if (u.op === 'semana') A.semana = A.duracao = null; toast('Desfeito.'); avisar(); }
   },
   ocanovopausa: () => { const O = estado.oraculo; A.novo = { tipo: 'pausa', ...pausaSugerida(ajusteDe(O, A.dia).pausas, horariosDaData(O.config, A.dia)) }; avisar(); },
   ocanovohora: () => { A.novo = { tipo: 'hora', inicio: horaExtra(estado.oraculo, A.dia) }; avisar(); },
@@ -573,20 +578,20 @@ export const cliques = {
       aj.pausas.push({ inicio: n.inicio, fim: n.fim });
       return gravarAjuste(aj, `Pausa das ${n.inicio} às ${n.fim} criada.`);
     }
-    const h = n.inicio, cons = consultasDo(O, d).find((c) => c.status !== 'conflito' && encosta(c.hora, h));
-    if (h > '23:00') { toast('O último horário possível é 23:00.'); return; }
+    const h = n.inicio, dur = O.config.duracao, cons = consultasDo(O, d).find((c) => c.status !== 'conflito' && encostaConsulta(h, dur, c));
+    if (h > somarMin('24:00', -dur)) { toast(`O último horário possível é ${somarMin('24:00', -dur)}.`); return; }
     if (cons) { toast(`${h} encosta na consulta das ${cons.hora}. Escolha outro.`); return; }
-    if (eventosDo(O, d).some((e) => e.inicio < maisHora(h) && e.fim > h)) { toast(`${h} encosta num compromisso. Escolha outro.`); return; }
-    if (aj.pausas.some((p) => p.inicio < maisHora(h) && p.fim > h)) { toast(`${h} cai numa pausa. Tire a pausa ou escolha outro.`); return; }
+    if (eventosDo(O, d).some((e) => cruza(h, dur, e))) { toast(`${h} encosta num compromisso. Escolha outro.`); return; }
+    if (aj.pausas.some((p) => cruza(h, dur, p))) { toast(`${h} cai numa pausa. Tire a pausa ou escolha outro.`); return; }
     const fechado = O.bloqueios.some((b) => b.data === d && b.hora === h);
     if (horariosDaData(O.config, d).includes(h)) {
       if (fechado) return gravar('bloquear', { data: d, hora: h, bloquear: false }, { txt: `${h} aberto.`, op: 'bloquear', dados: { data: d, hora: h, bloquear: true } });
       toast(`${h} já está na agenda deste dia.`);
       return;
     }
-    const outro = aj.extras.find((x) => encosta(x, h));
+    const outro = aj.extras.find((x) => encosta(x, h, dur));
     if (outro) { toast(`${h} encosta no horário das ${outro}. Tire esse primeiro.`); return; }
-    const troca = horariosDaData(O.config, d).filter((x) => encosta(x, h));
+    const troca = horariosDaData(O.config, d).filter((x) => encosta(x, h, dur));
     aj.extras.push(h);
     return gravarAjuste(aj, `${h} aberto só neste dia${troca.length ? `, no lugar de ${troca.join(' e ')}` : ''}.`);
   },
@@ -670,6 +675,7 @@ export const mudancas = {
     else S[i] = A.guardados[i] || structuredClone(S.find(Boolean) || { inicio: '14:00', fim: '19:30', descanso: 30, pausas: [] });
     avisar();
   },
+  ochduracao: (el) => { A.duracao = Number(el.value); avisar(); },
   ochturno: (el) => { mudarFaixa(A.semana[A.semDia], el.dataset.k, el.value, false); avisar(); },
   ochpausam: (el) => { const l = A.semana[A.semDia].pausas; mudarFaixa(l[Number(el.dataset.i)], el.dataset.k, el.value); ordenar(l); avisar(); },
   ocanovom: (el) => { mudarFaixa(A.novo.tipo === 'pausa' ? A.novo : (A.novo.fim = '24:00', A.novo), el.dataset.k, el.value, A.novo.tipo === 'pausa'); avisar(); },

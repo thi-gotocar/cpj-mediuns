@@ -352,10 +352,25 @@ caso(146, 'Oráculo — horários por dia da semana, ajuste de uma data e consul
     // A consulta das 15:30 ocupa a hora inteira: o horário das 16:00 não abre por cima.
     sql(`insert into oraculo_consultas (chave, data, hora, nome, status) values ('p:teste-hora', '${d}', '15:30', 'Outra pessoa', 'confirmada')`);
     assert.equal((await or(USER, { op: 'reservar', data: d, hora: '16:00' })).status, 409);
+    // Duração: refaz os horários; a consulta marcada guarda a dela e ocupa só esse tempo; a nova leva a da agenda.
+    assert.equal((await or(ADMIN, { op: 'semana', semana, duracao: 5 })).status, 400);
+    r = await or(ADMIN, { op: 'semana', semana, duracao: 30 });
+    assert.equal(r.json.config.duracao, 30, JSON.stringify(r.json));
+    assert.equal(r.json.ocupados.find((o) => o.data === d).duracao, 60);
+    assert.equal((await or(USER, { op: 'reservar', data: d, hora: '16:00' })).status, 409, 'a de 1 hora das 15:30 vai até 16:30');
+    r = await or(USER, { op: 'reservar', data: d, hora: '16:30' });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    const nova = r.json.minhas.find((x) => x.data === d && x.hora === '16:30');
+    assert.deepEqual([nova.duracao, nova.status], [30, 'reservada']);
+    assert.equal(sql(`select oraculo_fim('23:45', 30) || ' ' || oraculo_fim('09:50', 45)`), '24:00 10:35');
+    // A trava do banco também vê o encontro (dois pedidos juntos, depois da conferência do servidor).
+    assert.equal(sql(`do $$ begin perform oraculo_reservar('{"chave":"p:teste-hora2","data":"${d}","hora":"16:15"}'); raise exception 'passou'; exception when others then if sqlerrm not like '%acabou de ser reservado%' then raise; end if; end $$; select 'travou'`).split('\n').pop(), 'travou');
+    assert.equal((await or(ADMIN, { op: 'config', config: { valor: '300', limiteDia: 5, diasFuturos: 30, contato: '11985546979' } })).json.config.duracao, 30);
+    assert.equal((await or(USER, { op: 'desistir', id: nova.id })).status, 200);
     // Sem ajuste, a data volta à semana; semana null volta à agenda antiga.
     r = await or(ADMIN, { op: 'dia', data: d, pausas: [], extras: [] });
     assert.deepEqual(r.json.config.datas, {});
-    assert.equal((await or(ADMIN, { op: 'semana', semana: null })).json.config.semana, null);
+    assert.equal((await or(ADMIN, { op: 'semana', semana: null, duracao: 60 })).json.config.semana, null);
   } finally {
     sql(`delete from oraculo_consultas where chave = 'p:teste-hora'`);
     sql(`update sistema set valor = '{}' where chave = 'oraculo_config'`);

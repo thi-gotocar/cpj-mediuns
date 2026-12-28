@@ -8,7 +8,7 @@ import { esc, toast, conferirPagamentoAos } from '../util.js';
 import { telefoneBR } from '/shared/perfil.js';
 import {
   configOraculo, horariosDoDia, diaTemVaga, proximasVagas, linkGoogleAgenda, icsConsulta, agoraBR, somarDias, diaDaSemana, SEMANA_CURTA, MESES, STATUS, moeda, dataLonga,
-  linkWhats, mensagemPedirCancelamento, enderecoCasa, nomeOraculo, DURACAO_MIN,
+  linkWhats, mensagemPedirCancelamento, enderecoCasa, nomeOraculo, textoDuracao,
 } from '/shared/oraculo.js';
 import { config } from '/shared/config.js';
 import { horaBR as horaDe } from '/shared/formato.js';
@@ -85,7 +85,7 @@ function horarios(O, ignorar) {
   return `<h3 class="oc-h3">Horários de ${esc(dataLonga(ui.data))}</h3><div class="oc-horas">${lista.map((x) => x.livre
     ? `<button class="oc-hora${ui.hora === x.hora ? ' sel' : ''}" data-act="ochora" data-hora="${x.hora}" aria-pressed="${ui.hora === x.hora}">${x.hora}</button>`
     : `<span class="oc-hora tomado" title="Indisponível"><s>${x.hora}</s></span>`).join('')}</div>
-    <p class="oc-dica">Cada consulta dura ${DURACAO_MIN / 60} hora e é feita a distância.</p>`;
+    <p class="oc-dica">Cada consulta dura ${textoDuracao(O.config.duracao)} e é feita a distância.</p>`;
 }
 // Sem nenhum horário livre na agenda aberta: em vez do calendário vazio, o recado de que logo abre.
 function emBreve(O, reagendando) {
