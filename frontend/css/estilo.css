@@ -1936,6 +1936,8 @@ div.pf-of-total{cursor:default}
 .tr-tot-bt{width:100%;border:0;border-top:1px solid var(--line);padding:8px 0 0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .tr-topo-l1{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .tr-vis{font-size:.85rem}
+.tr-meses-c{display:grid;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:9px}
+.tr-meses-l{display:grid;gap:8px;max-height:260px;overflow:auto}
 .tr-res .tr-saldo{padding:10px 12px}
 .tr-ini{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 .tr-ini input[type=month]{font:inherit;font-size:1rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%;box-sizing:border-box;color-scheme:light dark}

@@ -13,10 +13,10 @@
 //   GET  /api/giras?lista=transparencia&mes=AAAA-MM[&atualizar=1 (root e Admin financeiro)]
 //   POST /api/giras { acao: 'transparencia', op: 'mes', mes, debitos: [{ nome, valor }], creditos: [{ nome, valor }], aporte,
 //                     config?: { inicio, saldoInicial, valorMensalidade, descricaoDoacao, campos: { debitos, creditos } }, renomes? }
-//                   · { op: 'publicar', publicada } · { op: 'config', valorMensalidade?, descricaoDoacao?, pagadoresAporte?, ... }
+//                   · { op: 'publicar', publicada } · { op: 'config', valorMensalidade?, descricaoDoacao?, pagadoresAporte?, mesAtualCorrente?, mesesCorrente?, ... }
 //                   (config, renomes, publicar e o op 'config': só o root; só os campos que vierem mudam)
 // Quem vê: quem tem a aba no perfil (Ver ou Editar) sempre; a corrente (não alunos nem curimba) quando está visível,
-// e só o mês atual.
+// e só os meses que o root escolheu (sem escolha, o atual).
 // Os nomes das mensalidades e das doações só vão para o root e o Admin financeiro (quem vê a aba ASAAS).
 
 import { HttpError } from './http.js';
@@ -38,6 +38,8 @@ const FORMATO = 3;
 const MAX_CAMPOS = 30;
 // Casa nova: os campos comuns, sem valor. Os da CPJ estão na config dela (v226), com debitosPadrao (os valores de antes do 1º mês lançado).
 const PADRAO = {
+  // Meses que a corrente vê: o atual (muda sozinho na virada) e os anteriores escolhidos pelo root.
+  mesAtualCorrente: true, mesesCorrente: [],
   publicada: false, inicio: '', saldoInicial: 0, valorMensalidade: 0,
   descricaoDoacao: 'Cobrança gerada automaticamente a partir de Pix recebido.',
   // Doações destes pagadores (nome do cliente no ASAAS) entram como aporte, não como doação.
@@ -62,6 +64,7 @@ function configDe(E) {
   const lista = (x, padrao) => (Array.isArray(x) ? x.filter((n) => typeof n === 'string' && n.trim()) : padrao);
   c.campos = { debitos: lista(c.campos?.debitos, PADRAO.campos.debitos), creditos: lista(c.campos?.creditos, []) };
   c.pagadoresAporte = lista(c.pagadoresAporte, PADRAO.pagadoresAporte);
+  c.mesesCorrente = lista(c.mesesCorrente, []);
   return c;
 }
 
@@ -154,7 +157,7 @@ const aporteAsaas = (dados) => Number(dados?.aporte?.total) || 0;
 const resultado = (v, dados) => reais(centavos(doAsaas(dados)) + centavos(soma(v.creditos)) + centavos(v.aporte) + centavos(aporteAsaas(dados))
   - centavos(soma(v.debitos)));
 
-// Quem tem a aba no perfil vê todos os meses; a corrente, pelo Visível, só o atual e sem saldo (só o resultado do mês).
+// Quem tem a aba no perfil vê todos os meses; a corrente, pelo Visível, só os escolhidos pelo root e sem saldo (só o resultado do mês).
 const temAba = (eu) => pode(eu, 'transparencia:ver') || pode(eu, 'transparencia:editar');
 function podeVer(eu, publicada) {
   if (eu.grupo) return false;   // alunos e curimba nunca
@@ -165,7 +168,7 @@ export async function transparencia(eu, query) {
   if (eu.grupo) throw new HttpError(403, 'Este acesso não tem o Painel da Transparência.');
   // O estado vem com a leitura inteira só do mês pedido (dos outros, os totais do saldo); a corrente vai junto.
   const todosMeses = temAba(eu);
-  const pedido = todosMeses && MES.test(String(query.mes || '')) ? query.mes : mesAtual();
+  const pedido = MES.test(String(query.mes || '')) ? query.mes : mesAtual();
   const correntePromessa = db.rpc('transparencia_corrente');
   correntePromessa.catch(() => {});   // se a aba for recusada abaixo, o erro desta consulta não fica solto
   let E = await db.rpc('transparencia_estado', { mes: pedido });
@@ -179,8 +182,11 @@ export async function transparencia(eu, query) {
   const inicio = MES.test(cfg.inicio || '') && cfg.inicio <= atual ? cfg.inicio : primeiro || atual;
   const disponiveis = [];
   for (let m = atual; m >= inicio && disponiveis.length < 240; m = somarMes(m, -1)) disponiveis.push(m);
-  const mes = disponiveis.includes(pedido) ? pedido : atual;
-  // Mês pedido fora do intervalo (antes do início ou no futuro): busca de novo com a leitura inteira do mês que vale.
+  const visiveis = todosMeses ? disponiveis
+    : disponiveis.filter((m) => cfg.mesesCorrente.includes(m) || (m === atual && cfg.mesAtualCorrente));
+  if (!visiveis.length) throw new HttpError(403, 'Nenhum mês do Painel da Transparência está visível no momento.');
+  const mes = visiveis.includes(pedido) ? pedido : visiveis[0];
+  // Mês pedido que não vale (antes do início, no futuro ou não liberado para a corrente): busca de novo com a leitura inteira do mês que vale.
   if (mes !== pedido) E = await db.rpc('transparencia_estado', { mes });
 
   // ASAAS: o mês escolhido (no Puxar, ou se a leitura é de antes das 9h de hoje) e, para o saldo, os meses desde o início
@@ -237,8 +243,9 @@ export async function transparencia(eu, query) {
     config: root ? {
       inicio: MES.test(cfg.inicio || '') ? cfg.inicio : '', saldoInicial: Number(cfg.saldoInicial) || 0,
       valorMensalidade: Number(cfg.valorMensalidade) || 0, descricaoDoacao: cfg.descricaoDoacao, pagadoresAporte: cfg.pagadoresAporte, campos: cfg.campos,
+      mesAtualCorrente: !!cfg.mesAtualCorrente, mesesCorrente: cfg.mesesCorrente,
     } : null,
-    meses: todosMeses ? disponiveis : [mes],
+    meses: visiveis,
     mes,
     debitos: v.debitos,
     totalDebitos: soma(v.debitos),
@@ -305,6 +312,16 @@ function configOk(b, cfg) {
     if (!c.descricaoDoacao || c.descricaoDoacao.length > 150) throw new HttpError(400, 'Descrição das doações: escreva o texto (até 150 letras).');
   }
   if ('pagadoresAporte' in b) c.pagadoresAporte = camposOk(b.pagadoresAporte, 'Pagadores do aporte');
+  if ('mesAtualCorrente' in b || 'mesesCorrente' in b) {
+    const atual = b.mesAtualCorrente ?? cfg.mesAtualCorrente;
+    const meses = b.mesesCorrente ?? cfg.mesesCorrente;
+    if (typeof atual !== 'boolean' || !Array.isArray(meses) || meses.length > 240 || meses.some((m) => typeof m !== 'string' || !MES.test(m) || m > mesAtual())) {
+      throw new HttpError(400, 'Meses da corrente: escolha inválida.');
+    }
+    if (!atual && !meses.length) throw new HttpError(400, 'Deixe ao menos um mês marcado. Para esconder tudo, desligue Visível para a corrente.');
+    c.mesAtualCorrente = atual;
+    c.mesesCorrente = [...new Set(meses)].sort();
+  }
   if ('campos' in b) c.campos = { debitos: camposOk(b.campos?.debitos, 'Campos de débito'), creditos: camposOk(b.campos?.creditos, 'Campos de crédito') };
   return c;
 }

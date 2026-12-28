@@ -2,7 +2,7 @@
 // do ASAAS, outros créditos e o aporte da Mãe Vê), mês a mês. Trocar o mês troca todas as informações.
 // ✎ Editar transforma os valores em campos e o Salvar pede confirmação. Quem edita a aba (root e Admin financeiro) muda
 // os valores; o root também muda, no mesmo lugar, as linhas, o mês de início e o saldo inicial, e liga Visível para a
-// corrente. O que o app busca no ASAAS (valor da mensalidade, descrição das doações, pagadores que entram como aporte)
+// corrente e escolhe os meses que ela vê. O que o app busca no ASAAS (valor da mensalidade, descrição das doações, pagadores que entram como aporte)
 // fica no bloco ADMIN ROOT "Busca no ASAAS", com o Puxar. Os nomes (mensalidades, doações, aporte e quem está fora da
 // contagem) só aparecem para quem vê a aba ASAAS (o servidor só manda para eles).
 
@@ -26,8 +26,9 @@ const aporteDoAsaas = (T) => T.aporteAsaas?.total || 0;
 // ed: edição dos valores — linhas { debitos: [{ nome, de, valor }], creditos: [...] } (de = nome original, para
 //     renomear), aporte e, para o root, inicio e saldoIni · busca: bloco Busca no ASAAS { aberto, mensal, desc, pagadores }
 // confirmar: 'valores' | 'busca' (janela do Salvar) · aberto: lista aberta ('pagas' | 'abertas' | 'corrente' | 'doacoes' | 'aporte')
-const ui = { ed: null, busca: null, confirmar: null, salvando: false, aberto: null };
-export function limpar() { Object.assign(ui, { ed: null, busca: null, confirmar: null, salvando: false, aberto: null }); }
+// meses: lista Meses que a corrente vê aberta
+const ui = { ed: null, busca: null, confirmar: null, salvando: false, aberto: null, meses: false };
+export function limpar() { Object.assign(ui, { ed: null, busca: null, confirmar: null, salvando: false, aberto: null, meses: false }); }
 const estrutura = (T) => !!(ui.ed && T.root);
 
 // ---------- ADMIN ROOT: o que o app busca no ASAAS ----------
@@ -61,6 +62,18 @@ function cardBusca(T) {
 }
 
 // ---------- topo ----------
+// Só o root: os meses que a corrente vê. O atual muda sozinho na virada; os anteriores são marcados um a um.
+function mesesCorrente(T) {
+  const C = T.config;
+  const [atual, ...antes] = T.meses;
+  const marcados = [...(C.mesAtualCorrente ? [atual] : []), ...antes.filter((m) => C.mesesCorrente.includes(m))];
+  const resumo = marcados.length === 1 ? nomeMes(marcados[0]) : marcados.length + ' meses';
+  const op = (id, m, on, rot) => `<label class="check"><input type="checkbox" id="${id}" data-act="trmesvis" value="${m}" ${on ? 'checked' : ''}><span>${rot}</span></label>`;
+  return `<div class="tr-meses-c"><button type="button" class="grp-h dobra" data-act="trmeses" aria-expanded="${ui.meses}"><b>Meses que a corrente vê</b>
+      <span class="count">${esc(resumo)} <span class="seta" aria-hidden="true">${ui.meses ? '▾' : '▸'}</span></span></button>
+    ${ui.meses ? `<div class="tr-meses-l">${op('tr-mv-atual', atual, C.mesAtualCorrente, `Mês atual (${esc(nomeMes(atual))}) <small class="muted">muda sozinho na virada</small>`)}
+      ${antes.map((m) => op('tr-mv-' + m, m, C.mesesCorrente.includes(m), esc(nomeMes(m)))).join('')}</div>` : ''}</div>`;
+}
 function cardTopo(T) {
   const i = T.meses.indexOf(T.mes);
   const ed = !!ui.ed;
@@ -70,6 +83,7 @@ function cardTopo(T) {
   return `<div class="card tr-topo">
     <div class="tr-topo-l1"><span class="eyebrow">Painel da transparência</span>
       ${T.root ? `<label class="of-sw tr-vis"><input type="checkbox" role="switch" data-act="trpublicar" ${T.publicada ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><span>Visível para a corrente</span></label>` : ''}</div>
+    ${T.root ? mesesCorrente(T) : ''}
     <div class="tr-mes">${T.meses.length === 1 ? `<b>${esc(nomeMes(T.mes))}</b>` : `
       <button class="btn small pp-ico" data-act="trmes" data-d="1" aria-label="Mês anterior"${i >= T.meses.length - 1 || ed ? ' disabled' : ''}>‹</button>
       <select id="tr-mes" aria-label="Escolher o mês"${ed ? ' disabled' : ''}>${T.meses.map((m) => `<option value="${m}"${m === T.mes ? ' selected' : ''}>${esc(nomeMes(m))}</option>`).join('')}</select>
@@ -277,6 +291,7 @@ export const cliques = {
   },
   tratualizar() { irPara(estado.transparencia.mes, true); },
   trabrir(el) { ui.aberto = ui.aberto === el.dataset.k ? null : el.dataset.k; avisar(); },
+  trmeses() { ui.meses = !ui.meses; avisar(); },
   trbusca() {
     const C = estado.transparencia.config;
     ui.busca = ui.busca ? null : { mensal: virgula(C.valorMensalidade), desc: C.descricaoDoacao, pagadores: [...(C.pagadoresAporte || [])] };
@@ -314,9 +329,15 @@ export const cliques = {
   trtirar(el) { ler(); ui.ed.linhas[el.dataset.t].splice(Number(el.dataset.i), 1); avisar(); },
 };
 
-// Troca de mês (combo) e o interruptor Visível para a corrente.
+// Troca de mês (combo), o interruptor Visível para a corrente e os meses que ela vê.
 export async function mudou(t) {
   if (t.id === 'tr-mes') { irPara(t.value); return; }
+  if (t.dataset.act === 'trmesvis') {
+    const marcados = [...document.querySelectorAll('[data-act=trmesvis]')].filter((x) => x.checked && x.id !== 'tr-mv-atual').map((x) => x.value);
+    const ok = await acaoTransparencia('config', { mesAtualCorrente: document.getElementById('tr-mv-atual').checked, mesesCorrente: marcados });
+    if (ok) toast('Meses da corrente salvos.'); else t.checked = !t.checked;   // recusado: a tela não redesenha sozinha
+    return;
+  }
   if (t.dataset.act === 'trpublicar' && await acaoTransparencia('publicar', { publicada: t.checked })) {
     toast(t.checked ? 'Painel visível para a corrente.' : 'Painel visível só para quem administra.');
   }

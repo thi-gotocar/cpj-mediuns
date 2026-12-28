@@ -503,8 +503,8 @@ main.addEventListener('change', (e) => {
   const t = e.target;
   if (t.id === 'f-ent') { TELAS.agenda?.mudancas.entidade(t); return; }
   if (t.classList?.contains('cd-resp-txt')) { gira.mudancas.cdresp(t); return; }
-  // Transparência: troca de mês e o interruptor Visível para a corrente.
-  if (prefs.tab === 'transparencia' && (t.id === 'tr-mes' || t.dataset.act === 'trpublicar')) { TELAS.transparencia?.mudou(t); return; }
+  // Transparência: troca de mês, o interruptor Visível para a corrente e os meses que ela vê.
+  if (prefs.tab === 'transparencia' && (t.id === 'tr-mes' || ['trpublicar', 'trmesvis'].includes(t.dataset.act))) { TELAS.transparencia?.mudou(t); return; }
   if (prefs.tab === 'oferendas' && t.form?.querySelector('[data-previa]')) TELAS.oferendas?.atualizarPrevia(t.form);
   if (t.id === 'f-import' && t.files && t.files[0]) { const f = t.files[0]; t.value = ''; telaDe('hist').then((m) => m.restaurar(f)); return; }
   const embutida = t.closest?.('[data-tela]')?.dataset.tela;
