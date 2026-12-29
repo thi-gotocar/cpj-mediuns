@@ -1083,4 +1083,36 @@ export default [
      return p -> 'modelo';
    end;
    $$`],
+  // ================================================== v270: menos consultas ao ASAAS
+  // Uma leitura dos atrasos por vez: reserva por 30 s (a função da Vercel vive no máximo 15 s). → { ok } (ok: este pedido lê)
+  [1109, `create or replace function atrasos_reservar(p jsonb default '{}'::jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     insert into sistema (chave, valor) values ('asaas2_lendo', now()::text)
+     on conflict (chave) do update set valor = excluded.valor where sistema.valor::timestamptz < now() - interval '30 seconds';
+     return jsonb_build_object('ok', found);
+   end;
+   $$`],
+  // Cobranças pendentes da pessoa para perguntar ao ASAAS: cada uma no máximo a cada p.segundos (2 min se não vier), como
+  // nas Compras (guias_conferir_pendentes). p = { chave, segundos? }
+  [1110, `create or replace function oraculo_pendentes(p jsonb)
+   returns jsonb language sql as $$
+     with u as (
+       update asaas_cobrancas b set conferido_em = now()
+         from oraculo_consultas c
+        where c.id = b.oraculo_id and c.chave = p ->> 'chave' and b.status = 'pendente' and b.asaas_id is not null
+          and (b.conferido_em is null or b.conferido_em < now() - make_interval(secs => coalesce((p ->> 'segundos')::int, 120)))
+       returning b.id, b.asaas_id)
+     select coalesce(jsonb_agg(jsonb_build_object('id', id, 'asaasId', asaas_id)), '[]'::jsonb) from u
+   $$`],
+  [1111, `create or replace function ebook_pendentes(p jsonb)
+   returns jsonb language sql as $$
+     with u as (
+       update asaas_cobrancas b set conferido_em = now()
+         from ebook_compras c
+        where c.id = b.ebook_id and c.chave = p ->> 'chave' and b.status = 'pendente' and b.asaas_id is not null
+          and (b.conferido_em is null or b.conferido_em < now() - make_interval(secs => coalesce((p ->> 'segundos')::int, 120)))
+       returning b.id, b.asaas_id)
+     select coalesce(jsonb_agg(jsonb_build_object('id', id, 'asaasId', asaas_id)), '[]'::jsonb) from u
+   $$`],
 ];

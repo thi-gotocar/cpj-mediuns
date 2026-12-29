@@ -68,7 +68,7 @@ let conferindo = null;
 function conferir(ligar) {
   if (!ligar) { if (conferindo) { conferindo.parar(); conferindo = null; } return; }
   if (conferindo) return;
-  conferindo = { parar: conferirPagamentoAos(() => carregarEbook(true), '.eb-pix', () => { conferindo = null; }) };
+  conferindo = { parar: conferirPagamentoAos((agora) => carregarEbook(agora ? 'agora' : true), '.eb-pix', () => { conferindo = null; }) };
 }
 
 // ---------- pedaços ----------
@@ -354,7 +354,7 @@ export const cliques = {
     });
   },
   ebcancelar: (el) => enviando(async () => { if (await acaoEbook('cancelar', { produtoId: el.dataset.id })) { ui.janela = null; toast('Pedido cancelado.'); } }),
-  ebconferir: async () => { toast('Conferindo o pagamento…'); await carregarEbook(true); },
+  ebconferir: async () => { toast('Conferindo o pagamento…'); await carregarEbook('agora'); },
   ebcopiar: () => {
     const input = document.getElementById('eb-pix-cod');
     if (!input) return;

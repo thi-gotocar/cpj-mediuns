@@ -69,7 +69,7 @@ export async function chamarAsaas(prefixo, metodo, caminho, dados, ms = 8000) {
 
 // Leitura do ASAAS 1 vez por dia, a partir das 9h de Brasília (usada pela Transparência). A leitura guardada vale enquanto
 // for posterior ao último "9h" (antes das 9h, o de ontem). O root e o Admin financeiro podem consultar de novo na hora.
-// O Pgto atrasado lê a cada 10 minutos e as Compras recebem o Pix na hora pelo webhook.
+// O Pgto atrasado lê a cada 30 minutos e as Compras recebem o Pix na hora pelo webhook.
 export const HORA_LEITURA = 9;
 export function corteDiario(agora = new Date()) {
   const hoje = hojeBR(agora);
@@ -364,6 +364,10 @@ export async function cobrarAvulso(eu, chave, reserva, descricao, b) {
   }
   await gravarCobranca(reserva.id, pg);
 }
+
+// Espera entre duas perguntas ao ASAAS pela mesma cobrança (?conferir=): sozinha, 2 min (o webhook costuma avisar antes, e a tela
+// vê a baixa no banco); 'agora' (Já paguei, ou a volta para o app), só o bastante para toques repetidos não virarem chamadas.
+export const segundosConferir = (conferir) => (conferir === 'agora' ? 10 : 120);
 
 // Pergunta ao ASAAS se a cobrança já foi paga (a tela do Oráculo, enquanto espera). Paga: processa como o webhook
 // (o evento tem id próprio; o aviso do webhook que chegar depois vira "já estava paga"). Devolve se está paga.

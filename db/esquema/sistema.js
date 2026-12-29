@@ -152,8 +152,8 @@ export default [
   [556, `create index if not exists visitas_abas_dia on visitas_abas (dia)`],
   // ================================================== v153: versão dos dados só muda quando algo muda de fato
   // A volta ao app quase nunca dava "sem mudança" e baixava tudo de novo (o banco montava todas as giras), por dois motivos:
-  // 1) a leitura dos atrasos do ASAAS grava a hora em sistema ('asaas2_atualizado') até a cada 10 min, e sistema tem o
-  //    gatilho da versão: agora essa chave não conta (os atrasos nem vão na abertura);
+  // 1) a leitura dos atrasos do ASAAS grava a hora em sistema ('asaas2_atualizado') e a reserva dela ('asaas2_lendo'), e sistema tem o
+  //    gatilho da versão: agora essas chaves não contam (os atrasos nem vão na abertura);
   // 2) a versão levava a hora, só por causa das orações que vencem: agora leva o dia e quantas orações já venceram
   //    (muda quando uma vence e de novo quando ela é apagada na leitura).
   [560, `create or replace function versao_dados()
@@ -175,7 +175,7 @@ export default [
        return null;
      end if;
      if tg_table_name = 'sistema' then
-       if coalesce(new.chave, old.chave) = 'asaas2_atualizado' then return null; end if;
+       if coalesce(new.chave, old.chave) in ('asaas2_atualizado', 'asaas2_lendo') then return null; end if;
      end if;
      perform nextval('versao_dados_seq');
      return null;

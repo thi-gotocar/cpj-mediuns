@@ -35,7 +35,7 @@ let conferindo = null;
 function conferirPagamento(ligar) {
   if (!ligar) { if (conferindo) { conferindo.parar(); conferindo = null; } return; }
   if (conferindo) return;
-  conferindo = { parar: conferirPagamentoAos(() => carregarOraculo(true), '.oc', () => { conferindo = null; avisar(); }) };
+  conferindo = { parar: conferirPagamentoAos((agora) => carregarOraculo(agora ? 'agora' : true), '.oc', () => { conferindo = null; avisar(); }) };
 }
 
 // ---------- cabeçalho e rodapé ----------
@@ -281,7 +281,7 @@ export const cliques = {
   ocdesistir: (el) => enviando(async () => {
     if (await acaoOraculo('desistir', { id: el.dataset.id })) { Object.assign(ui, { trocar: false, data: null, hora: null }); toast('Pedido cancelado.'); }
   }),
-  ocjapaguei: async () => { toast('Conferindo o pagamento…'); await carregarOraculo(true); },
+  ocjapaguei: async () => { toast('Conferindo o pagamento…'); await carregarOraculo('agora'); },
   occopiar: () => {
     const input = document.querySelector('.oc-pix input[readonly]');
     if (!input) return;

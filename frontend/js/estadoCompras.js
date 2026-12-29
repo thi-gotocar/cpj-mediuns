@@ -180,7 +180,7 @@ function ebookNoMe() {
 }
 
 export async function carregarEbook(conferir = false) {
-  try { estado.ebook = await api('GET', '/oferendas?lista=ebook' + (conferir ? '&conferir=1' : '')); } catch (e) {
+  try { estado.ebook = await api('GET', '/oferendas?lista=ebook' + (conferir ? '&conferir=' + (conferir === 'agora' ? 'agora' : 1) : '')); } catch (e) {
     if (!conferir) estado.ebook = estado.ebook?.contato ? estado.ebook : { erro: e.message };
   }
   ebookNoMe();

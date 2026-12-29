@@ -20,7 +20,7 @@ import { chavePessoa } from '../../shared/ervas.js';
 import { randomBytes } from 'node:crypto';
 import { configOraculo, validarConfig, validarSemana, validarAjuste, lerDuracao, ERRO_DURACAO, somarDias, validarEvento, horariosDoDia, agoraBR, nascimentoValido, telefoneValido, mensagemCancelamento, icsAgenda, descricaoCobranca } from '../../shared/oraculo.js';
 import { definirConfig } from '../../shared/config.js';
-import { configurado as asaasConfigurado, cobrarAvulso, conferirPagamento, cancelarNoAsaas, conferirReservas } from './asaas.js';
+import { configurado as asaasConfigurado, cobrarAvulso, conferirPagamento, segundosConferir, cancelarNoAsaas, conferirReservas } from './asaas.js';
 import { avisarMarcadas } from './oraculoWhats.js';
 import { enviarPush, enviarUm, pushConfigurado, chavePublicaPush, endpointValido } from './push.js';
 
@@ -44,10 +44,10 @@ export async function avisarPagos() {
 }
 
 // A tela esperando o pagamento: pergunta ao ASAAS pelos links pendentes da pessoa.
-async function conferir(chave) {
+async function conferir(chave, segundos) {
   await conferirReservas(chave).catch(() => {});
   let pago = false;
-  for (const p of await db.rpc('oraculo_pendentes', { chave })) {
+  for (const p of await db.rpc('oraculo_pendentes', { chave, segundos })) {
     try { pago = (await conferirPagamento(p.asaasId)) || pago; } catch (e) { console.error('[oraculo] conferir', p.asaasId, e?.message || e); }
   }
   if (pago) await avisarPagos();
@@ -72,7 +72,7 @@ async function exigirAberto(eu) {
 }
 
 export async function respostaOraculo(eu, query) {
-  if (query.conferir) { await exigirAberto(eu); await conferir(chavePessoa(eu)); }
+  if (query.conferir) { await exigirAberto(eu); await conferir(chavePessoa(eu), segundosConferir(query.conferir)); }
   const t = await tela(eu);
   if (!t.publicado && !t.veTodas) throw new HttpError(403, FECHADO);
   return t;

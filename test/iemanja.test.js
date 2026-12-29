@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sortearIemanja, pctItens, nomeGrupoValido, listasDoSorteio, porListaIemanja, itensPendentes } from '../shared/iemanja.js';
 import { abasOcultas, temAbaPublica, porCategoria, textoOferenda } from '../shared/oferendas.js';
-import { ligacao } from '../api/_lib/festaIemanja.js';
+import { ligacao, leituraVale } from '../api/_lib/festaIemanja.js';
 
 const NOMES = ['Iemanjá', 'Oxum', 'Ogum', 'Caboclo', 'Exu'];
 const grupos = (fixos = 0) => NOMES.map((nome, i) => ({ id: 'g' + i, nome, fixos }));
@@ -102,4 +102,16 @@ test('iemanjá: itens pendentes da pessoa — só o assumido e não entregue, se
   const itens = [{ id: 1, doacoes: [{ chave: 'p:1' }] }, { id: 2, todos: true, doacoes: [] }, { id: 3, doacoes: [{ chave: 'p:2' }] }, { id: 4, entregue: true, doacoes: [{ chave: 'p:1' }] }];
   assert.deepEqual(itensPendentes(itens, 'p:1').map((i) => i.id), [1]);
   assert.deepEqual(itensPendentes(itens, 'p:9'), []);
+});
+
+test('festa: a leitura vale 10 min no período e, depois do fim, até as 9h do dia seguinte', () => {
+  const cfg = { ate: '2026-12-15' };
+  const vale = (em, agora) => leituraVale(em && em + '-03:00', cfg, new Date(agora + '-03:00'));
+  assert.equal(vale(null, '2026-12-20T10:00:00'), false, 'nunca lida');
+  assert.equal(vale('2026-12-15T10:00:00', '2026-12-15T10:09:00'), true);
+  assert.equal(vale('2026-12-15T10:00:00', '2026-12-15T10:11:00'), false, 'último dia ainda é do período');
+  assert.equal(vale('2026-12-15T22:00:00', '2026-12-16T10:00:00'), false, 'lida no último dia: lê mais uma vez depois do fim');
+  assert.equal(vale('2026-12-20T09:30:00', '2026-12-20T23:00:00'), true);
+  assert.equal(vale('2026-12-20T09:30:00', '2026-12-21T08:59:00'), true);
+  assert.equal(vale('2026-12-20T09:30:00', '2026-12-21T09:01:00'), false);
 });
