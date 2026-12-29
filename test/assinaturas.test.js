@@ -21,7 +21,11 @@ beforeEach(() => {
   asaas = { clientes: [], assinaturas: [] };
   db.rpc = async (f, p) => {
     if (f === 'assinaturas_alunos') {
-      return alunos.filter((a) => !p.ids || p.ids.includes(a.id)).map((a) => ({ ...a, registro: linhas.filter((l) => l.alunoId === a.id).at(-1) || null }));
+      return alunos.filter((a) => !p.ids || p.ids.includes(a.id)).map((a) => {
+        const aberta = (l) => ['criando', 'criada'].includes(l.status);
+        const l = linhas.find((x) => aberta(x) && x.alunoId === a.id) || linhas.find((x) => aberta(x) && x.hash === a.hash) || linhas.filter((x) => x.alunoId === a.id).at(-1);
+        return { ...a, registro: l ? { ...l, outro: l.alunoId === a.id ? null : l.nome } : null };
+      });
     }
     if (f === 'assinatura_reservar') {
       if (linhas.some((l) => ['criando', 'criada'].includes(l.status) && (l.alunoId === p.alunoId || l.hash === p.hash))) return { ocupado: true };
@@ -37,6 +41,7 @@ beforeEach(() => {
     if (op.method === 'POST') {
       const b = JSON.parse(op.body);
       posts.push(b);
+      if (modo === '408') return Response.json({}, { status: 408 });
       if (modo === 'recusa') return Response.json({ errors: [{ description: 'Valor abaixo do mínimo.' }] }, { status: 400 });
       if (modo === 'sumiu') throw new Error('timeout');
       const s = { ...b, id: 'sub_' + posts.length, status: 'ACTIVE' };
@@ -56,7 +61,7 @@ afterEach(() => {
   Object.assign(process.env, antes.env);
 });
 
-const aluno = (n, cpf) => { alunos.push({ id: uid(n), nome: 'Aluno ' + n, cifrado: cpf ? cifrar(cpf, uid(n)) : null }); return uid(n); };
+const aluno = (n, cpf) => { alunos.push({ id: uid(n), nome: 'Aluno ' + n, cifrado: cpf ? cifrar(cpf, uid(n)) : null, hash: cpf ? hashCpf(cpf) : null }); return uid(n); };
 const cliente = (id, cpf) => asaas.clientes.push({ id, name: id, cpfCnpj: cpf });
 const conferir = async (...ids) => Object.fromEntries((await acaoAssinaturas(ROOT, { op: 'conferir', turma: TURMA, ids })).itens.map((x) => [x.id, x]));
 const gerar = async (itens, extra = {}, eu = ROOT) => (await acaoAssinaturas(eu, { op: 'gerar', turma: TURMA, itens, ...DADOS, ...extra })).itens;
@@ -135,7 +140,9 @@ test('ASAAS não criou: só libera depois do tempo da reserva; recusa libera na 
   await gerar([{ id }]);
   modo = 'ok';
   assert.deepEqual([(await gerar([{ id }]))[0].situacao, posts.length], ['conferindo', 1]);
-  linhas[0].idade = 61;
+  linhas[0].idade = 599;
+  assert.equal((await conferir(id))[id].situacao, 'conferindo', 'a lista do ASAAS pode atrasar');
+  linhas[0].idade = 601;
   modo = 'fora';
   assert.equal((await conferir(id))[id].situacao, 'falha', 'sem conferir, não solta a reserva');
   assert.equal(linhas[0].status, 'criando');
@@ -154,11 +161,44 @@ test('assinatura removida no ASAAS libera de novo, depois da espera; a que termi
   await gerar([{ id }]);
   asaas.assinaturas[0].status = 'EXPIRED';
   assert.deepEqual([(await conferir(id))[id].situacao, linhas[0].status], ['terminada', 'encerrada']);
-  asaas.assinaturas = [];
-  await gerar([{ id }]);
+  await gerar([{ id, vistas: ['sub_1'] }]);
   asaas.assinaturas = [];
   linhas[1].idade = 601;
   assert.deepEqual([(await conferir(id))[id].situacao, linhas[1].status], ['pronto', 'encerrada']);
+});
+
+test('terminada: tela antiga não cria outra; só quem já via a terminada', async () => {
+  const id = aluno(1, CPF[0]);
+  cliente('cus_1', CPF[0]);
+  await gerar([{ id }], { parcelas: 1 });
+  asaas.assinaturas[0].status = 'EXPIRED';
+  const [x] = await gerar([{ id }], { parcelas: 1 });
+  assert.deepEqual([x.situacao, x.pode, posts.length], ['terminada', true, 1]);
+  await gerar([{ id, vistas: ['sub_1'] }], { parcelas: 1 });
+  asaas.assinaturas[1].status = 'EXPIRED';
+  assert.equal((await gerar([{ id, vistas: ['sub_1'] }], { parcelas: 1 }))[0].situacao, 'terminada', 'a segunda, feita em outra tela, também conta');
+  assert.equal(posts.length, 2);
+});
+
+test('outro cadastro com o mesmo CPF: mostra de quem é e libera quando a assinatura é removida', async () => {
+  const velho = aluno(1, CPF[0]);
+  cliente('cus_1', CPF[0]);
+  await gerar([{ id: velho }]);
+  alunos = [];
+  const novo = aluno(2, CPF[0]);
+  const x = (await conferir(novo))[novo];
+  assert.deepEqual([x.situacao, x.detalhe], ['criada', 'Feita no cadastro de Aluno 1, com o mesmo CPF.']);
+  asaas.assinaturas = [];
+  linhas[0].idade = 601;
+  assert.equal((await gerar([{ id: novo }]))[0].situacao, 'criada');
+  assert.deepEqual([linhas[0].status, linhas[1].alunoId, posts.length], ['encerrada', novo, 2]);
+});
+
+test('408 do ASAAS é dúvida, não recusa: a reserva fica presa', async () => {
+  const id = aluno(1, CPF[0]);
+  cliente('cus_1', CPF[0]);
+  modo = '408';
+  assert.deepEqual([(await gerar([{ id }]))[0].situacao, linhas[0].status], ['conferindo', 'criando']);
 });
 
 test('permissão e dados inválidos', async () => {
