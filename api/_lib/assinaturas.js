@@ -1,20 +1,21 @@
 // Assinaturas (sub-aba do Financeiro): cria no ASAAS, na conta Compras, a assinatura mensal por Pix dos alunos de uma turma.
-//   GET  ?lista=assinaturas                → { ambiente, configurada, turmas: [{ id, nome, total }] }
+//   GET  ?lista=assinaturas                → { ambiente, configurada, mensalidade, modelo, turmas: [{ id, nome, total }] }  (mensalidade: a conta B tem chave)
 //   GET  ?lista=assinaturas&turma=<id>     → { alunos: [{ id, nome }] } (só o banco)
 //   POST { acao: 'assinaturas', op: 'conferir', turma, ids } → { itens } (ver situar)
-//   POST { acao: 'assinaturas', op: 'gerar', turma, itens: [{ id, cliente?, vistas? }], valor, vencimento, descricao, parcelas | semFim }  (ASAAS → Editar)
+//   POST { acao: 'assinaturas', op: 'gerar', turma, itens: [{ id, vistas? }], valor, vencimento, descricao, parcelas | semFim }  (ASAAS → Editar)
+//   POST { acao: 'assinaturas', op: 'modelo', valor, descricao, parcelas | semFim } → { modelo }  (ASAAS → Editar): o que o formulário já traz preenchido
 // A tela pede poucos alunos por vez (a função tem 15 s).
 //
 // O ASAAS não recusa assinatura repetida: quem impede é o app. Antes de criar, confere no ASAAS todos os clientes com o CPF
-// da pessoa; reserva a linha no banco (uma em aberto por aluno e por CPF) e manda a referência 'assin:<id da reserva>'.
+// da pessoa, nas duas contas (na Mensalidade, só lê); reserva a linha no banco (uma em aberto por aluno e por CPF) e manda a referência 'assin:<id da reserva>'.
 // Sem resposta do ASAAS, a reserva continua presa até uma conferência achar (ou não) a assinatura por essa referência.
 import { HttpError, validarId, validarData, hojeBR } from './http.js';
 import { db } from './db.js';
 import { PREFIXO, varAsaas } from './asaasEnv.js';
-import { chamarAsaas, guardarClientes, valorDaBusca } from './asaas.js';
+import { chamarAsaas, guardarClientes, mesmoNome, valorDaBusca } from './asaas.js';
 import { pode } from '../../shared/permissoes.js';
 import { cpfValido } from '../../shared/perfil.js';
-import { soDigitos } from '../../shared/formato.js';
+import { soDigitos, NOME_CONTA } from '../../shared/formato.js';
 import { decifrar, hashCpf } from './cpf.js';
 
 const CONTA = PREFIXO.A;
@@ -22,6 +23,7 @@ const MAX_CONFERIR = 5;
 const MAX_GERAR = 3;
 const MAX_CLIENTES = 10;
 const MAX_PARCELAS = 120;
+const DIAS_COBRANCAS = 60;
 const ESPERA_LEITURA_MS = 3000;
 const ESPERA_CRIAR_MS = 7000;
 // A lista do ASAAS pode atrasar. Só depois deste tempo a reserva sem resposta é dada como não criada, e a criada que não
@@ -32,20 +34,70 @@ const ESPERANDO = 'O ASAAS não confirmou. Confira de novo em 1 minuto; se ele n
 
 export const refAssinatura = (id) => 'assin:' + id;
 const enxuta = (s) => ({ id: s.id, valor: Number(s.value) || 0, descricao: String(s.description || ''), proximo: s.nextDueDate || '', status: s.status || '', ciclo: s.cycle || '' });
-const ler = (caminho) => chamarAsaas(CONTA, 'GET', caminho, null, ESPERA_LEITURA_MS);
 // Resposta 200 sem a lista não pode passar por "não tem nada".
-async function lista(caminho) {
-  const r = await ler(caminho);
-  if (!Array.isArray(r?.data)) throw new HttpError(502, 'O ASAAS respondeu de um jeito inesperado. Tente de novo em instantes.');
-  return r.data.filter((x) => !x.deleted);
+async function lista(caminho, conta = 'A') {
+  try {
+    const r = await chamarAsaas(PREFIXO[conta], 'GET', caminho, null, ESPERA_LEITURA_MS);
+    if (!Array.isArray(r?.data)) throw new HttpError(502, 'O ASAAS respondeu de um jeito inesperado. Tente de novo em instantes.');
+    return r.data.filter((x) => !x.deleted);
+  } catch (e) {
+    if (conta === 'B' && e instanceof HttpError) throw new HttpError(e.status, 'Conta Mensalidade: ' + e.message);
+    throw e;
+  }
+}
+
+const temMensalidade = () => !!varAsaas(PREFIXO.B, 'API_KEY');
+const viva = (s) => s.status !== 'EXPIRED';
+const ABERTA = ['PENDING', 'OVERDUE', 'AWAITING_RISK_ANALYSIS'];
+const PAGA = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'];
+const aberta = (c) => ABERTA.includes(c.status);
+// Cobrança que o app criou (Compras, doação, Oráculo...): a referência é o id da reserva. Não é mensalidade.
+const doApp = (c) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(c.externalReference || '');
+const desde = () => new Date(Date.parse(hojeBR()) - DIAS_COBRANCAS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+// Os clientes com o CPF numa conta, cada um com as assinaturas e as cobranças que vencem (ou venceram) de DIAS_COBRANCAS para cá.
+// outro: cliente a ler também (o da assinatura que o app criou, se o CPF mudou no ASAAS). O ASAAS pode ignorar o filtro e
+// devolver clientes quaisquer: o CPF tem de ser o dela.
+async function lerConta(conta, cpf, lidos, outro = null) {
+  const clientes = cpf ? (await lista(`/customers?cpfCnpj=${cpf}&limit=100`, conta)).filter((c) => soDigitos(c.cpfCnpj) === cpf) : [];
+  lidos?.[conta].push(...clientes);
+  if (clientes.length > MAX_CLIENTES) throw new HttpError(400, `Este CPF tem ${clientes.length} clientes na conta ${NOME_CONTA[conta]} do ASAAS. Resolva no painel do ASAAS.`);
+  const ids = [...new Set([...clientes.map((c) => c.id), ...(outro ? [outro] : [])])];
+  const partes = await Promise.all(ids.map(async (id) => {
+    const de = `customer=${encodeURIComponent(id)}&limit=100`;
+    const [assinaturas, cobrancas] = await Promise.all([lista(`/subscriptions?${de}`, conta), lista(`/payments?${de}&${encodeURIComponent('dueDate[ge]')}=${desde()}`, conta)]);
+    return { id, assinaturas, cobrancas };
+  }));
+  const parteDe = new Map(partes.map((x) => [x.id, x]));
+  return {
+    assinaturas: partes.flatMap((x) => x.assinaturas),
+    cobrancas: partes.flatMap((x) => x.cobrancas).filter((c) => !doApp(c)),
+    clientes: clientes.map((c) => ({ ...fichaTela(conta, c), assinaturas: parteDe.get(c.id).assinaturas.filter(viva).length, cobrancas: parteDe.get(c.id).cobrancas.filter(aberta).length })),
+  };
+}
+const fichaTela = (conta, c) => ({ id: c.id, conta, nome: String(c.name || ''), email: String(c.email || ''), criado: String(c.dateCreated || '') });
+
+// Clientes com o nome do aluno e sem o CPF dele: podem ser dele (CPF errado ou em branco no ASAAS) ou de outra pessoa.
+// É só um aviso: null = não deu para procurar.
+async function procurarPeloNome(nome, cpf) {
+  try {
+    const contas = temMensalidade() ? ['A', 'B'] : ['A'];
+    const achados = await Promise.all(contas.map(async (conta) => (await lista(`/customers?name=${encodeURIComponent(nome)}&limit=50`, conta))
+      .filter((c) => mesmoNome(c.name, nome) && !(cpf && soDigitos(c.cpfCnpj) === cpf))
+      .map((c) => ({ ...fichaTela(conta, c), semCpf: !soDigitos(c.cpfCnpj) }))));
+    return achados.flat().slice(0, MAX_CLIENTES);
+  } catch { return null; }
 }
 
 // Situação de um aluno. situacao:
-//   sem_cpf · sem_cliente · varios (mais de um cliente: escolher) · pronto · terminada (a que tinha já acabou) · tem (assinatura
-//   feita fora do app) · criada · conferindo (o ASAAS não confirmou) · erro (recusou na última vez) · falha (não deu para conferir)
-// pode: dá para gerar agora. lidos: recebe os clientes que o ASAAS devolveu (a conferência os guarda).
-async function situar(aluno, lidos = []) {
-  const base = { id: aluno.id, nome: aluno.nome, detalhe: '', clientes: [], assinaturas: [], pode: false };
+//   sem_cpf · sem_cliente · varios (mais de um cliente na conta Compras: arrumar no painel) · pronto · terminada (a que tinha já
+//   acabou) · cobranca (tem cobrança fora do app: em aberto, ou mensalidade paga há pouco na conta Mensalidade) · mensalidade
+//   (tem assinatura na conta Mensalidade) · tem (assinatura feita fora do app) · criada · conferindo (o ASAAS não confirmou) ·
+//   erro (recusou na última vez) · falha (não deu para conferir)
+// pode: dá para gerar agora. clientes / clientesB: os do CPF em cada conta; parecidos: ver procurarPeloNome (só ao conferir).
+// lidos: recebe os clientes que o ASAAS devolveu (a conferência os guarda).
+async function situar(aluno, { valorMensalidade = 0, lidos = null } = {}) {
+  const base = { id: aluno.id, nome: aluno.nome, detalhe: '', clientes: [], clientesB: [], parecidos: [], assinaturas: [], mensalidade: [], cobrancas: [], pode: false };
   try {
     let reg = aluno.registro;
     // A linha em aberto pode ser de outro cadastro com o mesmo CPF.
@@ -64,51 +116,62 @@ async function situar(aluno, lidos = []) {
     }
 
     const cpf = aluno.cifrado ? cpfValido(decifrar(aluno.cifrado, aluno.id)) : null;
-    // O ASAAS pode ignorar o filtro e devolver clientes quaisquer: o CPF tem de ser o dela.
-    const clientes = cpf ? (await lista(`/customers?cpfCnpj=${cpf}&limit=100`)).filter((c) => soDigitos(c.cpfCnpj) === cpf) : [];
-    lidos.push(...clientes);
-    if (clientes.length > MAX_CLIENTES) return { ...base, situacao: 'falha', detalhe: `Este CPF tem ${clientes.length} clientes no ASAAS. Resolva no painel do ASAAS.` };
     const minha = reg?.status === 'criada' ? reg : null;
-    const ids = [...new Set([...clientes.map((c) => c.id), ...(minha ? [minha.cliente] : [])])];
-    const todas = (await Promise.all(ids.map((id) => lista(`/subscriptions?customer=${encodeURIComponent(id)}&limit=100`)))).flat();
-    const vivas = todas.filter((s) => s.status !== 'EXPIRED');
-    const r = { ...base, clientes: clientes.map((c) => ({ id: c.id, nome: String(c.name || ''), email: String(c.email || '') })) };
+    const nada = { clientes: [], assinaturas: [], cobrancas: [] };
+    const [A, B, parecidos] = await Promise.all([
+      lerConta('A', cpf, lidos, minha?.cliente),
+      temMensalidade() ? lerConta('B', cpf, lidos) : nada,
+      lidos ? procurarPeloNome(aluno.nome, cpf) : [],
+    ]);
+    const mensalPaga = (c) => PAGA.includes(c.status) && valorMensalidade > 0 && Number(c.value) === valorMensalidade;
+    const deCobranca = (conta) => (c) => ({ id: c.id, conta, valor: Number(c.value) || 0, descricao: String(c.description || ''), vencimento: c.dueDate || '', paga: !aberta(c) });
+    const r = {
+      ...base, clientes: A.clientes, clientesB: B.clientes, parecidos,
+      mensalidade: B.assinaturas.filter(viva).map(enxuta),
+      cobrancas: [...A.cobrancas.filter(aberta).map(deCobranca('A')), ...B.cobrancas.filter((c) => aberta(c) || mensalPaga(c)).map(deCobranca('B'))],
+    };
+    // Já saiu na conta Compras e também tem na Mensalidade: paga nas duas.
+    const nasDuas = r.mensalidade.length ? 'Atenção: também tem assinatura na conta Mensalidade.' : '';
 
     if (minha) {
-      const dela = todas.find((s) => s.id === minha.asaasId);
-      if (dela && dela.status !== 'EXPIRED') return { ...r, situacao: 'criada', detalhe: deOutro, assinaturas: [enxuta(dela)] };
-      if (!dela && minha.idade < ESPERA_LISTA_S) return { ...r, situacao: 'criada', detalhe: deOutro, assinaturas: [{ id: minha.asaasId, valor: Number(minha.valor), descricao: minha.descricao, proximo: minha.vencimento, status: 'ACTIVE', ciclo: 'MONTHLY' }] };
+      const dela = A.assinaturas.find((s) => s.id === minha.asaasId);
+      const detalhe = [deOutro, nasDuas].filter(Boolean).join(' ');
+      if (dela && viva(dela)) return { ...r, situacao: 'criada', detalhe, assinaturas: [enxuta(dela)] };
+      if (!dela && minha.idade < ESPERA_LISTA_S) return { ...r, situacao: 'criada', detalhe, assinaturas: [{ id: minha.asaasId, valor: Number(minha.valor), descricao: minha.descricao, proximo: minha.vencimento, status: 'ACTIVE', ciclo: 'MONTHLY' }] };
       await db.rpc('assinatura_resultado', { id: minha.id, status: 'encerrada' });
     }
-    if (vivas.length) return { ...r, situacao: 'tem', assinaturas: vivas.map(enxuta) };
+    const vivas = A.assinaturas.filter(viva);
+    if (vivas.length) return { ...r, situacao: 'tem', detalhe: nasDuas, assinaturas: vivas.map(enxuta) };
+    if (r.mensalidade.length) return { ...r, situacao: 'mensalidade' };
     if (!cpf) return { ...r, situacao: 'sem_cpf', detalhe: 'Cadastre o CPF em Pessoas → Alunos.' };
-    if (!clientes.length) return { ...r, situacao: 'sem_cliente', detalhe: 'Nenhum cliente com este CPF na conta Compras do ASAAS.' };
-    if (todas.length) return { ...r, situacao: 'terminada', assinaturas: todas.map(enxuta), pode: true };
+    if (!A.clientes.length) return { ...r, situacao: 'sem_cliente', detalhe: 'Nenhum cliente com este CPF na conta Compras do ASAAS.' };
+    if (A.clientes.length > 1) return { ...r, situacao: 'varios', detalhe: 'Deixe só um cliente com este CPF no painel do ASAAS e confira de novo.' };
+    if (A.assinaturas.length) return { ...r, situacao: 'terminada', assinaturas: A.assinaturas.map(enxuta), pode: true };
+    if (r.cobrancas.length) return { ...r, situacao: 'cobranca', pode: true };
     if (reg?.status === 'erro') return { ...r, situacao: 'erro', detalhe: reg.erro, pode: true };
-    return { ...r, situacao: clientes.length > 1 ? 'varios' : 'pronto', pode: true };
+    return { ...r, situacao: 'pronto', pode: true };
   } catch (e) {
     if (!(e instanceof HttpError)) console.error('[assinaturas] conferir', e?.message || e);
     return { ...base, situacao: 'falha', detalhe: e instanceof HttpError ? e.message : 'Não deu para conferir. Tente de novo.' };
   }
 }
 
-// vistas: os ids das assinaturas terminadas que a tela mostrava. Uma terminada que ela não tinha visto pode ter acabado de
+// vistas: os ids das assinaturas terminadas e das cobranças que a tela mostrava. Uma terminada que ela não tinha visto pode ter acabado de
 // sair em outra tela (com poucas parcelas, o ASAAS encerra cedo): não cria outra sem a pessoa ver.
-async function gerarUma(aluno, { cliente, vistas }, d, eu) {
-  const s = await situar(aluno);
+async function gerarUma(aluno, vistas, d, eu, valorMensalidade) {
+  const s = await situar(aluno, { valorMensalidade });
   if (!s.pode) return s;
-  if (s.assinaturas.some((x) => !vistas.includes(x.id))) return { ...s, detalhe: 'Já teve assinatura, que terminou. Para criar outra, marque de novo.' };
-  const escolhido = cliente ? s.clientes.find((c) => c.id === cliente) : s.clientes.length === 1 ? s.clientes[0] : null;
-  if (!escolhido) return { ...s, detalhe: 'Escolha qual cliente do ASAAS usar.' };
+  if ([...s.assinaturas, ...s.cobrancas].some((x) => !vistas.includes(x.id))) return { ...s, detalhe: 'Há assinatura terminada ou cobrança que a tela não mostrava. Veja e, para criar mesmo assim, marque de novo.' };
+  const [cliente] = s.clientes;
   const { id: alunoId, nome } = aluno;
   const hash = hashCpf(cpfValido(decifrar(aluno.cifrado, alunoId)));
-  const reserva = await db.rpc('assinatura_reservar', { alunoId, nome, hash, cliente: escolhido.id, ...d, por: eu.nome || '' });
+  const reserva = await db.rpc('assinatura_reservar', { alunoId, nome, hash, cliente: cliente.id, ...d, por: eu.nome || '' });
   if (!reserva?.id) return { ...s, pode: false, situacao: 'conferindo', detalhe: 'Já há uma assinatura em aberto para este aluno ou para este CPF. Confira de novo.' };
 
   let criada = null;
   try {
     criada = await chamarAsaas(CONTA, 'POST', '/subscriptions', {
-      customer: escolhido.id, billingType: 'PIX', cycle: 'MONTHLY', value: d.valor, nextDueDate: d.vencimento, description: d.descricao,
+      customer: cliente.id, billingType: 'PIX', cycle: 'MONTHLY', value: d.valor, nextDueDate: d.vencimento, description: d.descricao,
       ...(d.parcelas ? { maxPayments: d.parcelas } : {}), externalReference: refAssinatura(reserva.id),
     }, ESPERA_CRIAR_MS);
   } catch (e) {
@@ -123,17 +186,22 @@ async function gerarUma(aluno, { cliente, vistas }, d, eu) {
   return { ...s, pode: false, situacao: 'criada', detalhe: '', assinaturas: [enxuta(criada)] };
 }
 
-function dadosAssinatura(b) {
+// O que o modelo guarda: tudo menos o vencimento (uma data antiga voltaria sem ninguém notar).
+function dadosModelo(b) {
   const valor = valorDaBusca(String(b.valor ?? '').trim());
   if (!valor || valor > 100000) throw new HttpError(400, 'Valor inválido. Ex.: 110 ou 110,50.');
-  const vencimento = validarData(b.vencimento);
-  if (vencimento < hojeBR()) throw new HttpError(400, 'O primeiro vencimento já passou.');
   const descricao = String(b.descricao || '').replace(/\s+/g, ' ').trim();
   if (!descricao || descricao.length > 200) throw new HttpError(400, 'Escreva a descrição (até 200 letras).');
-  if (b.semFim === true) return { valor, vencimento, descricao, parcelas: null };
+  if (b.semFim === true) return { valor, descricao, parcelas: null };
   const parcelas = Number(b.parcelas);
   if (!Number.isInteger(parcelas) || parcelas < 1 || parcelas > MAX_PARCELAS) throw new HttpError(400, `Informe quantas parcelas (1 a ${MAX_PARCELAS}) ou marque Sem fim.`);
-  return { valor, vencimento, descricao, parcelas };
+  return { valor, descricao, parcelas };
+}
+function dadosAssinatura(b) {
+  const d = dadosModelo(b);
+  const vencimento = validarData(b.vencimento);
+  if (vencimento < hojeBR()) throw new HttpError(400, 'O primeiro vencimento já passou.');
+  return { ...d, vencimento };
 }
 
 function exigirChave() {
@@ -147,28 +215,31 @@ export async function respostaAssinaturas(eu, query) {
     return { alunos: alunos.map(({ id, nome }) => ({ id, nome })) };
   }
   const url = varAsaas(CONTA, 'API_URL');
-  return { ambiente: url && !/sandbox/i.test(url) ? 'Produção' : 'Sandbox (testes)', configurada: !!varAsaas(CONTA, 'API_KEY'), turmas: await db.rpc('assinaturas_turmas') };
+  const [turmas, { modelo }] = await Promise.all([db.rpc('assinaturas_turmas'), db.rpc('assinaturas_config')]);
+  return { ambiente: url && !/sandbox/i.test(url) ? 'Produção' : 'Sandbox (testes)', configurada: !!varAsaas(CONTA, 'API_KEY'), mensalidade: temMensalidade(), modelo, turmas };
 }
 
 export async function acaoAssinaturas(eu, b) {
   if (!pode(eu, 'asaas:ver')) throw new HttpError(403, 'Seu perfil não tem a aba Financeiro.');
-  if (!['conferir', 'gerar'].includes(b.op)) throw new HttpError(400, 'Ação inválida.');
-  if (b.op === 'gerar' && !pode(eu, 'asaas:editar')) throw new HttpError(403, 'Seu perfil só pode olhar as assinaturas.');
+  if (!['conferir', 'gerar', 'modelo'].includes(b.op)) throw new HttpError(400, 'Ação inválida.');
+  if (b.op !== 'conferir' && !pode(eu, 'asaas:editar')) throw new HttpError(403, 'Seu perfil só pode olhar as assinaturas.');
+  if (b.op === 'modelo') return { modelo: await db.rpc('assinaturas_modelo_salvar', { modelo: dadosModelo(b) }) };
   exigirChave();
   const turmaId = validarId(b.turma, 'Turma');
   const pedidos = b.op === 'gerar' ? b.itens : Array.isArray(b.ids) ? b.ids.map((id) => ({ id })) : null;
   const max = b.op === 'gerar' ? MAX_GERAR : MAX_CONFERIR;
   if (!Array.isArray(pedidos) || !pedidos.length || pedidos.length > max) throw new HttpError(400, `Envie de 1 a ${max} alunos por vez.`);
-  const pedidoDe = new Map(pedidos.map((x) => [validarId(x?.id, 'Aluno'), { cliente: typeof x.cliente === 'string' ? x.cliente : '', vistas: Array.isArray(x.vistas) ? x.vistas : [] }]));
+  const vistasDe = new Map(pedidos.map((x) => [validarId(x?.id, 'Aluno'), Array.isArray(x.vistas) ? x.vistas : []]));
   const d = b.op === 'gerar' ? dadosAssinatura(b) : null;
-  const alunos = await db.rpc('assinaturas_alunos', { turmaId, ids: [...pedidoDe.keys()] });
-  const lidos = [];
-  const itens = await Promise.all(alunos.map((a) => (d ? gerarUma(a, pedidoDe.get(a.id), d, eu).catch((e) => {
+  const [alunos, { valorMensalidade }] = await Promise.all([db.rpc('assinaturas_alunos', { turmaId, ids: [...vistasDe.keys()] }), db.rpc('assinaturas_config')]);
+  const lidos = { A: [], B: [] };
+  const itens = await Promise.all(alunos.map((a) => (d ? gerarUma(a, vistasDe.get(a.id), d, eu, valorMensalidade).catch((e) => {
     // Falha depois da reserva: pode ter sido criada; quem diz é a próxima conferência.
     console.error('[assinaturas] gerar', e?.message || e);
-    return { id: a.id, nome: a.nome, situacao: 'conferindo', detalhe: ESPERANDO, clientes: [], assinaturas: [], pode: false };
-  }) : situar(a, lidos))));
+    return { id: a.id, nome: a.nome, situacao: 'conferindo', detalhe: ESPERANDO, clientes: [], clientesB: [], parecidos: [], assinaturas: [], mensalidade: [], cobrancas: [], pode: false };
+  }) : situar(a, { valorMensalidade, lidos }))));
   // Para as outras buscas do Financeiro. Quem decide se gera é sempre a leitura do ASAAS na hora, nunca o que está guardado.
-  await guardarClientes('A', lidos).catch((e) => console.error('[assinaturas] guardar clientes', e?.message || e));
+  await Promise.all(['A', 'B'].map((conta) => guardarClientes(conta, lidos[conta])))
+    .catch((e) => console.error('[assinaturas] guardar clientes', e?.message || e));
   return { itens };
 }

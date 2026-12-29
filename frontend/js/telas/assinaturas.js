@@ -1,12 +1,13 @@
 // Sub-aba "Assinaturas" do Financeiro: escolhe a turma, confere no ASAAS (conta Compras) o cliente de cada aluno pelo CPF e
-// gera a assinatura mensal por Pix dos marcados (api/_lib/assinaturas.js). Quem só vê a aba ASAAS confere, mas não gera.
+// mostra quem tem cadastro duplicado e gera a assinatura mensal por Pix dos marcados (api/_lib/assinaturas.js). Quem só vê a aba ASAAS confere, mas não gera.
 // Vai ao ASAAS em lotes pequenos, um depois do outro; cada resposta já aparece na lista.
 
 import { pode, lerAssinaturas, acaoAssinaturas, avisar } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
+import { NOME_CONTA } from '/shared/formato.js';
 
-const LOTE_CONFERIR = 5;
+const LOTE_CONFERIR = 3;
 const LOTE_GERAR = 3;
 const R = (v) => reais(centavos(v));
 const dia = (d) => String(d).slice(0, 10).split('-').reverse().join('/');
@@ -14,16 +15,17 @@ const editar = () => pode('asaas:editar');
 const pessoas = (n) => `${n} ${n === 1 ? 'pessoa' : 'pessoas'}`;
 // situação → [rótulo, cor do selo]
 const SITUACAO = {
-  criada: ['Criada', 'pleno'], tem: ['Já tem assinatura', 'new'], pronto: ['Pronto', 'rep'], varios: ['Mais de um cliente', 'hot'],
-  terminada: ['Assinatura terminou', 'hot'], erro: ['Erro', 're'], conferindo: ['Conferindo', 'hot'], falha: ['Não conferido', 're'],
+  criada: ['Criada', 'pleno'], tem: ['Já tem assinatura', 'new'], pronto: ['Pronto', 'rep'], varios: ['Cadastro duplicado', 're'],
+  mensalidade: ['Tem na Mensalidade', 'new'], cobranca: ['Tem cobrança', 'hot'], terminada: ['Assinatura terminou', 'hot'], erro: ['Erro', 're'], conferindo: ['Conferindo', 'hot'], falha: ['Não conferido', 're'],
   sem_cpf: ['Sem CPF', 're'], sem_cliente: ['Sem cadastro no ASAAS', 're'],
 };
 const ORDEM = Object.keys(SITUACAO);
 
-// base: { ambiente, configurada, turmas }; itens: id → situação (sem ela, ainda lendo); marcados: ids; cliente: id → cliente
-// escolhido; filtro: situação à mostra; form: o que foi digitado; confirmar: os dados à espera do Confirmar.
+// base: { ambiente, configurada, mensalidade, modelo, turmas }; itens: id → situação (sem ela, ainda lendo); marcados: ids;
+// filtro: situação à mostra; form: o que foi digitado; confirmar: os dados à espera do Confirmar.
 const formVazio = () => ({ valor: '', vencimento: '', parcelas: '', semFim: false, descricao: '' });
-const vazio = () => ({ base: null, lendoBase: false, erro: '', turma: '', alunos: null, itens: new Map(), marcados: new Set(), cliente: new Map(), filtro: '', lendo: false, gerando: '', form: formVazio(), confirmar: null });
+const doModelo = (m) => (m ? { valor: Number(m.valor).toFixed(2).replace('.', ','), parcelas: m.parcelas ? String(m.parcelas) : '', semFim: !m.parcelas, descricao: m.descricao } : {});
+const vazio = () => ({ base: null, lendoBase: false, erro: '', turma: '', alunos: null, itens: new Map(), marcados: new Set(), filtro: '', lendo: false, gerando: '', salvando: false, form: formVazio(), confirmar: null });
 let ui = vazio();
 // Gerando, a tela fica como está: a lista continua dizendo quem já foi.
 export function limpar() { if (!ui.gerando) ui = vazio(); }
@@ -34,7 +36,7 @@ const lotes = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) =
 async function lerBase() {
   const u = ui;
   u.lendoBase = true;
-  try { u.base = await lerAssinaturas(); u.erro = ''; } catch (e) { u.erro = e.message; }
+  try { u.base = await lerAssinaturas(); u.erro = ''; Object.assign(u.form, doModelo(u.base.modelo)); } catch (e) { u.erro = e.message; }
   u.lendoBase = false;
   if (u === ui) avisar();
 }
@@ -77,8 +79,11 @@ async function conferirLotes(u, ids) {
 // Aluno que não voltou na resposta (erro, ou saiu da turma) fica com a situação e o motivo dados.
 function guardar(u, ids, itens, situacao, detalhe) {
   const veio = new Map(itens.map((x) => [x.id, x]));
-  ids.forEach((id) => u.itens.set(id, veio.get(id) || { id, situacao, detalhe, clientes: [], assinaturas: [], pode: false }));
+  ids.forEach((id) => u.itens.set(id, veio.get(id) || { id, situacao, detalhe, clientes: [], clientesB: [], parecidos: [], assinaturas: [], mensalidade: [], cobrancas: [], pode: false }));
 }
+
+// O que a tela mostrava de assinatura terminada e de cobrança: o servidor só gera se não houver nada além disso.
+const vistas = (x) => [...x.assinaturas, ...x.cobrancas].map((s) => s.id);
 
 async function gerar() {
   const u = ui;
@@ -90,7 +95,7 @@ async function gerar() {
     u.gerando = `Gerando ${feitos + 1} a ${feitos + lote.length} de ${ids.length}…`;
     avisar();
     try {
-      const { itens } = await acaoAssinaturas('gerar', { turma: u.turma, itens: lote.map((id) => ({ id, cliente: u.cliente.get(id) || '', vistas: u.itens.get(id).assinaturas.map((s) => s.id) })), ...dados });
+      const { itens } = await acaoAssinaturas('gerar', { turma: u.turma, itens: lote.map((id) => ({ id, vistas: vistas(u.itens.get(id)) })), ...dados });
       guardar(u, lote, itens, 'falha', 'Não está mais nesta turma.');
     } catch (e) {
       // Sem resposta do servidor, pode ter sido criada: para aqui e deixa para a conferência.
@@ -109,16 +114,13 @@ async function gerar() {
 
 // ---------- desenho ----------
 const descreve = (s) => `${R(s.valor)}${s.ciclo === 'MONTHLY' ? ' por mês' : ''}${s.descricao ? ` · ${esc(s.descricao)}` : ''}${s.proximo && s.status === 'ACTIVE' ? ` · próximo vencimento ${dia(s.proximo)}` : ''}${s.status === 'INACTIVE' ? ' · suspensa' : ''}${s.status === 'EXPIRED' ? ' · terminou' : ''}`;
-// O cliente que vai ser cobrado: o único do CPF ou o escolhido.
-const clienteDe = (id) => { const L = ui.itens.get(id)?.clientes || []; return L.length === 1 ? L[0] : L.find((c) => c.id === ui.cliente.get(id)); };
-const marcavel = (x) => editar() && x?.pode && (x.clientes.length === 1 || ui.cliente.has(x.id));
+const descreveCobranca = (c) => `${NOME_CONTA[c.conta]}: ${c.paga ? 'mensalidade paga' : c.vencimento < hoje() ? 'cobrança vencida' : 'cobrança em aberto'} · ${R(c.valor)}${c.descricao ? ` · ${esc(c.descricao)}` : ''} · ${c.paga || c.vencimento < hoje() ? 'venceu' : 'vence'} ${dia(c.vencimento)}`;
+const marcavel = (x) => editar() && x?.pode;
 
 function linha(a) {
   const x = ui.itens.get(a.id);
   const [rot, cor] = x ? SITUACAO[x.situacao] || [x.situacao, ''] : [ui.base.configurada ? 'Lendo…' : 'Não conferido', 'sn-sem'];
   const travado = ocupado() || ui.confirmar;
-  const escolha = editar() && x?.pode && x.clientes.length > 1 ? `<label class="field">Cliente no ASAAS
-      <select data-act="assincliente" data-id="${a.id}" ${travado ? 'disabled' : ''}><option value="">Escolha…</option>${x.clientes.map((c) => `<option value="${esc(c.id)}"${ui.cliente.get(a.id) === c.id ? ' selected' : ''}>${esc([c.nome || 'Sem nome', c.email, c.id].filter(Boolean).join(' · '))}</option>`).join('')}</select></label>` : '';
   return `<li class="as-res">
     <label class="as-res-m"><input type="checkbox" data-act="assinmarcar" data-id="${a.id}" aria-label="Marcar ${esc(a.nome)}" ${ui.marcados.has(a.id) ? 'checked' : ''} ${marcavel(x) && !travado ? '' : 'disabled'}></label>
     <div class="as-res-c">
@@ -126,7 +128,8 @@ function linha(a) {
       ${x?.detalhe ? `<span class="as-l2 muted">${esc(x.detalhe)}</span>` : ''}
       ${(x?.assinaturas || []).map((s) => `<span class="as-l2">${descreve(s)}</span><span class="as-l2 muted">${esc(s.id)}</span>`).join('')}
       ${x?.clientes.length === 1 ? `<span class="as-l2 muted">No ASAAS: <b>${esc(x.clientes[0].nome || 'Sem nome')}</b></span>` : ''}
-      ${escolha}
+      ${(x?.mensalidade || []).map((s) => `<span class="as-l2">Mensalidade: ${descreve(s)}</span>`).join('')}
+      ${(x?.cobrancas || []).map((c) => `<span class="as-l2">${descreveCobranca(c)}</span>`).join('')}
     </div></li>`;
 }
 
@@ -135,9 +138,35 @@ function cardTurma() {
   return `<div class="card adm adm-financeiro"><div class="grp-h"><h2><span aria-hidden="true">🔁</span> Assinaturas</h2><span class="count">Conta Compras · ${esc(B.ambiente)}</span></div>
     <p class="muted as-dica">Escolha a turma: o app procura cada aluno no ASAAS pelo CPF e mostra quem já tem assinatura.</p>
     ${B.configurada ? '' : '<p class="erro">Falta a ASAAS_COMPRAS_API_KEY na Vercel.</p>'}
+    ${B.mensalidade ? '' : '<p class="erro">A conta Mensalidade não está ligada: quem já paga por lá não aparece aqui.</p>'}
     <label class="field">Turma
       <select id="assin-turma" data-act="assinturma" ${ui.gerando ? 'disabled' : ''}><option value="">Escolha a turma…</option>${B.turmas.map((t) => `<option value="${t.id}"${t.id === ui.turma ? ' selected' : ''}>${esc(t.nome)} · ${t.total} ${t.total === 1 ? 'aluno' : 'alunos'}</option>`).join('')}</select></label>
     ${ui.erro ? `<p class="erro">${esc(ui.erro)}</p>` : ''}</div>`;
+}
+
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+const fichaCliente = (c, extra) => `<li><b>${esc(c.nome || 'Sem nome')}</b><span class="as-l2 muted">Conta ${NOME_CONTA[c.conta]} · ${esc([c.email, c.id].filter(Boolean).join(' · '))}</span>
+    <span class="as-l2">${c.criado ? `Criado em ${dia(c.criado)} · ` : ''}${extra}</span></li>`;
+
+// Quem tem mais de um cliente com o mesmo CPF numa conta (na Compras, não gera até arrumar) e os possíveis: mesmo nome, sem
+// o CPF do cadastro. O app só mostra; arrumar é no painel do ASAAS.
+function cardDuplicados() {
+  if (!ui.alunos || !ui.itens.size) return '';
+  const itens = ui.alunos.map((a) => ui.itens.get(a.id)).filter(Boolean);
+  const nomeDe = new Map(ui.alunos.map((a) => [a.id, a.nome]));
+  const certos = itens.map((x) => ({ x, L: [x.clientes, x.clientesB].filter((l) => l.length > 1).flat() })).filter((d) => d.L.length);
+  const talvez = itens.filter((x) => x.parecidos?.length);
+  const semBusca = itens.filter((x) => x.parecidos === null).length;
+  if (!certos.length && !talvez.length && !semBusca) return '';
+  const grupo = (x, aviso, l) => `<div class="as-grupo"><div class="as-grupo-h"><b>${esc(nomeDe.get(x.id))}</b><span class="muted">${aviso}</span></div><ul class="as-lista">${l}</ul></div>`;
+  const ids = [...new Set([...certos.map((d) => d.x.id), ...itens.filter((x) => x.parecidos === null || x.parecidos?.length).map((x) => x.id)])];
+  return `<div class="card adm adm-financeiro"><div class="grp-h"><h2>Cadastros duplicados</h2><span class="count">${pessoas(certos.length)}</span></div>
+    ${certos.length ? `<p class="muted as-dica">Mais de um cliente com o mesmo CPF. Arrume no painel do ASAAS e confira de novo. Duplicado na conta Compras não gera assinatura.</p>
+    <div class="as-grupos">${certos.map(({ x, L }) => grupo(x, x.clientes.length > 1 ? 'Não gera' : 'Só na Mensalidade', L.map((c) => fichaCliente(c, `${plural(c.assinaturas, 'assinatura', 'assinaturas')} · ${plural(c.cobrancas, 'cobrança em aberto', 'cobranças em aberto')}`)).join(''))).join('')}</div>` : ''}
+    ${talvez.length ? `<h3>Possíveis duplicados · ${talvez.length}</h3><p class="muted as-dica">Mesmo nome, mas sem o CPF do cadastro. Pode ser outra pessoa: confira no ASAAS se há assinatura nele. Não impede de gerar.</p>
+    <div class="as-grupos">${talvez.map((x) => grupo(x, '', x.parecidos.map((c) => fichaCliente(c, c.semCpf ? 'Sem CPF no ASAAS' : 'CPF diferente no ASAAS')).join(''))).join('')}</div>` : ''}
+    ${semBusca ? `<p class="muted as-dica">Não deu para procurar pelo nome de ${pessoas(semBusca)}.</p>` : ''}
+    <div class="cp-bts"><button class="btn" data-act="assinconferirdup" data-ids="${ids.join(',')}" ${ocupado() || ui.confirmar ? 'disabled' : ''}><span aria-hidden="true">↻</span> Conferir estes de novo</button></div></div>`;
 }
 
 function cardAlunos() {
@@ -173,16 +202,18 @@ function cardGerar() {
         <li>${dados.semFim ? '<b>Sem fim</b>: cobra todo mês até alguém remover no ASAAS' : `<b>${dados.parcelas}</b> ${dados.parcelas === 1 ? 'parcela' : 'parcelas'}`}</li>
         <li>Descrição: <b>${esc(dados.descricao)}</b></li></ul>
       <p class="as-dica">Confira se o aluno e o cliente do ASAAS são a mesma pessoa:</p>
-      <ul class="as-lista">${ui.alunos.filter((a) => ids.includes(a.id)).map((a) => `<li><b>${esc(a.nome)}</b><span class="as-l2 muted">No ASAAS: ${esc(clienteDe(a.id)?.nome || 'Sem nome')}</span></li>`).join('')}</ul>
+      <ul class="as-lista">${ui.alunos.filter((a) => ids.includes(a.id)).map((a) => { const x = ui.itens.get(a.id); return `<li><b>${esc(a.nome)}</b><span class="as-l2 muted">No ASAAS: ${esc(x.clientes[0]?.nome || 'Sem nome')}</span>${x.cobrancas.map((c) => `<span class="as-l2">⚠️ ${descreveCobranca(c)}</span>`).join('')}</li>`; }).join('')}</ul>
       <div class="cp-bts"><button class="btn" data-act="assinvoltar">Voltar</button><button class="btn primary" data-act="assingerar">Criar ${ids.length} ${ids.length === 1 ? 'assinatura' : 'assinaturas'}</button></div></div>`;
   }
   return `<div class="card adm adm-financeiro">${cab}
     <form id="f-assin" class="as-busca" autocomplete="off">
-      <label class="field">Valor por mês (R$)<input id="assin-valor" data-act="assincampo" data-k="valor" inputmode="decimal" placeholder="110,00" value="${esc(F.valor)}"></label>
+      <label class="field">Valor por mês (R$)<input type="text" id="assin-valor" data-act="assincampo" data-k="valor" inputmode="decimal" placeholder="110,00" value="${esc(F.valor)}"></label>
       <label class="field">Primeiro vencimento<input type="date" id="assin-venc" data-act="assincampo" data-k="vencimento" min="${hoje()}" value="${esc(F.vencimento)}"></label>
-      <label class="field">Quantas parcelas<input id="assin-parc" data-act="assincampo" data-k="parcelas" inputmode="numeric" placeholder="12" value="${esc(F.parcelas)}" ${F.semFim ? 'disabled' : ''}></label>
+      <label class="field">Quantas parcelas<input type="text" id="assin-parc" data-act="assincampo" data-k="parcelas" inputmode="numeric" placeholder="12" value="${esc(F.parcelas)}" ${F.semFim ? 'disabled' : ''}></label>
       <label class="of-sw"><input type="checkbox" role="switch" data-act="assinsemfim" ${F.semFim ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Sem fim</b> <span class="muted">cobra até alguém remover no ASAAS</span></label>
-      <label class="field">Descrição<input id="assin-desc" data-act="assincampo" data-k="descricao" maxlength="200" placeholder="Mensalidade Turma 12" value="${esc(F.descricao)}"></label>
+      <label class="field">Descrição<input type="text" id="assin-desc" data-act="assincampo" data-k="descricao" maxlength="200" placeholder="Mensalidade Turma 12" value="${esc(F.descricao)}"></label>
+      <div class="cp-bts"><button type="button" class="btn" data-act="assinmodelo" ${ui.salvando ? 'disabled' : ''}>${ui.salvando ? 'Salvando…' : 'Salvar como modelo'}</button>${ui.base.modelo ? '<button type="button" class="btn" data-act="assinusar">Usar o modelo</button>' : ''}</div>
+      <p class="muted as-dica">O modelo guarda valor, parcelas e descrição, e já vem preenchido. O vencimento você escolhe a cada vez.</p>
       <button class="btn primary" ${ui.marcados.size && !ocupado() ? '' : 'disabled'}>Revisar</button>
     </form>
     <p class="muted as-dica">O ASAAS costuma criar a cobrança até 40 dias antes do vencimento: a primeira pode sair na hora e avisar a pessoa.</p></div>`;
@@ -193,26 +224,41 @@ export function render() {
     if (!ui.lendoBase && !ui.erro) lerBase();
     return `<section class="panel"><div class="card adm adm-financeiro"><h2>Assinaturas</h2>${ui.erro ? `<p class="erro">${esc(ui.erro)}</p><button class="btn" data-act="assintentar">Tentar de novo</button>` : '<p class="muted as-dica">Carregando…</p>'}</div></section>`;
   }
-  return `<section class="panel">${cardTurma()}${cardAlunos()}${cardGerar()}</section>`;
+  return `<section class="panel">${cardTurma()}${cardDuplicados()}${cardAlunos()}${cardGerar()}</section>`;
 }
 
-// Revisar: confere o que foi digitado (o servidor confere de novo) e mostra o resumo.
-export function enviar() {
-  if (ocupado() || !ui.marcados.size) return;
+// Lê e confere o que foi digitado (o servidor confere de novo). → { dados } ou { falta }
+function lerForm(comVencimento) {
   const F = ui.form;
   document.querySelectorAll('#f-assin [data-k]').forEach((el) => { F[el.dataset.k] = el.value.trim(); });
   const limpo = F.valor.replace(/^r\$\s*/i, '');
   const valor = /^(\d+|\d{1,3}(\.\d{3})+)(,\d{1,2})?$/.test(limpo) ? Number(limpo.replace(/\./g, '').replace(',', '.')) : 0;
   const parcelas = Number(F.parcelas);
   const falta = !valor ? 'Valor inválido. Ex.: 110 ou 110,50.'
-    : !F.vencimento || F.vencimento < hoje() ? 'Escolha o primeiro vencimento, de hoje em diante.'
+    : comVencimento && (!F.vencimento || F.vencimento < hoje()) ? 'Escolha o primeiro vencimento, de hoje em diante.'
       : !F.semFim && !(Number.isInteger(parcelas) && parcelas >= 1 && parcelas <= 120) ? 'Informe quantas parcelas (1 a 120) ou marque Sem fim.'
         : !F.descricao ? 'Escreva a descrição.' : '';
+  if (falta) return { falta };
+  return { dados: { valor: valor.toFixed(2), ...(comVencimento ? { vencimento: F.vencimento } : {}), descricao: F.descricao, ...(F.semFim ? { semFim: true } : { parcelas }) } };
+}
+
+// Revisar: mostra o resumo antes de gerar.
+export function enviar() {
+  if (ocupado() || !ui.marcados.size) return;
+  const { dados, falta } = lerForm(true);
   if (falta) { toast(falta); return; }
-  ui.confirmar = {
-    ids: ui.alunos.map((a) => a.id).filter((id) => ui.marcados.has(id)),
-    dados: { valor: valor.toFixed(2), vencimento: F.vencimento, descricao: F.descricao, ...(F.semFim ? { semFim: true } : { parcelas }) },
-  };
+  ui.confirmar = { ids: ui.alunos.map((a) => a.id).filter((id) => ui.marcados.has(id)), dados };
+  avisar();
+}
+
+async function salvarModelo() {
+  const u = ui;
+  const { dados, falta } = lerForm(false);
+  if (falta) { toast(falta); return; }
+  u.salvando = true;
+  avisar();
+  try { u.base.modelo = (await acaoAssinaturas('modelo', dados)).modelo; toast('Modelo salvo.'); } catch (e) { toast(e.message); }
+  u.salvando = false;
   avisar();
 }
 
@@ -220,6 +266,14 @@ export const cliques = {
   assintentar() { ui.erro = ''; avisar(); },
   assinfiltro(el) { ui.filtro = el.dataset.k; avisar(); },
   assinconferir() { if (!ocupado()) conferir(ui.alunos.map((a) => a.id)); },
+  assinconferirdup(el) { if (!ocupado()) conferir(el.dataset.ids.split(',')); },
+  assinmodelo() { if (!ui.salvando) salvarModelo(); },
+  assinusar() {
+    Object.assign(ui.form, doModelo(ui.base.modelo));
+    // O redesenho preserva o que está digitado no campo: troca ali também.
+    document.querySelectorAll('#f-assin [data-k]').forEach((el) => { el.value = ui.form[el.dataset.k]; });
+    avisar();
+  },
   assintodos() {
     const prontos = ui.alunos.map((a) => a.id).filter((id) => ui.itens.get(id)?.situacao === 'pronto');
     const todos = prontos.every((id) => ui.marcados.has(id));
@@ -233,11 +287,6 @@ export const cliques = {
 export const mudancas = {
   assinturma(t) { if (!ui.gerando) abrirTurma(t.value); },
   assinmarcar(t) { if (t.checked) ui.marcados.add(t.dataset.id); else ui.marcados.delete(t.dataset.id); avisar(); },
-  assincliente(t) {
-    if (t.value) ui.cliente.set(t.dataset.id, t.value);
-    else { ui.cliente.delete(t.dataset.id); ui.marcados.delete(t.dataset.id); }
-    avisar();
-  },
   assincampo(t) { ui.form[t.dataset.k] = t.value.trim(); },
   assinsemfim(t) { ui.form.semFim = t.checked; avisar(); },
 };

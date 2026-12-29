@@ -13,12 +13,13 @@ const ROOT = { nome: 'Root', permissoes: ['asaas:ver', 'asaas:editar'] };
 const SO_VE = { nome: 'Fin', permissoes: ['asaas:ver'] };
 const DADOS = { valor: '19.90', vencimento: hojeBR(), descricao: 'Turma 12', parcelas: 12 };
 
-let antes, alunos, linhas, asaas, posts, modo, guardados;
+let antes, alunos, linhas, asaas, posts, modo, guardados, config;
 beforeEach(() => {
   antes = { rpc: db.rpc, fetch: globalThis.fetch, env: { ...process.env } };
   Object.assign(process.env, { ASAAS_COMPRAS_API_KEY: 'k', ASAAS_COMPRAS_API_URL: 'http://asaas.falso/v3', CPF_CHAVE: 'chave-de-teste-do-cpf-com-32-letras-ou-mais' });
   alunos = []; linhas = []; posts = []; guardados = []; modo = 'ok';
-  asaas = { clientes: [], assinaturas: [] };
+  asaas = { clientes: [], assinaturas: [], cobrancas: [], B: { clientes: [], assinaturas: [], cobrancas: [] } };
+  config = { valorMensalidade: 110, modelo: null };
   db.rpc = async (f, p) => {
     if (f === 'assinaturas_alunos') {
       return alunos.filter((a) => !p.ids || p.ids.includes(a.id)).map((a) => {
@@ -27,6 +28,9 @@ beforeEach(() => {
         return { ...a, registro: l ? { ...l, outro: l.alunoId === a.id ? null : l.nome } : null };
       });
     }
+    if (f === 'assinaturas_config') return config;
+    if (f === 'assinaturas_modelo_salvar') return (config.modelo = p.modelo);
+    if (f === 'assinaturas_turmas') return [];
     if (f === 'assinatura_reservar') {
       if (linhas.some((l) => ['criando', 'criada'].includes(l.status) && (l.alunoId === p.alunoId || l.hash === p.hash))) return { ocupado: true };
       linhas.push({ ...p, id: uid(900 + linhas.length), status: 'criando', idade: 0 });
@@ -52,8 +56,13 @@ beforeEach(() => {
     }
     if (modo === 'fora') return Response.json({}, { status: 503 });
     if (modo === 'sem lista') return Response.json({});
-    if (u.pathname.endsWith('/customers')) return Response.json({ data: modo === 'filtro ignorado' ? asaas.clientes : asaas.clientes.filter((c) => c.cpfCnpj === q.get('cpfCnpj')) });
-    return Response.json({ data: asaas.assinaturas.filter((s) => (q.has('customer') ? s.customer === q.get('customer') : s.externalReference === q.get('externalReference'))) });
+    const naB = u.host === 'asaas.b';
+    if (naB && modo === 'B fora') return Response.json({}, { status: 403 });
+    const conta = naB ? asaas.B : asaas;
+    if (q.has('name')) return modo === 'nome fora' ? Response.json({}, { status: 503 }) : Response.json({ data: conta.clientes });
+    if (u.pathname.endsWith('/payments')) return Response.json({ data: conta.cobrancas.filter((c) => c.customer === q.get('customer') && c.dueDate >= q.get('dueDate[ge]')) });
+    if (u.pathname.endsWith('/customers')) return Response.json({ data: modo === 'filtro ignorado' ? conta.clientes : conta.clientes.filter((c) => c.cpfCnpj === q.get('cpfCnpj')) });
+    return Response.json({ data: conta.assinaturas.filter((s) => (q.has('customer') ? s.customer === q.get('customer') : s.externalReference === q.get('externalReference'))) });
   };
 });
 afterEach(() => {
@@ -74,8 +83,11 @@ test('conferir: sem CPF, sem cadastro, pronto, mais de um cliente, já tem e ter
   assert.deepEqual([semCpf, semCli, pronto].map((id) => [r[id].situacao, r[id].pode]), [['sem_cpf', false], ['sem_cliente', false], ['pronto', true]]);
   assert.ok(!JSON.stringify(r).includes(CPF[1]), 'o CPF não vai para a tela');
   cliente('cus_3b', CPF[1]);
-  assert.equal((await conferir(pronto))[pronto].situacao, 'varios');
+  r = await conferir(pronto);
+  assert.deepEqual([r[pronto].situacao, r[pronto].pode], ['varios', false]);
   asaas.assinaturas.push({ id: 'sub_p', customer: 'cus_3b', status: 'EXPIRED', value: 10 });
+  assert.equal((await conferir(pronto))[pronto].situacao, 'varios', 'duplicado não gera nem com a antiga terminada');
+  asaas.clientes = asaas.clientes.filter((c) => c.id !== 'cus_3');
   assert.equal((await conferir(pronto))[pronto].situacao, 'terminada');
   asaas.assinaturas.push({ id: 'sub_q', customer: 'cus_3b', status: 'INACTIVE', value: 10 });
   r = await conferir(pronto);
@@ -103,13 +115,14 @@ test('gerar: manda os dados certos e a segunda vez não cria outra', async () =>
   assert.equal(posts.length, 1);
 });
 
-test('gerar: sem fim não manda maxPayments; com dois clientes, só o escolhido e só se for do CPF', async () => {
+test('gerar: sem fim não manda maxPayments; com cadastro duplicado não gera, nem escolhendo um', async () => {
   const id = aluno(1, CPF[0]);
   cliente('cus_1', CPF[0]); cliente('cus_2', CPF[0]); cliente('cus_x', CPF[1]);
   assert.equal((await gerar([{ id }]))[0].situacao, 'varios');
-  assert.equal((await gerar([{ id, cliente: 'cus_x' }]))[0].situacao, 'varios');
+  assert.equal((await gerar([{ id, cliente: 'cus_2' }]))[0].situacao, 'varios');
   assert.equal(posts.length, 0);
-  assert.equal((await gerar([{ id, cliente: 'cus_2' }], { parcelas: undefined, semFim: true }))[0].situacao, 'criada');
+  asaas.clientes.shift();
+  assert.equal((await gerar([{ id }], { parcelas: undefined, semFim: true }))[0].situacao, 'criada');
   assert.equal(posts[0].customer, 'cus_2');
   assert.ok(!('maxPayments' in posts[0]));
 });
@@ -209,6 +222,80 @@ test('conferir guarda o id do cliente com o hash do CPF, uma vez só; falha ao g
   assert.deepEqual(guardados, [{ conta: 'A', itens: [{ id: 'cus_1', nome: 'cus_1', telefone: '', cpfHash: hashCpf(CPF[0]), referencia: '' }] }]);
   modo = 'banco fora';
   assert.equal((await conferir(um))[um].situacao, 'pronto');
+});
+
+const ligarB = () => Object.assign(process.env, { ASAAS_MENSALIDADE_API_KEY: 'b', ASAAS_MENSALIDADE_API_URL: 'http://asaas.b/v3' });
+const naB = (id, cpf) => asaas.B.clientes.push({ id, name: id, cpfCnpj: cpf });
+const uuid = '11111111-2222-4333-8444-555555555555';
+
+test('conta Mensalidade: assinatura lá não deixa gerar; se já saiu nas duas, avisa', async () => {
+  ligarB();
+  const id = aluno(1, CPF[0]);
+  cliente('cus_1', CPF[0]); naB('cus_b', CPF[0]);
+  asaas.B.assinaturas.push({ id: 'sub_b', customer: 'cus_b', status: 'ACTIVE', value: 110 });
+  const [x] = await gerar([{ id, vistas: ['sub_b'] }]);
+  assert.deepEqual([x.situacao, x.pode, x.mensalidade[0].id, posts.length], ['mensalidade', false, 'sub_b', 0]);
+  asaas.assinaturas.push({ id: 'sub_a', customer: 'cus_1', status: 'ACTIVE', value: 20 });
+  const y = (await conferir(id))[id];
+  assert.deepEqual([y.situacao, y.detalhe], ['tem', 'Atenção: também tem assinatura na conta Mensalidade.']);
+});
+
+test('conta Mensalidade sem resposta ou sem permissão nunca libera', async () => {
+  ligarB();
+  const id = aluno(1, CPF[0]);
+  cliente('cus_1', CPF[0]);
+  modo = 'B fora';
+  const [x] = await gerar([{ id }]);
+  assert.deepEqual([x.situacao, x.pode, posts.length], ['falha', false, 0]);
+  assert.match(x.detalhe, /^Conta Mensalidade: /);
+});
+
+test('cobrança em aberto ou mensalidade paga há pouco: não é Pronto e só gera quem já a viu', async () => {
+  ligarB();
+  const id = aluno(1, CPF[0]);
+  cliente('cus_1', CPF[0]); naB('cus_b', CPF[0]);
+  const c = (extra) => ({ customer: 'cus_b', status: 'RECEIVED', value: 110, dueDate: hojeBR(), ...extra });
+  asaas.B.cobrancas = [c({ id: 'p1', value: 50 }), c({ id: 'p2', dueDate: '2020-01-01' }), c({ id: 'p3', status: 'PENDING', externalReference: uuid })];
+  asaas.cobrancas = [c({ id: 'p4', customer: 'cus_1' }), c({ id: 'p5', customer: 'cus_1', status: 'OVERDUE', externalReference: uuid })];
+  assert.equal((await conferir(id))[id].situacao, 'pronto', 'doação paga, antiga e cobranças do app não contam');
+  asaas.B.cobrancas.push(c({ id: 'p6' }));
+  asaas.cobrancas.push(c({ id: 'p7', customer: 'cus_1', status: 'PENDING', value: 30 }));
+  const x = (await conferir(id))[id];
+  assert.deepEqual([x.situacao, x.pode, x.cobrancas.map((y) => [y.id, y.conta, y.paga])], ['cobranca', true, [['p7', 'A', false], ['p6', 'B', true]]]);
+  assert.equal((await gerar([{ id, vistas: ['p7'] }]))[0].situacao, 'cobranca');
+  assert.equal(posts.length, 0);
+  assert.equal((await gerar([{ id, vistas: ['p7', 'p6'] }]))[0].situacao, 'criada');
+});
+
+test('duplicados: o que cada cliente tem, nas duas contas; na Mensalidade só avisa', async () => {
+  ligarB();
+  const id = aluno(1, CPF[0]);
+  cliente('cus_1', CPF[0]); naB('cus_b1', CPF[0]); naB('cus_b2', CPF[0]);
+  asaas.B.cobrancas = [{ id: 'p1', customer: 'cus_b2', status: 'OVERDUE', value: 10, dueDate: hojeBR(), externalReference: uuid }];
+  const x = (await conferir(id))[id];
+  assert.deepEqual([x.situacao, x.clientes.length], ['pronto', 1]);
+  assert.deepEqual(x.clientesB.map((c) => [c.id, c.conta, c.assinaturas, c.cobrancas]), [['cus_b1', 'B', 0, 0], ['cus_b2', 'B', 0, 1]]);
+});
+
+test('possíveis duplicados: mesmo nome sem o CPF do cadastro; é só aviso e não mostra o CPF', async () => {
+  const id = aluno(1, CPF[0]);
+  alunos[0].nome = 'Maria da Silva';
+  asaas.clientes.push({ id: 'cus_1', name: 'Maria Silva', cpfCnpj: CPF[0] }, { id: 'cus_2', name: 'MARIA SILVA SOUZA' }, { id: 'cus_3', name: 'Maria Silva', cpfCnpj: CPF[1] }, { id: 'cus_4', name: 'Maria' }, { id: 'cus_5', name: 'José Silva' });
+  const x = (await conferir(id))[id];
+  assert.deepEqual([x.situacao, x.parecidos.map((c) => [c.id, c.semCpf])], ['pronto', [['cus_2', true], ['cus_3', false]]]);
+  assert.ok(!JSON.stringify(x).includes(CPF[1]));
+  modo = 'nome fora';
+  const y = (await conferir(id))[id];
+  assert.deepEqual([y.situacao, y.parecidos], ['pronto', null]);
+});
+
+test('modelo: guarda valor, parcelas e descrição, sem o vencimento; só quem edita', async () => {
+  const salvar = (extra, eu = ROOT) => acaoAssinaturas(eu, { op: 'modelo', ...DADOS, ...extra });
+  assert.deepEqual(await salvar({}), { modelo: { valor: 19.9, descricao: 'Turma 12', parcelas: 12 } });
+  assert.deepEqual((await respostaAssinaturas(SO_VE, {})).modelo, { valor: 19.9, descricao: 'Turma 12', parcelas: 12 });
+  assert.equal((await salvar({ semFim: true })).modelo.parcelas, null);
+  await assert.rejects(salvar({ valor: 'x' }), { status: 400 });
+  await assert.rejects(salvar({}, SO_VE), { status: 403 });
 });
 
 test('permissão e dados inválidos', async () => {

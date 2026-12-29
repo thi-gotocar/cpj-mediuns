@@ -1067,4 +1067,20 @@ export default [
         and a.turma_id is distinct from (select turma_consulentes_id()) and a.turma_id is distinct from (select turma_oferenda_id())
         and (p -> 'ids' is null or a.id::text in (select jsonb_array_elements_text(p -> 'ids')))
    $$`],
+  // ================================================== v269: assinaturas — o modelo do formulário
+  // → { valorMensalidade (o da Transparência; 0 = não cobra), modelo: { valor, descricao, parcelas (null = sem fim) } | null }
+  [1107, `create or replace function assinaturas_config(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'valorMensalidade', coalesce((select (valor::jsonb ->> 'valorMensalidade')::numeric from sistema where chave = 'transparencia'), 0),
+       'modelo', (select valor::jsonb from sistema where chave = 'assinaturas_modelo'))
+   $$`],
+  // p = { modelo } — um só, para todos que geram.
+  [1108, `create or replace function assinaturas_modelo_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     insert into sistema (chave, valor) values ('assinaturas_modelo', (p -> 'modelo')::text) on conflict (chave) do update set valor = excluded.valor;
+     return p -> 'modelo';
+   end;
+   $$`],
 ];
