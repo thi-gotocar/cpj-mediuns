@@ -118,8 +118,8 @@ self.addEventListener('fetch', (e) => {
   })());
 });
 
-// Notificação de pagamento (Oráculo, amaci extra ou Convite para o grupo): o aviso vem sem conteúdo (api/_lib/push.js),
-// o texto é um só. O app aberto fica sabendo (o Financeiro busca de novo quem pagou).
+// Notificação de pagamento (Oráculo, amaci extra ou Convite para o grupo) ou de cadastro novo pelo login: o aviso vem sem
+// conteúdo (api/_lib/push.js), e o servidor diz de que tipo é. O app aberto fica sabendo (busca de novo a lista).
 // O nome e a logo da casa vêm do servidor; sem rede, o aviso sai neutro.
 async function casaDoAviso() {
   try {
@@ -131,20 +131,38 @@ async function casaDoAviso() {
 }
 const janelasDoApp = async () => (await self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
   .filter((c) => new URL(c.url).origin === location.origin && !ehPaginaPropria(c.url));
+const TEXTOS_AVISO = {
+  pagamento: 'Chegou um pagamento. Toque para abrir o app.',
+  cadastro: 'Novo cadastro no app. Toque para ver.',
+  aviso: 'Chegou um aviso. Toque para abrir o app.',   // sem rede para perguntar o tipo
+};
+async function tipoDoAviso() {
+  try {
+    const sub = await self.registration.pushManager.getSubscription();
+    const r = await fetch('/api/auth/avisoTipo', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }), signal: AbortSignal.timeout(4000),
+    });
+    const { tipo } = await r.json();
+    if (r.ok && TEXTOS_AVISO[tipo]) return tipo;
+  } catch { /* sem rede */ }
+  return 'aviso';
+}
 self.addEventListener('push', (e) => {
-  e.waitUntil(Promise.all([
-    casaDoAviso().then(({ nome, icone, badge }) => self.registration.showNotification(nome, {
-      body: 'Chegou um pagamento. Toque para abrir o app.', icon: icone, ...(badge ? { badge } : {}), tag: 'pagamento', renotify: true,
-    })),
-    janelasDoApp().then((js) => js.forEach((c) => c.postMessage({ tipo: 'pagamento' }))),
-  ]));
+  e.waitUntil((async () => {
+    const [{ nome, icone, badge }, tipo] = await Promise.all([casaDoAviso(), tipoDoAviso()]);
+    await self.registration.showNotification(nome, {
+      body: TEXTOS_AVISO[tipo], icon: icone, ...(badge ? { badge } : {}), tag: tipo, renotify: true, data: { tipo },
+    });
+    (await janelasDoApp()).forEach((c) => c.postMessage({ tipo: tipo === 'cadastro' ? 'cadastro' : 'pagamento' }));
+  })());
 });
 // Tocar na notificação: traz o app aberto para a frente; senão, abre o app.
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
+  const cadastro = e.notification.data?.tipo === 'cadastro';
   e.waitUntil((async () => {
     const [app] = await janelasDoApp();
-    if (app) { await app.focus(); app.postMessage({ tipo: 'abrirPagamento' }); return; }
-    await self.clients.openWindow('/?aviso=pagamento');
+    if (app) { await app.focus(); app.postMessage({ tipo: cadastro ? 'abrirCadastro' : 'abrirPagamento' }); return; }
+    await self.clients.openWindow(cadastro ? '/?aviso=cadastro' : '/?aviso=pagamento');
   })());
 });

@@ -2,7 +2,7 @@
 // POST /api/pessoas            { nomes: [..] | nome: "A, B; C", funcao, entradaHoje? } (quem tinha saído e é cadastrado de novo volta)
 //                              { acao: 'licenca', pessoaId, inicio, fim, motivo? } · { acao: 'editarLicenca', id, inicio, fim, motivo? }
 //                              { acao: 'removerLicenca', id }  → lista da corrente
-// GET  /api/pessoas?lista=alunos  { turmas, alunos, cadastros? }  (alunos da CPJ: fora da corrente; quem edita recebe também os cadastros pelo login: { novos, consulentes, oferenda, turmaConsulentes, turmaOferenda }; grupoOferenda: quem está no grupo Oferenda)
+// GET  /api/pessoas?lista=alunos  { turmas, alunos, cadastros? }  (alunos da CPJ: fora da corrente; quem edita recebe também os cadastros pelo login: { novos, consulentes, oferenda, turmaConsulentes, turmaOferenda, push (chave pública dos avisos no aparelho) }; grupoOferenda: quem está no grupo Oferenda)
 //      quem edita Alunos recebe também { dados: { id: { nomeCompleto, celular, email, temCpf, cpf (mascarado) } }, pendencias: { id: [cobranças vencidas] }, pendenciasEm }
 // GET  /api/pessoas?lista=perfis  { total, chefe, frente, orixa, cabeca, cabecaPessoas }  (Histórico → Estatísticas e bloco do ano da aba Gira: só contagens do Perfil)
 // POST /api/pessoas            { acao: 'alunos', nome: "A, B", turmaId, nomeCompleto?, cpf?, email?, celular? (dados só com um nome) }
@@ -10,6 +10,7 @@
 //                              { acao: 'promoverAlunoCPJ', id } (aluno → Corrente como Cambone)
 //                              { acao: 'excluirAluno', id } · { acao: 'turma', id?, nome } (com id = renomear)
 //                              · { acao: 'excluirTurma', id } (os alunos dela vão para Ex-alunos) → { turmas, alunos }
+//                              { acao: 'avisoCadastro', endpoint, remover? } → { ok }  este aparelho avisa (ou para de avisar) quando chega cadastro pelo login
 // GET  /api/pessoas?lista=curimba      { alunos, aulas, presencas }  (aba Curimba: controle à parte da corrente)
 // GET  /api/pessoas?lista=minhaCurimba { aulas: [{ data, nome, status }] } | null  (aba Gira: as aulas de quem está logado)
 // POST /api/pessoas            { acao: 'curimbaAluno', pessoaId? | nome } · { acao: 'curimbaExcluirAluno', id }
@@ -36,6 +37,8 @@ import { amaci, acaoAmaci, presencaAluno, presencaGeral } from '../_lib/amaci.js
 import { respostaAmaciExtra, acaoAmaciExtra } from '../_lib/amaciExtra.js';
 import { dadosAluno, temDados, salvarDadosAluno, comExtras, cpfDoAluno, promoverAluno } from '../_lib/alunos.js';
 import { diario, acaoDiario } from '../_lib/diario.js';
+import { chavePublicaPush, endpointValido } from '../_lib/push.js';
+import { chavePessoa } from '../../shared/ervas.js';
 import { galeria, acaoGaleria, fotoGaleria } from '../_lib/galeria.js';
 
 const ACOES_ALUNOS = ['alunos', 'aluno', 'alunoCpf', 'excluirAluno', 'reativarAluno', 'apagarAluno', 'turma', 'excluirTurma', 'promoverAlunoCPJ'];
@@ -124,7 +127,7 @@ export default rota({
       const [estado, extras, cadastros] = await Promise.all([db.rpc('alunos_estado'), editor ? db.rpc('alunos_extras') : null, editor ? db.rpc('cadastros_login') : null]);
       // O aluno vê só o próprio registro (sem a lista do grupo Oferenda).
       if (eu.grupo === 'alunos') return { turmas: estado.turmas, alunos: estado.alunos.filter((a) => a.id === eu.alunoId) };
-      return { ...(await comExtras(estado, eu, extras)), ...(cadastros ? { cadastros } : {}) };
+      return { ...(await comExtras(estado, eu, extras)), ...(cadastros ? { cadastros: { ...cadastros, push: chavePublicaPush() } } : {}) };
     }
     if (req.query.lista === 'amaci') return amaci(await exigir(req, 'amaci:ver'));
     if (req.query.lista === 'amaciExtra') return respostaAmaciExtra(await exigir(req, 'amaci:ver'), req.query);
@@ -162,6 +165,13 @@ export default rota({
       if (b.acao === 'promoverAlunoCPJ') await exigir(req, 'pessoas:editar');
       const r = await acaoAlunos(b, eu);
       return b.acao === 'alunoCpf' ? r : comExtras(r, eu);
+    }
+    if (b.acao === 'avisoCadastro') {
+      const eu = await exigir(req, 'alunos:editar');
+      if (eu.grupo) throw new HttpError(403, 'Este acesso não tem permissão para isso.');
+      const endpoint = endpointValido(b.endpoint);
+      if (!endpoint) throw new HttpError(400, 'Aparelho inválido.');
+      return db.rpc('cadastro_push_salvar', b.remover === true ? { endpoint, remover: true } : { endpoint, chave: chavePessoa(eu) });
     }
     if (ACOES_CURIMBA.includes(b.acao)) {
       await exigir(req, 'curimba:editar');

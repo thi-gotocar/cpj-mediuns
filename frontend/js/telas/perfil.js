@@ -13,6 +13,7 @@ export { renderAjustesPerfil, formSenha } from './perfilAjustes.js';
 import { blocoFoto, janelaFoto, cardInfo, C, mascaraCpf, janelaCpf, cliquesCpf, fecharEdicaoInfo, janelaInfo, cliquesInfo, mudancasInfo } from './perfilInfo.js';
 export { buscarInfo } from './perfilInfo.js';
 import { cardAnamnese, cardAnamneseDe, janelaAnamnese, anamneseAdmin, cliquesAnamnese, mudancasAnamnese } from './perfilAnamnese.js';
+import { cardAvisos, cliquesAvisos } from './perfilAvisos.js';
 export { salvarOrdemAnamnese } from './perfilAnamnese.js';
 
 // ---------- Pessoas (sub-aba Corrente) ----------
@@ -219,7 +220,7 @@ export function render() {
   if (soAluno()) return renderAluno();
   if (estado.me?.corrente && !estado.me.temSenha && visaoAtiva() !== 'root') return renderSemSenha();
   // Quem tem Pessoas/Alunos no perfil de acesso, mas não o Perfil: a aba abre só com o bloco Pessoas.
-  if (!pode('perfil:ver')) return `<section class="panel pf-tela">${cardPessoas()}</section>`;
+  if (!pode('perfil:ver')) return `<section class="panel pf-tela">${cardPessoas()}${cardAvisos()}</section>`;
   if (estado.perfil === null) { carregarPerfil(); return `<div class="loading">Carregando perfil…</div>`; }
   if (estado.perfil.erro) return `<div class="card"><h2>Perfil</h2><p class="muted" style="margin:0">${esc(estado.perfil.erro)}</p></div>`;
   const { eu, todos } = estado.perfil;
@@ -237,7 +238,7 @@ export function render() {
     h += cardInfo(eu);
     const outra = admin() && estado.infoPessoa && estado.infoPessoa !== eu?.pessoaId ? todos.find((x) => x.pessoaId === estado.infoPessoa) : null;
     if (outra) h += cardsDeOutra(outra);
-    h += cardPessoas();
+    h += cardPessoas() + cardAvisos();
   } else if (eu) {
     const blocos = [...meusBlocos(eu), cardAnamnese()];
     h += cabecalho(eu) + cardInfo(eu) + listaBlocos(blocos);
@@ -252,6 +253,7 @@ export const cliques = {
   ...cliquesInfo,
   ...cliquesAnamnese,
   ...cliquesCpf,
+  ...cliquesAvisos,
   pfsub(el) { if (U().infoEdit) fecharEdicaoInfo(); U().sub = el.dataset.v; avisar(); window.scrollTo(0, 0); },
   pfbloco(el) {
     const k = el.dataset.k;

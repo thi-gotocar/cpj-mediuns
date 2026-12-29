@@ -517,21 +517,6 @@ export default [
      return config_casa();
    end;
    $$`],
-  // Aparelho que não recebe mais (ou desligado no Oráculo, que cancela a inscrição do navegador) sai de todas as listas.
-  [922, `create or replace function push_inscrever(p jsonb)
-   returns jsonb language plpgsql as $$
-   begin
-     if coalesce((p ->> 'remover')::boolean, false) then
-       delete from push_inscricoes where endpoint = p ->> 'endpoint';
-       delete from amaci_push where endpoint = p ->> 'endpoint';
-       delete from grupo_push where endpoint = p ->> 'endpoint';
-     else
-       insert into push_inscricoes (endpoint, chave) values (p ->> 'endpoint', p ->> 'chave')
-       on conflict (endpoint) do update set chave = excluded.chave, criado_em = now();
-     end if;
-     return jsonb_build_object('ok', true);
-   end;
-   $$`],
   // ================================================== v248: limpar as mensagens que falharam
   // A linha continua no banco: a ref dela impede que o mesmo aviso saia se o ASAAS repetir o evento.
   [1028, `alter table notificacoes add column if not exists limpa_em timestamptz`],
@@ -634,6 +619,59 @@ export default [
      if v_id is null then return jsonb_build_object('repetido', true); end if;
      delete from notificacoes where casa = v_casa and criado_em < now() - interval '180 days';
      return jsonb_build_object('id', v_id, 'status', v_status, 'erro', v_erro, 'telefone', v_tel, 'nome', coalesce(v_nome, ''), 'params', v_params);
+   end;
+   $$`],
+  // ================================================== v272: aviso no aparelho de cadastro novo pelo login
+  // Aparelhos de quem edita Alunos que pediram o aviso. pendente: o próximo aviso que chegar ao aparelho é de cadastro
+  // (o push vai sem conteúdo; o service worker pergunta o tipo).
+  [1113, `create table if not exists cadastro_push (
+     endpoint  text primary key,
+     chave     text not null,
+     pendente  boolean not null default false,
+     criado_em timestamptz not null default now()
+   )`],
+  [1114, `create or replace function cadastro_push_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if coalesce((p ->> 'remover')::boolean, false) then
+       delete from cadastro_push where endpoint = p ->> 'endpoint';
+     else
+       insert into cadastro_push (endpoint, chave) values (p ->> 'endpoint', p ->> 'chave')
+       on conflict (endpoint) do update set chave = excluded.chave;
+     end if;
+     return jsonb_build_object('ok', true);
+   end;
+   $$`],
+  // Cadastro novo: marca os aparelhos inscritos e devolve os endereços deles.
+  [1115, `create or replace function cadastro_push_marcar(p jsonb default '{}'::jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     update cadastro_push set pendente = true;
+     return coalesce((select jsonb_agg(endpoint) from cadastro_push), '[]'::jsonb);
+   end;
+   $$`],
+  // O aparelho pergunta de que é o aviso que acabou de chegar (e a marca é gasta).
+  [1116, `create or replace function push_tipo(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     update cadastro_push set pendente = false where endpoint = p ->> 'endpoint' and pendente;
+     return jsonb_build_object('tipo', case when found then 'cadastro' else 'pagamento' end);
+   end;
+   $$`],
+  // Aparelho que não recebe mais (ou desligado no Oráculo, que cancela a inscrição do navegador) sai de todas as listas.
+  [1117, `create or replace function push_inscrever(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if coalesce((p ->> 'remover')::boolean, false) then
+       delete from push_inscricoes where endpoint = p ->> 'endpoint';
+       delete from amaci_push where endpoint = p ->> 'endpoint';
+       delete from grupo_push where endpoint = p ->> 'endpoint';
+       delete from cadastro_push where endpoint = p ->> 'endpoint';
+     else
+       insert into push_inscricoes (endpoint, chave) values (p ->> 'endpoint', p ->> 'chave')
+       on conflict (endpoint) do update set chave = excluded.chave, criado_em = now();
+     end if;
+     return jsonb_build_object('ok', true);
    end;
    $$`],
 ];

@@ -8,6 +8,7 @@
 //                           palavras-passe (cpj, alunos, curimba) acabaram: a resposta manda entrar com e-mail/celular ou achar o cadastro pelo CPF
 //   POST /api/auth/cadastrar { cpf, verificar: true }  → { existe, temSenha, confirmar? }  o CPF já é de alguém?
 //   POST /api/auth/cadastrar { nome, celular, email, cpf, senha }  autocadastro: entra como aluno sem turma → { token, usuario }
+//   POST /api/auth/avisoTipo { endpoint }  → { tipo: 'cadastro' | 'pagamento' }  o service worker pergunta de que é o aviso que chegou
 //   POST /api/auth/criarSenhaContato { contato | cpf, confirmacao, senha }  cria a senha confirmando o outro contato → { token, usuario }
 //   POST /api/auth/redefinirSenha { celular, codigo, senha }  Esqueci a senha: o código que chegou no WhatsApp → { token, usuario }
 //   POST /api/auth/senha    { atual, nova }   → { token }  (logado)
@@ -43,6 +44,7 @@ import { atrasos } from '../_lib/atrasos.js';
 import { rotaCpf, cifrar, hashCpf, cadastroPorCpf } from '../_lib/cpf.js';
 import { dadosAluno } from '../_lib/alunos.js';
 import { recuperacaoPublica, trocarComCodigo } from '../_lib/recuperarSenha.js';
+import { enviarPush, endpointValido } from '../_lib/push.js';
 import { CASA_PADRAO } from '../_lib/whatsapp.js';
 import { rotaPerfil, rotaFoto, rotaAnamnese, exigirSenhaCorrente } from '../_lib/perfil.js';
 import { randomUUID } from 'node:crypto';
@@ -366,6 +368,14 @@ const acoes = {
     return { ...sistema, casa: casaPublica(config?.casa), recuperar: recuperacaoPublica(whats?.config) };
   },
 
+  // Sem sessão (o service worker não tem o token): quem sabe o endereço de push é o próprio aparelho.
+  async avisoTipo(req) {
+    if (req.method !== 'POST') throw new HttpError(405, 'Método não permitido.');
+    const endpoint = endpointValido(corpo(req).endpoint);
+    if (!endpoint) throw new HttpError(400, 'Aparelho inválido.');
+    return db.rpc('push_tipo', { endpoint });
+  },
+
   casa: (req, res) => rotaCasa(res),
   logo: (req, res) => imagemLogo(req, res),
   manifest: (req, res) => manifesto(res),
@@ -447,6 +457,8 @@ const acoes = {
       id: randomUUID(), nome, celular: d.celular, email: d.email, pinHash: await gerarHash(senha), cpfHash,
     });
     await db.rpc('aluno_cpf_salvar', { id: a.id, cifrado: cifrar(d.cpf, a.id), hash: cpfHash, por: 'autocadastro' });
+    // Avisa os aparelhos de quem pediu (Perfil → Corrente). Falha aqui não derruba o cadastro, que já está gravado.
+    try { await enviarPush(await db.rpc('cadastro_push_marcar')); } catch (e) { console.error('[push] cadastro', e.message); }
     const usuario = { id: null, nome: a.nome, email: '', papel: 'alunos', papelNome: 'Aluno', grupo: 'alunos', pessoaId: null,
       permissoes: PERMISSOES_GRUPO.alunos || [] };
     return { token: await emitirTokenGrupo('alunos', a.id, a.nome, a.pinVersao), usuario: publico(usuario) };
