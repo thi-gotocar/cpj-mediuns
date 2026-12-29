@@ -447,12 +447,6 @@ export default [
      from pessoas pe where pe.id = (p ->> 'pessoaId')::uuid
    $$`],
   [713, `delete from perfis where chave = 'usuario' and not exists (select 1 from usuarios where papel = 'usuario')`],
-  // A sessão (api/_lib/sessao.js) e os módulos desligados numa ida só. p = { tipo: 'aluno' | 'corrente' | 'usuario', id | pessoaId }
-  [907, `create or replace function sessao_ler(p jsonb)
-   returns jsonb language sql stable as $$
-     select jsonb_build_object('registro', case p ->> 'tipo' when 'aluno' then aluno_acesso(p) when 'corrente' then corrente_sessao(p) else usuario_obter(p) end,
-                               'desligados', modulos_desligados())
-   $$`],
   // ================================================== v243: o ex-aluno entra no app como os alunos
   // Para criar a senha sem estar logado: o e-mail confirma quem entrou pelo celular, e o celular quem entrou pelo e-mail.
   [1000, `create or replace function login_candidatos(p jsonb)
@@ -591,5 +585,23 @@ export default [
      end if;
      return (v_dono - 'pessoas') || jsonb_build_object('versao', v_r -> 'pinVersao');
    end;
+   $$`],
+  // ================================================== v273: a aba Eventos inteira visível ou não (o root liga e desliga)
+  // Sem a chave, visível. p = { visivel }
+  [1118, `create or replace function eventos_aba_publicar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     insert into sistema (chave, valor) values ('eventos_aba_visivel', case when (p ->> 'visivel')::boolean then 'true' else 'false' end)
+     on conflict (chave) do update set valor = excluded.valor;
+     return jsonb_build_object('visivel', (p ->> 'visivel')::boolean);
+   end;
+   $$`],
+  // A sessão (api/_lib/sessao.js), os módulos desligados e se a aba Eventos está oculta numa ida só.
+  // p = { tipo: 'aluno' | 'corrente' | 'usuario', id | pessoaId }
+  [1119, `create or replace function sessao_ler(p jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object('registro', case p ->> 'tipo' when 'aluno' then aluno_acesso(p) when 'corrente' then corrente_sessao(p) else usuario_obter(p) end,
+                               'desligados', modulos_desligados(),
+                               'eventosOcultos', coalesce((select valor = 'false' from sistema where chave = 'eventos_aba_visivel'), false))
    $$`],
 ];

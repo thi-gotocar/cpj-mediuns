@@ -1,10 +1,18 @@
 // Eventos (oferendas): barra das sub-abas e a janela de criar, renomear e excluir sub-aba.
 
-import { estado, acaoOferendas, carregarIemanja, avisar } from '../estado.js';
+import { estado, acaoOferendas, publicarEventos, carregarIemanja, avisar } from '../estado.js';
 import { esc, toast } from '../util.js';
 import { rotuloCorrente } from '/shared/config.js';
 import { U } from './oferendaComum.js';
 import { veLista, souRoot, subabas, abaAtiva, daAba, anterioresFora } from './oferendasComum.js';
+
+// Topo da aba (só o root): a aba Eventos inteira, por cima do Visível para todos de cada sub-aba.
+export function cardVisivel() {
+  if (!souRoot()) return '';
+  const oculta = !!estado.me.eventosOcultos;
+  return `<div class="card adm"><label class="of-sw"><input type="checkbox" role="switch" data-act="ofeventosvisivel" ${oculta ? '' : 'checked'}><span class="of-sw-t" aria-hidden="true"></span><b>Mostrar a aba Eventos</b></label>
+    <p class="muted" style="margin:0;font-size:.85rem">${oculta ? '🔒 Oculta: só quem administra os eventos vê a aba. O que é dela também não aparece na Geral.' : 'Sem evento cadastrado, desligue para esconder a aba de todos.'}</p></div>`;
+}
 
 // Sub-abas; o + e Renomear/Excluir são só do root. A nova nasce no modelo da Iemanjá (modelo), com o próprio evento;
 // nela e na Iemanjá, o Visível para todos é o do evento em andamento (sem evento, não aparece).
@@ -71,6 +79,11 @@ export const cliquesAbas = {
 };
 
 export const mudancasAbas = {
+  async ofeventosvisivel(t) {
+    const visivel = t.checked;
+    if (await publicarEventos(visivel)) toast(visivel ? 'Aba Eventos visível.' : 'Aba Eventos oculta: só quem administra os eventos vê.');
+    else t.checked = !visivel;
+  },
   async ofabavisivel(t) {
     const visivel = t.checked;
     if (await acaoOferendas('abaVisivel', { id: t.dataset.id, visivel })) toast(visivel ? 'Sub-aba visível para todos.' : 'Sub-aba oculta: só os admins veem.');

@@ -11,7 +11,7 @@ export const aoAbrirAba = () => { iemanja.aoAbrirAba(); if (estado.convites) est
 import * as iemanja from './iemanja.js';
 import * as convites from './convites.js';
 import { veLista, subabas, abaAtiva, daAba, anterioresFora, grupoOferendaLivres, optGrupoOferenda, achar } from './oferendasComum.js';
-import { barraAbas, janelaAba, cliquesAbas, mudancasAbas } from './oferendasAbas.js';
+import { cardVisivel, barraAbas, janelaAba, cliquesAbas, mudancasAbas } from './oferendasAbas.js';
 import { etqMed, chipsGrupos, blocoMediuns, pctMediuns, barrasMediuns, cliquesMediuns, mudancasMediuns } from './oferendasMediuns.js';
 import { cliquesCompartilhar } from './oferendasCompartilhar.js';
 
@@ -239,8 +239,8 @@ export function render() {
   // Veio do + infos de um evento na aba Geral: abre a sub-aba Eventos (convites.js abre o evento).
   if (estado.ofAbaConvites) { estado.ofAbaConvites = false; const a = subabas().find((x) => x.convites); if (a) U().aba = a.id; }
   const aba = abaAtiva();
-  if (!aba) return `<section class="panel"><div class="card empty"><p class="muted">Nenhuma oferenda disponível.</p></div></section>`;
-  return `<section class="panel">${cardMeusCompromissos()}${veLista() ? cardPorPessoa() : ''}${barraAbas(aba)}${aba.iemanja ? iemanja.conteudo() : aba.modelo ? iemanja.conteudo(aba.id, aba.nome) : aba.convites ? convites.conteudo() : listaDaAba(aba)}${janelaEntregue()}${janelaAba()}${janelaNova()}</section>`;
+  if (!aba) return `<section class="panel">${cardVisivel()}<div class="card empty"><p class="muted">Nenhuma oferenda disponível.</p></div></section>`;
+  return `<section class="panel">${cardVisivel()}${cardMeusCompromissos()}${veLista() ? cardPorPessoa() : ''}${barraAbas(aba)}${aba.iemanja ? iemanja.conteudo() : aba.modelo ? iemanja.conteudo(aba.id, aba.nome) : aba.convites ? convites.conteudo() : listaDaAba(aba)}${janelaEntregue()}${janelaAba()}${janelaNova()}</section>`;
 }
 
 // Janela "Confirmar entrega" da caixinha de entregue da linha do item: OK marca, Cancelar deixa como está.

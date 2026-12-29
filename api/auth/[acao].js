@@ -193,7 +193,7 @@ async function dadosDoMe(u, extras = null, reformasLido = undefined) {
   // Sem nenhuma sub-aba visível, a aba Oferendas some para quem não administra.
   // Aba Vídeos publicada: aparece também para quem não tem a aba no perfil.
   return { ...publico(u), corrente: u.papel === 'corrente', ...(u.papel === 'corrente' || u.grupo === 'alunos' ? { temSenha: !!u.temSenha } : {}),
-    videosPublicada: !!videosPublicada, ervasPublicada: !!ervasPublicada, guiasPublicada: !!guiasPublicada, amaciPublicada: !!amaciPublicada, transparenciaPublicada: !!transparenciaPublicada, reformasPublicada: !!reformas?.publicada, reformasAdmin: !!reformas?.admin, diarioPublicada: !!diarioPublicada, oraculoPublicado: !!oraculoPublicado, oferendasPublica: temAbaPublica(abasOferendas), ...iemanja,
+    videosPublicada: !!videosPublicada, ervasPublicada: !!ervasPublicada, guiasPublicada: !!guiasPublicada, amaciPublicada: !!amaciPublicada, transparenciaPublicada: !!transparenciaPublicada, reformasPublicada: !!reformas?.publicada, reformasAdmin: !!reformas?.admin, diarioPublicada: !!diarioPublicada, oraculoPublicado: !!oraculoPublicado, oferendasPublica: temAbaPublica(abasOferendas), eventosOcultos: !!u.eventosOcultos, ...iemanja,
     ebook: { destaque: ebook?.destaque || null, comprou: !!ebook?.comprou } };
 }
 

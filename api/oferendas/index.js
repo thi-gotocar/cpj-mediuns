@@ -3,7 +3,7 @@
 //                         ?anteriores=1 traz todas (o admin abriu "Oferendas anteriores"; nas gravações, anteriores: true)
 //   POST /api/oferendas   { acao, ... }
 //        todos:  doar { itemId, quantidade }  (0 = desiste)
-//        root:   abaSalvar { id?, nome } · abaVisivel { id, visivel } · abaExcluir { id }  (sub-abas)
+//        root:   abaSalvar { id?, nome } · abaVisivel { id, visivel } · abaExcluir { id }  (sub-abas) · eventosVisivel { visivel } → { visivel }  (a aba Eventos inteira)
 //        admin:  salvar { id?, titulo, data, responsavelId, abaId?, porMedium? (só ao criar) } · excluir { id }
 //                abaDetalhes { id, detalhes }  (texto da sub-aba, até 10 linhas)
 //                medium { oferendaId, pessoaId, pagamento?: 'pago'|'nao_pago', entrega?: 'pendente'|'entregue' } · excluirMedium { oferendaId, pessoaId } · incluirMedium { oferendaId, pessoaId } · atualizarMediuns { id, grupos? } · resumo { id, noResumo }  (oferenda com uma linha por médium)
@@ -206,6 +206,11 @@ export default rota({
     if (b.acao === 'oraculo') return acaoOraculo(await exigir(req), b);
     if (b.acao === 'convites') return acaoConvites(await exigir(req), b);
     if (b.acao === 'ebook') return acaoEbook(await exigir(req), b, res);
+    if (b.acao === 'eventosVisivel') {
+      await exigir(req, 'usuarios:gerenciar');
+      if (typeof b.visivel !== 'boolean') throw new HttpError(400, 'Informe se a aba fica visível.');
+      return db.rpc('eventos_aba_publicar', { visivel: b.visivel });
+    }
     if (b.acao === 'doar') {
       // Sessão, sub-abas e a sub-aba do item numa ida só (antes: sessão, sub-abas e todas as oferendas, uma depois da outra).
       let itemId;
