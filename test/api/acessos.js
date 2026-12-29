@@ -1,7 +1,7 @@
 // Testes de integração da API: login, sessões, senhas, perfis de acesso, Admin root, ver como e cadastro pelo login.
 // Roda pelo test/api.test.js (ordem e banco compartilhados): veja test/api/contexto.js.
 
-import { caso, assert, sql, api, base, ADMIN, USER, RESP, tokenCorrente, tokenAluno, definirUser, MIGRACOES, emitirTokenCorrente } from './contexto.js';
+import { entrarComSenha, caso, assert, sql, api, base, ADMIN, USER, RESP, tokenCorrente, tokenAluno, definirUser, MIGRACOES, emitirTokenCorrente } from './contexto.js';
 
 caso(7, 'login: senha certa, errada e bloqueio', async () => {
   // Usuário é uma pessoa da corrente: sem escolher a pessoa, não cria.
