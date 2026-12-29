@@ -7,14 +7,19 @@
 //   lembrete               — o webhook do ASAAS não avisa antes do vencimento: os crons da Vercel (vercel.json: 9h, 10h e
 //                             11h de Brasília) chamam GET /api/oferendas?cron=diario (9h, junto com o do Oráculo) e ?cron=lembretes, com o CRON_SECRET, que lê as
 //                             pendentes a N dias do vencimento (N de cada conta) e manda; no mesmo pedido, tenta de novo as que falharam.
+//   semanal                — nos mesmos crons, no dia da semana escolhido: uma mensagem por pessoa, somando o que ela tem vencido.
 // Quem recebe: a pessoa ou o aluno do cadastro (referência do cliente que o app criou ou hash do CPF), com o celular do
 // cadastro; sem cadastro ligado, o celular do cliente no ASAAS. Variáveis do modelo: nome, valor, vencimento, descrição, link.
+import { createHash } from 'node:crypto';
 import { HttpError, hojeBR } from './http.js';
 import { iguaisSeguro } from './senhas.js';
 import { chamarAsaas, clientesAsaas } from './asaas.js';
 import { PREFIXO, varAsaas } from './asaasEnv.js';
+import { vencidasAgora } from './atrasos.js';
 import { pedidoDaCobranca } from './whatsappPix.js';
 import { notificar, imagemDoAviso, configWhatsapp, casaValida, reenviarFalhas, CASA_PADRAO } from './whatsapp.js';
+import { diaDaSemana } from '../../shared/oraculo.js';
+import { agruparDevedores, variaveisSemanal } from '../../shared/avisoSemanal.js';
 
 const DO_EVENTO = { PAYMENT_CREATED: 'criada', PAYMENT_OVERDUE: 'vencida', PAYMENT_RECEIVED: 'paga', PAYMENT_CONFIRMED: 'paga' };
 
@@ -65,10 +70,13 @@ export function somarDias(dia, n) {
 const LOTE_LEMBRETES = 20;   // o ASAAS aceita até 50 leituras ao mesmo tempo por conta
 const MAX_LEMBRETES = 1000;
 export const cabeLembrete = (pg, dias) => !pg.dateCreated || pg.dateCreated <= somarDias(pg.dueDate, -dias);
-export async function cronLembretes(req) {
+function conferirCron(req) {
   const segredo = process.env.CRON_SECRET;
   if (!segredo) throw new HttpError(503, 'Falta a variável CRON_SECRET na Vercel.');
   if (!iguaisSeguro(String(req.headers.authorization || ''), 'Bearer ' + segredo)) throw new HttpError(401, 'Não autorizado.');
+}
+export async function cronLembretes(req) {
+  conferirCron(req);
   const ate = Date.now() + 11000;
   // As contas do ASAAS ainda são variáveis da Vercel, ou seja, da casa padrão.
   const casa = CASA_PADRAO;
@@ -103,4 +111,39 @@ export async function cronLembretes(req) {
   }
   const reenviadas = Date.now() < ate ? await reenviarFalhas(casa, ate) : 0;
   return { ok: true, enviados, reenviadas };
+}
+
+// Vencidos da semana, em todos os crons do dia escolhido: a ref leva o dia e a pessoa, então o cron seguinte só manda o que
+// faltou. Se o ASAAS não responder, não sai nada nesta hora (o total estaria errado) e a próxima tenta de novo.
+const LOTE_SEMANAL = 20;
+export async function cronSemanal(req) {
+  conferirCron(req);
+  const ate = Date.now() + 11000;
+  const casa = CASA_PADRAO;
+  const cfg = await configWhatsapp(casa);
+  const ev = cfg.eventos.semanal;
+  const hoje = hojeBR();
+  if (!cfg.ativo || !ev.modelo || diaDaSemana(hoje) !== cfg.semanalDia) return { ok: true, desligado: true };
+  const contas = ev.contas.filter((k) => varAsaas(PREFIXO[k], 'API_KEY'));
+  if (!contas.length) return { ok: true, desligado: true };
+  // A leitura não pode levar a função além do limite: ela roda junto com os lembretes, que seriam cortados no meio.
+  let relogio;
+  const itens = await Promise.race([vencidasAgora(contas),
+    new Promise((_, nao) => { relogio = setTimeout(() => nao(new HttpError(502, 'O ASAAS demorou demais para o aviso semanal.')), ate - Date.now()); })])
+    .finally(() => clearTimeout(relogio));
+  const dominio = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const app = dominio ? 'https://' + dominio : '';
+  // Sem ligação, nome nem celular: o ASAAS não devolveu o cliente agora. Fica para o próximo cron.
+  const grupos = [...agruparDevedores(itens.filter((i) => i.ligado || i.nome || i.telefone))];
+  let enviados = 0;
+  for (let i = 0; i < grupos.length && Date.now() < ate; i += LOTE_SEMANAL) {
+    const rs = await Promise.all(grupos.slice(i, i + LOTE_SEMANAL).map(([chave, cobrancas]) => notificar({
+      casa, origem: 'asaas', evento: 'semanal', modelo: ev.modelo, idioma: ev.idioma,
+      ref: `semanal:${hoje}:${createHash('sha256').update(chave).digest('hex').slice(0, 24)}`,
+      params: variaveisSemanal(cobrancas, app).slice(0, ev.variaveis), imagem: imagemDoAviso(cfg, ev),
+      chave: chave.startsWith('s:') ? '' : chave, nome: cobrancas[0].nome, telefoneReserva: cobrancas[0].telefone,
+    }).catch((e) => { console.error('[whatsapp] aviso semanal', e?.message || e); return null; })));
+    enviados += rs.filter((r) => r?.ok).length;
+  }
+  return { ok: true, enviados };
 }

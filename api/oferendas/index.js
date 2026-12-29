@@ -44,7 +44,7 @@ import { amaciVou } from '../_lib/amaciVou.js';
 import { avisarAmaciPago } from '../_lib/amaciExtra.js';
 import { cronOraculo } from '../_lib/oraculoWhats.js';
 import { webhookMeta } from '../_lib/whatsapp.js';
-import { avisoDoWebhook, cronLembretes } from '../_lib/avisosCobranca.js';
+import { avisoDoWebhook, cronLembretes, cronSemanal } from '../_lib/avisosCobranca.js';
 
 const STATUS = ['rascunho', 'aguardando', 'publicado', 'encerrado'];
 // abas: as sub-abas, quando já vieram junto (a leitura da aba busca as duas em paralelo).
@@ -132,24 +132,23 @@ async function respostaGeral(req) {
   return { oferendas, ...Object.fromEntries(nomes.map((nome, i) => [nome, outras[i]])) };
 }
 
-// Cron das 9h: os lembretes das cobranças e os do Oráculo num pedido só. Eram dois crons na mesma hora, mas o Hobby roda
+// Crons: os lembretes, o aviso semanal e (às 9h) os do Oráculo num pedido só. Eram dois crons na mesma hora, mas o Hobby roda
 // cada um num minuto qualquer dela e o banco acordava duas vezes. Juntos (em paralelo) cabem nos 15 s da função; a falha
 // de um não impede o outro.
-async function cronDiario(req) {
-  const [lembretes, oraculo] = await Promise.allSettled([cronLembretes(req), cronOraculo(req)]);
-  const falhas = [lembretes, oraculo].filter((r) => r.status === 'rejected').map((r) => r.reason);
-  if (falhas.length) {
-    if (falhas[1]) console.error('[cron] oraculo', falhas[1]?.message || falhas[1]);
-    throw falhas[0];
-  }
-  return { ok: true, lembretes: lembretes.value, oraculo: oraculo.value };
+async function cronsJuntos(tarefas) {
+  const nomes = Object.keys(tarefas);
+  const rs = await Promise.allSettled(Object.values(tarefas));
+  const falhas = rs.map((r, i) => ({ nome: nomes[i], e: r.reason, ruim: r.status === 'rejected' })).filter((f) => f.ruim);
+  falhas.slice(1).forEach((f) => console.error('[cron]', f.nome, f.e?.message || f.e));
+  if (falhas.length) throw falhas[0].e;
+  return { ok: true, ...Object.fromEntries(nomes.map((n, i) => [n, rs[i].value])) };
 }
 
 export default rota({
   GET: async (req, res) => {
     if (req.query.webhook === 'meta') return webhookMeta(req, res);
-    if (req.query.cron === 'diario') return cronDiario(req);
-    if (req.query.cron === 'lembretes') return cronLembretes(req);
+    if (req.query.cron === 'diario') return cronsJuntos({ lembretes: cronLembretes(req), oraculo: cronOraculo(req), semanal: cronSemanal(req) });
+    if (req.query.cron === 'lembretes') return cronsJuntos({ lembretes: cronLembretes(req), semanal: cronSemanal(req) });
     if (req.query.cron === 'oraculo') return cronOraculo(req);
     if (req.query.lista === 'iemanja') return respostaIemanja(await exigir(req));
     if (req.query.lista === 'guias') return respostaGuias(await exigir(req), req.query);

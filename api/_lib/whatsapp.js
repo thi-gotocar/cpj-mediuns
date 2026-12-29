@@ -25,6 +25,7 @@ import { PREFIXO, varAsaas } from './asaasEnv.js';
 import { pedidoTeste, pedidoDaRef } from './whatsappPix.js';
 import { definirConfig } from '../../shared/config.js';
 import { somarDias, agoraBR } from '../../shared/oraculo.js';
+import { variaveisSemanal } from '../../shared/avisoSemanal.js';
 import { normalizarRecuperacao, validarRecuperacao, ehPedido, responderPedido } from './recuperarSenha.js';
 import { AVISOS_ORACULO, normalizarOraculoWhats, variaveisConsulta } from '../../shared/oraculoWhats.js';
 
@@ -41,8 +42,9 @@ const TIPO = 'whatsapp';
 const aad = (casa) => casa + ':' + TIPO;
 
 // Avisos de cobrança que o bloco configura: [chave, rótulo]. As variáveis do modelo, nesta ordem:
-// {{1}} primeiro nome, {{2}} valor, {{3}} vencimento, {{4}} descrição, {{5}} link de pagamento.
-export const EVENTOS = [['criada', 'Cobrança criada'], ['lembrete', 'Lembrete antes de vencer'], ['vencida', 'Venceu (atraso)'], ['paga', 'Pagamento confirmado']];
+// {{1}} primeiro nome, {{2}} valor, {{3}} vencimento, {{4}} descrição, {{5}} link de pagamento. O semanal soma as vencidas
+// da pessoa e tem as suas (shared/avisoSemanal.js).
+export const EVENTOS = [['criada', 'Cobrança criada'], ['lembrete', 'Lembrete antes de vencer'], ['vencida', 'Venceu (atraso)'], ['semanal', 'Vencidos da semana'], ['paga', 'Pagamento confirmado']];
 export const MAX_VARIAVEIS = 5;
 const CONTAS = ['A', 'B'];
 
@@ -59,7 +61,7 @@ export function normalizarConfig(c = {}) {
       variaveis: inteiro(e.variaveis, 0, MAX_VARIAVEIS, MAX_VARIAVEIS),
       contas: CONTAS.filter((x) => Array.isArray(e.contas) && e.contas.includes(x)),
       imagem: e.imagem === true,   // o modelo na Meta tem imagem no topo: todo envio leva a imagemUrl
-      pix: e.pix === true,         // o modelo na Meta tem o botão Pix (order details): todo envio leva o pedido
+      pix: k !== 'semanal' && e.pix === true,   // o modelo na Meta tem o botão Pix (order details): todo envio leva o pedido (o semanal soma cobranças: não há um Pix só)
     };
   }
   return {
@@ -70,6 +72,7 @@ export function normalizarConfig(c = {}) {
     verifyToken: String(c.verifyToken || ''),
     // Por conta: { A, B }. Antes era um número só, que valia para as duas.
     lembreteDias: Object.fromEntries(CONTAS.map((k) => [k, inteiro(c.lembreteDias?.[k] ?? c.lembreteDias, 1, 10, 5)])),
+    semanalDia: inteiro(c.semanalDia, 0, 6, 1),   // dia da semana do aviso semanal (0 = domingo)
     imagemUrl: String(c.imagemUrl || '').trim(),
     eventos,
     oraculo: normalizarOraculoWhats(c.oraculo),
@@ -104,6 +107,10 @@ function validarConfig(c, atual) {
     validarModelo(rotulo, cfg.eventos[k]);
     if (cfg.eventos[k].imagem && !cfg.imagemUrl) throw new HttpError(400, `${rotulo}: informe o endereço da imagem do topo.`);
   }
+  // As variáveis do semanal são outras: com o modelo de outro aviso, o texto sairia errado.
+  const { semanal, ...outros } = cfg.eventos;
+  if (semanal.modelo && Object.values(outros).some((e) => e.modelo === semanal.modelo)) throw new HttpError(400, 'Vencidos da semana: precisa de um modelo só dele, as variáveis são diferentes.');
+  if (semanal.modelo && !semanal.contas.length) throw new HttpError(400, 'Vencidos da semana: marque pelo menos uma conta.');
   if (cfg.imagemUrl && (cfg.imagemUrl.length > 500 || !/^https:\/\/[^\s"<>]+$/.test(cfg.imagemUrl))) throw new HttpError(400, 'Imagem do topo: use um endereço que comece com https://.');
   cfg.verifyToken ||= randomBytes(18).toString('base64url');
   return cfg;
@@ -397,7 +404,10 @@ export async function acaoWhatsapp(casa, b) {
     const integ = await integracao(casa);
     const e = EVENTOS.some(([k]) => k === b.aviso) ? integ.config.eventos[b.aviso] : null;
     if (!e?.modelo) throw new HttpError(400, 'Salve antes o nome do modelo deste aviso.');
-    const exemplo = ['{{nome}}', 'R$ 5,00', somarDias(agoraBR().data, 1).split('-').reverse().join('/'), 'Mensagem de teste, não é uma cobrança', 'https://www.asaas.com'];
+    const hoje = agoraBR().data;
+    const vencidas = [40, 10].map((n) => ({ descricao: 'Mensagem de teste, não é uma cobrança', valor: 5, vencimento: somarDias(hoje, -n), link: 'https://www.asaas.com' }));
+    const exemplo = b.aviso === 'semanal' ? variaveisSemanal(vencidas)
+      : ['{{nome}}', 'R$ 5,00', somarDias(hoje, 1).split('-').reverse().join('/'), 'Mensagem de teste, não é uma cobrança', 'https://www.asaas.com'];
     const r = await enviarNotificacao(casa, integ, {
       ref: 'teste:' + Date.now() + ':' + randomBytes(4).toString('hex'), origem: 'teste', evento: 'teste', modelo: e.modelo, idioma: e.idioma,
       params: exemplo.slice(0, e.variaveis), imagem: imagemDoAviso(integ.config, e), pedido: e.pix ? pedidoTeste : null, nome: 'Teste', telefoneReserva: telefone,

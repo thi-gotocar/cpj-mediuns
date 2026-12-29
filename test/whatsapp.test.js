@@ -4,11 +4,13 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { telefoneMeta, corpoModelo, imagemDoAviso, imagemDoModelo, pixDoModelo, normalizarConfig, assinaturaValida, casaValida, urlMensagens, validarOraculoWhats } from '../api/_lib/whatsapp.js';
 import { campoPix, pedidoPix, pedidoTeste, pedidoDaCobranca, pedidoDaRef } from '../api/_lib/whatsappPix.js';
-import { variaveisCobranca, somarDias, cabeLembrete, cronLembretes } from '../api/_lib/avisosCobranca.js';
+import { variaveisCobranca, somarDias, cabeLembrete, cronLembretes, cronSemanal } from '../api/_lib/avisosCobranca.js';
 import { db } from '../api/_lib/db.js';
 import { hojeBR } from '../shared/formato.js';
 import { definirConfig } from '../shared/config.js';
 import { variaveisConsulta, textoModelo } from '../shared/oraculoWhats.js';
+import { agruparDevedores, variaveisSemanal, textoModeloSemanal } from '../shared/avisoSemanal.js';
+import { diaDaSemana } from '../shared/oraculo.js';
 import { cifrarSegredos, decifrarSegredos } from '../api/_lib/segredos.js';
 
 test('celular no formato da Meta: põe o 55 no número brasileiro e recusa o inválido', () => {
@@ -205,6 +207,61 @@ test('lembretes: 250 no mesmo dia saem em mais de uma rodada, das duas contas, s
     assert.equal((await rodar()).enviados, 0);
     assert.deepEqual([mensagens, refs.size], [250, 250]);
     assert.ok(![...refs].some((r) => r.includes('novo') || r.includes('cedo')));
+  } finally {
+    globalThis.fetch = antes.fetch; db.rpc = antes.rpc; Date.now = antes.now;
+    for (const k of ['SEGREDOS_CHAVE', 'CRON_SECRET', 'ASAAS_COMPRAS_API_KEY', 'ASAAS_MENSALIDADE_API_KEY']) { if (antes.env[k] === undefined) delete process.env[k]; else process.env[k] = antes.env[k]; }
+  }
+});
+
+test('semanal: junta por pessoa, soma e escolhe o link', () => {
+  const c = (o) => ({ valor: 10, vencimento: '2026-10-10', descricao: 'Mensalidade', link: 'https://a.com/1', nome: 'Ana', telefone: '1', ...o });
+  const g = agruparDevedores([c({ pessoaId: 'x', conta: 'B' }), c({ pessoaId: 'x', conta: 'A', vencimento: '2026-09-10', valor: 5.5, link: 'https://a.com/2' }), c({ alunoId: 'x' }), c({}), c({ nome: 'Bia' })]);
+  assert.deepEqual([...g].map(([k, l]) => [k, l.length]), [['p:x', 2], ['a:x', 1], ['s:Ana|1', 1], ['s:Bia|1', 1]]);
+  const v = variaveisSemanal(g.get('p:x'), 'https://app');
+  assert.deepEqual([v[0], v[1], v[4]], ['{{nome}}', '2 pagamentos vencidos', 'https://app']);
+  assert.match(v[2], /^R\$\s?15,50$/);
+  assert.match(v[3], /^Mensalidade \(venceu em 10\/09\/2026\); /);
+  assert.deepEqual([variaveisSemanal(g.get('a:x'), 'https://app')[1], variaveisSemanal(g.get('a:x'), 'https://app')[4]], ['1 pagamento vencido', 'https://a.com/1']);
+  assert.equal(variaveisSemanal([c({}), c({})], 'https://app')[4], 'https://a.com/1', 'sem ligação não vê as cobranças no app');
+  assert.match(variaveisSemanal(Array.from({ length: 6 }, () => c({})))[3], /e mais 2$/);
+  assert.deepEqual(textoModeloSemanal().match(/\{\{\d\}\}/g), ['{{1}}', '{{2}}', '{{3}}', '{{4}}', '{{5}}']);
+  assert.equal(normalizarConfig({}).semanalDia, 1);
+  assert.equal(normalizarConfig({ eventos: { semanal: { pix: true } } }).eventos.semanal.pix, false);
+});
+
+test('semanal: só no dia, uma por pessoa, sem repetir; sem o ASAAS não sai e a hora seguinte tenta', async () => {
+  const antes = { fetch: globalThis.fetch, rpc: db.rpc, now: Date.now, env: { ...process.env } };
+  Object.assign(process.env, { SEGREDOS_CHAVE: 'x'.repeat(40), CRON_SECRET: 'cron', ASAAS_COMPRAS_API_KEY: 'a', ASAAS_MENSALIDADE_API_KEY: 'b' });
+  const hoje = diaDaSemana(hojeBR());
+  let dia = (hoje + 1) % 7; let relogio = 0; let foraDoAr = true;
+  const refs = new Set(); const criadas = []; const mensagens = [];
+  Date.now = () => antes.now() + relogio;
+  const item = (o) => ({ valor: 10, vencimento: '2026-10-10', descricao: 'x', link: 'https://a.com/1', nome: 'Ana', telefone: '11987654321', ligado: true, ...o });
+  const itens = [item({ conta: 'A', pessoaId: 'p1' }), item({ conta: 'B', pessoaId: 'p1' }), item({ conta: 'B', alunoId: 'a1' }), item({ conta: 'B', ligado: false, nome: '', telefone: '' })];
+  db.rpc = async (nome, p) => {
+    if (nome === 'integracao_ler') return { config: { ativo: true, phoneNumberId: '1', versao: 'v22.0', semanalDia: dia, eventos: { semanal: { modelo: 'semana', contas: ['A', 'B'] } } }, segredos: cifrarSegredos({ token: 't' }, 'cpj:whatsapp') };
+    if (nome === 'atrasos_ler') return { itens };
+    if (nome === 'cpf_hashes' || nome === 'cpf_sem_hash') return [];
+    if (nome === 'notificacao_criar') { if (refs.has(p.ref)) return { repetido: true }; refs.add(p.ref); criadas.push(p); return { id: p.ref, status: 'pendente', telefone: '5511987654321', params: p.params }; }
+    return {};
+  };
+  globalThis.fetch = async (url, o) => {
+    if (String(url).startsWith('https://graph.facebook.com')) { mensagens.push(JSON.parse(o.body)); return Response.json({ messages: [{ id: 'w' }] }); }
+    if (foraDoAr && o.headers.access_token === 'b') return Response.json({}, { status: 500 });
+    return Response.json({ data: [], hasMore: false });
+  };
+  try {
+    const rodar = () => { relogio += 61000; return cronSemanal({ headers: { authorization: 'Bearer cron' } }); };   // a configuração fica guardada 1 min
+    await assert.rejects(cronSemanal({ headers: { authorization: 'Bearer x' } }), /Não autorizado/);
+    assert.equal((await rodar()).desligado, true, 'outro dia da semana');
+    dia = hoje;
+    await assert.rejects(rodar());
+    assert.equal(mensagens.length, 0);
+    foraDoAr = false;
+    assert.equal((await rodar()).enviados, 2);
+    assert.equal((await rodar()).enviados, 0);
+    assert.deepEqual(criadas.map((c) => [c.chave, c.params[1]]), [['p:p1', '2 pagamentos vencidos'], ['a:a1', '1 pagamento vencido']]);
+    assert.equal(mensagens[0].template.name, 'semana');
   } finally {
     globalThis.fetch = antes.fetch; db.rpc = antes.rpc; Date.now = antes.now;
     for (const k of ['SEGREDOS_CHAVE', 'CRON_SECRET', 'ASAAS_COMPRAS_API_KEY', 'ASAAS_MENSALIDADE_API_KEY']) { if (antes.env[k] === undefined) delete process.env[k]; else process.env[k] = antes.env[k]; }

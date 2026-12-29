@@ -91,6 +91,31 @@ async function buscarNoAsaas(k, porHash, ate) {
   });
 }
 
+// Lê e guarda as contas ligadas, as duas ao mesmo tempo (em fila, a espera somada passava dos 15 s da função). Cada uma é
+// lida e guardada sozinha: se uma falhar, a outra continua atualizada. → as que falharam: [{ k, e }]
+async function lerContas() {
+  const porHash = await pessoasPorHashCpf();
+  const ate = Date.now() + TEMPO_CLIENTES_MS;
+  return (await Promise.all(['B', 'A'].filter(ligada).map(async (k) => {
+    try {
+      await db.rpc('atrasos_salvar', { conta: k, itens: await buscarNoAsaas(k, porHash, ate) });
+      return null;
+    } catch (e) {
+      console.error('[atrasos] leitura da conta', k, e.message);
+      return { k, e };
+    }
+  }))).filter(Boolean);
+}
+
+// As vencidas destas contas, lidas agora no ASAAS (o aviso semanal do WhatsApp não pode cobrar quem já pagou). Lança se uma
+// delas não respondeu: o total da pessoa sairia errado.
+export async function vencidasAgora(contas) {
+  await db.rpc('atrasos_reservar');   // quem abrir o app agora recebe a guardada, em vez de ler junto
+  const falha = (await lerContas()).find((f) => contas.includes(f.k));
+  if (falha) throw falha.e;
+  return (await db.rpc('atrasos_ler')).itens.filter((i) => contas.includes(i.conta));
+}
+
 // soCache: a abertura do app (/auth/inicio) não espera o ASAAS; com a leitura vencida, devolve a guardada com vencida: true,
 // e o app mostra e busca a nova por trás, pela rota própria. Sem nenhuma leitura ainda, devolve null. lido: o atrasos_ler que já veio no lote da abertura (uma ida a menos ao banco).
 export async function atrasos(eu, atualizar, { soCache = false, lido = null } = {}) {
@@ -114,19 +139,7 @@ export async function atrasos(eu, atualizar, { soCache = false, lido = null } = 
   const vez = precisa && (await db.rpc('atrasos_reservar')).ok;
   const lendo = precisa && !vez && !(forcar && root);
   if (precisa && !lendo) {
-    // As duas contas ao mesmo tempo (em fila, a espera somada passava dos 15 s da função). Cada uma é lida e guardada
-    // sozinha: se uma falhar, a outra continua atualizada.
-    const porHash = await pessoasPorHashCpf();
-    const ate = Date.now() + TEMPO_CLIENTES_MS;
-    const falhas = (await Promise.all(['B', 'A'].filter((x) => contas[x]).map(async (k) => {
-      try {
-        await db.rpc('atrasos_salvar', { conta: k, itens: await buscarNoAsaas(k, porHash, ate) });
-        return null;
-      } catch (e) {
-        console.error('[atrasos] leitura da conta', k, e.message);
-        return { k, e };
-      }
-    }))).filter(Boolean);
+    const falhas = await lerContas();
     if (falhas.length && forcar && root && falhas.length === Object.values(contas).filter(Boolean).length) throw falhas[0].e;
     if (falhas.length) erro = `Não foi possível consultar ${falhas.length > 1 ? 'as contas' : `a conta ${NOME_CONTA[falhas[0].k]}`} do ASAAS agora; mostrando a última leitura.`;
     s = await db.rpc('atrasos_ler');

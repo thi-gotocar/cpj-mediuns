@@ -5,16 +5,17 @@ import { esc, toast, hoje } from '../util.js';
 import { ICONE_WHATS } from './giraComum.js';
 import { ABAS_VISITA, TODAS_ABAS, VISITAS_DIAS, agruparVisitas, diasVisitas, rotuloAba, textoVisitas } from '/shared/visitas.js';
 import { config, logoCasa, LOGO_DO_APP } from '/shared/config.js';
+import { textoModeloSemanal } from '/shared/avisoSemanal.js';
 import { abertosRoot, cabRoot } from './usuariosComum.js';
 
 // ---------- WhatsApp (API oficial da Meta) ----------
 // Configuração da casa (o token e o App Secret ficam cifrados no servidor e nunca voltam), os avisos de cobrança do
 // ASAAS (um modelo aprovado na Meta por aviso), o webhook da Meta, um envio de teste e as últimas mensagens.
-const EVENTOS_WA = [['criada', 'Cobrança criada', '🧾'], ['lembrete', 'Lembrete antes de vencer', '⏰'], ['vencida', 'Venceu (atraso)', '⚠️'], ['paga', 'Pagamento confirmado', '✅']];
+const EVENTOS_WA = [['criada', 'Cobrança criada', '🧾'], ['lembrete', 'Lembrete antes de vencer', '⏰'], ['vencida', 'Venceu (atraso)', '⚠️'], ['semanal', 'Vencidos da semana', '📆'], ['paga', 'Pagamento confirmado', '✅']];
 
 const STATUS_WA = { pendente: 'Na fila', enviada: 'Enviada', entregue: 'Entregue', lida: 'Lida', falhou: 'Falhou', ignorada: 'Não enviada' };
 
-const ORIGEM_WA = { criada: 'Cobrança criada', lembrete: 'Lembrete', vencida: 'Venceu', paga: 'Pago', teste: 'Teste', marcada: 'Consulta marcada' };
+const ORIGEM_WA = { criada: 'Cobrança criada', lembrete: 'Lembrete', vencida: 'Venceu', semanal: 'Vencidos da semana', paga: 'Pago', teste: 'Teste', marcada: 'Consulta marcada' };
 
 // Imagem sugerida para o topo: a logo da casa. A que veio com o app tem fundo transparente, que a Meta não aceita bem:
 // vai o ícone, que é a mesma arte com fundo branco. Casa sem logo: nada.
@@ -23,6 +24,8 @@ function imagemSugerida() {
   if (logo.endsWith('.svg')) return '';
   return location.origin + (logo === LOGO_DO_APP ? '/icon-512.png' : logo);
 }
+
+const DIAS_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
 let carregandoWa = false;
 
@@ -95,7 +98,7 @@ export function cardWhatsapp() {
             <label class="field">Variáveis<select name="ev-${k}-variaveis">${opcoesNum(0, 5, e.variaveis)}</select></label></div>
           <div class="wa-ev-l">${conta(k, 'Compras (e Oráculo, PDFs, Amaci extra)', e, 'A')}${conta(k, 'Mensalidade (e doações)', e, 'B')}</div>
           <label class="check small"><input type="checkbox" name="ev-${k}-imagem" ${e.imagem ? 'checked' : ''}> Imagem no topo (marque se o modelo na Meta tem imagem)</label>
-          <label class="check small"><input type="checkbox" name="ev-${k}-pix" ${e.pix ? 'checked' : ''}> Botão Pix (marque se o modelo na Meta tem o botão de copiar o código Pix)</label>
+          ${k === 'semanal' ? camposSemanal(w) : `<label class="check small"><input type="checkbox" name="ev-${k}-pix" ${e.pix ? 'checked' : ''}> Botão Pix (marque se o modelo na Meta tem o botão de copiar o código Pix)</label>`}
           ${k === 'lembrete' ? `<div class="wa-ev-l">${[['A', 'Compras'], ['B', 'Mensalidade']].map(([x, r]) => `<label class="field">${r}: dias antes<select name="lembreteDias-${x}">${opcoesNum(1, 10, c.lembreteDias[x])}</select></label>`).join('')}</div>
             <small class="muted">${w.cronOk ? 'Sai todo dia entre 9h e 12h; o que não couber num dia sai no seguinte, até a véspera.' : 'Falta a variável CRON_SECRET na Vercel: sem ela o lembrete não sai.'} Cobrança criada com menos dias que isso até o vencimento não recebe lembrete.</small>` : ''}`);
     }).join('')}
@@ -115,6 +118,15 @@ export function cardWhatsapp() {
 `, true)}
     ${caixaWa('msgs', '📨', 'Últimas mensagens', resumoWa(w.painel), w.painel?.contagem?.falhou ? false : null, painelWhatsapp(w.painel, true))}`;
   return h + '</div>';
+}
+
+// Vencidos da semana: o dia, quando sai e o texto do modelo (as variáveis são outras).
+function camposSemanal(w) {
+  const txt = textoModeloSemanal();
+  return `<div class="wa-ev-l"><label class="field">Dia da semana<select name="semanalDia">${DIAS_SEMANA.map((d, i) => `<option value="${i}" ${i === w.config.semanalDia ? 'selected' : ''}>${d}</option>`).join('')}</select></label></div>
+            <small class="muted">${w.cronOk ? 'Sai nesse dia, entre 9h e 12h: uma mensagem por pessoa, somando o que ela tem vencido nas contas marcadas. Repete toda semana, até pagar.' : 'Falta a variável CRON_SECRET na Vercel: sem ela o aviso não sai.'}</small>
+            <small class="muted">Variáveis deste aviso: {{1}} primeiro nome, {{2}} quantos pagamentos, {{3}} total, {{4}} quais, {{5}} link. Precisa de um modelo só dele. Texto para cadastrar na Meta:</small>
+            <div class="wa-copia"><code style="white-space:pre-wrap">${esc(txt)}</code><button type="button" class="btn small" data-act="wacopiar" data-v="${esc(txt)}">Copiar</button></div>`;
 }
 
 // Esqueci a senha: a pessoa escreve para o número da casa e o app responde com o código.
@@ -168,11 +180,11 @@ export async function salvarWhatsapp(form) {
   const eventos = Object.fromEntries(EVENTOS_WA.map(([k]) => [k, {
     modelo: el[`ev-${k}-modelo`].value.trim(), idioma: el[`ev-${k}-idioma`].value.trim(),
     variaveis: Number(el[`ev-${k}-variaveis`].value), contas: ['A', 'B'].filter((x) => el[`ev-${k}-${x}`].checked),
-    imagem: el[`ev-${k}-imagem`].checked, pix: el[`ev-${k}-pix`].checked,
+    imagem: el[`ev-${k}-imagem`].checked, pix: !!el[`ev-${k}-pix`]?.checked,
   }]));
   const config = {
     phoneNumberId: el.phoneNumberId.value, wabaId: el.wabaId.value, versao: el.versao.value.trim(),
-    lembreteDias: { A: Number(el['lembreteDias-A'].value), B: Number(el['lembreteDias-B'].value) }, imagemUrl: el.imagemUrl.value.trim(), eventos,
+    lembreteDias: { A: Number(el['lembreteDias-A'].value), B: Number(el['lembreteDias-B'].value) }, semanalDia: Number(el.semanalDia.value), imagemUrl: el.imagemUrl.value.trim(), eventos,
   };
   if (await acaoWhatsapp('salvar', { config, token: el.token.value, appSecret: el.appSecret.value })) toast('WhatsApp salvo.');
 }
