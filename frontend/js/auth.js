@@ -63,6 +63,12 @@ export async function criarSenhaContato(contato, confirmacao, senha) {
   guardar(r.token);
 }
 
+// Esqueci a senha: o código que chegou no WhatsApp troca a senha e já entra.
+export async function redefinirSenha(celular, codigo, senha) {
+  const r = await chamar('POST', 'redefinirSenha', { celular, codigo, senha });
+  guardar(r.token);
+}
+
 // Criar cadastro, primeiro passo: o CPF já tem cadastro? → { existe, temSenha, confirmar }
 export const verificarCpf = (cpf) => chamar('POST', 'cadastrar', { cpf, verificar: true });
 

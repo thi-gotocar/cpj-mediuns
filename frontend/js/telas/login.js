@@ -74,12 +74,37 @@ export function renderCriarSenha(erro, contato, confirmar) {
   </div>`;
 }
 
-// Sem envio de e-mail ou SMS por enquanto: quem esqueceu pede para a administração.
-export function renderEsqueci() {
+// Esqueci a senha. recuperar (de /auth/estado) = { numero, texto, contato }: numero é o WhatsApp da casa que responde com
+// o código ('' = desligado); contato, o da administração. Sem nada configurado, só o aviso para falar com ela.
+export function renderEsqueci(erro, recuperar) {
+  const { numero, texto, contato } = recuperar || {};
+  const zap = (n, msg) => `https://wa.me/55${n}?text=${encodeURIComponent(msg)}`;
+  const adm = contato ? `<a class="btn" style="text-decoration:none;text-align:center" href="${zap(contato, 'Oi! Esqueci a minha senha do app.')}" target="_blank" rel="noopener">Falar com a administração</a>` : '';
+  const voltar = '<button class="btn link" data-conta="voltarlogin">Voltar</button>';
+  if (!numero) {
+    return `${logo()}<div class="card login">
+    <h2>Esqueci a senha</h2>
+    <p class="muted" style="margin:0;font-size:.92rem">A senha é redefinida pela administração da casa. Fale com ela pelo WhatsApp; depois é só entrar e criar a senha nova.</p>
+    ${adm}
+    ${voltar}
+  </div>`;
+  }
   return `${logo()}<div class="card login">
     <h2>Esqueci a senha</h2>
-    <p class="muted" style="margin:0;font-size:.92rem">Por enquanto, a senha é redefinida pela administração da casa. Fale com ela pelo WhatsApp; depois é só entrar e criar a senha nova.</p>
-    <button class="btn link" data-conta="voltarlogin">Voltar</button>
+    <p style="margin:0"><b>1.</b> Peça o código pelo WhatsApp do <b>celular que está no seu cadastro</b>. A mensagem já vai escrita: é só enviar.</p>
+    <a class="btn wa-bt" style="text-decoration:none" href="${zap(numero, texto)}" target="_blank" rel="noopener">Pedir código pelo WhatsApp</a>
+    <p style="margin:0"><b>2.</b> Volte aqui, digite o código que chegou e crie a senha nova.</p>
+    ${erro ? `<div class="erro" role="alert">${esc(erro)}</div>` : ''}
+    <form id="f-esqueci" autocomplete="off">
+      <label class="field">Seu celular com DDD<input type="tel" id="e-celular" data-mascara="tel" required inputmode="tel" autocomplete="tel-national" placeholder="(11) 91234-5678"></label>
+      <label class="field">Código<input type="text" id="e-codigo" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="6 números"></label>
+      <label class="field">Nova senha<input type="password" id="e-senha" required inputmode="numeric" pattern="[0-9]{6,8}" minlength="6" maxlength="8" autocomplete="new-password" placeholder="6 a 8 números"></label>
+      <label class="field">Repita a senha<input type="password" id="e-senha2" required inputmode="numeric" pattern="[0-9]{6,8}" minlength="6" maxlength="8" autocomplete="new-password"></label>
+      <button class="btn primary" type="submit" id="e-btn">Trocar a senha e entrar</button>
+    </form>
+    <p class="muted" style="margin:0;font-size:.85rem">O código não chegou? Confira se você escreveu do celular do cadastro. Se trocou de número, fale com a administração.</p>
+    ${adm}
+    ${voltar}
   </div>`;
 }
 

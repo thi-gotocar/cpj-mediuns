@@ -12,7 +12,7 @@ import { secao, abertosRoot, cabRoot } from './usuariosComum.js';
 import { nomeDe, semCadastro, cardAcessos, cardComissaoConduta, cliquesAcessos, cliquesComissao, mudancasAcessos } from './usuariosAcessos.js';
 export { criarPerfil, renomearPerfil } from './usuariosAcessos.js';
 import { cardWhatsapp, cardVisitas, cliquesWhatsapp, mudancasWhatsapp } from './usuariosWhatsapp.js';
-export { salvarWhatsapp } from './usuariosWhatsapp.js';
+export { salvarWhatsapp, salvarRecuperacao } from './usuariosWhatsapp.js';
 import { cardCasa, cardModulos, cardConfig, cardRegras, cliquesCasa, mudancasCasa } from './usuariosCasa.js';
 export { salvarIdentidade, abrirModulos, salvarModulos, salvarConfig, salvarRegras } from './usuariosCasa.js';
 

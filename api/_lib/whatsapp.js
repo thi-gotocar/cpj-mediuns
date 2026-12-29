@@ -11,7 +11,7 @@
 // Rotas (sem função nova):
 //   GET  /api/usuarios?lista=whatsapp                      — bloco do Admin root (root)
 //        &origem=oraculo: só as mensagens do Oráculo (sub-aba Oráculo → WhatsApp)
-//   POST /api/usuarios { acao: 'whatsapp', op: 'ativar' | 'salvar' | 'oraculo' | 'oraculoTeste' | 'avisoTeste' | 'teste' | 'reenviar' | 'limparFalhas', origem?, ... }
+//   POST /api/usuarios { acao: 'whatsapp', op: 'ativar' | 'salvar' | 'oraculo' | 'recuperacao' | 'oraculoTeste' | 'avisoTeste' | 'teste' | 'reenviar' | 'limparFalhas', origem?, ... }
 // Desligado (o padrão), nada vai à Meta: o webhook do ASAAS sabe disso na mesma ida ao banco que já fazia
 // (asaas_evento_webhook) e o cron dos lembretes só lê a configuração e termina.
 //   GET  /api/oferendas?webhook=meta[&casa=]               — verificação do webhook pela Meta (hub.verify_token)
@@ -25,6 +25,7 @@ import { PREFIXO, varAsaas } from './asaasEnv.js';
 import { pedidoTeste, pedidoDaRef } from './whatsappPix.js';
 import { definirConfig } from '../../shared/config.js';
 import { somarDias, agoraBR } from '../../shared/oraculo.js';
+import { normalizarRecuperacao, validarRecuperacao, ehPedido, responderPedido } from './recuperarSenha.js';
 import { AVISOS_ORACULO, normalizarOraculoWhats, variaveisConsulta } from '../../shared/oraculoWhats.js';
 
 export const CASA_PADRAO = 'cpj';
@@ -72,6 +73,7 @@ export function normalizarConfig(c = {}) {
     imagemUrl: String(c.imagemUrl || '').trim(),
     eventos,
     oraculo: normalizarOraculoWhats(c.oraculo),
+    recuperacao: normalizarRecuperacao(c.recuperacao),   // Esqueci a senha (recuperarSenha.js)
   };
 }
 
@@ -95,7 +97,7 @@ export function validarOraculoWhats(o) {
 function validarConfig(c, atual) {
   if (!c || typeof c !== 'object' || Array.isArray(c)) throw new HttpError(400, 'Configuração inválida.');
   // Ligar e desligar é só pelo interruptor (op 'ativar'): o Salvar mantém como está.
-  const cfg = normalizarConfig({ ...c, ativo: atual.ativo, verifyToken: atual.verifyToken, oraculo: atual.oraculo });
+  const cfg = normalizarConfig({ ...c, ativo: atual.ativo, verifyToken: atual.verifyToken, oraculo: atual.oraculo, recuperacao: atual.recuperacao });
   if (cfg.versao && !/^v\d{1,2}\.\d$/.test(cfg.versao)) throw new HttpError(400, 'Versão da API: no formato v22.0.');
   if (cfg.phoneNumberId.length > 30 || cfg.wabaId.length > 30) throw new HttpError(400, 'Identificador grande demais.');
   for (const [k, rotulo] of EVENTOS) {
@@ -259,6 +261,7 @@ export async function webhookMeta(req, res) {
   if (!assinaturaValida(req, seg.appSecret)) throw new HttpError(401, 'Assinatura inválida.');
   const itens = [];
   const sair = new Set();
+  const pedidos = [];
   for (const entrada of corpo(req).entry || []) {
     for (const mudanca of entrada?.changes || []) {
       const v = mudanca?.value || {};
@@ -269,12 +272,15 @@ export async function webhookMeta(req, res) {
       for (const m of v.messages || []) {
         const tel = telefoneMeta(m?.from);
         if (tel && PEDIU_SAIR.test(String(m?.text?.body || m?.button?.text || ''))) sair.add(tel);
+        else if (integ.config.ativo && integ.config.recuperacao.ativo && v.metadata?.phone_number_id === integ.config.phoneNumberId && ehPedido(m)) pedidos.push(m);
       }
     }
   }
   await Promise.all([
     itens.length ? db.rpc('notificacao_status', { itens }) : null,
     ...[...sair].map((telefone) => db.rpc('notificacao_bloquear', { casa, telefone, motivo: 'respondeu SAIR' })),
+    // Resposta dentro da conversa que a pessoa abriu: texto livre, sem modelo. Não vai para o histórico (tem o código).
+    ...pedidos.map((m) => responderPedido(m, (body) => chamarMeta(integ.config, seg, { messaging_product: 'whatsapp', recipient_type: 'individual', to: m.from, type: 'text', text: { body } }))),
   ]);
   return { ok: true };
 }
@@ -304,6 +310,7 @@ export async function respostaWhatsapp(casa, pedida = null) {
 //   op 'ativar'   { ativo }                       liga/desliga os envios (ligar exige Phone number ID, versão e token)
 //   op 'salvar'   { config, token?, appSecret? }  token/appSecret em branco mantêm o guardado; não muda o ligado
 //   op 'oraculo'  { oraculo }                     avisos das consultas do Oráculo (o resto da configuração fica como está)
+//   op 'recuperacao' { recuperacao }             Esqueci a senha: { ativo, numero, contato } (recuperarSenha.js)
 //   op 'oraculoTeste' { telefone, aviso }         manda o modelo salvo desse aviso, com dados de exemplo
 //   op 'avisoTeste' { telefone, aviso }           manda o modelo salvo desse aviso de cobrança, com dados de exemplo
 //   op 'teste'    { telefone, modelo?, idioma? }  manda um modelo sem variáveis (padrão hello_world / en_US, que toda conta nova tem)
@@ -354,6 +361,19 @@ export async function acaoWhatsapp(casa, b) {
     await db.rpc('integracao_salvar', { casa, tipo: TIPO, config: { ...atual.config, oraculo: validarOraculoWhats(b.oraculo) } });
     guardadas.delete(casa);
     return respostaWhatsapp(casa, b.origem);
+  }
+  if (b.op === 'recuperacao') {
+    guardadas.delete(casa);
+    const atual = await integracao(casa);
+    const recuperacao = validarRecuperacao(b.recuperacao);
+    if (recuperacao.ativo && !atual.config.ativo) throw new HttpError(400, 'Para ligar, habilite antes o WhatsApp.');
+    let seg = {};
+    try { seg = decifrarSegredos(atual.cifrado, aad(casa)); } catch { /* ilegível: pede de novo */ }
+    // Sem o App Secret o webhook recusa tudo: o pedido nunca chegaria.
+    if (recuperacao.ativo && !seg.appSecret) throw new HttpError(400, 'Para ligar, salve antes o App Secret da Meta.');
+    await db.rpc('integracao_salvar', { casa, tipo: TIPO, config: { ...atual.config, recuperacao } });
+    guardadas.delete(casa);
+    return respostaWhatsapp(casa);
   }
   if (b.op === 'oraculoTeste') {
     const telefone = telefoneMeta(b.telefone);

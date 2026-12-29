@@ -1,5 +1,5 @@
 // Login e instalação.
-//   GET  /api/auth/estado   { instalado, casa: { nome, sigla, logo } }  — o app já tem um admin? e a identidade da casa
+//   GET  /api/auth/estado   { instalado, casa: { nome, sigla, logo }, recuperar? }  — o app já tem um admin?, a identidade da casa e o Esqueci a senha
 //   GET  /api/auth/casa     { nome, sigla, logo } · /auth/logo?id= (PNG) · /auth/manifest  — públicos (api/_lib/casa.js)
 //   POST /api/auth/instalar { codigo, nome, email, senha }  — cria o primeiro admin
 //   POST /api/auth/entrar   { email, senha } ou { cpf, senha }  → { token, usuario }
@@ -9,6 +9,7 @@
 //   POST /api/auth/cadastrar { cpf, verificar: true }  → { existe, temSenha, confirmar? }  o CPF já é de alguém?
 //   POST /api/auth/cadastrar { nome, celular, email, cpf, senha }  autocadastro: entra como aluno sem turma → { token, usuario }
 //   POST /api/auth/criarSenhaContato { contato | cpf, confirmacao, senha }  cria a senha confirmando o outro contato → { token, usuario }
+//   POST /api/auth/redefinirSenha { celular, codigo, senha }  Esqueci a senha: o código que chegou no WhatsApp → { token, usuario }
 //   POST /api/auth/senha    { atual, nova }   → { token }  (logado)
 //   POST /api/auth/criarSenha { senha, celular }  corrente ou aluno: cria a senha (6 a 8 números); o celular digitado tem de
 //                           bater com o do cadastro (Perfil) → { token }
@@ -41,6 +42,8 @@ import { condutas } from '../_lib/conduta.js';
 import { atrasos } from '../_lib/atrasos.js';
 import { rotaCpf, cifrar, hashCpf, cadastroPorCpf } from '../_lib/cpf.js';
 import { dadosAluno } from '../_lib/alunos.js';
+import { recuperacaoPublica, trocarComCodigo } from '../_lib/recuperarSenha.js';
+import { CASA_PADRAO } from '../_lib/whatsapp.js';
 import { rotaPerfil, rotaFoto, rotaAnamnese, exigirSenhaCorrente } from '../_lib/perfil.js';
 import { randomUUID } from 'node:crypto';
 import { temAbaPublica } from '../../shared/oferendas.js';
@@ -69,7 +72,7 @@ function validarNovaSenha(s) {
   if (s.length > 200) throw new HttpError(400, 'Senha longa demais.');
 }
 
-const BLOQUEADO = 'Senha errada 3 vezes: o acesso ficou bloqueado por 15 minutos. Se esqueceu a senha, fale com a administração.';
+const BLOQUEADO = 'Senha errada 3 vezes: o acesso ficou bloqueado por 15 minutos. Se esqueceu a senha, toque em Esqueci a senha.';
 const senhaErrada = (msg, restantes) => (restantes > 0
   ? new HttpError(401, `${msg} ${restantes === 1 ? 'Resta 1 tentativa' : `Restam ${restantes} tentativas`} antes de bloquear por 15 minutos.`)
   : new HttpError(429, BLOQUEADO));
@@ -358,8 +361,9 @@ const acoes = {
 
   async estado(req) {
     if (req.method !== 'GET') throw new HttpError(405, 'Método não permitido.');
-    const [sistema, config] = await db.lote([{ funcao: 'sistema_estado' }, { funcao: 'config_casa' }]);
-    return { ...sistema, casa: casaPublica(config?.casa) };
+    const [sistema, config, whats] = await db.lote([{ funcao: 'sistema_estado' }, { funcao: 'config_casa' },
+      { funcao: 'integracao_ler', p: { casa: CASA_PADRAO, tipo: 'whatsapp' } }]);
+    return { ...sistema, casa: casaPublica(config?.casa), recuperar: recuperacaoPublica(whats?.config) };
   },
 
   casa: (req, res) => rotaCasa(res),
@@ -498,6 +502,22 @@ const acoes = {
       : await db.rpc('aluno_pin_definir', { alunoId: certo.id, pinHash: hash, soSeVazio: true });
     await Promise.all(lista.map((c) => db.rpc('login_ok', { email: c.chave })));
     return sessaoDe(certo, pinVersao);
+  },
+
+  // Esqueci a senha: o código que o número da casa respondeu no WhatsApp (api/_lib/recuperarSenha.js). Vale para a senha
+  // de números (corrente e alunos); o acesso antigo com e-mail e senha próprios não tem celular.
+  async redefinirSenha(req) {
+    if (req.method !== 'POST') throw new HttpError(405, 'Método não permitido.');
+    const b = corpo(req);
+    const celular = contatoDoLogin(String(b.celular ?? '').replace(/@/g, ''))?.celular;
+    if (!celular) throw new HttpError(400, 'Digite o seu celular com DDD.');
+    const codigo = String(b.codigo ?? '').replace(/\D/g, '');
+    if (codigo.length !== 6) throw new HttpError(400, 'Digite os 6 números do código.');
+    const senha = String(b.senha ?? '');
+    if (!PIN_NOVO.test(senha)) throw new HttpError(400, PIN_NOVO_MSG);
+    await limitarPorIp(req, 'redefinir', 10, 60, 'Muitas tentativas de trocar a senha. Tente de novo em uma hora ou fale com a administração.');
+    const c = await trocarComCodigo(celular, codigo, senha);
+    return sessaoDe(c, c.versao);
   },
 
   // Quem entrou pelo acesso da corrente cria a própria senha (uma vez; para trocar, o root limpa e ela cria de novo).
