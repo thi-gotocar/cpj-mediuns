@@ -186,14 +186,6 @@ export default [
        'inscricoes', case when v_n > 0 then coalesce((select jsonb_agg(endpoint) from push_inscricoes), '[]'::jsonb) else '[]'::jsonb end);
    end;
    $$`],
-  // A cobrança pendente da consulta (a tela pergunta ao ASAAS se já foi paga).
-  [682, `create or replace function oraculo_pendentes(p jsonb)
-   returns jsonb language sql stable as $$
-     select coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'asaasId', b.asaas_id)), '[]'::jsonb)
-       from asaas_cobrancas b join oraculo_consultas c on c.id = b.oraculo_id
-      where b.status = 'pendente' and b.asaas_id is not null
-        and (c.chave = p ->> 'chave' or (p ->> 'id') is not null) and (p ->> 'id' is null or c.id = (p ->> 'id')::uuid)
-   $$`],
   // ---------- admin do Oráculo ----------
   [683, `create or replace function oraculo_config_salvar(p jsonb)
    returns jsonb language plpgsql as $$

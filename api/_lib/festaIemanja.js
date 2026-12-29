@@ -9,7 +9,7 @@
 // A pessoa é achada pelo hash do CPF da cobrança (quem pagou; nada é decifrado); sem ele, pelo nome, se só uma combina e o CPF do Perfil dela não for outro. A etiqueta do cliente ('p:'/'a:') não entra.
 // Situação de cada pessoa: pago (alguma cobrança paga), diferenca (só pagou o sinal: veja SINAL), pendente (gerou e não pagou)
 // ou sem link (nem gerou).
-// Cache: a leitura guardada vale 10 minutos (VALIDADE_MS); dentro dela, a resposta sai só do banco. Vencida, o primeiro pedido
+// Cache: a leitura guardada vale 10 minutos (VALIDADE_MS) ou, depois do fim do período, até as 9h do dia seguinte (leituraVale); dentro dela, a resposta sai só do banco. Vencida, o primeiro pedido
 // reserva a leitura (festa_reservar, 30 s) e lê o ASAAS; os outros, ao mesmo tempo, recebem o que está guardado. O Atualizar
 // do admin (?atualizar=1) lê sempre. Com ?guardado=1 nunca lê: responde o que está no banco. Resposta sem leitura e com a
 // guardada vencida leva velha: true, e a tela mostra o que veio enquanto pede de novo.
@@ -35,7 +35,7 @@
 
 import { HttpError, hojeBR } from './http.js';
 import { db } from './db.js';
-import { chamarAsaas, clientesAsaas, nomeContem } from './asaas.js';
+import { chamarAsaas, clientesAsaas, corteDiario, nomeContem } from './asaas.js';
 import { PREFIXO, varAsaas } from './asaasEnv.js';
 import { pode } from '../../shared/permissoes.js';
 
@@ -71,6 +71,7 @@ const NOVA_JANELA_MS = 5000;
 const NOVA_PAGINA_MS = 10000;
 const CLIENTES_MS = 11000;
 const MAX_CONFERIR = 30;
+const MAX_CONFERIR_ENCERRADA = 100;   // com 1 leitura por dia, confere mais pendentes de uma vez
 const VALIDADE_MS = 10 * 60 * 1000;
 
 // Sem acento, maiúsculas e espaços simples: "Festa de Iemanja 2026 -  integral" = "FESTA DE IEMANJÁ 2026 - Integral".
@@ -95,6 +96,14 @@ const dataValida = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.pa
 // Link de pagamento do ASAAS (página do link: /c/<código>).
 const linkAsaas = (u) => /^https:\/\/(www|sandbox)\.asaas\.com\/[A-Za-z0-9/_-]+$/.test(u);
 export const maisDias = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+
+const encerrada = (cfg, agora = new Date()) => hojeBR(agora) > cfg.ate;
+// Se a leitura guardada ainda vale. Com o período encerrado não nasce cobrança da festa: só as pendentes mudam, e basta 1 leitura por dia.
+export function leituraVale(atualizadoEm, cfg, agora = new Date()) {
+  if (!atualizadoEm) return false;
+  const em = Date.parse(atualizadoEm);
+  return encerrada(cfg, agora) ? em >= corteDiario(agora).getTime() : agora.getTime() - em < VALIDADE_MS;
+}
 
 // Configuração em uso: o que o admin gravou ou o padrão.
 export function configDe(c = {}) {
@@ -177,10 +186,10 @@ async function varrer(inicio, links, cfg, t0) {
 }
 
 // Confere de novo no ASAAS as pendentes guardadas (podem ter sido pagas ou excluídas), de 10 em 10 enquanto houver tempo.
-// Sorteadas a cada leitura: com mais de MAX_CONFERIR, pegar sempre as primeiras deixava as outras pendentes para sempre.
+// Sorteadas a cada leitura: com mais que o limite, pegar sempre as primeiras deixava as outras pendentes para sempre.
 async function conferirPendentes(guardadas, links, cfg, t0) {
   const pend = guardadas.filter((c) => c.status === 'pendente').map((c) => [Math.random(), c])
-    .sort(([a], [b]) => a - b).slice(0, MAX_CONFERIR).map(([, c]) => c);
+    .sort(([a], [b]) => a - b).slice(0, encerrada(cfg) ? MAX_CONFERIR_ENCERRADA : MAX_CONFERIR).map(([, c]) => c);
   const lidas = [];
   for (let i = 0; i < pend.length && Date.now() - t0 < NOVA_PAGINA_MS - 2000; i += 10) {
     lidas.push(...await Promise.all(pend.slice(i, i + 10).map((c) => chamarAsaas(PREFIXO.A, 'GET', `/payments/${encodeURIComponent(c.id)}`, null, 4000)
@@ -231,11 +240,11 @@ export async function festaIemanja(eu, query = {}) {
 
   const fim = [hojeBR(), cfg.ate].sort()[0];
   const chegou = (v) => !!v && v >= fim;
-  const fresca = !!leitura.atualizadoEm && Date.now() - Date.parse(leitura.atualizadoEm) < VALIDADE_MS && chegou(leitura.varridoAte);
+  const fresca = leituraVale(leitura.atualizadoEm, cfg) && chegou(leitura.varridoAte);
   const forcar = admin && query.atualizar === '1';
   let ler = forcar;
   // Aba Geral (vai no lote dos blocos da Geral): nunca lê o ASAAS, para não segurar o lote; usa o que está guardado,
-  // que a sub-aba Iemanjá atualiza (leitura de 10 em 10 min).
+  // que a sub-aba Iemanjá atualiza (veja leituraVale).
   if (!fresca && !forcar && query.geral !== '1' && query.guardado !== '1') ler = !!(await db.rpc('festa_reservar', { festa: FESTA }))?.ok;
   let novas = [];
   let varredura = { completo: chegou(leitura.varridoAte), varridoAte: leitura.varridoAte || null, erro: '' };

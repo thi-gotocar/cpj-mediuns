@@ -432,12 +432,6 @@ export default [
    $$`],
   // No retorno do webhook (aba ASAAS), a cobrança do Oráculo e a do e-book não têm itens: não é "conferir", é paga.
   // O Pix da pessoa nas Compras não mostra as cobranças do Oráculo nem a do e-book (substitui a da v181).
-  [745, `create or replace function ebook_pendentes(p jsonb)
-   returns jsonb language sql stable as $$
-     select coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'asaasId', b.asaas_id)), '[]'::jsonb)
-       from asaas_cobrancas b join ebook_compras c on c.id = b.ebook_id
-      where b.status = 'pendente' and b.asaas_id is not null and c.chave = p ->> 'chave'
-   $$`],
   [746, `create or replace function ebook_pdf_parte(p jsonb)
    returns jsonb language sql stable as $$
      select to_jsonb(dados) from ebook_partes where versao = p ->> 'versao' and parte = (p ->> 'parte')::int

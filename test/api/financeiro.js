@@ -343,6 +343,7 @@ caso(88, 'pagamentos em atraso (conta B do ASAAS): cada um os seus pelo CPF, o r
   };
   const env = { CPF_CHAVE: process.env.CPF_CHAVE, ASAAS_MENSALIDADE_API_KEY: process.env.ASAAS_MENSALIDADE_API_KEY, ASAAS_MENSALIDADE_API_URL: process.env.ASAAS_MENSALIDADE_API_URL,
     ASAAS_COMPRAS_API_KEY: process.env.ASAAS_COMPRAS_API_KEY, ASAAS_COMPRAS_API_URL: process.env.ASAAS_COMPRAS_API_URL };
+  const soltar = () => sql("delete from sistema where chave = 'asaas2_lendo'");   // a reserva da leitura vale 30 s
   const ler = (tok, atualizar) => api('GET', '/api/giras?lista=atrasos' + (atualizar ? '&atualizar=1' : ''), tok);
   try {
     process.env.CPF_CHAVE = 'chave-de-teste-do-cpf-com-32-letras-ou-mais';
@@ -412,6 +413,10 @@ caso(88, 'pagamentos em atraso (conta B do ASAAS): cada um os seus pelo CPF, o r
     await ler(tAna, true);
     assert.equal(falso.pedidos.length, m, 'logo depois de uma leitura, a pessoa recebe a guardada');
     sql("update sistema set valor = (now() - interval '2 minutes')::text where chave = 'asaas2_atualizado'");
+    const junto = (await ler(tAna, true)).json;
+    assert.equal(falso.pedidos.length, m, 'outra leitura reservada há pouco: não lê junto');
+    assert.deepEqual([junto.lendo, junto.atrasos.length], [true, 1], 'vem a guardada, com a marca');
+    soltar();
     await ler(tAna, true);
     assert.ok(falso.pedidos.length > m, 'com mais de 1 minuto, o Atualizar da pessoa lê o ASAAS');
 
@@ -419,10 +424,12 @@ caso(88, 'pagamentos em atraso (conta B do ASAAS): cada um os seus pelo CPF, o r
     falso.falhar = true;
     assert.equal((await ler(ADMIN, true)).status, 502);
     sql("update sistema set valor = (now() - interval '2 minutes')::text where chave = 'asaas2_atualizado'");
+    soltar();
     const pessoaFalhou = await ler(tAna, true);
     assert.equal(pessoaFalhou.status, 200);
     assert.match(pessoaFalhou.json.erro, /última leitura/);
     sql("update sistema set valor = (now() - interval '1 hour')::text where chave = 'asaas2_atualizado'");
+    soltar();
     const velha = (await ler(tAna)).json;
     assert.match(velha.erro, /última leitura/);
     assert.equal(velha.atrasos.length, 1);
@@ -433,6 +440,7 @@ caso(88, 'pagamentos em atraso (conta B do ASAAS): cada um os seus pelo CPF, o r
     assert.deepEqual(abertura.atrasos.map((a) => a.id), ['pay_ana'], 'só a própria');
     assert.equal(falso.pedidos.length, p, 'a abertura não espera o ASAAS');
     falso.falhar = false;
+    soltar();
     assert.equal((await ler(tAna)).json.vencida, undefined);
     assert.ok(falso.pedidos.length > p, 'a rota própria lê a nova');
     assert.equal((await api('GET', '/api/auth/inicio', tAna)).json.atrasos.vencida, undefined, 'leitura em dia: sem a marca');

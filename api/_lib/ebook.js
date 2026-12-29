@@ -15,7 +15,7 @@ import { chavePessoa } from '../../shared/ervas.js';
 import { EBOOK_PARTE, EBOOK_MAX, PDF_TITULO_MAX, PDF_DESCRICAO_MAX, PDF_VALOR_MAX, PDF_CAPA_MAX, emailValidoEbook, textosMarca, arquivoPdf } from '../../shared/ebook.js';
 import { dadosCasa } from '../../shared/config.js';
 import { dataBR } from '../../shared/formato.js';
-import { configurado as asaasConfigurado, cobrarAvulso, conferirPagamento, cancelarNoAsaas, conferirReservas, chamarAsaas } from './asaas.js';
+import { configurado as asaasConfigurado, cobrarAvulso, conferirPagamento, segundosConferir, cancelarNoAsaas, conferirReservas, chamarAsaas } from './asaas.js';
 import { PREFIXO, varAsaas } from './asaasEnv.js';
 import { semSenha } from './guias.js';
 import { marcarPdf, paginasPdf, ErroPdf } from './ebookPdf.js';
@@ -41,7 +41,7 @@ export async function respostaEbook(eu, query) {
   const chave = chavePessoa(eu);
   if (query.conferir && !eu.verComo) {
     await conferirReservas(chave).catch(() => {});
-    for (const p of await db.rpc('ebook_pendentes', { chave })) {
+    for (const p of await db.rpc('ebook_pendentes', { chave, segundos: segundosConferir(query.conferir) })) {
       try { await conferirPagamento(p.asaasId); } catch (e) { console.error('[ebook] conferir', p.asaasId, e?.message || e); }
     }
   }

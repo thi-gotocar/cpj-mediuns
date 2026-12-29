@@ -3,15 +3,16 @@
 // uma à pessoa: na conta A, pela referência do cliente que o app criou (a chave da pessoa); nas duas, pelo CPF do Perfil
 // (o CPF é decifrado só aqui, em memória; nunca vai para a tela). Link da conta A que já foi trocado por outro, ou de
 // item pago ou cancelado, não conta (o filtro fica em atrasos_ler).
-// A leitura fica guardada em asaas2_atrasos e é refeita no máximo a cada 10 minutos, ou no Atualizar:
+// A leitura fica guardada em asaas2_atrasos e é refeita no máximo a cada 30 minutos, ou no Atualizar:
 // o do root (e do Admin financeiro) lê sempre; o da pessoa só se a última leitura tiver mais de 1 minuto (toques repetidos
-// não viram chamadas ao ASAAS). Com os clientes guardados, cada leitura é barata (1 ou 2 chamadas ao ASAAS).
+// não viram chamadas ao ASAAS). Uma leitura por vez (atrasos_reservar, 30 s): quem pede junto recebe a guardada, com
+// lendo: true; só o Atualizar do root não espera. Com os clientes guardados, cada leitura é barata (1 ou 2 chamadas ao ASAAS).
 // Não usa webhook: a fonte é sempre o ASAAS na hora da leitura. Os dados dos clientes (nome, telefone, hash do CPF e
 // referência) ficam guardados sem prazo (asaas_clientes_info): cada leitura busca só as cobranças e os clientes novos.
 // A pessoa é achada pelo hash do CPF do Perfil, sem decifrar os CPFs.
 //
 //   GET /api/giras?lista=atrasos[&atualizar=1]
-//     → { configurado, contas: { A, B } (quais estão ligadas), root, atualizadoEm, erro?, vencida?, semSenha?, verComoSemSenha?, atrasos: [...] }
+//     → { configurado, contas: { A, B } (quais estão ligadas), root, atualizadoEm, erro?, vencida?, lendo?, semSenha?, verComoSemSenha?, atrasos: [...] }
 //   Cada item traz a conta ('A' ou 'B'). Pessoa da corrente ou aluno: só as próprias (id, conta, valor, vencimento,
 //   descricao, link), e só com a senha criada. No "Ver como" do root, a lista vem mesmo sem a senha, com verComoSemSenha
 //   (a tela avisa que a pessoa ainda não vê o bloco).
@@ -32,7 +33,7 @@ import { pode } from '../../shared/permissoes.js';
 import { somarDias } from '../../shared/oraculo.js';
 import { NOME_CONTA } from '../../shared/formato.js';
 
-const VALIDADE_MS = 10 * 60 * 1000;
+const VALIDADE_MS = 30 * 60 * 1000;
 const INTERVALO_PESSOA_MS = 60 * 1000;
 const MAX_COBRANCAS = 1000;
 export const DIAS_A_VENCER = 5;
@@ -108,7 +109,11 @@ export async function atrasos(eu, atualizar, { soCache = false, lido = null } = 
   const forcar = !!atualizar && (root || idade > INTERVALO_PESSOA_MS);
   if (soCache && !s.atualizadoEm) return null;
   const vencida = soCache && idade > VALIDADE_MS;
-  if (!soCache && (forcar || idade > VALIDADE_MS)) {
+  const precisa = !soCache && (forcar || idade > VALIDADE_MS);
+  // O root que força reserva também (para os outros não lerem junto), mas lê mesmo se já houver uma leitura em andamento.
+  const vez = precisa && (await db.rpc('atrasos_reservar')).ok;
+  const lendo = precisa && !vez && !(forcar && root);
+  if (precisa && !lendo) {
     // As duas contas ao mesmo tempo (em fila, a espera somada passava dos 15 s da função). Cada uma é lida e guardada
     // sozinha: se uma falhar, a outra continua atualizada.
     const porHash = await pessoasPorHashCpf();
@@ -131,5 +136,5 @@ export async function atrasos(eu, atualizar, { soCache = false, lido = null } = 
   const itens = root ? s.itens : minhas(s.itens);
   // A leitura guardada pode ser de ontem: a data confere de novo aqui.
   const aVencer = (root ? s.aVencer || [] : minhas(s.aVencer || [])).filter((i) => i.vencimento >= somarDias(hojeBR(), -DIAS_TOLERANCIA));
-  return { configurado: true, contas, root, atualizadoEm: s.atualizadoEm, ...(erro ? { erro } : {}), ...(vencida ? { vencida } : {}), ...(semSenha ? { verComoSemSenha: true } : {}), atrasos: itens, aVencer };
+  return { configurado: true, contas, root, atualizadoEm: s.atualizadoEm, ...(erro ? { erro } : {}), ...(vencida ? { vencida } : {}), ...(lendo ? { lendo } : {}), ...(semSenha ? { verComoSemSenha: true } : {}), atrasos: itens, aVencer };
 }

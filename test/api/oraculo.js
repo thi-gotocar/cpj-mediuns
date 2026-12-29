@@ -101,7 +101,12 @@ caso(118, 'v181: Oráculo — agenda, reserva travada, pagamento conferido no AS
     // A tela pergunta ao ASAAS: pendente não confirma; pago confirma e marca o aviso como dado.
     assert.equal((await tela(USER, '&conferir=1')).json.minhas[0].status, 'reservada');
     falso.status = 'RECEIVED';
-    r = await tela(USER, '&conferir=1');
+    // Perguntou há pouco: a espera automática (2 min) não pergunta de novo; o "Já paguei" só espera 10 s.
+    const haSegundos = (n) => sql(`update asaas_cobrancas set conferido_em = now() - interval '${n} seconds' where asaas_id = 'pay_or1'`);
+    assert.equal((await tela(USER, '&conferir=agora')).json.minhas[0].status, 'reservada', 'toque repetido');
+    haSegundos(30);
+    assert.equal((await tela(USER, '&conferir=1')).json.minhas[0].status, 'reservada', 'automática, antes dos 2 min');
+    r = await tela(USER, '&conferir=agora');
     c = r.json.minhas[0];
     assert.equal(c.status, 'confirmada', JSON.stringify(c));
     assert.ok(c.pagoEm);

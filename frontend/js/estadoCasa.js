@@ -98,7 +98,7 @@ export function carregarAtrasos({ atualizar = false } = {}) {
     try {
       const r = await api('GET', '/giras?lista=atrasos' + (atualizar ? '&atualizar=1' : ''));
       if (token() === sessao) estado.atrasos = r;
-      if (atualizar && !r.erro) toast('Pagamentos atualizados.');
+      if (atualizar && !r.erro) toast(r.lendo ? 'O ASAAS já está sendo consultado. Tente de novo em instantes.' : 'Pagamentos atualizados.');
     } catch (e) {
       if (token() === sessao) {
         if (atualizar) toast(e.message);

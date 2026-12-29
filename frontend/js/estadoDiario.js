@@ -188,9 +188,9 @@ export const veOraculoAdmin = () => estado.me?.grupo !== 'curimba' && (pode('ora
 // Sub-aba WhatsApp do Oráculo: só o admin root.
 export const veOraculoWhats = () => moduloLigado('oraculo') && pode('usuarios:gerenciar');
 
-// conferir: a tela esperando o pagamento pergunta ao ASAAS se o link já foi pago.
+// conferir: a tela esperando o pagamento vê se o link já foi pago (o servidor pergunta ao ASAAS no máximo a cada 2 min); 'agora': pergunta já.
 export async function carregarOraculo(conferir = false) {
-  try { estado.oraculo = await api('GET', '/oferendas?lista=oraculo' + (conferir ? '&conferir=1' : '')); } catch (e) {
+  try { estado.oraculo = await api('GET', '/oferendas?lista=oraculo' + (conferir ? '&conferir=' + (conferir === 'agora' ? 'agora' : 1) : '')); } catch (e) {
     if (!conferir) estado.oraculo = estado.oraculo?.config ? estado.oraculo : { erro: e.message };
   }
   avisar();
