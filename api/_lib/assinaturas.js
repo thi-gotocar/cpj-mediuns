@@ -11,7 +11,7 @@
 import { HttpError, validarId, validarData, hojeBR } from './http.js';
 import { db } from './db.js';
 import { PREFIXO, varAsaas } from './asaasEnv.js';
-import { chamarAsaas, valorDaBusca } from './asaas.js';
+import { chamarAsaas, guardarClientes, valorDaBusca } from './asaas.js';
 import { pode } from '../../shared/permissoes.js';
 import { cpfValido } from '../../shared/perfil.js';
 import { soDigitos } from '../../shared/formato.js';
@@ -43,8 +43,8 @@ async function lista(caminho) {
 // Situação de um aluno. situacao:
 //   sem_cpf · sem_cliente · varios (mais de um cliente: escolher) · pronto · terminada (a que tinha já acabou) · tem (assinatura
 //   feita fora do app) · criada · conferindo (o ASAAS não confirmou) · erro (recusou na última vez) · falha (não deu para conferir)
-// pode: dá para gerar agora.
-async function situar(aluno) {
+// pode: dá para gerar agora. lidos: recebe os clientes que o ASAAS devolveu (a conferência os guarda).
+async function situar(aluno, lidos = []) {
   const base = { id: aluno.id, nome: aluno.nome, detalhe: '', clientes: [], assinaturas: [], pode: false };
   try {
     let reg = aluno.registro;
@@ -66,6 +66,7 @@ async function situar(aluno) {
     const cpf = aluno.cifrado ? cpfValido(decifrar(aluno.cifrado, aluno.id)) : null;
     // O ASAAS pode ignorar o filtro e devolver clientes quaisquer: o CPF tem de ser o dela.
     const clientes = cpf ? (await lista(`/customers?cpfCnpj=${cpf}&limit=100`)).filter((c) => soDigitos(c.cpfCnpj) === cpf) : [];
+    lidos.push(...clientes);
     if (clientes.length > MAX_CLIENTES) return { ...base, situacao: 'falha', detalhe: `Este CPF tem ${clientes.length} clientes no ASAAS. Resolva no painel do ASAAS.` };
     const minha = reg?.status === 'criada' ? reg : null;
     const ids = [...new Set([...clientes.map((c) => c.id), ...(minha ? [minha.cliente] : [])])];
@@ -161,10 +162,13 @@ export async function acaoAssinaturas(eu, b) {
   const pedidoDe = new Map(pedidos.map((x) => [validarId(x?.id, 'Aluno'), { cliente: typeof x.cliente === 'string' ? x.cliente : '', vistas: Array.isArray(x.vistas) ? x.vistas : [] }]));
   const d = b.op === 'gerar' ? dadosAssinatura(b) : null;
   const alunos = await db.rpc('assinaturas_alunos', { turmaId, ids: [...pedidoDe.keys()] });
+  const lidos = [];
   const itens = await Promise.all(alunos.map((a) => (d ? gerarUma(a, pedidoDe.get(a.id), d, eu).catch((e) => {
     // Falha depois da reserva: pode ter sido criada; quem diz é a próxima conferência.
     console.error('[assinaturas] gerar', e?.message || e);
     return { id: a.id, nome: a.nome, situacao: 'conferindo', detalhe: ESPERANDO, clientes: [], assinaturas: [], pode: false };
-  }) : situar(a))));
+  }) : situar(a, lidos))));
+  // Para as outras buscas do Financeiro. Quem decide se gera é sempre a leitura do ASAAS na hora, nunca o que está guardado.
+  await guardarClientes('A', lidos).catch((e) => console.error('[assinaturas] guardar clientes', e?.message || e));
   return { itens };
 }

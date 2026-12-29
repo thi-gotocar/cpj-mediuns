@@ -60,7 +60,7 @@ export async function chamarAsaas(prefixo, metodo, caminho, dados, ms = 8000) {
   const json = await r.json().catch(() => null);
   if (!r.ok) {
     const msg = json?.errors?.map((e) => e.description).filter(Boolean).join(' ');
-    console.error('[' + prefixo.toLowerCase() + ']', metodo, caminho, r.status, msg || '');
+    console.error('[' + prefixo.toLowerCase() + ']', metodo, caminho.replace(/cpfCnpj=\d+/, 'cpfCnpj=***'), r.status, msg || '');
     // asaas: o status que ele deu (os 4xx viram 400 aqui).
     throw Object.assign(new HttpError(r.status >= 500 ? 502 : 400, msg ? 'ASAAS: ' + msg : 'O ASAAS recusou o pedido.'), { asaas: r.status });
   }
@@ -93,6 +93,19 @@ export async function clientesAsaas(conta, ids, opcoes) {
   return clientes;
 }
 
+// O que se guarda de um cliente que o ASAAS devolveu: o hash do CPF, nunca o CPF aberto.
+function fichaCliente(cli) {
+  const cpf = soDigitos(cli?.cpfCnpj);
+  let cpfHash = '';
+  if (cpf.length === 11) { try { cpfHash = hashCpf(cpf); } catch { /* sem CPF_CHAVE: não liga por CPF */ } }
+  return { id: String(cli?.id || ''), nome: String(cli?.name || ''), telefone: soDigitos(cli?.mobilePhone || cli?.phone), cpfHash, referencia: String(cli?.externalReference || '') };
+}
+// Guarda clientes já lidos por outra consulta (ex.: a conferência das assinaturas). O repetido entra uma vez só.
+export async function guardarClientes(conta, clientes) {
+  const itens = [...new Map(clientes.filter((c) => c?.id).map((c) => [c.id, fichaCliente(c)])).values()];
+  if (itens.length) await db.rpc('asaas_clientes_info_salvar', { conta, itens });
+}
+
 // Busca os clientes no ASAAS, de 10 em 10, e guarda os que vieram. → { lidos, falhas: [{ id, rede }] }
 // rede: o ASAAS não respondeu (502); senão, ele recusou (ex.: cliente excluído).
 // ms: espera máxima de cada chamada; ate: depois dessa hora (Date.now()), não começa outra rodada de 10 (os que
@@ -107,10 +120,7 @@ async function buscarClientes(conta, ids, { ms = 8000, ate = Infinity } = {}) {
     await Promise.all(rodada.map(async (id) => {
       try {
         const cli = await chamarAsaas(PREFIXO[conta], 'GET', `/customers/${encodeURIComponent(id)}`, null, ms);
-        const cpf = String(cli?.cpfCnpj || '').replace(/\D/g, '');
-        let cpfHash = '';
-        if (cpf.length === 11) { try { cpfHash = hashCpf(cpf); } catch { /* sem CPF_CHAVE: não liga por CPF */ } }
-        lidos.push({ id, nome: String(cli?.name || ''), telefone: String(cli?.mobilePhone || cli?.phone || '').replace(/\D/g, ''), cpfHash, referencia: String(cli?.externalReference || '') });
+        lidos.push({ ...fichaCliente(cli), id });
       } catch (e) { falhas.push({ id, rede: e?.status === 502 }); }
     }));
     // Rodada inteira sem resposta do ASAAS: não insiste nas próximas (cada uma esperaria o tempo todo de novo).
@@ -214,6 +224,39 @@ async function nomeParaCliente(eu) {
   } catch { return eu.nome; }
 }
 
+// Cliente que já existe na conta com o CPF da pessoa (feito no painel, por exemplo), para não criar outro. Só vale quando:
+//   - o CPF é o do cadastro dela: um digitado na hora pode estar errado, e a cobrança vencida de um cliente sem a referência
+//     do app só é ligada à pessoa pelo CPF do cadastro (api/_lib/atrasos.js);
+//   - o nome bate (nome e sobrenome, pelo menos);
+//   - a referência não é a de outro cadastro: a dívida apareceria para ele.
+// O que o app criou para ela vem primeiro; depois, o mais antigo. Busca que falha não impede a compra: cria, como antes.
+async function acharCliente(chave, conta, cpf, nome) {
+  if (!/^[pa]:/.test(chave) || (await cpfDaChave(chave)) !== cpf) return null;
+  try {
+    const r = await chamarAsaas(PREFIXO[conta], 'GET', `/customers?cpfCnpj=${cpf}&limit=100`, null, 3000);
+    const minha = (c) => c.externalReference === chave;
+    const serve = (c) => !c.deleted && soDigitos(c.cpfCnpj) === cpf
+      && (minha(c) || (!/^[pa]:/.test(c.externalReference || '') && palavrasDoNome(c.name).length > 1 && palavrasDoNome(nome).length > 1 && nomeContem(c.name, nome)));
+    const [achado] = (r?.data || []).filter(serve)
+      .sort((x, y) => minha(y) - minha(x) || String(x.dateCreated || '').localeCompare(String(y.dateCreated || '')));
+    return achado?.id || null;
+  } catch (e) {
+    console.error('[asaas] procurar cliente pelo CPF', e?.message || e);
+    return null;
+  }
+}
+
+// Primeira cobrança da pessoa na conta: usa o cliente que ela já tem no ASAAS ou cria um. Guarda o id.
+async function clienteDaPessoa(eu, chave, conta, b, outra, semCpf) {
+  const cpf = await cpfParaCliente(eu, chave, b, outra);
+  if (!cpf) throw new HttpError(400, semCpf);
+  const nome = await nomeParaCliente(eu);
+  const clienteId = (await acharCliente(chave, conta, cpf, nome))
+    || (await chamarAsaas(PREFIXO[conta], 'POST', '/customers', { name: nome, cpfCnpj: cpf, externalReference: chave, notificationDisabled: true })).id;
+  await db.rpc('asaas_cliente_salvar', { chave, conta, clienteId });
+  return clienteId;
+}
+
 export async function gerarPix(eu, b) {
   if (!(await pixLigado())) throw new HttpError(403, 'O pagamento por Pix não está disponível no momento.');
   const pedido = Number(b.pedido);
@@ -239,10 +282,7 @@ async function gerarNaConta(eu, chave, pedido, conta, b) {
   let cliente = conta === 'B' ? minhas.clienteB : minhas.cliente;
   if (!cliente) {
     const outra = conta === 'B' ? { conta: 'A', cliente: minhas.cliente } : { conta: 'B', cliente: minhas.clienteB };
-    const cpf = await cpfParaCliente(eu, chave, b, outra);
-    if (!cpf) throw new HttpError(400, 'Informe um CPF válido para gerar o Pix.');
-    cliente = (await chamarAsaas(pref, 'POST', '/customers', { name: await nomeParaCliente(eu), cpfCnpj: cpf, externalReference: chave, notificationDisabled: true })).id;
-    await db.rpc('asaas_cliente_salvar', { chave, conta, clienteId: cliente });
+    cliente = await clienteDaPessoa(eu, chave, conta, b, outra, 'Informe um CPF válido para gerar o Pix.');
   }
   // A descrição começa com a sigla da casa; asaas_buscar (db/esquema/financeiro.js) remonta o mesmo texto.
   definirConfig(await db.rpc('config_casa'));
@@ -308,13 +348,8 @@ export async function conferirReservas(chave, estrito = false) {
 export async function cobrarAvulso(eu, chave, reserva, descricao, b) {
   let pg;
   try {
-    let cliente = (await db.rpc('asaas_minhas', { chave })).cliente;
-    if (!cliente) {
-      const cpf = await cpfParaCliente(eu, chave, b, null);
-      if (!cpf) throw new HttpError(400, 'Informe um CPF válido para gerar o link de pagamento.');
-      cliente = (await chamarAsaas(PREFIXO.A, 'POST', '/customers', { name: await nomeParaCliente(eu), cpfCnpj: cpf, externalReference: chave, notificationDisabled: true })).id;
-      await db.rpc('asaas_cliente_salvar', { chave, conta: 'A', clienteId: cliente });
-    }
+    const cliente = (await db.rpc('asaas_minhas', { chave })).cliente
+      || await clienteDaPessoa(eu, chave, 'A', b, null, 'Informe um CPF válido para gerar o link de pagamento.');
     pg = await chamarAsaas(PREFIXO.A, 'POST', '/payments', {
       customer: cliente, billingType: 'PIX', value: Number(reserva.valor), dueDate: amanhaBR(), description: descricao, externalReference: reserva.id,
     });
@@ -554,10 +589,10 @@ function mesAtualBR() {
 }
 const MAX_RESULTADOS = 200;
 const CONECTIVOS = new Set(['da', 'de', 'do', 'das', 'dos', 'e']);
+const palavrasDoNome = (t) => normalizarNome(t).split(/\s+/).filter((w) => w && !CONECTIVOS.has(w));
 // Um nome contém o outro: todas as palavras do mais curto (sem da/de/do...) estão no mais longo; ignora acento e maiúscula.
 export function nomeContem(a, b) {
-  const palavras = (t) => normalizarNome(t).split(/\s+/).filter((w) => w && !CONECTIVOS.has(w));
-  const [x, y] = [palavras(a), palavras(b)].sort((p, q) => p.length - q.length);
+  const [x, y] = [palavrasDoNome(a), palavrasDoNome(b)].sort((p, q) => p.length - q.length);
   return x.length > 0 && x.every((w) => y.includes(w));
 }
 const escaparLike = (s) => s.replace(/[\\%_]/g, (c) => '\\' + c);

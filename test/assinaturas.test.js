@@ -13,11 +13,11 @@ const ROOT = { nome: 'Root', permissoes: ['asaas:ver', 'asaas:editar'] };
 const SO_VE = { nome: 'Fin', permissoes: ['asaas:ver'] };
 const DADOS = { valor: '19.90', vencimento: hojeBR(), descricao: 'Turma 12', parcelas: 12 };
 
-let antes, alunos, linhas, asaas, posts, modo;
+let antes, alunos, linhas, asaas, posts, modo, guardados;
 beforeEach(() => {
   antes = { rpc: db.rpc, fetch: globalThis.fetch, env: { ...process.env } };
   Object.assign(process.env, { ASAAS_COMPRAS_API_KEY: 'k', ASAAS_COMPRAS_API_URL: 'http://asaas.falso/v3', CPF_CHAVE: 'chave-de-teste-do-cpf-com-32-letras-ou-mais' });
-  alunos = []; linhas = []; posts = []; modo = 'ok';
+  alunos = []; linhas = []; posts = []; guardados = []; modo = 'ok';
   asaas = { clientes: [], assinaturas: [] };
   db.rpc = async (f, p) => {
     if (f === 'assinaturas_alunos') {
@@ -33,6 +33,7 @@ beforeEach(() => {
       return { id: linhas.at(-1).id };
     }
     if (f === 'assinatura_resultado') { Object.assign(linhas.find((l) => l.id === p.id), p); return { ok: true }; }
+    if (f === 'asaas_clientes_info_salvar') { if (modo === 'banco fora') throw new Error('caiu'); guardados.push(p); return { ok: true }; }
     throw new Error('rpc inesperado: ' + f);
   };
   globalThis.fetch = async (url, op) => {
@@ -199,6 +200,15 @@ test('408 do ASAAS é dúvida, não recusa: a reserva fica presa', async () => {
   cliente('cus_1', CPF[0]);
   modo = '408';
   assert.deepEqual([(await gerar([{ id }]))[0].situacao, linhas[0].status], ['conferindo', 'criando']);
+});
+
+test('conferir guarda o id do cliente com o hash do CPF, uma vez só; falha ao guardar não atrapalha', async () => {
+  const [um, dois] = [aluno(1, CPF[0]), aluno(2, CPF[0])];
+  cliente('cus_1', CPF[0]);
+  await conferir(um, dois);
+  assert.deepEqual(guardados, [{ conta: 'A', itens: [{ id: 'cus_1', nome: 'cus_1', telefone: '', cpfHash: hashCpf(CPF[0]), referencia: '' }] }]);
+  modo = 'banco fora';
+  assert.equal((await conferir(um))[um].situacao, 'pronto');
 });
 
 test('permissão e dados inválidos', async () => {
