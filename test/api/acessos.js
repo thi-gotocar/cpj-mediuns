@@ -547,6 +547,13 @@ caso(147, 'Esqueci a senha pelo WhatsApp: código só para quem escreve do celul
     await wa({ op: 'salvar', config: { phoneNumberId: '123', versao: 'v22.0' } });
     assert.deepEqual((await api('GET', '/api/auth/estado')).json.recuperar, { numero: '11900000001', texto: 'Esqueci a senha', contato: '11900000002' });
 
+    // WhatsApp da casa desligado: o login volta a mandar falar com a administração e ninguém recebe código.
+    await wa({ op: 'ativar', ativo: false });
+    assert.equal((await api('GET', '/api/auth/estado')).json.recuperar.numero, '');
+    await receber('5511971234567');
+    assert.equal(enviadas.length, 0);
+    await wa({ op: 'ativar', ativo: true });
+
     // Sem resposta: assinatura errada, outro número da conta, outro assunto, mensagem velha, sem cadastro, outro país.
     assert.equal(await receber('5511971234567', undefined, {}, 'outro'), 401);
     await receber('5511971234567', undefined, {}, 'app-secret', '999');

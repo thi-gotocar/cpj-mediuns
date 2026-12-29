@@ -72,7 +72,7 @@ function validarNovaSenha(s) {
   if (s.length > 200) throw new HttpError(400, 'Senha longa demais.');
 }
 
-const BLOQUEADO = 'Senha errada 3 vezes: o acesso ficou bloqueado por 15 minutos. Se esqueceu a senha, toque em Esqueci a senha.';
+const BLOQUEADO = 'Senha errada 3 vezes: o acesso ficou bloqueado por 15 minutos. Se esqueceu a senha, toque em Esqueci a senha ou fale com a administração.';
 const senhaErrada = (msg, restantes) => (restantes > 0
   ? new HttpError(401, `${msg} ${restantes === 1 ? 'Resta 1 tentativa' : `Restam ${restantes} tentativas`} antes de bloquear por 15 minutos.`)
   : new HttpError(429, BLOQUEADO));

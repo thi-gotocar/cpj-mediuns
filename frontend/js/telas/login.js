@@ -84,7 +84,7 @@ export function renderEsqueci(erro, recuperar) {
   if (!numero) {
     return `${logo()}<div class="card login">
     <h2>Esqueci a senha</h2>
-    <p class="muted" style="margin:0;font-size:.92rem">A senha é redefinida pela administração da casa. Fale com ela pelo WhatsApp; depois é só entrar e criar a senha nova.</p>
+    <p class="muted" style="margin:0;font-size:.92rem">Por enquanto, a senha é redefinida pela administração da casa. Fale com ela pelo WhatsApp; depois é só entrar e criar a senha nova.</p>
     ${adm}
     ${voltar}
   </div>`;
