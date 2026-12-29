@@ -21,6 +21,16 @@ Parte de [regras.md](../regras.md) (índice).
 - Embaixo, os outros blocos **ADMIN FINANCEIRO**, que saíram da sub-aba ASAAS: **🔍 Buscar por valor ou nome** e **💳 Cartão de crédito** (descritos em ASAAS).
 - **📥 Webhooks recebidos** (rótulo **ADMIN FINANCEIRO**, último bloco, começa minimizado): para conferir **tudo** o que o ASAAS mandou, separado por **conta** (Compras e Mensalidade) e, dentro dela, por **dia** (horário de Brasília), com quantos chegaram. Tocar no dia lista cada um: tipo, hora, pessoa (da cobrança do app ou do cliente guardado), valor, situação, descrição, o que o app fez, o código do pagamento e a fatura. Só lê ao abrir o bloco e cada dia; **↻ Atualizar** lê de novo. Eventos com mais de 180 dias são apagados. Os antigos em que não deu para descobrir a conta ficam em **Conta não identificada**. Não aparecem: o reenvio de um evento já recebido, os recusados (token errado) e os que o app devolveu com erro para o ASAAS mandar de novo (entram quando o reenvio dá certo).
 
+## Assinaturas (sub-aba do Financeiro)
+
+- Cria no ASAAS, na **conta Compras**, a **assinatura mensal por Pix** dos alunos de uma turma. Quem vê a aba ASAAS vê e confere; **gerar** pede ASAAS → **Editar** (o Admin financeiro nasce só com Ver).
+- Escolher a turma já **confere** cada aluno: procura o cliente no ASAAS pelo **CPF** do cadastro e lê as assinaturas dele. Situações: **Pronto**, **Mais de um cliente** (escolher qual usar), **Já tem assinatura** (feita fora do app; suspensa também conta), **Criada**, **Assinatura terminou** (pode gerar outra), **Erro** (o ASAAS recusou, com o motivo; marcar e gerar de novo), **Conferindo** (o ASAAS não confirmou), **Não conferido**, **Sem CPF** e **Sem cadastro no ASAAS**. O app **não cria** cliente aqui: quem não tem só aparece na lista.
+- Ninguém vem marcado. **Marcar os prontos** marca só os Prontos; os outros que podem são marcados um a um. Valor, primeiro vencimento, descrição e **quantas parcelas** (ou **Sem fim**, de propósito) valem para todos os marcados, e um resumo com a quantidade e o total pede a confirmação.
+- **Nunca duas para a mesma pessoa**: quem já tem uma assinatura ativa ou suspensa na conta Compras, em qualquer cliente com o CPF dela, não gera outra, mesmo que seja de outro assunto. Dois alunos com o mesmo CPF também só geram uma.
+- Sem resposta do ASAAS, a pessoa fica em **Conferindo** e não gera de novo até a conferência achar a assinatura ou, passado 1 minuto, confirmar que ela não existe.
+- O app não altera nem remove assinatura: isso é no painel do ASAAS. Removida lá, a pessoa volta a Pronto (até 10 minutos depois de criada, ainda aparece como Criada).
+- As cobranças que a assinatura gera seguem o caminho das outras da conta Compras (avisos do WhatsApp, a vencer e atrasados), mas não entram em **Cobranças do app**.
+
 ## Pagamentos em atraso (contas Compras e Mensalidade do ASAAS; aba Geral e aba Financeiro)
 
 - A casa tem **duas contas no ASAAS**: a **A** é a das Compras (Pix das guias); a **B** é a de mensalidades, doações e outras cobranças, que são criadas **direto no ASAAS**, fora do app.

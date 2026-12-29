@@ -175,6 +175,11 @@ export const webhooksAsaas = ({ conta = '', dia = '' } = {}) => api('GET', `/ofe
 // (api/_lib/asaas.js, linksAsaas). A tela guarda o resultado.
 export const linksAsaas = ({ ver = '', conta = '', ids = [] } = {}) => api('GET', `/oferendas?lista=asaaslinks${ver ? '&ver=' + ver : ''}${conta ? `&conta=${conta}&ids=${ids.map(encodeURIComponent).join(',')}` : ''}`);
 
+// Assinaturas (sub-aba do Financeiro): as turmas; com turma, os alunos dela. acaoAssinaturas: conferir e gerar, poucos alunos
+// por pedido (api/_lib/assinaturas.js). A tela guarda o resultado.
+export const lerAssinaturas = (turma = '') => api('GET', `/oferendas?lista=assinaturas${turma ? '&turma=' + turma : ''}`);
+export const acaoAssinaturas = (op, dados) => api('POST', '/oferendas', { acao: 'assinaturas', op, ...dados });
+
 // Convite para o grupo: quem pagou. copia: só a lista guardada, na hora; tudo: relê desde a data inicial (api/_lib/asaas.js, convitePagos).
 export const buscarConvite = ({ copia, tudo } = {}) => api('GET', `/oferendas?lista=grupopagos${copia ? '&copia=1' : ''}${tudo ? '&tudo=1' : ''}`);
 

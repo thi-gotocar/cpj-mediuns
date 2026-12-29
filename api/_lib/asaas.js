@@ -562,7 +562,7 @@ export function nomeContem(a, b) {
 const escaparLike = (s) => s.replace(/[\\%_]/g, (c) => '\\' + c);
 const TIPOS_BUSCA = ['nome', 'valor', 'descricao', 'link', 'pagamento'];
 // "110", "110,50", "R$ 1.250,00" ou "1250.5" → número; senão null.
-function valorDaBusca(t) {
+export function valorDaBusca(t) {
   const s = t.replace(/^r\$\s*/i, '').trim();
   if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(s) || /^\d+(,\d{1,2})?$/.test(s)) return Number(s.replace(/\./g, '').replace(',', '.'));
   if (/^\d+\.\d{1,2}$/.test(s)) return Number(s);
