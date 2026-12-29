@@ -20,7 +20,7 @@ export const ABAS = [
   { k: 'perfil', nome: 'Perfil', ver: 'O próprio perfil (orixás, guias e a própria Anamnese).', editar: 'Admin do perfil: ver o perfil de todos e as pendências, e a Anamnese (cadastrar perguntas, ver as respostas de todos e compartilhar).' },
   { k: 'transparencia', nome: 'Transparência', ver: 'O Painel da Transparência mesmo quando ele não está visível para a corrente.', editar: 'Lançar débitos e o aporte de cada mês e ligar Visível para a corrente.' },
   { k: 'oraculo', nome: 'Oráculo', ver: 'Ver as consultas de todos na agenda do Oráculo (agendar a própria, todos podem).', editar: 'Agenda do Oráculo: horários, bloqueios, limite por dia, cancelar consultas, taxa do presencial e o aviso de consulta paga.' },
-  { k: 'asaas', nome: 'ASAAS', ver: 'A aba ASAAS: os links de pagamento das Compras e os webhooks recebidos do ASAAS.', editar: 'Ligar o Pix nas Compras e cancelar links de pagamento.' },
+  { k: 'asaas', nome: 'ASAAS', ver: 'A aba ASAAS: os links de pagamento das Compras e os webhooks recebidos do ASAAS.', editar: 'Ligar o Pix nas Compras, cancelar links de pagamento e gerar assinaturas.' },
   // Os eventos da casa são só do Admin root; o que sobrou desta permissão é a moderação das orações (aba Geral).
   { k: 'eventos', nome: 'Orações (moderar)', ver: 'Nada a mais (todos já pedem oração e acendem vela).', editar: 'Excluir o pedido de oração de qualquer pessoa.' },
 ];
@@ -72,7 +72,7 @@ export const semDesligados = (permissoes, desligados) => permissoes.filter((p) =
 // Rotas de módulo que não dependem só da permissão (?lista= ou acao do corpo, e as partes da Geral) → o módulo.
 const MODULO_DA_ROTA = {
   iemanja: 'oferendas', convites: 'oferendas', festa: 'oferendas', festaIemanja: 'oferendas', festaGeral: 'oferendas', festaDinheiro: 'oferendas',
-  guias: 'guias', doacoes: 'guias', ebook: 'guias', ebookAdmin: 'guias', pedidos: 'guias', asaas: 'asaas', asaasbusca: 'asaas', asaaspessoas: 'asaas', atrasos: 'asaas',
+  guias: 'guias', doacoes: 'guias', ebook: 'guias', ebookAdmin: 'guias', pedidos: 'guias', asaas: 'asaas', asaasbusca: 'asaas', asaaspessoas: 'asaas', assinaturas: 'asaas', atrasos: 'asaas',
   transparencia: 'transparencia', minhaCurimba: 'curimba', videos: 'videos', diario: 'diario', oraculo: 'oraculo', galeria: 'galeria',
 };
 export const rotaDesligada = (rota, desligados) => Object.hasOwn(MODULO_DA_ROTA, rota ?? '') && desligados.includes(MODULO_DA_ROTA[rota]);

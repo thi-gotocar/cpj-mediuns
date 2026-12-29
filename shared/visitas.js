@@ -13,7 +13,7 @@ export const TODAS_ABAS = 'todas';
 export const ABAS_VISITA = [
   ['gira', 'Geral'], ['agenda', 'Gira'], ['hist', 'Histórico'], ['diario', 'Diário'], ['perfil', 'Perfil'],
   ['oferendas', 'Eventos'], ['ervas', 'Ervas'], ['guias', 'Compras'], ['pedidos', 'Pedidos'], ['asaas', 'ASAAS'],
-  ['amaci', 'Amaci'], ['fotos', 'Fotos'], ['curimba', 'Curimba'], ['videos', 'Vídeos'], ['transparencia', 'Transparência'], ['financeiro', 'Financeiro'],
+  ['amaci', 'Amaci'], ['fotos', 'Fotos'], ['curimba', 'Curimba'], ['videos', 'Vídeos'], ['transparencia', 'Transparência'], ['financeiro', 'Financeiro'], ['assinaturas', 'Assinaturas'],
   ['oraculo', 'Oráculo'], ['gratidao', 'Gratidão 21 dias'],
 ];
 export const rotuloAba = (k) => (k === TODAS_ABAS ? 'Todas' : ABAS_VISITA.find(([x]) => x === k)?.[1] || k);
