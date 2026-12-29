@@ -35,6 +35,7 @@ import { respostaIemanja, acaoIemanja } from '../_lib/iemanja.js';
 import { respostaGuias, acaoGuias, fotoGuia, respostaPedidos, respostaDoacoes } from '../_lib/guias.js';
 import { webhookAsaas, avisarConvite, respostaAsaas, acaoAsaas, buscaAsaas, convitePagos, pessoasAsaas, webhooksAsaas, linksAsaas } from '../_lib/asaas.js';
 import { respostaAssinaturas, acaoAssinaturas } from '../_lib/assinaturas.js';
+import { respostaAvisosAsaas, acaoAvisosAsaas } from '../_lib/avisosAsaas.js';
 import { festaIemanja, acaoFesta, acaoFestaGeral, acaoFestaDinheiro } from '../_lib/festaIemanja.js';
 import { respostaOraculo, acaoOraculo, avisarPagos, agendaIcs } from '../_lib/oraculo.js';
 import { respostaConvites, acaoConvites } from '../_lib/convites.js';
@@ -166,6 +167,7 @@ export default rota({
     if (req.query.lista === 'asaaswebhooks') return webhooksAsaas(await exigir(req), req.query);
     if (req.query.lista === 'asaaslinks') return linksAsaas(await exigir(req), req.query);
     if (req.query.lista === 'assinaturas') return respostaAssinaturas(await exigir(req), req.query);
+    if (req.query.lista === 'asaaswhatsapp') return respostaAvisosAsaas(await exigir(req), req.query);
     if (req.query.lista === 'asaaspessoas') return pessoasAsaas(await exigir(req));
     if (req.query.lista === 'festaIemanja') return festaIemanja(await exigir(req), req.query);   // sub-aba Iemanjá (api/_lib/festaIemanja.js)
     if (req.query.lista === 'pedidos') return respostaPedidos(await exigir(req));
@@ -198,6 +200,7 @@ export default rota({
     if (b.acao === 'iemanja') return acaoIemanja(await exigir(req), b);
     if (b.acao === 'guias') return acaoGuias(await exigir(req), b);
     if (b.acao === 'assinaturas') return acaoAssinaturas(await exigir(req), b);
+    if (b.acao === 'asaaswhatsapp') return acaoAvisosAsaas(await exigir(req), b);
     if (b.acao === 'asaas') return acaoAsaas(await exigir(req), b);
     if (b.acao === 'festaIemanja') return acaoFesta(await exigir(req), b);   // sub-aba Iemanjá: interruptor, período e descrições
     if (b.acao === 'festaGeral') return acaoFestaGeral(await exigir(req), b);   // sub-aba Iemanjá: bloco da festa também na aba Geral

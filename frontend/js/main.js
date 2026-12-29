@@ -34,6 +34,7 @@ const SOB_DEMANDA = {
   asaas: () => import('./telas/asaas.js'),
   financeiro: () => import('./telas/financeiro.js'),
   assinaturas: () => import('./telas/assinaturas.js'),
+  avisosAsaas: () => import('./telas/avisosAsaas.js'),
   pedidos: () => import('./telas/pedidos.js'),
   diario: () => import('./telas/diario.js'),
   saude: () => import('./telas/saude.js'),
@@ -128,7 +129,7 @@ let arrastoAnamnese = null;
 const GRUPOS_ABAS = [
   { topo: 'agenda', subs: [['agenda', 'Gira'], ['fila', 'Fila'], ['ervas', 'Ervas'], ['hist', 'Histórico']] },
   { topo: 'guias', subs: [['guias', 'Compras'], ['guiasCad', 'Cadastro'], ['pedidos', 'Pedidos'], ['asaas', 'ASAAS']] },
-  { topo: 'financeiro', subs: [['financeiro', 'Financeiro'], ['assinaturas', 'Assinaturas']] },
+  { topo: 'financeiro', subs: [['financeiro', 'Financeiro'], ['assinaturas', 'Assinaturas'], ['avisosAsaas', 'WhatsApp do ASAAS']] },
   { topo: 'oraculo', subs: [['oraculo', 'Oráculo'], ['oraculoAdm', 'Admin'], ['oraculoWa', 'WhatsApp']] },
   { topo: 'diario', subs: [['diario', 'Diário'], ['saude', 'Saúde'], ['treinos', 'Treinos'], ['gratidao', 'Gratidão 21 dias']] },
 ];
@@ -206,7 +207,7 @@ function render() {
   if (visao === 'alunos' && estado.me.grupoOferenda) VE = { usuarios: false, asaas: false, financeiro: false, guiasCad: false, pedidos: false, transparencia: false, reformas: false, ervas: false, oferendas: veOferendas(), guias: false, amaci: false, hist: false, perfil: false, curimba: false, videos: false, fotos: false, diario: false, oraculo: veOraculo(), gira: true, agenda: false };
   // Aluno sem turma (cadastro novo pelo login): a Geral, Compras e Reformas (se estão visíveis para os alunos), até a administração colocá-lo numa turma.
   if (visao === 'alunos' && estado.me.aguardando) VE = { usuarios: false, asaas: false, financeiro: false, guiasCad: false, pedidos: false, transparencia: false, reformas: veReformas(), ervas: false, oferendas: false, guias: veGuias(), amaci: false, hist: false, perfil: false, curimba: false, videos: false, fotos: false, diario: false, oraculo: veOraculo(), gira: true, agenda: false };
-  VE.assinaturas = VE.financeiro;   // sub-aba do Financeiro
+  VE.assinaturas = VE.avisosAsaas = VE.financeiro;   // sub-abas do Financeiro
   VE.saude = VE.diario;   // sub-aba Saúde: todos que veem o Diário
   // Sub-abas Treinos e Gratidão 21 dias: quem vê o Diário, se o root pôs no ar (o aviso vem com o diário; enquanto ele
   // carrega, quem já estava nela continua nela).
@@ -405,6 +406,7 @@ tabs.addEventListener('click', (e) => {
   // Financeiro: os links vêm da mesma leitura da aba ASAAS.
   if (b.dataset.tab === 'financeiro') { atualizarAoAbrir('asaas', '/oferendas?lista=asaas'); TELAS.financeiro?.limpar(); }
   if (b.dataset.tab === 'assinaturas') TELAS.assinaturas?.limpar();
+  if (b.dataset.tab === 'avisosAsaas') TELAS.avisosAsaas?.limpar();
   if (b.dataset.tab === 'pedidos') { atualizarAoAbrir('pedidos', '/oferendas?lista=pedidos'); TELAS.pedidos?.limpar(); }
   // Geral: a Galeria de fotos muda a cada envio e curtida.
   if (b.dataset.tab === 'gira' && veGaleria()) atualizarAoAbrir('galeria', '/pessoas?lista=galeria');

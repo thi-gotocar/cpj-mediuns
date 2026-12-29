@@ -180,6 +180,11 @@ export const linksAsaas = ({ ver = '', conta = '', ids = [] } = {}) => api('GET'
 export const lerAssinaturas = (turma = '') => api('GET', `/oferendas?lista=assinaturas${turma ? '&turma=' + turma : ''}`);
 export const acaoAssinaturas = (op, dados) => api('POST', '/oferendas', { acao: 'assinaturas', op, ...dados });
 
+// WhatsApp do ASAAS (sub-aba do Financeiro): sem conta, as contas ligadas; com conta, uma página de clientes. acaoAvisosAsaas:
+// conferir e desligar, poucos clientes por pedido (api/_lib/avisosAsaas.js). A tela guarda o resultado.
+export const lerAvisosAsaas = (conta = '', inicio = 0) => api('GET', `/oferendas?lista=asaaswhatsapp${conta ? `&conta=${conta}&inicio=${inicio}` : ''}`);
+export const acaoAvisosAsaas = (op, dados) => api('POST', '/oferendas', { acao: 'asaaswhatsapp', op, ...dados });
+
 // Convite para o grupo: quem pagou. copia: só a lista guardada, na hora; tudo: relê desde a data inicial (api/_lib/asaas.js, convitePagos).
 export const buscarConvite = ({ copia, tudo } = {}) => api('GET', `/oferendas?lista=grupopagos${copia ? '&copia=1' : ''}${tudo ? '&tudo=1' : ''}`);
 

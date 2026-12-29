@@ -38,6 +38,14 @@ Parte de [regras.md](../regras.md) (índice).
 - O app não altera nem remove assinatura: isso é no painel do ASAAS. Removida lá, a pessoa volta a Pronto (até 10 minutos depois de criada, ainda aparece como Criada).
 - As cobranças que a assinatura gera seguem o caminho das outras da conta Compras (avisos do WhatsApp, a vencer e atrasados), mas não entram em **Cobranças do app**.
 
+## WhatsApp do ASAAS (sub-aba do Financeiro)
+
+- Acha os clientes que têm, no ASAAS, o **aviso de cobrança pelo WhatsApp** ligado e desliga **só esse canal**: e-mail, SMS e ligação ficam como estão. Não tem relação com os avisos que o app manda pelo WhatsApp da casa.
+- Lê **todos** os clientes da conta escolhida (Compras ou Mensalidade), não só os do cadastro, porque a configuração é por cliente e o ASAAS não tem uma da conta na API. Quem vê a aba ASAAS procura; **desligar** pede ASAAS → **Editar** e confirmação, de um cliente ou de todos os da lista.
+- Quem não pôde ser lido aparece como falha, nunca como "sem WhatsApp". Se o ASAAS mudar outro canal junto, a tela para e avisa.
+- O app não liga de volta: isso é no painel do ASAAS. Nada fica guardado no app; cada busca lê tudo de novo.
+- As chaves precisam de `CUSTOMER:READ`, `CUSTOMER_NOTIFICATION:READ` e `CUSTOMER_NOTIFICATION:WRITE`.
+
 ## Pagamentos em atraso (contas Compras e Mensalidade do ASAAS; aba Geral e aba Financeiro)
 
 - A casa tem **duas contas no ASAAS**: a **A** é a das Compras (Pix das guias); a **B** é a de mensalidades, doações e outras cobranças, que são criadas **direto no ASAAS**, fora do app.
