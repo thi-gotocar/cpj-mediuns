@@ -1024,21 +1024,6 @@ export default [
               where t.removida_em is null and t.id is distinct from (select turma_consulentes_id()) and t.id is distinct from (select turma_oferenda_id())
               group by t.id, t.nome) x
    $$`],
-  // p = { turmaId, ids? } — os alunos ativos da turma, com o CPF cifrado e a última tentativa. idade: segundos desde ela.
-  [1103, `create or replace function assinaturas_alunos(p jsonb)
-   returns jsonb language sql stable as $$
-     select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'nome', a.nome, 'nomeCompleto', coalesce(a.perfil -> 'info' ->> 'nome', ''),
-              'cifrado', c.cifrado, 'registro', r.j) order by lower(a.nome)), '[]'::jsonb)
-       from alunos a
-       left join alunos_cpf c on c.aluno_id = a.id
-       left join lateral (select jsonb_build_object('id', s.id, 'status', s.status, 'cliente', s.cliente_id, 'asaasId', s.asaas_id, 'valor', s.valor,
-                                   'vencimento', s.vencimento, 'parcelas', s.parcelas, 'descricao', s.descricao, 'erro', s.erro,
-                                   'idade', extract(epoch from now() - s.atualizado_em)::int) as j
-                            from asaas_assinaturas s where s.aluno_id = a.id order by s.criado_em desc limit 1) r on true
-      where a.saida is null and a.turma_id = (p ->> 'turmaId')::uuid
-        and a.turma_id is distinct from (select turma_consulentes_id()) and a.turma_id is distinct from (select turma_oferenda_id())
-        and (p -> 'ids' is null or a.id::text in (select jsonb_array_elements_text(p -> 'ids')))
-   $$`],
   // p = { alunoId, nome, hash, cliente, valor, vencimento, parcelas?, descricao, por } → { id } ou { ocupado: true } (já há uma em aberto)
   [1104, `create or replace function assinatura_reservar(p jsonb)
    returns jsonb language plpgsql as $$
@@ -1062,5 +1047,24 @@ export default [
       where id = (p ->> 'id')::uuid and status = case when p ->> 'status' = 'encerrada' then 'criada' else 'criando' end;
      return jsonb_build_object('ok', found);
    end;
+   $$`],
+  // ================================================== v268: assinaturas — a linha em aberto vale para o CPF, não só para o aluno
+  // p = { turmaId, ids? } — os alunos ativos da turma, com o CPF cifrado e a última tentativa: a em aberto (dele ou de outro
+  // cadastro com o mesmo CPF; outro = o nome desse cadastro) ou, sem ela, a mais nova dele. idade: segundos desde a última mudança.
+  [1106, `create or replace function assinaturas_alunos(p jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'nome', a.nome, 'cifrado', c.cifrado, 'registro', r.j) order by lower(a.nome)), '[]'::jsonb)
+       from alunos a
+       left join alunos_cpf c on c.aluno_id = a.id
+       left join lateral (select jsonb_build_object('id', s.id, 'status', s.status, 'cliente', s.cliente_id, 'asaasId', s.asaas_id, 'valor', s.valor,
+                                   'vencimento', s.vencimento, 'parcelas', s.parcelas, 'descricao', s.descricao, 'erro', s.erro,
+                                   'outro', case when s.aluno_id is distinct from a.id then s.nome end,
+                                   'idade', extract(epoch from now() - s.atualizado_em)::int) as j
+                            from asaas_assinaturas s
+                           where s.aluno_id = a.id or (s.cpf_hash = c.hash and s.status in ('criando', 'criada'))
+                           order by (s.status in ('criando', 'criada')) desc, (s.aluno_id is not distinct from a.id) desc, s.criado_em desc limit 1) r on true
+      where a.saida is null and a.turma_id = (p ->> 'turmaId')::uuid
+        and a.turma_id is distinct from (select turma_consulentes_id()) and a.turma_id is distinct from (select turma_oferenda_id())
+        and (p -> 'ids' is null or a.id::text in (select jsonb_array_elements_text(p -> 'ids')))
    $$`],
 ];

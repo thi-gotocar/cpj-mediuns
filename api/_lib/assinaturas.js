@@ -2,7 +2,7 @@
 //   GET  ?lista=assinaturas                → { ambiente, configurada, turmas: [{ id, nome, total }] }
 //   GET  ?lista=assinaturas&turma=<id>     → { alunos: [{ id, nome }] } (só o banco)
 //   POST { acao: 'assinaturas', op: 'conferir', turma, ids } → { itens } (ver situar)
-//   POST { acao: 'assinaturas', op: 'gerar', turma, itens: [{ id, cliente? }], valor, vencimento, descricao, parcelas | semFim }  (ASAAS → Editar)
+//   POST { acao: 'assinaturas', op: 'gerar', turma, itens: [{ id, cliente?, vistas? }], valor, vencimento, descricao, parcelas | semFim }  (ASAAS → Editar)
 // A tela pede poucos alunos por vez (a função tem 15 s).
 //
 // O ASAAS não recusa assinatura repetida: quem impede é o app. Antes de criar, confere no ASAAS todos os clientes com o CPF
@@ -24,10 +24,11 @@ const MAX_CLIENTES = 10;
 const MAX_PARCELAS = 120;
 const ESPERA_LEITURA_MS = 3000;
 const ESPERA_CRIAR_MS = 7000;
-// Reserva sem resposta: só é dada como não criada depois deste tempo (a função que a fez já acabou há muito).
-const ESPERA_RESERVA_S = 60;
-// Assinatura criada pelo app que não aparece mais no ASAAS: a lista dele pode atrasar logo depois de criar.
-const ESPERA_SUMIU_S = 600;
+// A lista do ASAAS pode atrasar. Só depois deste tempo a reserva sem resposta é dada como não criada, e a criada que não
+// aparece na lista, como removida.
+const ESPERA_LISTA_S = 600;
+
+const ESPERANDO = 'O ASAAS não confirmou. Confira de novo em 1 minuto; se ele não criou, libera em 10 minutos (não vai sair repetida).';
 
 export const refAssinatura = (id) => 'assin:' + id;
 const enxuta = (s) => ({ id: s.id, valor: Number(s.value) || 0, descricao: String(s.description || ''), proximo: s.nextDueDate || '', status: s.status || '', ciclo: s.cycle || '' });
@@ -47,14 +48,16 @@ async function situar(aluno) {
   const base = { id: aluno.id, nome: aluno.nome, detalhe: '', clientes: [], assinaturas: [], pode: false };
   try {
     let reg = aluno.registro;
+    // A linha em aberto pode ser de outro cadastro com o mesmo CPF.
+    const deOutro = reg?.outro ? `Feita no cadastro de ${reg.outro}, com o mesmo CPF.` : '';
     if (reg?.status === 'criando') {
       const achada = (await lista(`/subscriptions?externalReference=${encodeURIComponent(refAssinatura(reg.id))}&limit=10`))
         .find((s) => s.externalReference === refAssinatura(reg.id));
       if (achada) {
         await db.rpc('assinatura_resultado', { id: reg.id, status: 'criada', asaasId: achada.id });
-        return { ...base, situacao: 'criada', assinaturas: [enxuta(achada)] };
+        return { ...base, situacao: 'criada', detalhe: deOutro, assinaturas: [enxuta(achada)] };
       }
-      if (reg.idade < ESPERA_RESERVA_S) return { ...base, situacao: 'conferindo', detalhe: 'O ASAAS ainda não confirmou. Espere 1 minuto e confira de novo.' };
+      if (reg.idade < ESPERA_LISTA_S) return { ...base, situacao: 'conferindo', detalhe: `${ESPERANDO}${deOutro ? ' ' + deOutro : ''}` };
       const erro = 'O ASAAS não respondeu e a assinatura não foi criada.';
       await db.rpc('assinatura_resultado', { id: reg.id, status: 'erro', erro });
       reg = { ...reg, status: 'erro', erro };
@@ -72,8 +75,8 @@ async function situar(aluno) {
 
     if (minha) {
       const dela = todas.find((s) => s.id === minha.asaasId);
-      if (dela && dela.status !== 'EXPIRED') return { ...r, situacao: 'criada', assinaturas: [enxuta(dela)] };
-      if (!dela && minha.idade < ESPERA_SUMIU_S) return { ...r, situacao: 'criada', assinaturas: [{ id: minha.asaasId, valor: Number(minha.valor), descricao: minha.descricao, proximo: minha.vencimento, status: 'ACTIVE', ciclo: 'MONTHLY' }] };
+      if (dela && dela.status !== 'EXPIRED') return { ...r, situacao: 'criada', detalhe: deOutro, assinaturas: [enxuta(dela)] };
+      if (!dela && minha.idade < ESPERA_LISTA_S) return { ...r, situacao: 'criada', detalhe: deOutro, assinaturas: [{ id: minha.asaasId, valor: Number(minha.valor), descricao: minha.descricao, proximo: minha.vencimento, status: 'ACTIVE', ciclo: 'MONTHLY' }] };
       await db.rpc('assinatura_resultado', { id: minha.id, status: 'encerrada' });
     }
     if (vivas.length) return { ...r, situacao: 'tem', assinaturas: vivas.map(enxuta) };
@@ -88,9 +91,12 @@ async function situar(aluno) {
   }
 }
 
-async function gerarUma(aluno, cliente, d, eu) {
+// vistas: os ids das assinaturas terminadas que a tela mostrava. Uma terminada que ela não tinha visto pode ter acabado de
+// sair em outra tela (com poucas parcelas, o ASAAS encerra cedo): não cria outra sem a pessoa ver.
+async function gerarUma(aluno, { cliente, vistas }, d, eu) {
   const s = await situar(aluno);
   if (!s.pode) return s;
+  if (s.assinaturas.some((x) => !vistas.includes(x.id))) return { ...s, detalhe: 'Já teve assinatura, que terminou. Para criar outra, marque de novo.' };
   const escolhido = cliente ? s.clientes.find((c) => c.id === cliente) : s.clientes.length === 1 ? s.clientes[0] : null;
   if (!escolhido) return { ...s, detalhe: 'Escolha qual cliente do ASAAS usar.' };
   const { id: alunoId, nome } = aluno;
@@ -105,13 +111,13 @@ async function gerarUma(aluno, cliente, d, eu) {
       ...(d.parcelas ? { maxPayments: d.parcelas } : {}), externalReference: refAssinatura(reserva.id),
     }, ESPERA_CRIAR_MS);
   } catch (e) {
-    // 400: o ASAAS recusou, nada foi criado. Qualquer outra falha é dúvida: a reserva fica presa.
-    if (e instanceof HttpError && e.status === 400) {
+    // 400: o ASAAS recusou, nada foi criado. Qualquer outra falha (e o 408, tempo esgotado) é dúvida: a reserva fica presa.
+    if (e instanceof HttpError && e.status === 400 && e.asaas !== 408) {
       await db.rpc('assinatura_resultado', { id: reserva.id, status: 'erro', erro: e.message });
       return { ...s, situacao: 'erro', detalhe: e.message };
     }
   }
-  if (!criada?.id) return { ...s, pode: false, situacao: 'conferindo', detalhe: 'O ASAAS não confirmou. Espere 1 minuto e confira de novo (não vai sair repetida).' };
+  if (!criada?.id) return { ...s, pode: false, situacao: 'conferindo', detalhe: ESPERANDO };
   await db.rpc('assinatura_resultado', { id: reserva.id, status: 'criada', asaasId: criada.id });
   return { ...s, pode: false, situacao: 'criada', detalhe: '', assinaturas: [enxuta(criada)] };
 }
@@ -152,13 +158,13 @@ export async function acaoAssinaturas(eu, b) {
   const pedidos = b.op === 'gerar' ? b.itens : Array.isArray(b.ids) ? b.ids.map((id) => ({ id })) : null;
   const max = b.op === 'gerar' ? MAX_GERAR : MAX_CONFERIR;
   if (!Array.isArray(pedidos) || !pedidos.length || pedidos.length > max) throw new HttpError(400, `Envie de 1 a ${max} alunos por vez.`);
-  const clienteDe = new Map(pedidos.map((x) => [validarId(x?.id, 'Aluno'), typeof x.cliente === 'string' ? x.cliente : '']));
+  const pedidoDe = new Map(pedidos.map((x) => [validarId(x?.id, 'Aluno'), { cliente: typeof x.cliente === 'string' ? x.cliente : '', vistas: Array.isArray(x.vistas) ? x.vistas : [] }]));
   const d = b.op === 'gerar' ? dadosAssinatura(b) : null;
-  const alunos = await db.rpc('assinaturas_alunos', { turmaId, ids: [...clienteDe.keys()] });
-  const itens = await Promise.all(alunos.map((a) => (d ? gerarUma(a, clienteDe.get(a.id), d, eu).catch((e) => {
+  const alunos = await db.rpc('assinaturas_alunos', { turmaId, ids: [...pedidoDe.keys()] });
+  const itens = await Promise.all(alunos.map((a) => (d ? gerarUma(a, pedidoDe.get(a.id), d, eu).catch((e) => {
     // Falha depois da reserva: pode ter sido criada; quem diz é a próxima conferência.
     console.error('[assinaturas] gerar', e?.message || e);
-    return { id: a.id, nome: a.nome, situacao: 'conferindo', detalhe: 'Não deu para confirmar. Espere 1 minuto e confira de novo.', clientes: [], assinaturas: [], pode: false };
+    return { id: a.id, nome: a.nome, situacao: 'conferindo', detalhe: ESPERANDO, clientes: [], assinaturas: [], pode: false };
   }) : situar(a))));
   return { itens };
 }

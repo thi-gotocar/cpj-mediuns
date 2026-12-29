@@ -61,7 +61,8 @@ export async function chamarAsaas(prefixo, metodo, caminho, dados, ms = 8000) {
   if (!r.ok) {
     const msg = json?.errors?.map((e) => e.description).filter(Boolean).join(' ');
     console.error('[' + prefixo.toLowerCase() + ']', metodo, caminho, r.status, msg || '');
-    throw new HttpError(r.status >= 500 ? 502 : 400, msg ? 'ASAAS: ' + msg : 'O ASAAS recusou o pedido.');
+    // asaas: o status que ele deu (os 4xx viram 400 aqui).
+    throw Object.assign(new HttpError(r.status >= 500 ? 502 : 400, msg ? 'ASAAS: ' + msg : 'O ASAAS recusou o pedido.'), { asaas: r.status });
   }
   return json;
 }

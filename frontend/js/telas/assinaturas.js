@@ -90,11 +90,11 @@ async function gerar() {
     u.gerando = `Gerando ${feitos + 1} a ${feitos + lote.length} de ${ids.length}…`;
     avisar();
     try {
-      const { itens } = await acaoAssinaturas('gerar', { turma: u.turma, itens: lote.map((id) => ({ id, cliente: u.cliente.get(id) || '' })), ...dados });
+      const { itens } = await acaoAssinaturas('gerar', { turma: u.turma, itens: lote.map((id) => ({ id, cliente: u.cliente.get(id) || '', vistas: u.itens.get(id).assinaturas.map((s) => s.id) })), ...dados });
       guardar(u, lote, itens, 'falha', 'Não está mais nesta turma.');
     } catch (e) {
       // Sem resposta do servidor, pode ter sido criada: para aqui e deixa para a conferência.
-      guardar(u, lote, [], 'conferindo', `${e.message} Espere 1 minuto e confira de novo.`);
+      guardar(u, lote, [], 'conferindo', `${e.message} Confira de novo em 1 minuto.`);
       parou = e.message;
     }
     lote.forEach((id) => u.marcados.delete(id));
@@ -109,6 +109,8 @@ async function gerar() {
 
 // ---------- desenho ----------
 const descreve = (s) => `${R(s.valor)}${s.ciclo === 'MONTHLY' ? ' por mês' : ''}${s.descricao ? ` · ${esc(s.descricao)}` : ''}${s.proximo && s.status === 'ACTIVE' ? ` · próximo vencimento ${dia(s.proximo)}` : ''}${s.status === 'INACTIVE' ? ' · suspensa' : ''}${s.status === 'EXPIRED' ? ' · terminou' : ''}`;
+// O cliente que vai ser cobrado: o único do CPF ou o escolhido.
+const clienteDe = (id) => { const L = ui.itens.get(id)?.clientes || []; return L.length === 1 ? L[0] : L.find((c) => c.id === ui.cliente.get(id)); };
 const marcavel = (x) => editar() && x?.pode && (x.clientes.length === 1 || ui.cliente.has(x.id));
 
 function linha(a) {
@@ -123,6 +125,7 @@ function linha(a) {
       <span class="as-l1"><b>${esc(a.nome)}</b><span class="badge ${cor}">${esc(rot)}</span></span>
       ${x?.detalhe ? `<span class="as-l2 muted">${esc(x.detalhe)}</span>` : ''}
       ${(x?.assinaturas || []).map((s) => `<span class="as-l2">${descreve(s)}</span><span class="as-l2 muted">${esc(s.id)}</span>`).join('')}
+      ${x?.clientes.length === 1 ? `<span class="as-l2 muted">No ASAAS: <b>${esc(x.clientes[0].nome || 'Sem nome')}</b></span>` : ''}
       ${escolha}
     </div></li>`;
 }
@@ -169,7 +172,8 @@ function cardGerar() {
         <li>Primeiro vencimento: <b>${dia(dados.vencimento)}</b></li>
         <li>${dados.semFim ? '<b>Sem fim</b>: cobra todo mês até alguém remover no ASAAS' : `<b>${dados.parcelas}</b> ${dados.parcelas === 1 ? 'parcela' : 'parcelas'}`}</li>
         <li>Descrição: <b>${esc(dados.descricao)}</b></li></ul>
-      <p class="muted as-dica">${esc(ui.alunos.filter((a) => ids.includes(a.id)).map((a) => a.nome).join(', '))}</p>
+      <p class="as-dica">Confira se o aluno e o cliente do ASAAS são a mesma pessoa:</p>
+      <ul class="as-lista">${ui.alunos.filter((a) => ids.includes(a.id)).map((a) => `<li><b>${esc(a.nome)}</b><span class="as-l2 muted">No ASAAS: ${esc(clienteDe(a.id)?.nome || 'Sem nome')}</span></li>`).join('')}</ul>
       <div class="cp-bts"><button class="btn" data-act="assinvoltar">Voltar</button><button class="btn primary" data-act="assingerar">Criar ${ids.length} ${ids.length === 1 ? 'assinatura' : 'assinaturas'}</button></div></div>`;
   }
   return `<div class="card adm adm-financeiro">${cab}

@@ -716,6 +716,12 @@ caso(148, 'v267: assinaturas por turma — confere pelo CPF, gera uma vez só e 
     const reservar = (p) => JSON.parse(sql(`select assinatura_reservar('${JSON.stringify({ nome: 'X', cliente: 'cus_x', valor: 1, vencimento: '2099-01-01', descricao: 'x', ...p })}'::jsonb)`));
     assert.deepEqual([reservar({ alunoId: id, hash: 'outro' }), reservar({ alunoId: null, hash })], [{ ocupado: true }, { ocupado: true }]);
 
+    // Outro cadastro com o mesmo CPF acha a linha em aberto e diz de quem é.
+    sql(`update asaas_assinaturas set aluno_id = null where aluno_id = '${id}'`);
+    const doCpf = await conferir();
+    assert.deepEqual([doCpf.situacao, doCpf.detalhe], ['criada', 'Feita no cadastro de Assina Teste, com o mesmo CPF.']);
+    sql(`update asaas_assinaturas set aluno_id = '${id}' where aluno_id is null`);
+
     // A cobrança que a assinatura gera chega no webhook com a referência dela.
     const w = await fetchReal(base + '/api/oferendas?webhook=asaas', { method: 'POST', headers: { 'Content-Type': 'application/json', 'asaas-access-token': 'token-assin' },
       body: JSON.stringify({ id: 'evt_assin', event: 'PAYMENT_CREATED', payment: { id: 'pay_assin', subscription: 'sub_1', externalReference: subs[0].externalReference, dueDate: '2099-01-15' } }) });
