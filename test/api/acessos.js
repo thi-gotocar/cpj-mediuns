@@ -673,7 +673,7 @@ caso(149, 'v272: cadastro novo pelo login avisa os aparelhos de quem edita aluno
     assert.equal((await api('GET', '/api/pessoas?lista=alunos', ADMIN)).json.cadastros.push, process.env.VAPID_PUBLIC_KEY);
     assert.equal(await tipo(EP), 'pagamento', 'sem cadastro novo, o aviso é de pagamento');
 
-    let r = await cadastrar('Aviso Primeiro', '11966001101', '52998224725');
+    let r = await cadastrar('Aviso Primeiro', '11966001101', '73190461805');
     assert.equal(r.status, 200, JSON.stringify(r.json));
     assert.deepEqual(pushes, [EP]);
     assert.equal(await tipo(EP), 'cadastro');
@@ -681,7 +681,7 @@ caso(149, 'v272: cadastro novo pelo login avisa os aparelhos de quem edita aluno
 
     // Aparelho que não existe mais sai da lista, e o cadastro continua valendo.
     status = 410;
-    r = await cadastrar('Aviso Segundo', '11966001102', '15350946056');
+    r = await cadastrar('Aviso Segundo', '11966001102', '73190573522');
     assert.equal(r.status, 200, JSON.stringify(r.json));
     assert.equal(sql('select count(*) from cadastro_push'), '0');
 
