@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sortearIemanja, pctItens, nomeGrupoValido, listasDoSorteio, porListaIemanja, itensPendentes } from '../shared/iemanja.js';
 import { abasOcultas, temAbaPublica, porCategoria, textoOferenda } from '../shared/oferendas.js';
-import { ligacao, leituraVale } from '../api/_lib/festaIemanja.js';
+import { ligacao, leituraVale, botaoPagar } from '../api/_lib/festaIemanja.js';
 
 const NOMES = ['Iemanjá', 'Oxum', 'Ogum', 'Caboclo', 'Exu'];
 const grupos = (fixos = 0) => NOMES.map((nome, i) => ({ id: 'g' + i, nome, fixos }));
@@ -114,4 +114,11 @@ test('festa: a leitura vale 10 min no período e, depois do fim, até as 9h do d
   assert.equal(vale('2026-12-20T09:30:00', '2026-12-20T23:00:00'), true);
   assert.equal(vale('2026-12-20T09:30:00', '2026-12-21T08:59:00'), true);
   assert.equal(vale('2026-12-20T09:30:00', '2026-12-21T09:01:00'), false);
+});
+
+test('festa: o botão de pagar some depois da data final', () => {
+  const cfg = { ate: '2026-12-15', pagarLink: 'https://www.asaas.com/c/abc', pagarValor: 120 };
+  assert.deepEqual(botaoPagar(cfg, new Date('2026-12-15T23:59:00-03:00')), { link: cfg.pagarLink, valor: 120 }, 'último dia ainda vale');
+  assert.equal(botaoPagar(cfg, new Date('2026-12-16T00:01:00-03:00')), null);
+  assert.equal(botaoPagar({ ...cfg, pagarLink: '' }, new Date('2026-12-01T12:00:00-03:00')), null);
 });

@@ -19,7 +19,7 @@
 //   GET /api/oferendas?lista=festaIemanja[&atualizar=1] → admin: { admin: true, config, podeEditar, periodo: { de, ate }, completo,
 //       parou, varridoAte, atualizadoEm, avisos, pessoas: [...], fora: [...] }; desligada: { admin: true, desligado: true, config,
 //       podeEditar }, sem chamar o ASAAS. Os outros: { admin: false, periodo, completo, atualizadoEm, pessoas: [{ grupo, turma?, nome,
-//       situacao }] } (responsável por oferenda: também chave) ou { admin: false, desligado: true }. Todos: pagar: { link, valor } | null (botão para pagar) e
+//       situacao }] } (responsável por oferenda: também chave) ou { admin: false, desligado: true }. Todos: encerrada: true depois do fim do período (sem pagar nem desconto: cobrança nova não seria lida), pagar: { link, valor } | null (botão para pagar) e
 //       minha: { situacao, semCpf, faturas: [{ tipo, valor, vencimento, link }], desconto: { link, valor } | null } | null — de quem
 //       está vendo, se está no cadastro: semCpf (sem CPF no Perfil, o pagamento não é ligado a ela), as faturas das próprias
 //       cobranças pendentes e, para quem só pagou o sinal, o link Parcial para pagar a diferença. Só o admin recebe sinal
@@ -104,6 +104,9 @@ export function leituraVale(atualizadoEm, cfg, agora = new Date()) {
   const em = Date.parse(atualizadoEm);
   return encerrada(cfg, agora) ? em >= corteDiario(agora).getTime() : agora.getTime() - em < VALIDADE_MS;
 }
+
+// O botão de pagar (link fixo do ASAAS, o mesmo para todos). Depois do fim do período ele some: a cobrança nova não seria lida.
+export const botaoPagar = (cfg, agora = new Date()) => (cfg.pagarLink && !encerrada(cfg, agora) ? { link: cfg.pagarLink, valor: cfg.pagarValor || 0 } : null);
 
 // Configuração em uso: o que o admin gravou ou o padrão.
 export function configDe(c = {}) {
@@ -231,9 +234,8 @@ export async function festaIemanja(eu, query = {}) {
   const t0 = Date.now();
   const leitura = await db.rpc('festa_ler', { festa: FESTA });
   const cfg = configDe(leitura.config);
-  // pagar: o botão para a pessoa pagar (link fixo do ASAAS, o mesmo para todos).
-  const pagar = cfg.pagarLink ? { link: cfg.pagarLink, valor: cfg.pagarValor || 0 } : null;
-  const base = admin ? { admin: true, root: pode(eu, 'usuarios:gerenciar'), config: cfg, podeEditar: pode(eu, 'asaas:editar'), pagar, geral: cfg.geral } : { admin: false, pagar, geral: cfg.geral };
+  const pagar = { pagar: botaoPagar(cfg), ...(encerrada(cfg) ? { encerrada: true } : {}) };
+  const base = admin ? { admin: true, root: pode(eu, 'usuarios:gerenciar'), config: cfg, podeEditar: pode(eu, 'asaas:editar'), ...pagar, geral: cfg.geral } : { admin: false, ...pagar, geral: cfg.geral };
   // Pedido da aba Geral (?geral=1) com o bloco fora da Geral: responde só isso, sem ler nada (soGeral: as outras abas pedem de novo).
   if (query.geral === '1' && !cfg.geral) return { ...base, soGeral: true };
   if (!cfg.ativo) return { ...base, desligado: true };
@@ -288,7 +290,7 @@ export async function festaIemanja(eu, query = {}) {
   const minha = eu_ ? {
     situacao: minhaSit, semCpf: !eu_.hash,
     faturas: minhas.filter((c) => c.status === 'pendente' && c.link).map(({ tipo, valor, vencimento, link }) => ({ tipo, valor, vencimento, link })),
-    desconto: minhaSit === 'diferenca' && links._parcial ? links._parcial : null,
+    desconto: minhaSit === 'diferenca' && !encerrada(cfg) && links._parcial ? links._parcial : null,
   } : null;
   if (!admin) {
     // O responsável por uma oferenda recebe também a chave, para a situação aparecer junto do nome nos grupos.

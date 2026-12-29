@@ -86,7 +86,7 @@ function configFesta(F) {
       <div class="as-datas"><label class="field">De<input type="date" name="de" value="${esc(C.de)}" required></label><label class="field">Até<input type="date" name="ate" value="${esc(C.ate)}" required></label></div>
       <label class="field">Descrição do link Integral<input type="text" name="integral" value="${esc(C.nomes.integral)}" maxlength="120" required></label>
       <label class="field">Descrição do link Pagamento Parcial<input type="text" name="parcial" value="${esc(C.nomes.parcial)}" maxlength="120" required></label>
-      <label class="field">Link do botão "Pagar a festa" (sub-aba Iemanjá; vazio tira o botão)<input type="url" name="pagarLink" value="${esc(C.pagarLink || '')}" placeholder="https://www.asaas.com/..."></label>
+      <label class="field">Link do botão "Pagar a festa" (sub-aba Iemanjá; vazio tira o botão, e ele some sozinho depois da data final)<input type="url" name="pagarLink" value="${esc(C.pagarLink || '')}" placeholder="https://www.asaas.com/..."></label>
       <label class="field">Valor mostrado no botão (R$)<input type="text" name="pagarValor" inputmode="decimal" value="${C.pagarValor ? String(C.pagarValor).replace('.', ',') : ''}" placeholder="120,00"></label>
       <div class="cp-bts"><button class="btn primary" type="submit">Salvar</button></div>
     </form>` : ''}</div>`;
@@ -140,6 +140,8 @@ function pagarFesta(F) {
   const M = F.minha;
   const semCpf = M?.semCpf ? '<p class="muted" style="margin:0">⚠️ Você ainda não tem CPF no Perfil. Cadastre lá: sem ele, o seu pagamento não aparece aqui.</p>' : '';
   const link = F.pagar?.link;
+  // Depois do fim do período, só as faturas já geradas: cobrança nova não seria lida pelo app.
+  const fim = F.encerrada ? '<p class="muted" style="margin:0;font-size:.85rem">O período para pagar a festa pelo app terminou. Se precisar, fale com a casa.</p>' : '';
   const valor = F.pagar?.valor ? ' · ' + R(F.pagar.valor) : '';
   const btLink = (classe, texto = 'Pagar a festa') => (link ? `<a class="btn ${classe}" href="${esc(link)}" target="_blank" rel="noopener" style="text-decoration:none"><span aria-hidden="true">💳</span> ${texto}${valor}</a>` : '');
   // Já pagou: pode pagar para outra pessoa pelo mesmo link, com o nome e o CPF dela (o pagamento conta para quem tem esse CPF).
@@ -157,16 +159,16 @@ function pagarFesta(F) {
       ${faturas.length ? faturas.map((c) => `<a class="btn primary" href="${esc(c.link)}" target="_blank" rel="noopener" style="text-decoration:none"><span aria-hidden="true">💳</span> Pagar a cobrança gerada · ${TIPO[c.tipo]} ${R(c.valor)}</a>`).join('')
         : d ? `<a class="btn primary" href="${esc(d.link)}" target="_blank" rel="noopener" style="text-decoration:none"><span aria-hidden="true">💳</span> Pagar a diferença${d.valor ? ' · ' + R(d.valor) : ''}</a>
       <p class="muted" style="margin:0;font-size:.85rem">Link com o desconto do sinal. Na página do ASAAS, preencha o nome e o mesmo CPF do seu Perfil.</p>`
-        : '<p class="muted" style="margin:0;font-size:.85rem">O link para pagar a diferença ainda não foi lido do ASAAS. Tente de novo mais tarde.</p>'}</div>`;
+        : fim || '<p class="muted" style="margin:0;font-size:.85rem">O link para pagar a diferença ainda não foi lido do ASAAS. Tente de novo mais tarde.</p>'}</div>`;
   }
   if (M?.situacao === 'pendente') {
     const faturas = M.faturas || [];
     return `<div style="display:grid;gap:6px">${semCpf}
       <p style="margin:0">⏳ Você já gerou a cobrança da festa; falta pagar.</p>
       ${faturas.map((c) => `<a class="btn primary" href="${esc(c.link)}" target="_blank" rel="noopener" style="text-decoration:none"><span aria-hidden="true">💳</span> Pagar a cobrança gerada · ${TIPO[c.tipo]} ${R(c.valor)}</a>`).join('')}
-      ${faturas.length ? `<p class="muted" style="margin:0;font-size:.85rem">Abre a fatura que você já gerou${faturas[0].vencimento ? ' (vence ' + data(faturas[0].vencimento) + ')' : ''}: não precisa gerar outra.</p>` : btLink('primary')}</div>`;
+      ${faturas.length ? `<p class="muted" style="margin:0;font-size:.85rem">Abre a fatura que você já gerou${faturas[0].vencimento ? ' (vence ' + data(faturas[0].vencimento) + ')' : ''}: não precisa gerar outra.</p>` : btLink('primary') || fim}</div>`;
   }
-  if (!link) return semCpf;
+  if (!link) return M && fim ? `<div style="display:grid;gap:6px">${semCpf}${fim}</div>` : semCpf;
   return `<div style="display:grid;gap:6px">${M ? '<p style="margin:0">⬜ Você ainda não gerou o pagamento da festa.</p>' : ''}${semCpf}
     ${btLink('primary')}
     <p class="muted" style="margin:0;font-size:.85rem">Abre a página do ASAAS: preencha o nome e o mesmo CPF do seu Perfil e escolha como pagar. O ASAAS gera a sua cobrança; em até 10 minutos ela aparece aqui como pendente e, depois de paga, como pago.</p></div>`;
