@@ -12,7 +12,7 @@ import { estado, avisar, ehRootReal } from './estado.js';
 // GET /oferendas?lista=geral só (uma função e uma conferência da sessão, em vez de três). Cada parte cumpre ou falha
 // como a rota própria; sozinha (ou no modo demonstração), vai pela rota própria. Também entram o interruptor da fila
 // (fila, só o root) e o "Vou ao amaci" de cada evento (amaci:<id>), que eram pedidos à parte na abertura.
-const ROTAS_GERAL = { oferendas: '/oferendas', convites: '/oferendas?lista=convites', guias: '/oferendas?lista=guias', galeria: '/pessoas?lista=galeria', festa: '/oferendas?lista=festaIemanja&geral=1', fila: '/giras?lista=filaGeral' };
+const ROTAS_GERAL = { oferendas: '/oferendas', convites: '/oferendas?lista=convites', guias: '/oferendas?lista=guias&geral=1', galeria: '/pessoas?lista=galeria', festa: '/oferendas?lista=festaIemanja&geral=1', fila: '/giras?lista=filaGeral' };
 
 const rotaGeral = (parte) => (parte.startsWith('amaci:') ? `/giras?lista=amaciVou&evento=${encodeURIComponent(parte.slice(6))}` : ROTAS_GERAL[parte]);
 

@@ -67,7 +67,9 @@ async function telaCompleta(eu) {
 
 // Abertura da aba: tudo numa ida só ao banco (guias_tela). Só volta ao banco (e ao ASAAS) se houver um link que
 // ficou sem resposta do ASAAS numa tentativa anterior, para conferir (sem travar a tela se falhar).
-export async function respostaGuias(eu) {
+// query.conferir=1 (janela de pagamento e Atualizar): pergunta também pelos links antigos, que sozinhos esperam 6 horas.
+// query.geral=1 (aba Geral): só o que está no banco, que o webhook atualiza; não pergunta pelos links em aberto.
+export async function respostaGuias(eu, query = {}) {
   if (!pode(eu, 'guias:pedir') && !ehAdmin(eu)) throw new HttpError(403, 'Seu perfil não tem a aba Compras.');
   exigirSenha(eu);
   const chave = chavePessoa(eu);
@@ -80,16 +82,16 @@ export async function respostaGuias(eu) {
       t = await db.rpc('guias_tela', p);
     } catch (e) { console.error('[asaas] conferir ao abrir', e?.message || e); }
   }
-  if (t.ativo && !eu.verComo && (t.minhas?.cobrancas || []).some((c) => c.status === 'pendente' || c.status === 'vencida')
-      && await conferirPendentes(chave)) t = await db.rpc('guias_tela', p);
+  if (query.geral !== '1' && t.ativo && !eu.verComo && (t.minhas?.cobrancas || []).some((c) => c.status === 'pendente' || c.status === 'vencida')
+      && await conferirPendentes(chave, query.conferir === '1')) t = await db.rpc('guias_tela', p);
   return { ...paraTela(t.estado, eu), ...pixDe(t.ativo, t.minhas) };
 }
 
 // Link em aberto que o ASAAS já recebeu e cujo aviso (webhook da conta A ou B) não chegou: pergunta ao ASAAS e dá a
 // baixa. Falha do ASAAS só fica no log. → se alguma foi paga.
-async function conferirPendentes(chave) {
+async function conferirPendentes(chave, agora) {
   try {
-    const lista = await db.rpc('guias_conferir_pendentes', { chave });
+    const lista = await db.rpc('guias_conferir_pendentes', { chave, agora });
     const pagas = await Promise.all(lista.map((c) => conferirPagamento(c.asaasId, c.conta).catch((e) => {
       console.error('[asaas] conferir pendente', c.asaasId, e?.message || e);
       return false;

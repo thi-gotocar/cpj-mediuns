@@ -171,6 +171,21 @@ caso(86, 'Compras: item de doação é cobrado na conta B; venda e doação no m
     const linhas = (await api('GET', '/api/oferendas?lista=guias', ADMIN)).json.pedidos.flatMap((pe) => pe.linhas).filter((l) => l.grupoId === grupoId);
     assert.equal(linhas.find((l) => l.itemId === doacao.id).pago, true, 'doação paga pelo webhook da conta B');
     assert.equal(linhas.find((l) => l.itemId === vela.id).pago, false, 'a venda continua esperando o Pix da conta A');
+    // Link em aberto: no primeiro dia pergunta ao ASAAS a cada 2 min; depois, a cada 6 h, salvo na janela de pagamento (conferir=1).
+    const idA = Object.keys(falso.valores).find((k) => k.startsWith('pay_A_'));
+    const perguntou = async (criado, conferido, q = '', lista = 'guias') => {
+      sql(`update asaas_cobrancas set criado_em = now() - interval '${criado}', conferido_em = now() - interval '${conferido}' where asaas_id = '${idA}'`);
+      falso.pedidos.length = 0;
+      assert.equal((await api('GET', `/api/oferendas?lista=${lista}${q}`, ADMIN)).status, 200);
+      return falso.pedidos.some(([, m, cam]) => m === 'GET' && cam === '/payments/' + idA);
+    };
+    assert.equal(await perguntou('1 hour', '3 minutes'), true, 'link de hoje');
+    assert.equal(await perguntou('1 hour', '3 minutes', '&partes=guias', 'geral'), false, 'a Geral só lê o banco');
+    assert.equal(await perguntou('1 hour', '1 minute'), false, 'perguntou há menos de 2 min');
+    assert.equal(await perguntou('2 days', '3 minutes'), false, 'link antigo espera 6 h');
+    assert.equal(await perguntou('2 days', '7 hours'), true, 'link antigo, passadas as 6 h');
+    assert.equal(await perguntou('2 days', '3 minutes', '&conferir=1'), true, 'janela de pagamento');
+    assert.equal(await perguntou('2 days', '1 minute', '&conferir=1'), false, 'janela de pagamento, antes dos 2 min');
   } finally {
     globalThis.fetch = fetchReal;
     for (const k of nomes) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }

@@ -109,7 +109,7 @@ async function filaGeral(eu) {
   if (!pode(eu, 'usuarios:gerenciar')) throw new HttpError(403, 'Seu perfil não tem permissão para isso.');
   return { ativa: await db.rpc('fila_bloco_geral') };
 }
-const PARTES_GERAL = { convites: respostaConvites, guias: respostaGuias, galeria, festa: (eu) => festaIemanja(eu, { geral: '1' }), fila: filaGeral };
+const PARTES_GERAL = { convites: respostaConvites, guias: (eu) => respostaGuias(eu, { geral: '1' }), galeria, festa: (eu) => festaIemanja(eu, { geral: '1' }), fila: filaGeral };
 async function respostaGeral(req) {
   const partes = new Set(String(req.query.partes || '').split(','));
   const [eu, ...leitura] = await exigirComLeitura(req, null, () => (partes.has('oferendas') ? leiturasOferendas(false) : []));
@@ -152,7 +152,7 @@ export default rota({
     if (req.query.cron === 'lembretes') return cronLembretes(req);
     if (req.query.cron === 'oraculo') return cronOraculo(req);
     if (req.query.lista === 'iemanja') return respostaIemanja(await exigir(req));
-    if (req.query.lista === 'guias') return respostaGuias(await exigir(req));
+    if (req.query.lista === 'guias') return respostaGuias(await exigir(req), req.query);
     // Doação pelo bloco da fila na Geral: qualquer pessoa logada (sem senha e sem a aba Compras).
     if (req.query.lista === 'doacoes') return respostaDoacoes(await exigir(req));
     if (req.query.lista === 'guiaFoto') return fotoGuia(req, res);

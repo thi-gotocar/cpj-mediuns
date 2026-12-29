@@ -76,7 +76,7 @@ export function corteDiario(agora = new Date()) {
   const corte = new Date(`${hoje}T${String(HORA_LEITURA).padStart(2, '0')}:00:00-03:00`);
   return agora >= corte ? corte : new Date(corte.getTime() - 24 * 60 * 60 * 1000);
 }
-export const leituraDoDia = (atualizadoEm) => !!atualizadoEm && Date.parse(atualizadoEm) >= corteDiario().getTime();
+export const leituraDoDia = (atualizadoEm, agora) => !!atualizadoEm && Date.parse(atualizadoEm) >= corteDiario(agora).getTime();
 
 // Clientes de uma conta ('A' = Compras, 'B' = mensalidades): nome, telefone, hash do CPF (o CPF aberto não é guardado) e referência.
 // Os já guardados (asaas_clientes_info) não são buscados de novo: nome e CPF quase nunca mudam; o ASAAS só é lido para cliente novo.
