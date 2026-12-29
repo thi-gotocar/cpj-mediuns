@@ -38,11 +38,14 @@ Parte de [regras.md](../regras.md) (índice).
 - O app não altera nem remove assinatura: isso é no painel do ASAAS. Removida lá, a pessoa volta a Pronto (até 10 minutos depois de criada, ainda aparece como Criada).
 - As cobranças que a assinatura gera seguem o caminho das outras da conta Compras (avisos do WhatsApp, a vencer e atrasados), mas não entram em **Cobranças do app**.
 
-## WhatsApp do ASAAS (sub-aba do Financeiro)
+## Avisos do ASAAS (sub-aba do Financeiro)
 
 - Acha os clientes que têm, no ASAAS, o **aviso de cobrança pelo WhatsApp** ligado e desliga **só esse canal**: e-mail, SMS e ligação ficam como estão. Não tem relação com os avisos que o app manda pelo WhatsApp da casa.
 - Lê **todos** os clientes da conta escolhida (Compras ou Mensalidade), não só os do cadastro, porque a configuração é por cliente e o ASAAS não tem uma da conta na API. Quem vê a aba ASAAS procura; **desligar** pede ASAAS → **Editar** e confirmação, de um cliente ou de todos os da lista.
 - Quem não pôde ser lido aparece como falha, nunca como "sem WhatsApp". Se o ASAAS mudar outro canal junto, a tela para e avisa.
+- **E-mail**: só mostra, não muda nada. **Ligado** (pelo menos um aviso ligado vai por e-mail, com a quantidade), **Desligado** (nenhum, ou o cliente está com todos os avisos desligados, como os que o app cria) e **Sem endereço** (não há e-mail no cadastro do ASAAS, mesmo com o canal ligado). O endereço não aparece.
+- **Por grupo**: depois de ler, **Mostrar** filtra por Corrente, Curimba, turma, alunos sem turma, outros cadastros (ex.: consulentes) ou **sem ligação**; vale para as duas listas e para o **Desligar de todos**. O cliente é ligado à pessoa pela referência que o app pôs nele ou pelo CPF, nunca pelo nome: sem CPF de um dos lados, ou com CPF diferente, fica sem ligação. Quem tem dois cadastros aparece nos dois grupos.
+- **Grupo no ASAAS** (opcional, antes de procurar): o nome é digitado, porque a API filtra por ele mas não lista os grupos nem diz o de cada cliente. A documentação não diz se aceita parte do nome nem o que faz com um nome que não existe: conferir a quantidade com a do painel.
 - O app não liga de volta: isso é no painel do ASAAS. Nada fica guardado no app; cada busca lê tudo de novo.
 - As chaves precisam de `CUSTOMER:READ`, `CUSTOMER_NOTIFICATION:READ` e `CUSTOMER_NOTIFICATION:WRITE`.
 

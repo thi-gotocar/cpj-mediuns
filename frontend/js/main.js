@@ -129,7 +129,7 @@ let arrastoAnamnese = null;
 const GRUPOS_ABAS = [
   { topo: 'agenda', subs: [['agenda', 'Gira'], ['fila', 'Fila'], ['ervas', 'Ervas'], ['hist', 'Histórico']] },
   { topo: 'guias', subs: [['guias', 'Compras'], ['guiasCad', 'Cadastro'], ['pedidos', 'Pedidos'], ['asaas', 'ASAAS']] },
-  { topo: 'financeiro', subs: [['financeiro', 'Financeiro'], ['assinaturas', 'Assinaturas'], ['avisosAsaas', 'WhatsApp do ASAAS']] },
+  { topo: 'financeiro', subs: [['financeiro', 'Financeiro'], ['assinaturas', 'Assinaturas'], ['avisosAsaas', 'Avisos do ASAAS']] },
   { topo: 'oraculo', subs: [['oraculo', 'Oráculo'], ['oraculoAdm', 'Admin'], ['oraculoWa', 'WhatsApp']] },
   { topo: 'diario', subs: [['diario', 'Diário'], ['saude', 'Saúde'], ['treinos', 'Treinos'], ['gratidao', 'Gratidão 21 dias']] },
 ];

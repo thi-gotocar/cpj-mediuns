@@ -711,6 +711,10 @@ caso(148, 'v267: assinaturas por turma — confere pelo CPF, gera uma vez só e 
     assert.equal((await post(USER, dados)).status, 403);
     assert.ok((await api('GET', '/api/oferendas?lista=assinaturas', ADMIN)).json.turmas.some((t) => t.id === turma && t.total >= 1));
     assert.ok((await api('GET', `/api/oferendas?lista=assinaturas&turma=${turma}`, ADMIN)).json.alunos.some((a) => a.id === id));
+    // Avisos do ASAAS: os grupos do cadastro e a leitura de todo o cadastro com o hash do CPF (sem contas, sem cobranças).
+    assert.equal((await api('GET', '/api/oferendas?lista=asaaswhatsapp', USER)).status, 403);
+    assert.ok((await api('GET', '/api/oferendas?lista=asaaswhatsapp', ADMIN)).json.grupos.some((g) => g.id === turma));
+    assert.equal(sql(`select (r -> 'gente') @> jsonb_build_array(jsonb_build_object('chave', 'a:${id}')) and r -> 'cobrancas' = '[]' and r -> 'atrasos' = '[]' from asaas_buscar('{"contas":[],"nome":"%"}') r`), 't');
     assert.equal((await conferir()).situacao, 'pronto');
 
     // O modelo do formulário volta na abertura; sem o vencimento.

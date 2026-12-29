@@ -1,16 +1,26 @@
-// WhatsApp do ASAAS: achar quem tem o aviso ligado e desligar só esse canal (ASAAS falso).
+// Avisos do ASAAS: achar quem tem o aviso ligado e desligar só esse canal (ASAAS falso).
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { respostaAvisosAsaas, acaoAvisosAsaas } from '../api/_lib/avisosAsaas.js';
+import { hashCpf } from '../api/_lib/cpf.js';
+import { db } from '../api/_lib/db.js';
 
 const ROOT = { nome: 'Root', permissoes: ['asaas:ver', 'asaas:editar'] };
 const SO_VE = { nome: 'Fin', permissoes: ['asaas:ver'] };
-let antes, clientes, avisos, puts, modo;
+let antes, clientes, avisos, puts, modo, gente, buscas;
 const aviso = (id, whats, mais = {}) => ({ id, enabled: true, emailEnabledForCustomer: true, smsEnabledForCustomer: true, phoneCallEnabledForCustomer: true, whatsappEnabledForCustomer: whats, ...mais });
 
 beforeEach(() => {
-  antes = { fetch: globalThis.fetch, env: { ...process.env } };
-  Object.assign(process.env, { ASAAS_COMPRAS_API_KEY: 'k', ASAAS_COMPRAS_API_URL: 'http://asaas.falso/v3' });
+  antes = { rpc: db.rpc, fetch: globalThis.fetch, env: { ...process.env } };
+  Object.assign(process.env, { ASAAS_COMPRAS_API_KEY: 'k', ASAAS_COMPRAS_API_URL: 'http://asaas.falso/v3', CPF_CHAVE: 'chave-de-teste-do-cpf-com-32-letras-ou-mais' });
+  gente = []; buscas = [];
+  db.rpc = async (f) => {
+    if (f === 'pessoas_listar') return [{ id: '1', nome: 'Ana', funcao: 'medium' }, { id: '2', nome: 'Bia', funcao: 'curimba' }];
+    if (f === 'alunos_estado') return { turmas: [{ id: 't12', nome: 'Turma 12' }], alunos: [{ id: '9', nome: 'Ana', turmaId: 't12' }] };
+    if (f === 'asaas_buscar') return { gente };
+    if (f === 'cpf_sem_hash') return [];
+    throw new Error('rpc inesperado: ' + f);
+  };
   delete process.env.ASAAS_MENSALIDADE_API_KEY;
   puts = []; modo = 'ok';
   clientes = [{ id: 'cus_1', name: 'Ana' }, { id: 'cus_2', name: 'Bia', notificationDisabled: true }, { id: 'cus_3', name: 'Caio' }];
@@ -30,11 +40,13 @@ beforeEach(() => {
       if (modo === 'falha ' + id) return Response.json({}, { status: 503 });
       return Response.json(modo === 'sem lista' ? {} : { data: structuredClone(avisos[id]) });
     }
+    buscas.push(u.searchParams.get('groupName'));
     const [n, de] = [Number(u.searchParams.get('limit')), Number(u.searchParams.get('offset'))];
     return Response.json({ data: clientes.slice(de, de + n), totalCount: clientes.length, hasMore: de + n < clientes.length });
   };
 });
 afterEach(() => {
+  db.rpc = antes.rpc;
   globalThis.fetch = antes.fetch;
   for (const k of Object.keys(process.env)) if (!(k in antes.env)) delete process.env[k];
   Object.assign(process.env, antes.env);
@@ -48,6 +60,37 @@ test('lista quem tem WhatsApp ligado, página por página', async () => {
   assert.deepEqual([p1.itens.length, p1.total, p1.proximo], [20, 25, 20]);
   const p2 = await respostaAvisosAsaas(SO_VE, { conta: 'A', inicio: '20' });
   assert.deepEqual([p2.itens.length, p2.proximo], [5, null]);
+});
+
+test('e-mail: conta os avisos ligados e diz se há endereço, sem devolver o endereço', async () => {
+  Object.assign(clientes[0], { email: 'ana@exemplo.com' });
+  clientes[2].additionalEmails = 'caio@exemplo.com';
+  avisos.cus_1[1].enabled = false;
+  avisos.cus_3[0].emailEnabledForCustomer = false;
+  const r = await respostaAvisosAsaas(SO_VE, { conta: 'A' });
+  assert.deepEqual(r.itens.map((x) => [x.emails, x.avisos, x.temEmail]), [[2, 3, true], [1, 1, false], [0, 1, true]]);
+  assert.ok(!JSON.stringify(r).includes('@'));
+  modo = 'falha cus_1';
+  assert.equal((await respostaAvisosAsaas(SO_VE, { conta: 'A' })).itens[0].emails, undefined);
+  assert.equal(puts.length, 0);
+});
+
+test('grupo do cadastro: liga pela referência ou pelo CPF, nunca pelo nome', async () => {
+  gente = [{ chave: 'p:1', hash: hashCpf('52998224725') }, { chave: 'a:9', hash: hashCpf('52998224725') }, { chave: 'p:2', hash: '' }, { chave: 'a:77', hash: hashCpf('11144477735') }];
+  clientes[0].cpfCnpj = '529.982.247-25';
+  clientes[1].externalReference = 'p:2';
+  clientes[2].cpfCnpj = '11144477735';
+  clientes.push({ id: 'cus_4', name: 'Ana' }, { id: 'cus_5', name: 'Ana', cpfCnpj: '15350946056' });
+  avisos.cus_4 = avisos.cus_5 = [];
+  const { itens } = await respostaAvisosAsaas(SO_VE, { conta: 'A' });
+  assert.deepEqual(itens.map((x) => x.grupos), [['corrente', 't12'], ['curimba'], ['outros'], [], []]);
+  assert.deepEqual((await respostaAvisosAsaas(SO_VE, {})).grupos.map((g) => g.nome), ['Corrente', 'Curimba', 'Turma 12', 'Alunos sem turma', 'Outros cadastros']);
+});
+
+test('grupo do ASAAS vai como filtro para o ASAAS; vazio, sem filtro', async () => {
+  await respostaAvisosAsaas(SO_VE, { conta: 'A', grupo: ' Turma 12 & cia ' });
+  await respostaAvisosAsaas(SO_VE, { conta: 'A' });
+  assert.deepEqual(buscas, ['Turma 12 & cia', null]);
 });
 
 test('desliga só o WhatsApp, só nos avisos que tinham', async () => {

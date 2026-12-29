@@ -1,13 +1,20 @@
-// WhatsApp do ASAAS (sub-aba do Financeiro): acha os clientes com aviso de cobrança pelo WhatsApp ligado no ASAAS e desliga só esse canal.
-//   GET  ?lista=asaaswhatsapp                       → { contas: [{ conta, ambiente }] }  (as que têm chave)
-//   GET  ?lista=asaaswhatsapp&conta=A|B&inicio=<n>  → { itens, total, proximo (null = acabou) }  (uma página de clientes)
+// Avisos do ASAAS (sub-aba do Financeiro): acha os clientes com aviso de cobrança pelo WhatsApp ligado no ASAAS e desliga só esse canal;
+// do e-mail, só mostra a situação.
+//   GET  ?lista=asaaswhatsapp                       → { contas: [{ conta, ambiente }] (as que têm chave), grupos: [{ id, nome }] (os do cadastro) }
+//   GET  ?lista=asaaswhatsapp&conta=A|B&inicio=<n>[&grupo=<nome do grupo no ASAAS>] → { itens, total, proximo (null = acabou) }  (uma página de clientes)
 //   POST { acao: 'asaaswhatsapp', op: 'conferir' | 'desligar', conta, ids } → { itens }  (desligar: ASAAS → Editar)
-// item: { id, nome?, ligados (quantos avisos com WhatsApp), mudo (o cliente está com todos os avisos desligados), erro }
+// item: { id, nome?, ligados (quantos avisos com WhatsApp), emails (quantos avisos ligados com e-mail), avisos (total), erro,
+//   mudo? (o cliente está com todos os avisos desligados), temEmail? (há endereço no ASAAS; o endereço não sai daqui),
+//   grupos? (os do cadastro em que a pessoa está; vazio = não achou a pessoa) }
 // A configuração é por cliente (o ASAAS não tem uma da conta na API). Nada é guardado no app. A tela pede aos poucos (a função tem 15 s).
 import { HttpError } from './http.js';
 import { PREFIXO, varAsaas } from './asaasEnv.js';
 import { chamarAsaas } from './asaas.js';
+import { candidatos } from './iemanja.js';
+import { db } from './db.js';
+import { hashCpf, preencherHashes } from './cpf.js';
 import { pode } from '../../shared/permissoes.js';
+import { soDigitos } from '../../shared/formato.js';
 
 const POR_PAGINA = 20;
 const JUNTOS = 10;
@@ -32,7 +39,10 @@ async function comErro(id, fazer) {
     return { id, ligados: 0, erro: e.message };
   }
 }
-const conferir = (conta, id) => comErro(id, async () => ({ ligados: comWhats(await lerAvisos(conta, id)).length }));
+const conferir = (conta, id) => comErro(id, async () => {
+  const avisos = await lerAvisos(conta, id);
+  return { ligados: comWhats(avisos).length, emails: avisos.filter((n) => n.enabled !== false && n.emailEnabledForCustomer === true).length, avisos: avisos.length };
+});
 
 const desligar = (conta, id) => comErro(id, async () => {
   const ligados = comWhats(await lerAvisos(conta, id));
@@ -49,6 +59,30 @@ const desligar = (conta, id) => comErro(id, async () => {
   return { ligados: 0 };
 });
 
+// Grupos do cadastro: Corrente, Curimba, cada turma e alunos sem turma; 'outros' = tem cadastro, mas fora deles (ex.: consulente).
+const gruposDe = (c) => [
+  { id: 'corrente', nome: 'Corrente', pessoas: c.corrente }, { id: 'curimba', nome: 'Curimba', pessoas: c.curimba },
+  ...c.turmas, { id: 'semTurma', nome: 'Alunos sem turma', pessoas: c.semTurma }, { id: 'outros', nome: 'Outros cadastros', pessoas: [] },
+];
+
+// → (cliente do ASAAS) => ids dos grupos. A pessoa é achada pela referência que o app pôs no cliente ou pelo hash do CPF, que
+// pode ser de mais de um cadastro; o nome não liga ninguém.
+async function lerCadastro() {
+  // Nome '%' = todo o cadastro; sem contas, a busca não traz cobrança nenhuma.
+  const [c, { gente }] = await Promise.all([candidatos(), db.rpc('asaas_buscar', { contas: [], nome: '%' })]);
+  const grupoDaChave = new Map(gruposDe(c).flatMap((g) => g.pessoas.map((p) => [p.chave, g.id])));
+  const chaves = new Set(gente.map((g) => g.chave));
+  const porHash = new Map();
+  gente.filter((g) => g.hash).forEach((g) => porHash.set(g.hash, [...(porHash.get(g.hash) || []), g.chave]));
+  return (cli) => {
+    const cpf = soDigitos(cli.cpfCnpj);
+    let hash = '';
+    if (cpf.length === 11) { try { hash = hashCpf(cpf); } catch { /* sem CPF_CHAVE: só pela referência */ } }
+    const dele = [...(chaves.has(cli.externalReference) ? [cli.externalReference] : []), ...(porHash.get(hash) || [])];
+    return [...new Set(dele.map((k) => grupoDaChave.get(k) || 'outros'))];
+  };
+}
+
 function exigirConta(conta) {
   if (!Object.hasOwn(PREFIXO, conta)) throw new HttpError(400, 'Conta inválida.');
   if (!varAsaas(PREFIXO[conta], 'API_KEY')) throw new HttpError(400, 'Esta conta do ASAAS está sem a chave na Vercel.');
@@ -59,7 +93,8 @@ const exigirVer = (eu) => { if (!pode(eu, 'asaas:ver')) throw new HttpError(403,
 export async function respostaAvisosAsaas(eu, query) {
   exigirVer(eu);
   if (!query.conta) {
-    return { contas: Object.keys(PREFIXO).filter((k) => varAsaas(PREFIXO[k], 'API_KEY')).map((conta) => {
+    await preencherHashes().catch(() => { /* sem CPF_CHAVE: só os hashes que já estão gravados */ });
+    return { grupos: gruposDe(await candidatos()).map(({ id, nome }) => ({ id, nome })), contas: Object.keys(PREFIXO).filter((k) => varAsaas(PREFIXO[k], 'API_KEY')).map((conta) => {
       const url = varAsaas(PREFIXO[conta], 'API_URL');
       return { conta, ambiente: url && !/sandbox/i.test(url) ? 'Produção' : 'Sandbox (testes)' };
     }) };
@@ -67,13 +102,17 @@ export async function respostaAvisosAsaas(eu, query) {
   const conta = exigirConta(String(query.conta));
   const inicio = Number(query.inicio || 0);
   if (!Number.isInteger(inicio) || inicio < 0) throw new HttpError(400, 'Página inválida.');
-  const r = await chamarAsaas(PREFIXO[conta], 'GET', `/customers?limit=${POR_PAGINA}&offset=${inicio}`, null, ESPERA_LER_MS);
+  const grupo = String(query.grupo || '').trim().slice(0, 100);
+  const [r, gruposDoCliente] = await Promise.all([
+    chamarAsaas(PREFIXO[conta], 'GET', `/customers?limit=${POR_PAGINA}&offset=${inicio}${grupo ? `&groupName=${encodeURIComponent(grupo)}` : ''}`, null, ESPERA_LER_MS),
+    lerCadastro(),
+  ]);
   if (!Array.isArray(r?.data)) throw new HttpError(502, 'O ASAAS respondeu de um jeito inesperado. Tente de novo em instantes.');
   const clientes = r.data.filter((c) => !c.deleted);
   const itens = [];
   for (let i = 0; i < clientes.length; i += JUNTOS) {
     itens.push(...await Promise.all(clientes.slice(i, i + JUNTOS).map(async (c) => ({
-      ...(await conferir(conta, c.id)), nome: String(c.name || ''), mudo: c.notificationDisabled === true,
+      ...(await conferir(conta, c.id)), nome: String(c.name || ''), mudo: c.notificationDisabled === true, temEmail: !!String(c.email || c.additionalEmails || '').trim(), grupos: gruposDoCliente(c),
     }))));
   }
   return { itens, total: Number(r.totalCount) || 0, proximo: r.hasMore && r.data.length ? inicio + r.data.length : null };
