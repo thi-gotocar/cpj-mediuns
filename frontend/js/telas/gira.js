@@ -1,6 +1,6 @@
 // Aba Geral: os cards do dia (eventos, orações, fila, vitrine, conduta…). A sub-aba Gira fica em giraAgenda.js.
 
-import { estado, prefs, salvarPrefs, visaoAtiva, nome, declararAusencia, acaoOracoes, escolherEntidade, avisar } from '../estado.js';
+import { veGuias, veReformas, estado, prefs, salvarPrefs, visaoAtiva, nome, declararAusencia, acaoOracoes, escolherEntidade, avisar } from '../estado.js';
 import { esc, toast, hoje, ajustarRolagem } from '../util.js';
 import { config, daCasa } from '/shared/config.js';
 import { abertos } from './giraComum.js';
@@ -41,9 +41,10 @@ export function render() {
 // Cadastro novo pelo login (aluno sem turma): boas-vindas enquanto a administração libera o acesso.
 function cardAguardando() {
   const nome = String(estado.me?.nome || '').split(/\s+/)[0];
+  const abas = [veGuias() && '<b>Compras</b>', veReformas() && '<b>Reformas</b>'].filter(Boolean);
   return `<div class="card aguardando"><div class="aguardando-h"><span aria-hidden="true">🌿</span><h2>Que bom ter você aqui${nome ? `, ${esc(nome)}` : ''}!</h2></div>
     <p>Seu cadastro foi recebido com carinho. Agora é só aguardar: a administração ${esc(daCasa())} vai liberar o seu acesso em breve.</p>
-    <p class="muted">Enquanto isso, você já pode ver os próximos eventos e pedir uma oração. Axé! 🙏</p></div>`;
+    <p class="muted">Enquanto isso, você já pode ver os próximos eventos${abas.length ? `, conhecer ${abas.length > 1 ? 'as abas' : 'a aba'} ${abas.join(' e ')}` : ''} e pedir uma oração. Axé! 🙏</p></div>`;
 }
 
 // ---------- ações ----------

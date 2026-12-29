@@ -140,7 +140,9 @@ function barraSubabas(grupo, VE) {
 // Topo: "Seja bem-vindo, Nome!" e o Sair à direita. No fim da página: o perfil e o Trocar senha.
 function renderConta() {
   if (!estado.me) { conta.innerHTML = ''; rodape.innerHTML = ''; rodape.hidden = true; saudNome.textContent = ''; saudExtra.innerHTML = ''; return; }
+  // Nome grande: letra menor e no máximo 2 linhas (o inteiro fica no fim da página).
   saudNome.textContent = estado.me.nome;
+  saudNome.classList.toggle('longo', String(estado.me.nome || '').length > 20);
   // Acesso da corrente sem senha: pode criar uma (depois disso o botão some).
   saudExtra.innerHTML = estado.verComo ? '<span class="badge new">👁️ Vendo como · só leitura</span>'
     : (estado.me.corrente || estado.me.grupo === 'alunos') && !estado.me.temSenha ? '<button class="btn small" data-conta="criarsenha">🔒 Criar senha</button>' : '';
@@ -199,8 +201,8 @@ function render() {
   if (visao === 'alunos' && ehConsulente()) Object.assign(VE, { oferendas: false, perfil: pode('perfil:ver'), guias: veGuias(), amaci: veAmaci(), videos: veVideos() });
   // Grupo Oferenda: só a Geral e a aba Oferendas.
   if (visao === 'alunos' && estado.me.grupoOferenda) VE = { usuarios: false, asaas: false, financeiro: false, guiasCad: false, pedidos: false, transparencia: false, reformas: false, ervas: false, oferendas: veOferendas(), guias: false, amaci: false, hist: false, perfil: false, curimba: false, videos: false, fotos: false, diario: false, oraculo: veOraculo(), gira: true, agenda: false };
-  // Aluno sem turma (cadastro novo pelo login): só a Geral, até a administração colocá-lo numa turma.
-  if (visao === 'alunos' && estado.me.aguardando) VE = { usuarios: false, asaas: false, financeiro: false, guiasCad: false, pedidos: false, transparencia: false, reformas: false, ervas: false, oferendas: false, guias: false, amaci: false, hist: false, perfil: false, curimba: false, videos: false, fotos: false, diario: false, oraculo: veOraculo(), gira: true, agenda: false };
+  // Aluno sem turma (cadastro novo pelo login): a Geral, Compras e Reformas (se estão visíveis para os alunos), até a administração colocá-lo numa turma.
+  if (visao === 'alunos' && estado.me.aguardando) VE = { usuarios: false, asaas: false, financeiro: false, guiasCad: false, pedidos: false, transparencia: false, reformas: veReformas(), ervas: false, oferendas: false, guias: veGuias(), amaci: false, hist: false, perfil: false, curimba: false, videos: false, fotos: false, diario: false, oraculo: veOraculo(), gira: true, agenda: false };
   VE.saude = VE.diario;   // sub-aba Saúde: todos que veem o Diário
   // Sub-abas Treinos e Gratidão 21 dias: quem vê o Diário, se o root pôs no ar (o aviso vem com o diário; enquanto ele
   // carrega, quem já estava nela continua nela).

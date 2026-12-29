@@ -362,6 +362,9 @@ caso(89, 'Criar cadastro começa pelo CPF: quem já tem cadastro só entra ou cr
     assert.equal(novo.status, 200, JSON.stringify(novo.json));
     assert.deepEqual((await cad({ cpf: ALUNO, verificar: true })).json, { existe: true, temSenha: true });
     const entAluno = (await api('POST', '/api/auth/entrar', null, { cpf: ALUNO, senha: '246810' })).json;
+    // Ainda sem turma, já compra (a tela mostra Geral, Compras e Reformas).
+    const meNovo = (await api('GET', '/api/auth/me', entAluno.token)).json;
+    assert.deepEqual([meNovo.aguardando, meNovo.permissoes.includes('guias:pedir')], [true, true]);
     assert.equal(entAluno.usuario.grupo, 'alunos');
     // As abas seguem o cadastro: a mesma sessão do antigo acesso alunos.
     const meAluno = (await api('GET', '/api/auth/me', entAluno.token)).json;
