@@ -513,4 +513,83 @@ export default [
      end if;
    end;
    $$`],
+  // ================================================== v266: Esqueci a senha pelo WhatsApp
+  // Uma linha por pedido respondido (a pessoa escreve para o número da casa e o app responde com o código).
+  // hash '' = pedido respondido sem código (celular em mais de um cadastro). mensagem é o id da Meta: ela repete a entrega.
+  [1093, `create table if not exists senha_codigos (
+     id          uuid primary key default gen_random_uuid(),
+     celular     text not null,
+     mensagem    text not null unique,
+     hash        text not null default '',
+     tentativas  integer not null default 0,
+     criado_em   timestamptz not null default now(),
+     expira_em   timestamptz not null
+   )`],
+  [1094, `create index if not exists senha_codigos_celular on senha_codigos (celular, criado_em desc)`],
+  // De quem é o celular: { pessoas: quantas pessoas diferentes, tipo, id, nome }. A mesma pessoa (mesmo nome) na corrente
+  // e em Alunos conta uma vez, e vale a corrente, como no login.
+  [1095, `create or replace function senha_celular_dono(p jsonb)
+   returns jsonb language sql stable as $$
+     with c as (
+       select x, o from jsonb_array_elements(login_candidatos(jsonb_build_object('celular', p ->> 'celular'))) with ordinality t(x, o)
+        where coalesce(p ->> 'celular', '') <> '' and x ->> 'tipo' in ('corrente', 'aluno')
+     )
+     select jsonb_build_object('pessoas', (select count(distinct lower(btrim(x ->> 'nome'))) from c))
+         || coalesce((select jsonb_build_object('tipo', x ->> 'tipo', 'id', x ->> 'id', 'nome', x ->> 'nome') from c order by o limit 1), '{}'::jsonb)
+   $$`],
+  // p = { celular, mensagem, hash, minutos, porHora, porMes } → { status: 'ok' | 'varios' | 'sem' | 'repetido' | 'limite' }.
+  // Só 'ok' e 'varios' são respondidos. porMes segura as respostas dentro da cota gratuita da Meta.
+  [1096, `create or replace function senha_codigo_criar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_cel text := p ->> 'celular'; v_pessoas int;
+   begin
+     v_pessoas := (senha_celular_dono(p) ->> 'pessoas')::int;
+     if v_pessoas = 0 then return jsonb_build_object('status', 'sem'); end if;
+     perform pg_advisory_xact_lock(hashtext('senha_codigos'));
+     delete from senha_codigos where criado_em < now() - interval '31 days';
+     if exists (select 1 from senha_codigos where mensagem = p ->> 'mensagem') then
+       return jsonb_build_object('status', 'repetido');
+     end if;
+     if (select count(*) from senha_codigos where celular = v_cel and criado_em > now() - interval '1 hour') >= (p ->> 'porHora')::int
+        or (select count(*) from senha_codigos) >= (p ->> 'porMes')::int then
+       return jsonb_build_object('status', 'limite');
+     end if;
+     -- O código novo cancela o anterior.
+     update senha_codigos set hash = '' where celular = v_cel and hash <> '';
+     insert into senha_codigos (celular, mensagem, hash, expira_em)
+     values (v_cel, p ->> 'mensagem', case when v_pessoas = 1 then p ->> 'hash' else '' end,
+             now() + make_interval(mins => (p ->> 'minutos')::int));
+     return jsonb_build_object('status', case when v_pessoas = 1 then 'ok' else 'varios' end);
+   end;
+   $$`],
+  // Conta a tentativa antes de conferir: duas ao mesmo tempo não passam do limite. p = { celular, max } → { id, hash } ou {}.
+  [1097, `create or replace function senha_codigo_tentar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_id uuid; v_hash text;
+   begin
+     update senha_codigos set tentativas = tentativas + 1
+      where celular = p ->> 'celular' and hash <> '' and expira_em > now() and tentativas < (p ->> 'max')::int
+     returning id, hash into v_id, v_hash;
+     if v_id is null then return '{}'::jsonb; end if;
+     return jsonb_build_object('id', v_id, 'hash', v_hash);
+   end;
+   $$`],
+  // Código conferido no servidor: gasta (uma vez só) e grava a senha nova, que derruba as sessões e tira o bloqueio.
+  // p = { id, celular, pinHash } → { tipo, id, nome, versao } ou {} (já usado, trocado ou o cadastro mudou).
+  [1098, `create or replace function senha_codigo_usar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_dono jsonb; v_r jsonb;
+   begin
+     update senha_codigos set hash = '' where id = (p ->> 'id')::uuid and celular = p ->> 'celular' and hash <> '' and expira_em > now();
+     if not found then return '{}'::jsonb; end if;
+     v_dono := senha_celular_dono(p);
+     if (v_dono ->> 'pessoas')::int <> 1 then return '{}'::jsonb; end if;
+     if v_dono ->> 'tipo' = 'corrente' then
+       v_r := pin_definir(jsonb_build_object('pessoaId', v_dono ->> 'id', 'pinHash', p ->> 'pinHash'));
+     else
+       v_r := aluno_pin_definir(jsonb_build_object('alunoId', v_dono ->> 'id', 'pinHash', p ->> 'pinHash'));
+     end if;
+     return (v_dono - 'pessoas') || jsonb_build_object('versao', v_r -> 'pinVersao');
+   end;
+   $$`],
 ];

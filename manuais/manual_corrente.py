@@ -25,7 +25,7 @@ entrar = bloco(
     'Escolha de <b>4 a 8 números</b> e digite de novo para confirmar.',
     'Pronto: daqui para frente o app pede essa senha toda vez que você entrar.',
   ]),
-  caixa('atencao', 'Esqueceu a senha? Fale com a administração: ela consegue definir uma senha nova para você.'),
+  caixa('atencao', 'Esqueceu a senha? No login, toque em <b>Esqueci a senha</b> e siga os passos. Se trocou de celular, fale com a administração.'),
   KeepTogether(bloco(
     h3('As abas do app'),
     P('No alto da tela ficam as abas. Toque no nome da aba para trocar de tela.'),
@@ -179,7 +179,7 @@ duvidas = bloco(
     ['Não vejo a escala.', 'Ela só aparece depois de publicada. Até lá aparece “Sorteio de escala pendente da Michelle”.'],
     ['Não consigo marcar Ausente.', 'Já é o dia da gira, ou a Michelle já marcou a sua presença, ou a gira ainda não foi criada. Fale com a Michelle.'],
     ['A minha função aparece diferente.', 'Na gira, a função do dia pode mudar (por exemplo, médium de passe que cambona). Aparece “hoje: …” ao lado.'],
-    ['Esqueci a senha.', 'Fale com a administração: ela define uma senha nova.'],
+    ['Esqueci a senha.', 'No login, toque em <b>Esqueci a senha</b> e siga os passos. Se trocou de celular, fale com a administração.'],
     ['A minha presença no ano está errada.', 'Fale com a Michelle: a administração consegue corrigir o histórico.'],
   ], [0.36, 0.64]),
 )

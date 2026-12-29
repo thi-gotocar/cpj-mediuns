@@ -1,7 +1,7 @@
 // Testes de integração da API: login, sessões, senhas, perfis de acesso, Admin root, ver como e cadastro pelo login.
 // Roda pelo test/api.test.js (ordem e banco compartilhados): veja test/api/contexto.js.
 
-import { caso, assert, sql, api, base, ADMIN, USER, RESP, tokenCorrente, tokenAluno, definirUser, MIGRACOES, emitirTokenCorrente } from './contexto.js';
+import { entrarComSenha, caso, assert, sql, api, base, ADMIN, USER, RESP, tokenCorrente, tokenAluno, definirUser, MIGRACOES, emitirTokenCorrente } from './contexto.js';
 
 caso(7, 'login: senha certa, errada e bloqueio', async () => {
   // Usuário é uma pessoa da corrente: sem escolher a pessoa, não cria.
@@ -494,5 +494,151 @@ caso(143, 'perfil Ex-alunos: as abas do ex-aluno são escolhidas à parte das do
   } finally {
     await salvar('ex_aluno', de(antes, 'ex_aluno').abas);
     await api('POST', '/api/pessoas', ADMIN, { acao: 'apagarAluno', id });
+  }
+});
+
+caso(147, 'Esqueci a senha pelo WhatsApp: código só para quem escreve do celular do cadastro, uma vez só', async () => {
+  const { createHmac } = await import('node:crypto');
+  const fetchReal = globalThis.fetch;
+  const enviadas = [];
+  globalThis.fetch = async (url, o) => {
+    if (new URL(url).hostname !== 'graph.facebook.com') return fetchReal(url, o);
+    enviadas.push(JSON.parse(o.body));
+    return new Response(JSON.stringify({ messages: [{ id: 'wamid.r' + enviadas.length }] }), { status: 200 });
+  };
+  const chaveAntes = process.env.SEGREDOS_CHAVE;
+  process.env.SEGREDOS_CHAVE = 's'.repeat(40);
+  const wa = (b, tok = ADMIN) => api('POST', '/api/usuarios', tok, { acao: 'whatsapp', ...b });
+  let n = 0;
+  const receber = async (from, body = 'Esqueci a senha', extra = {}, segredo = 'app-secret', numero = '123') => {
+    const corpo = JSON.stringify({ entry: [{ changes: [{ value: { metadata: { phone_number_id: numero },
+      messages: [{ id: 'wamid.p' + ++n, from, type: 'text', timestamp: String(Math.floor(Date.now() / 1000)), text: { body }, ...extra }] } }] }] });
+    const r = await fetchReal(base + '/api/oferendas?webhook=meta', { method: 'POST', body: corpo,
+      headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': 'sha256=' + createHmac('sha256', segredo).update(corpo).digest('hex') } });
+    return r.status;
+  };
+  const codigo = () => enviadas.at(-1).text.body.match(/\*(\d{6})\*/)?.[1];
+  const errado = (c) => String((Number(c) + 1) % 1e6).padStart(6, '0');
+  const trocar = (b) => api('POST', '/api/auth/redefinirSenha', null, { celular: '(11) 97123-4567', senha: '565656', ...b });
+  const entrar = (senha, email = '11971234567') => api('POST', '/api/auth/entrar', null, { email, senha });
+  const zerar = () => sql(`delete from senha_codigos; delete from consultas_limite where chave like 'redefinir:%'`);
+  let id, aluno;
+  try {
+    await api('POST', '/api/pessoas', ADMIN, { nome: 'Rita Recupera', funcao: 'cambone' });
+    id = (await api('GET', '/api/pessoas', ADMIN)).json.find((p) => p.nome === 'Rita Recupera').id;
+    await api('POST', '/api/auth/perfil', ADMIN, { pessoaId: id, info: { celular: '11971234567' } });
+    const sessaoVelha = await entrarComSenha('Rita Recupera', '121212');
+    assert.equal((await api('GET', '/api/auth/me', sessaoVelha)).status, 200);
+
+    // Só o root liga, e só com o WhatsApp habilitado, o App Secret e o número da casa. Desligado, o login não oferece.
+    const rec = { ativo: true, numero: '(11) 90000-0001', contato: '11900000002' };
+    assert.equal((await wa({ op: 'recuperacao', recuperacao: rec }, USER)).status, 403);
+    await wa({ op: 'salvar', config: { phoneNumberId: '123', versao: 'v22.0' }, token: 'token-teste' });
+    assert.match((await wa({ op: 'recuperacao', recuperacao: rec })).json.erro, /habilite antes/);
+    await wa({ op: 'ativar', ativo: true });
+    assert.match((await wa({ op: 'recuperacao', recuperacao: rec })).json.erro, /App Secret/);
+    await wa({ op: 'salvar', config: { phoneNumberId: '123', versao: 'v22.0' }, appSecret: 'app-secret' });
+    assert.match((await wa({ op: 'recuperacao', recuperacao: { ativo: true } })).json.erro, /WhatsApp da casa/);
+    assert.equal(await receber('5511971234567'), 200);
+    assert.equal(enviadas.length, 0, 'desligado não responde');
+    assert.equal((await api('GET', '/api/auth/estado')).json.recuperar, undefined);
+    assert.equal((await wa({ op: 'recuperacao', recuperacao: rec })).status, 200);
+    // Salvar a conta não apaga esta configuração.
+    await wa({ op: 'salvar', config: { phoneNumberId: '123', versao: 'v22.0' } });
+    assert.deepEqual((await api('GET', '/api/auth/estado')).json.recuperar, { numero: '11900000001', texto: 'Esqueci a senha', contato: '11900000002' });
+
+    // WhatsApp da casa desligado: o login volta a mandar falar com a administração e ninguém recebe código.
+    await wa({ op: 'ativar', ativo: false });
+    assert.equal((await api('GET', '/api/auth/estado')).json.recuperar.numero, '');
+    await receber('5511971234567');
+    assert.equal(enviadas.length, 0);
+    await wa({ op: 'ativar', ativo: true });
+
+    // Sem resposta: assinatura errada, outro número da conta, outro assunto, mensagem velha, sem cadastro, outro país.
+    assert.equal(await receber('5511971234567', undefined, {}, 'outro'), 401);
+    await receber('5511971234567', undefined, {}, 'app-secret', '999');
+    await receber('5511971234567', 'Oi, tudo bem?');
+    await receber('5511971234567', undefined, { timestamp: String(Math.floor(Date.now() / 1000) - 3600) });
+    await receber('5511900009999');
+    await receber('11971234567');
+    assert.equal(enviadas.length, 0);
+    assert.equal(sql('select count(*) from senha_codigos'), '0');
+
+    // Do celular do cadastro (a Meta às vezes manda sem o 9): o código vai para quem escreveu. Entrega repetida não repete.
+    await receber('551171234567', undefined, { id: 'wamid.igual' });
+    await receber('551171234567', undefined, { id: 'wamid.igual' });
+    assert.deepEqual([enviadas.length, enviadas[0].to, enviadas[0].type], [1, '551171234567', 'text']);
+    const c1 = codigo();
+    assert.ok(!sql('select hash from senha_codigos').includes(c1), 'no banco só o hash');
+
+    // Pedido novo cancela o anterior; senha fraca não gasta tentativa.
+    await receber('5511971234567');
+    const c2 = codigo();
+    if (c1 !== c2) assert.equal((await trocar({ codigo: c1 })).status, 400);
+    assert.equal((await trocar({ codigo: c2, senha: '1234' })).status, 400);
+    // O bloqueio por senha errada sai com a troca, as sessões antigas caem e a senha velha não entra mais.
+    for (let i = 0; i < 3; i++) await entrar('000000');
+    assert.equal((await entrar('121212')).status, 429);
+    const ok = await trocar({ codigo: c2 });
+    assert.equal(ok.status, 200, JSON.stringify(ok.json));
+    assert.equal(ok.json.usuario.pessoaId, id);
+    assert.equal((await api('GET', '/api/auth/me', ok.json.token)).status, 200);
+    assert.equal((await api('GET', '/api/auth/me', sessaoVelha)).status, 401);
+    assert.equal((await entrar('121212')).status, 401);
+    assert.equal((await entrar('565656')).status, 200);
+    assert.equal((await trocar({ codigo: c2, senha: '787878' })).status, 400, 'código usado não vale de novo');
+
+    // Três erros matam o código, com a mesma mensagem de quem não tem cadastro.
+    zerar();
+    await receber('5511971234567');
+    const c3 = codigo();
+    for (let i = 0; i < 3; i++) assert.equal((await trocar({ codigo: errado(c3) })).status, 400);
+    const morto = await trocar({ codigo: c3 });
+    assert.equal(morto.status, 400);
+    assert.deepEqual((await trocar({ celular: '11900009999', codigo: c3 })).json, morto.json);
+
+    // Vencido não vale.
+    zerar();
+    await receber('5511971234567');
+    sql(`update senha_codigos set expira_em = now() - interval '1 second'`);
+    assert.equal((await trocar({ codigo: codigo() })).status, 400);
+
+    // No máximo 3 por hora por celular, e a cota do mês.
+    zerar();
+    let antes = enviadas.length;
+    for (let i = 0; i < 4; i++) await receber('5511971234567');
+    assert.equal(enviadas.length, antes + 3);
+    zerar();
+    sql(`insert into senha_codigos (celular, mensagem, expira_em, criado_em) select '1100000000', 'cota' || g, now(), now() - interval '2 days' from generate_series(1, 900) g`);
+    antes = enviadas.length;
+    await receber('5511971234567');
+    assert.equal(enviadas.length, antes, 'cota do mês cheia');
+
+    // Limite por IP.
+    zerar();
+    for (let i = 0; i < 10; i++) await trocar({ codigo: '000000' });
+    assert.equal((await trocar({ codigo: '000000' })).status, 429);
+
+    // Aluno também troca; celular repetido em duas pessoas (de antes da regra) não recebe código.
+    zerar();
+    aluno = (await api('POST', '/api/pessoas', ADMIN, { acao: 'alunos', nome: 'Aluno Recupera', celular: '11972345678' })).json.alunos.find((a) => a.nome === 'Aluno Recupera').id;
+    await receber('5511972345678');
+    const al = await trocar({ celular: '11972345678', codigo: codigo() });
+    assert.deepEqual([al.status, al.json.usuario?.papel], [200, 'alunos'], JSON.stringify(al.json));
+    assert.equal((await entrar('565656', '11972345678')).status, 200);
+    sql(`alter table alunos disable trigger alunos_celular_unico;
+      update alunos set perfil = jsonb_set(perfil, '{info,celular}', '"11971234567"') where id = '${aluno}';
+      alter table alunos enable trigger alunos_celular_unico;`);
+    await receber('5511971234567');
+    assert.equal(codigo(), undefined);
+    assert.match(enviadas.at(-1).text.body, /mais de um cadastro/);
+  } finally {
+    globalThis.fetch = fetchReal;
+    if (chaveAntes === undefined) delete process.env.SEGREDOS_CHAVE; else process.env.SEGREDOS_CHAVE = chaveAntes;
+    await wa({ op: 'ativar', ativo: false });
+    zerar();
+    sql('delete from notificacoes; delete from integracoes');
+    if (id) await api('DELETE', '/api/pessoas/' + id, ADMIN);
+    if (aluno) { await api('POST', '/api/pessoas', ADMIN, { acao: 'excluirAluno', id: aluno }); await api('POST', '/api/pessoas', ADMIN, { acao: 'apagarAluno', id: aluno }); }
   }
 });

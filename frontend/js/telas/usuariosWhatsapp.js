@@ -105,6 +105,8 @@ export function cardWhatsapp() {
 `)}
       <button class="btn primary" type="submit">Salvar conta e avisos</button>
     </form>
+    ${grupoWa('Login')}
+    ${caixaRecuperar(w)}
     ${grupoWa('Conferir')}
     ${caixaWa('teste', '🧪', 'Enviar teste', '', null, `
     <label class="field">Mensagem<select id="wa-aviso">${EVENTOS_WA.filter(([k]) => c.eventos[k].modelo).map(([k, rotulo]) => `<option value="${k}">${rotulo} (${esc(c.eventos[k].modelo)})</option>`).join('')}<option value="">hello_world (só com o número de teste da Meta)</option></select></label>
@@ -113,6 +115,28 @@ export function cardWhatsapp() {
 `, true)}
     ${caixaWa('msgs', '📨', 'Últimas mensagens', resumoWa(w.painel), w.painel?.contagem?.falhou ? false : null, painelWhatsapp(w.painel, true))}`;
   return h + '</div>';
+}
+
+// Esqueci a senha: a pessoa escreve para o número da casa e o app responde com o código.
+function caixaRecuperar(w) {
+  const r = w.config.recuperacao;
+  const falta = !w.config.ativo ? 'Habilite antes o WhatsApp.' : !w.temAppSecret ? 'Salve antes o App Secret, em Conta da Meta.' : '';
+  return caixaWa('recuperar', '🔐', 'Esqueci a senha', r.ativo ? (falta ? 'ligado, mas não funciona' : 'ligado') : 'desligado', r.ativo ? !falta : null, `
+    <form id="f-recuperar" class="cfg-form wa-form" autocomplete="off" data-rascunho data-id="recuperar">
+      <label class="check"><input type="checkbox" name="ativo" ${r.ativo ? 'checked' : ''} ${falta && !r.ativo ? 'disabled' : ''}> Trocar a senha pelo WhatsApp</label>
+      <p class="muted" style="margin:0;font-size:.85rem">${falta ? `<b>${falta}</b> ` : ''}No login, quem esqueceu a senha escreve para o WhatsApp da casa e recebe um código, se o celular estiver no cadastro. Depende do <b>Webhook</b> acima, com o campo <b>messages</b> assinado. O app para em 900 respostas por mês, antes da cota gratuita da Meta.</p>
+      <label class="field">WhatsApp da casa<input type="tel" id="wa-rec-numero" name="numero" data-mascara="tel" inputmode="tel" value="${esc(r.numero)}" placeholder="(11) 91234-5678">
+        <small class="muted">O número ligado à Meta (o do Phone number ID), que manda os avisos.</small></label>
+      <label class="field">WhatsApp da administração<input type="tel" id="wa-rec-contato" name="contato" data-mascara="tel" inputmode="tel" value="${esc(r.contato)}" placeholder="(11) 91234-5678">
+        <small class="muted">Opcional. Aparece no login, para quem trocou de celular. Fica visível para qualquer pessoa.</small></label>
+      <button class="btn primary" type="submit">Salvar</button>
+    </form>`);
+}
+
+export async function salvarRecuperacao(form) {
+  const el = form.elements;
+  const recuperacao = { ativo: el.ativo.checked, numero: el.numero.value, contato: el.contato.value };
+  if (await acaoWhatsapp('recuperacao', { recuperacao })) toast('Esqueci a senha salvo.');
 }
 
 export const resumoWa = (p) => (p?.contagem?.falhou ? `${p.contagem.falhou} com falha` : '30 dias');

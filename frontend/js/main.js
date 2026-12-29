@@ -1,6 +1,6 @@
 // Ponto de entrada do frontend: login, abas, renderização e eventos.
 
-import { estadoDoApp, logado, entrar, cadastrar, criarSenhaContato, verificarCpf, entrarCpf, criarSenhaCpf, instalar, sair, trocarSenha, criarSenhaCorrente } from './auth.js';
+import { estadoDoApp, logado, entrar, cadastrar, criarSenhaContato, verificarCpf, entrarCpf, criarSenhaCpf, redefinirSenha, instalar, sair, trocarSenha, criarSenhaCorrente } from './auth.js';
 import { quandoSessaoExpirar, definirVerComo } from './api.js';
 import { estado, prefs, salvarPrefs, pode, visaoAtiva, aoMudar, avisar, carregarTudo, atualizarDoServidor, atualizarOferendasAoAbrir, atualizarAoAbrir, atualizarUsuariosAoAbrir, registrarVisita, salvarPerfilAgora, mudarVisaoRoot, verComoPessoa, ehRootReal, veErvas, veOferendas, veGuias, veVideos, veGuiasCompras, veAmaci, veTransparencia, veReformas, vePedidos, veDiario, veGaleria, veOraculo, veOraculoAdmin, veOraculoWhats, vePessoas, veFila, temPendencia, ehConsulente } from './estado.js';
 import { esc, toast, hoje, mascaraTel, mascaraData, guardarRascunhos, devolverRascunhos, guardarTela, devolverTela } from './util.js';
@@ -115,6 +115,8 @@ function dadosDaFila() {
   } catch { return null; }
 }
 let cadastroCpf = null;       // Criar cadastro depois do CPF: { cpf, existe, temSenha, confirmar }
+let recuperar = null;         // Esqueci a senha pelo WhatsApp (de /auth/estado)
+let esqueciDigitado = null;   // celular e código digitados (voltam depois de um erro)
 let instalado = true;
 let ultimoDesenho = '';    // aba + HTML do último desenho (pula main.innerHTML se nada mudou na tela)
 let arrastoAnamnese = null;
@@ -177,12 +179,13 @@ function render() {
     if (!logado()) {
       main.innerHTML = !instalado ? login.renderInstalacao(erroLogin)
         : telaLogin === 'cadastro' ? login.renderCadastro(erroLogin, cadastroCpf)
-        : telaLogin === 'esqueci' ? login.renderEsqueci()
+        : telaLogin === 'esqueci' ? login.renderEsqueci(erroLogin, recuperar)
         : telaLogin === 'criarsenha' ? login.renderCriarSenha(erroLogin, emailLogin, confirmarLogin)
         : login.render(erroLogin, emailLogin);
       if (instalado && !telaLogin) login.conferirFilaHoje();
-      if (telaLogin === 'cadastro' && cadastroDigitado) {
-        for (const [id, v] of Object.entries(cadastroDigitado)) { const el = document.getElementById(id); if (el) el.value = v; }
+      const digitado = telaLogin === 'cadastro' ? cadastroDigitado : telaLogin === 'esqueci' ? esqueciDigitado : null;
+      if (digitado) {
+        for (const [id, v] of Object.entries(digitado)) { const el = document.getElementById(id); if (el) el.value = v; }
       }
     }
     return;
@@ -282,6 +285,7 @@ async function iniciar() {
     try {
       const r = await estadoDoApp();
       instalado = r.instalado;
+      recuperar = r.recuperar || null;
       if (r.casa) { definirConfig({ casa: r.casa }); aplicarCasa(); }
     } catch (e) {
       main.innerHTML = `<div class="card"><h2>App não configurado</h2><p class="erro">${esc(e.message)}</p><p class="muted">Veja a seção “Como colocar no ar” do README.</p><button class="btn" data-conta="recarregar">Tentar de novo</button></div>`;
@@ -477,10 +481,10 @@ main.addEventListener('click', async (e) => {
     if (sub.dataset.sub !== prefs.tab) tabs.querySelector(`[data-tab="${sub.dataset.sub}"]`).click();
     return;
   }
-  if (e.target.closest('[data-conta="voltarlogin"]')) { telaLogin = ''; cadastroDigitado = null; cadastroCpf = null; erroLogin = ''; render(); return; }
+  if (e.target.closest('[data-conta="voltarlogin"]')) { telaLogin = ''; cadastroDigitado = null; cadastroCpf = null; esqueciDigitado = null; erroLogin = ''; render(); return; }
   if (e.target.closest('[data-conta="cadastro"]')) { telaLogin = 'cadastro'; cadastroCpf = null; erroLogin = ''; render(); window.scrollTo(0, 0); document.getElementById('c-cpf')?.focus(); return; }
   if (e.target.closest('[data-conta="trocarcpf"]')) { cadastroCpf = null; erroLogin = ''; render(); document.getElementById('c-cpf')?.focus(); return; }
-  if (e.target.closest('[data-conta="esqueci"]')) { telaLogin = 'esqueci'; erroLogin = ''; render(); return; }
+  if (e.target.closest('[data-conta="esqueci"]')) { telaLogin = 'esqueci'; erroLogin = ''; render(); window.scrollTo(0, 0); return; }
   // Diário: tocar na barra de energia sem arrastar também marca (o change não dispara quando o valor não muda).
   if (prefs.tab === 'diario' && e.target.dataset.act === 'dienslide') { TELAS.diario.mudancas.dienslide(e.target); return; }
   if (estado.verComo && e.target.closest('.di-gal-subir')) { e.preventDefault(); avisoSoOlhar(); return; }
@@ -651,6 +655,20 @@ main.addEventListener('submit', async (e) => {
       telaLogin = '';
       await iniciar();
     } catch (err) { erroLogin = err.message; render(); }
+  } else if (id === 'f-esqueci') {
+    const v = (x) => document.getElementById(x).value;
+    esqueciDigitado = { 'e-celular': v('e-celular'), 'e-codigo': v('e-codigo') };
+    if (v('e-senha') !== v('e-senha2')) { erroLogin = 'As senhas não conferem.'; render(); return; }
+    const btn = document.getElementById('e-btn');
+    btn.disabled = true;
+    btn.textContent = 'Trocando…';
+    try {
+      await redefinirSenha(v('e-celular'), v('e-codigo'), v('e-senha'));
+      erroLogin = '';
+      telaLogin = '';
+      esqueciDigitado = null;
+      await iniciar();
+    } catch (err) { erroLogin = err.message; render(); }
   } else if (id === 'f-cadcpf') {
     // Criar cadastro, 1º passo: o CPF já tem cadastro?
     const btn = document.getElementById('c-btn');
@@ -788,6 +806,8 @@ main.addEventListener('submit', async (e) => {
     await (await telaDe('usuarios')).salvarIdentidade(e.target);
   } else if (id === 'f-whatsapp') {
     await (await telaDe('usuarios')).salvarWhatsapp(e.target);
+  } else if (id === 'f-recuperar') {
+    await (await telaDe('usuarios')).salvarRecuperacao(e.target);
   } else if (id === 'f-oraculo-wa') {
     await (await telaDe('oraculoWa')).enviar(e.target);
   } else if (id === 'f-regras') {
