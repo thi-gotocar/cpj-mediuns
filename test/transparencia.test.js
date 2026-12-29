@@ -1,7 +1,7 @@
 // Transparência: a corrente só vê os meses que o root escolheu (sem escolha, o atual) (banco falso, ASAAS desligado).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { transparencia, acaoTransparencia } from '../api/_lib/transparencia.js';
+import { transparencia, acaoTransparencia, leituraVale } from '../api/_lib/transparencia.js';
 import { db } from '../api/_lib/db.js';
 import { mesBR } from '../shared/formato.js';
 
@@ -63,4 +63,17 @@ test('só o root escolhe os meses da corrente; ao menos um fica marcado e o rest
   await assert.rejects(ver(['transparencia:editar'], atual, true, {}, escolha), { status: 403 });
   await assert.rejects(ver(root, atual, true, {}, { op: 'config', mesAtualCorrente: false, mesesCorrente: [] }), { status: 400 });
   await assert.rejects(ver(root, atual, true, {}, { op: 'config', mesesCorrente: ['2999-01'] }), { status: 400 });
+});
+
+test('ASAAS: só o mês atual e o anterior são relidos (1 vez por dia); os mais antigos ficam com a leitura guardada', () => {
+  const vale = (lido, mes, agora) => leituraVale(new Date(lido + '-03:00').toISOString(), mes, new Date(agora + '-03:00'));
+  for (const mes of ['2026-12', '2026-11']) {
+    assert.equal(vale('2026-12-20T09:30:00', mes, '2026-12-21T08:59:00'), true, mes);
+    assert.equal(vale('2026-12-20T09:30:00', mes, '2026-12-21T09:01:00'), false, mes);
+  }
+  assert.equal(vale('2026-11-01T10:00:00', '2026-10', '2026-12-21T12:00:00'), true, 'antigo, lido depois de terminar');
+  assert.equal(vale('2026-10-10T10:00:00', '2026-10', '2026-12-21T12:00:00'), false, 'antigo, lido pela metade: relê uma vez');
+  assert.equal(vale('2026-12-10T10:00:00', '2025-12', '2027-01-05T12:00:00'), true, 'virada do ano');
+  assert.equal(vale('2026-12-10T10:00:00', '2026-12', '2027-01-05T12:00:00'), false, 'dezembro ainda é o anterior em janeiro');
+  assert.equal(leituraVale(null, '2026-10'), false, 'nunca lido');
 });

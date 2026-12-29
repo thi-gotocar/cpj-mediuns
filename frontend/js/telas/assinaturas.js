@@ -20,12 +20,15 @@ const SITUACAO = {
   sem_cpf: ['Sem CPF', 're'], sem_cliente: ['Sem cadastro no ASAAS', 're'],
 };
 const ORDEM = Object.keys(SITUACAO);
+// Ao voltar à turma, confere de novo só estas (undefined: ainda não lido).
+const REFAZER = [undefined, 'falha', 'conferindo', 'sem_cpf'];
 
-// base: { ambiente, configurada, mensalidade, modelo, turmas }; itens: id → situação (sem ela, ainda lendo); marcados: ids;
+// base: { ambiente, configurada, mensalidade, modelo, turmas }; itens: id → situação (sem ela, ainda lendo); lidos: turma → itens já
+// conferidos com a tela aberta (voltar à turma não vai ao ASAAS de novo; gerar confere sempre, no servidor); marcados: ids;
 // filtro: situação à mostra; form: o que foi digitado; confirmar: os dados à espera do Confirmar.
 const formVazio = () => ({ valor: '', vencimento: '', parcelas: '', semFim: false, descricao: '' });
 const doModelo = (m) => (m ? { valor: Number(m.valor).toFixed(2).replace('.', ','), parcelas: m.parcelas ? String(m.parcelas) : '', semFim: !m.parcelas, descricao: m.descricao } : {});
-const vazio = () => ({ base: null, lendoBase: false, erro: '', turma: '', alunos: null, itens: new Map(), marcados: new Set(), filtro: '', lendo: false, gerando: '', salvando: false, form: formVazio(), confirmar: null });
+const vazio = () => ({ base: null, lendoBase: false, erro: '', turma: '', alunos: null, itens: new Map(), lidos: new Map(), marcados: new Set(), filtro: '', lendo: false, gerando: '', salvando: false, form: formVazio(), confirmar: null });
 let ui = vazio();
 // Gerando, a tela fica como está: a lista continua dizendo quem já foi.
 export function limpar() { if (!ui.gerando) ui = vazio(); }
@@ -42,15 +45,19 @@ async function lerBase() {
 }
 
 async function abrirTurma(turma) {
-  const { base, form } = ui;
-  ui = { ...vazio(), base, form, turma };
+  const { base, form, lidos } = ui;
+  if (turma && !lidos.has(turma)) lidos.set(turma, new Map());
+  ui = { ...vazio(), base, form, lidos, turma, itens: lidos.get(turma) || new Map() };
   const u = ui;
   avisar();
   if (!turma) return;
   try { u.alunos = (await lerAssinaturas(turma)).alunos; } catch (e) { u.erro = e.message; }
   if (u !== ui) return;
+  // Quem saiu da turma sai do guardado; só vai ao ASAAS quem falta ou ficou sem resposta.
+  if (u.alunos) { const ids = new Set(u.alunos.map((a) => a.id)); [...u.itens.keys()].forEach((id) => { if (!ids.has(id)) u.itens.delete(id); }); }
   avisar();
-  if (u.alunos?.length && base.configurada) await conferir(u.alunos.map((a) => a.id));
+  const faltam = (u.alunos || []).map((a) => a.id).filter((id) => REFAZER.includes(u.itens.get(id)?.situacao));
+  if (faltam.length && base.configurada) await conferir(faltam);
 }
 
 async function conferir(ids) {

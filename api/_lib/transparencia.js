@@ -7,8 +7,9 @@
 //     mensalidades = cobranças com o valor da mensalidade e vencimento no mês; pagas = recebidas/confirmadas;
 //                    em aberto = pendentes ou vencidas;
 //     doações das giras = cobranças com a descrição das doações (a que o ASAAS põe no Pix recebido), pagas no mês.
-//   A leitura do ASAAS fica guardada por mês (transparencia_asaas) e é refeita sozinha no máximo 1 vez por dia, ou no
-//   "Puxar dados do ASAAS" (root e Admin financeiro). O saldo soma, desde o mês de início, créditos + aporte − débitos de cada mês.
+//   A leitura do ASAAS fica guardada por mês (transparencia_asaas) e é refeita sozinha no máximo 1 vez por dia, só no mês atual
+//   e no anterior (os mais antigos ficam com a guardada), ou no "Puxar dados do ASAAS" (root e Admin financeiro).
+//   O saldo soma, desde o mês de início, créditos + aporte − débitos de cada mês.
 //
 //   GET  /api/giras?lista=transparencia&mes=AAAA-MM[&atualizar=1 (root e Admin financeiro)]
 //   POST /api/giras { acao: 'transparencia', op: 'mes', mes, debitos: [{ nome, valor }], creditos: [{ nome, valor }], aporte,
@@ -127,13 +128,21 @@ async function lerMes(mes, cfg, porHash) {
   };
 }
 
-// A leitura guardada vale até as 9h do dia seguinte (1 leitura por dia; corteDiario em asaas.js), só no formato atual e para
-// o mesmo valor de mensalidade, descrição de doação e pagadores do aporte. O Puxar (root e Admin financeiro) lê na hora.
+// Mês atual e anterior: a leitura guardada vale até as 9h do dia seguinte (corteDiario em asaas.js). Mais antigo: vale sempre;
+// só é refeita, uma vez, a que foi feita antes de o mês terminar (ficou pela metade).
+const recente = (mes, agora) => mes >= somarMes(mesAtual(agora), -1);
+export function leituraVale(atualizadoEm, mes, agora = new Date()) {
+  if (!atualizadoEm) return false;
+  return recente(mes, agora) ? leituraDoDia(atualizadoEm, agora) : mesAtual(new Date(atualizadoEm)) > mes;
+}
+
+// Nos meses recentes, a guardada só serve no formato atual e para o mesmo valor de mensalidade, descrição de doação e pagadores do aporte. O Puxar (root e Admin financeiro) lê na hora.
 const listaIgual = (a, b) => (a || []).map(normalizar).sort().join('|') === (b || []).map(normalizar).sort().join('|');
-const fresca = (linha, cfg) => linha && linha.dados?.formato === FORMATO && leituraDoDia(linha.atualizadoEm)
+const mesmaBusca = (linha, cfg) => linha.dados?.formato === FORMATO
   && centavos(linha.dados?.valorMensalidade) === centavos(cfg.valorMensalidade)
   && normalizar(linha.dados?.descricaoDoacao ?? PADRAO.descricaoDoacao) === normalizar(cfg.descricaoDoacao)
   && listaIgual(linha.dados?.pagadoresAporte, cfg.pagadoresAporte);
+const fresca = (linha, mes, cfg) => !!linha && leituraVale(linha.atualizadoEm, mes) && (!recente(mes) || mesmaBusca(linha, cfg));
 
 // Valores valendo no mês: os do lançamento dele ou do último mês anterior, um por campo da configuração.
 // Campo sem valor guardado: o padrão (débitos de sempre) ou zero.
@@ -189,7 +198,7 @@ export async function transparencia(eu, query) {
   // Mês pedido que não vale (antes do início, no futuro ou não liberado para a corrente): busca de novo com a leitura inteira do mês que vale.
   if (mes !== pedido) E = await db.rpc('transparencia_estado', { mes });
 
-  // ASAAS: o mês escolhido (no Puxar, ou se a leitura é de antes das 9h de hoje) e, para o saldo, os meses desde o início
+  // ASAAS: o mês escolhido (no Puxar, ou se a leitura guardada não vale mais) e, para o saldo, os meses desde o início
   // que nunca foram lidos (alguns por pedido).
   const lidos = new Map(E.asaas.map((x) => [x.mes, x]));
   let erro = '';
@@ -197,7 +206,7 @@ export async function transparencia(eu, query) {
     const precisa = disponiveis.filter((m) => m < mes && !lidos.has(m)).slice(0, MAX_MESES_POR_PEDIDO - 1);
     // Puxar (ler na hora): o root e o Admin financeiro (quem vê a aba ASAAS).
     const puxar = query.atualizar === '1' && pode(eu, 'asaas:ver');
-    if (puxar || !fresca(lidos.get(mes), cfg)) precisa.unshift(mes);
+    if (puxar || !fresca(lidos.get(mes), mes, cfg)) precisa.unshift(mes);
     const porHash = precisa.length ? await pessoasPorHashCpf() : null;
     for (const m of precisa) {
       try {
@@ -258,6 +267,7 @@ export async function transparencia(eu, query) {
       configurado: ligada(),
       erro,
       atualizadoEm: linha?.atualizadoEm || null,
+      sozinho: recente(mes),   // relido sozinho todo dia; os mais antigos, só no Puxar
       mensalidades: dados ? { pagas: dados.mensalidades.pagas, abertas: dados.mensalidades.abertas, totalPago: dados.mensalidades.totalPago,
         ...(verNomes ? { lista: dados.mensalidades.lista } : {}) } : null,
       // A lista de quem doou também é só para quem vê os nomes (leitura antiga, sem lista: some até o próximo Puxar).

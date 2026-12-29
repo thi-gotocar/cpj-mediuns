@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 270;  // v270: menos consultas ao ASAAS
+export const VERSAO = 271;  // v271: Compras pergunta menos ao ASAAS pelos links antigos
