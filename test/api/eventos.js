@@ -272,3 +272,31 @@ caso(145, 'tipos de evento: o root escolhe os perfis que veem cada tipo', async 
     await api('POST', '/api/giras', ADMIN, { acao: 'excluirEvento', id: fim.eventos.find((e) => e.nome === nome).id });
   }
 });
+
+caso(150, 'v273: o root esconde a aba Eventos inteira; só quem administra os eventos continua vendo', async () => {
+  const visivel = (tok, v) => api('POST', '/api/oferendas', tok, { acao: 'eventosVisivel', visivel: v });
+  const me = async (tok) => (await api('GET', '/api/auth/me', tok)).json;
+  assert.equal((await api('GET', '/api/oferendas', USER)).status, 200);
+  assert.equal((await me(USER)).eventosOcultos, false, 'nasce visível');
+  assert.equal((await visivel(USER, false)).status, 403);
+  assert.equal((await visivel(ADMIN, 'nao')).status, 400);
+  try {
+    assert.deepEqual((await visivel(ADMIN, false)).json, { visivel: false });
+    const eu = await me(USER);
+    assert.equal(eu.eventosOcultos, true);
+    assert.ok(!eu.permissoes.some((p) => p.startsWith('oferendas:')));
+    for (const rota of ['', '?lista=iemanja', '?lista=convites', '?lista=festaIemanja']) {
+      assert.equal((await api('GET', '/api/oferendas' + rota, USER)).status, 403, rota || 'a aba');
+    }
+    assert.equal((await api('GET', '/api/oferendas?lista=iemanja', await tokenAluno('aluno nove'))).status, 403, 'aluno');
+    // O root continua vendo; o resto do app segue igual para os outros.
+    assert.equal((await api('GET', '/api/oferendas', ADMIN)).status, 200);
+    assert.ok((await me(ADMIN)).permissoes.includes('oferendas:gerenciar'));
+    assert.equal((await api('GET', '/api/giras?lista=eventos', USER)).status, 200);
+    const geral = (await api('GET', '/api/oferendas?lista=geral&partes=oferendas,convites', USER)).json;
+    assert.ok(geral.oferendas.erro && geral.convites.erro);
+  } finally {
+    assert.equal((await visivel(ADMIN, true)).status, 200);
+  }
+  assert.equal((await api('GET', '/api/oferendas', USER)).status, 200);
+});

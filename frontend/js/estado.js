@@ -15,7 +15,7 @@ export { carregarPerfil, carregarAnamnese, acaoAnamnese, salvarAfinidade, carreg
 import { visitasPendentes, visitasEnviadas } from './estadoGeral.js';
 export { pedirNaGeral, atualizarAoAbrir, registrarVisita, carregarVisitas, atualizarUsuariosAoAbrir, atualizarOferendasAoAbrir } from './estadoGeral.js';
 import { rotaOferendas, juntarOferendas, timersDoacao } from './estadoOferendas.js';
-export { abrirOferendasAnteriores, carregarOferendas, carregarIemanja, acaoIemanja, acaoOferendas, doarItem } from './estadoOferendas.js';
+export { abrirOferendasAnteriores, carregarOferendas, carregarIemanja, acaoIemanja, acaoOferendas, publicarEventos, doarItem } from './estadoOferendas.js';
 // As chamadas de cada área ficam em estado<Área>.js; as telas continuam importando tudo daqui.
 export { carregarUsuarios, acaoUsuarios, salvarRecadoCorrente, salvarDiaGira, salvarConfigCasa, salvarCasa, salvarRegrasCasa, montarBackup, importarBackup, carregarAsaas, carregarCobrancasMes, carregarFesta, salvarFesta, buscarAsaas, pessoasAsaas, webhooksAsaas, linksAsaas, buscarConvite, marcarConvite, acaoAsaas, lerAssinaturas, acaoAssinaturas, carregarWhatsapp, acaoWhatsapp, carregarOraculoWhats, acaoOraculoWhats } from './estadoAdmin.js';
 export { carregarAusPrevias, acaoAusPrevia, acaoOracoes, carregarConduta, carregarFila, acaoFila, carregarAtrasos, acaoConduta, carregarEventosTipos, salvarEventoTipo, cadastrarAmaciPassado, acaoEventos, salvarApelidosEntidade } from './estadoCasa.js';
@@ -121,7 +121,7 @@ export const visaoAtiva = () => estado.me?.papel === 'root' ? VISAO_COMO[estado.
 // Consulente logado, ou o root na visão Consulentes.
 export const ehConsulente = () => !!estado.me?.consulente || (estado.me?.papel === 'root' && estado.visaoRoot === 'consulentes');
 // Sub-aba Iemanjá: na visão CPJ/Alunos/Curimba do root, vale o que a corrente vê.
-export const veIemanja = () => moduloLigado('oferendas') && !!(estado.me?.papel === 'root' && estado.visaoRoot !== 'root' ? estado.me.iemanjaPublica : estado.me?.iemanjaAba);
+export const veIemanja = () => moduloLigado('oferendas') && !eventosFechados() && !!(estado.me?.papel === 'root' && estado.visaoRoot !== 'root' ? estado.me.iemanjaPublica : estado.me?.iemanjaAba);
 export function veFila() {
   if (pode('giras:editar')) return true;
   const id = estado.me?.pessoaId;
@@ -129,17 +129,23 @@ export function veFila() {
   const g = estado.giras[hoje()] || {};
   return estado.pessoas.find((p) => p.id === id)?.funcao === 'senha' || g.papeis?.[id] === 'sen';
 }
-export const pode = (perm) => {
-  if (!estado.me || !moduloLigado(perm.split(':')[0])) return false;
+const permissoesDaVisao = () => {
   if (estado.me.papel === 'root') {
-    if (visaoAtiva() === 'cpj') return (estado.permCorrente || []).includes(perm);
-    if (estado.visaoRoot === 'consulentes') return (estado.permConsulente || []).includes(perm);
+    if (visaoAtiva() === 'cpj') return estado.permCorrente || [];
+    if (estado.visaoRoot === 'consulentes') return estado.permConsulente || [];
     if (estado.visaoRoot === 'alunos') {
       const fa = estado.perfisCfg?.find((x) => x.chave === 'aluno');
-      return (fa ? permissoesAluno(fa.abas) : PERMISSOES_GRUPO.alunos).includes(perm);
+      return fa ? permissoesAluno(fa.abas) : PERMISSOES_GRUPO.alunos;
     }
   }
-  return (estado.me.permissoes || []).includes(perm);
+  return estado.me.permissoes || [];
+};
+// Aba Eventos oculta pelo root (interruptor no topo dela): só quem administra os eventos continua vendo.
+export const eventosFechados = () => !!estado.me?.eventosOcultos && !permissoesDaVisao().includes('oferendas:gerenciar');
+export const pode = (perm) => {
+  const modulo = perm.split(':')[0];
+  if (!estado.me || !moduloLigado(modulo) || (modulo === 'oferendas' && eventosFechados())) return false;
+  return permissoesDaVisao().includes(perm);
 };
 // Aba Oferendas: admins sempre; as pessoas, se houver sub-aba visível ou a Iemanjá.
 // O grupo Oferenda (aluno com oferendas:ver) vê as listas, sem doar.

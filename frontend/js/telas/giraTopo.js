@@ -1,6 +1,6 @@
 // Cards pessoais e de informação das abas Geral e Gira.
 
-import { estado, pode, visaoAtiva, carregarOferendas, acaoOracoes, avisar, veGuiasCompras, carregarVitrine, carregarCvGeral } from '../estado.js';
+import { estado, pode, eventosFechados, visaoAtiva, carregarOferendas, acaoOracoes, avisar, veGuiasCompras, carregarVitrine, carregarCvGeral } from '../estado.js';
 import { esc, dDM, dLong, toast, hoje, pd, corDaFaixa } from '../util.js';
 import { eventosDoTopo, proximosEventos, orixasDoDia, dataCurta, linkGoogleEvento, rotuloTipo, aniversariantesDoDia } from '/shared/eventos.js';
 import { moduloLigado } from '/shared/config.js';
@@ -193,6 +193,7 @@ export function cardCompromissos() {
 // evento na aba Eventos. Quem não vê a sub-aba Eventos não vê o bloco.
 // Quem já confirmou (Vou) não vê mais o bloco aqui (o evento continua na sub-aba Eventos).
 export function cardEventosGeral() {
+  if (eventosFechados()) return '';
   const C = estado.cvGeral;
   if (C == null) { carregarCvGeral(); return ''; }
   const hj = hoje();

@@ -75,6 +75,16 @@ export async function acaoOferendas(acao, dados = {}) {
   }
 }
 
+// Root: a aba Eventos inteira visível para todos ou só para quem administra.
+export async function publicarEventos(visivel) {
+  try {
+    const r = await api('POST', '/oferendas', { acao: 'eventosVisivel', visivel });
+    estado.me = { ...estado.me, eventosOcultos: !r.visivel };
+    avisar();
+    return true;
+  } catch (e) { toast(e.message); return false; }
+}
+
 // Minha doação num item: muda na tela na hora e envia em seguida (só o último valor).
 export const timersDoacao = {};
 
