@@ -236,7 +236,7 @@ async function acharCliente(chave, conta, cpf, nome) {
     const r = await chamarAsaas(PREFIXO[conta], 'GET', `/customers?cpfCnpj=${cpf}&limit=100`, null, 3000);
     const minha = (c) => c.externalReference === chave;
     const serve = (c) => !c.deleted && soDigitos(c.cpfCnpj) === cpf
-      && (minha(c) || (!/^[pa]:/.test(c.externalReference || '') && palavrasDoNome(c.name).length > 1 && palavrasDoNome(nome).length > 1 && nomeContem(c.name, nome)));
+      && (minha(c) || (!/^[pa]:/.test(c.externalReference || '') && mesmoNome(c.name, nome)));
     const [achado] = (r?.data || []).filter(serve)
       .sort((x, y) => minha(y) - minha(x) || String(x.dateCreated || '').localeCompare(String(y.dateCreated || '')));
     return achado?.id || null;
@@ -595,6 +595,8 @@ export function nomeContem(a, b) {
   const [x, y] = [palavrasDoNome(a), palavrasDoNome(b)].sort((p, q) => p.length - q.length);
   return x.length > 0 && x.every((w) => y.includes(w));
 }
+// O mesmo nome, com pelo menos nome e sobrenome dos dois lados (um primeiro nome só não diz quem é).
+export const mesmoNome = (a, b) => palavrasDoNome(a).length > 1 && palavrasDoNome(b).length > 1 && nomeContem(a, b);
 const escaparLike = (s) => s.replace(/[\\%_]/g, (c) => '\\' + c);
 const TIPOS_BUSCA = ['nome', 'valor', 'descricao', 'link', 'pagamento'];
 // "110", "110,50", "R$ 1.250,00" ou "1250.5" → número; senão null.

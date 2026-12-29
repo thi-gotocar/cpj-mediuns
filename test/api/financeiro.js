@@ -671,7 +671,7 @@ caso(139, 'v255: Financeiro — Cobranças do app por mês, no horário de Bras�
 caso(148, 'v267: assinaturas por turma — confere pelo CPF, gera uma vez só e o webhook da cobrança não quebra', async () => {
   const fetchReal = globalThis.fetch;
   const BASE = 'http://asaas.assinaturas/v3';
-  const env = Object.fromEntries(['ASAAS_COMPRAS_API_KEY', 'ASAAS_COMPRAS_API_URL', 'ASAAS_COMPRAS_WEBHOOK_TOKEN', 'CPF_CHAVE'].map((k) => [k, process.env[k]]));
+  const env = Object.fromEntries(['ASAAS_COMPRAS_API_KEY', 'ASAAS_COMPRAS_API_URL', 'ASAAS_COMPRAS_WEBHOOK_TOKEN', 'CPF_CHAVE', 'ASAAS_MENSALIDADE_API_KEY'].map((k) => [k, process.env[k]]));
   const subs = [];
   let responde = true;
   globalThis.fetch = async (url, op = {}) => {
@@ -682,12 +682,15 @@ caso(148, 'v267: assinaturas por turma — confere pelo CPF, gera uma vez só e 
       subs.push({ ...JSON.parse(op.body), id: 'sub_' + (subs.length + 1), status: 'ACTIVE' });
       return responde ? Response.json(subs.at(-1)) : Response.json({}, { status: 503 });
     }
+    if (q.has('name')) return Response.json({ data: [] });
     if (u.includes('/customers?')) return Response.json({ data: [{ id: 'cus_assin', name: 'Cliente', cpfCnpj: q.get('cpfCnpj') }] });
+    if (u.includes('/payments?')) return Response.json({ data: [] });
     return Response.json({ data: subs.filter((s) => (q.has('customer') ? s.customer === q.get('customer') : s.externalReference === q.get('externalReference'))) });
   };
   let id;
   try {
     Object.assign(process.env, { ASAAS_COMPRAS_API_KEY: 'k', ASAAS_COMPRAS_API_URL: BASE, ASAAS_COMPRAS_WEBHOOK_TOKEN: 'token-assin', CPF_CHAVE: 'chave-de-teste-do-cpf-com-32-letras-ou-mais' });
+    delete process.env.ASAAS_MENSALIDADE_API_KEY;
     const turma = sql(`select id from turmas_alunos where nome = 'Turma 09'`);
     const cad = await api('POST', '/api/pessoas', ADMIN, { acao: 'alunos', turmaId: turma, nome: 'Assina Teste', cpf: '111.444.777-35' });
     assert.equal(cad.status, 200, JSON.stringify(cad.json));
@@ -701,6 +704,12 @@ caso(148, 'v267: assinaturas por turma — confere pelo CPF, gera uma vez só e 
     assert.ok((await api('GET', '/api/oferendas?lista=assinaturas', ADMIN)).json.turmas.some((t) => t.id === turma && t.total >= 1));
     assert.ok((await api('GET', `/api/oferendas?lista=assinaturas&turma=${turma}`, ADMIN)).json.alunos.some((a) => a.id === id));
     assert.equal((await conferir()).situacao, 'pronto');
+
+    // O modelo do formulário volta na abertura; sem o vencimento.
+    assert.equal((await post(USER, { ...dados, op: 'modelo' })).status, 403);
+    assert.equal((await post(ADMIN, { ...dados, op: 'modelo' })).status, 200);
+    await post(ADMIN, { ...dados, op: 'modelo', valor: '30' });
+    assert.deepEqual((await api('GET', '/api/oferendas?lista=assinaturas', ADMIN)).json.modelo, { valor: 30, descricao: 'Turma', parcelas: 12 });
 
     // Criou sem responder: presa no banco; a conferência acha pela referência e nada se repete.
     responde = false;
@@ -736,6 +745,7 @@ caso(148, 'v267: assinaturas por turma — confere pelo CPF, gera uma vez só e 
     assert.equal(sql(`select status from asaas_assinaturas where aluno_id = '${id}'`), 'encerrada');
   } finally {
     globalThis.fetch = fetchReal;
+    sql(`delete from sistema where chave = 'assinaturas_modelo'`);
     sql(`delete from asaas_assinaturas`);
     sql(`delete from asaas_eventos where id = 'evt_assin'`);
     if (id) await api('POST', '/api/pessoas', ADMIN, { acao: 'excluirAluno', id });
