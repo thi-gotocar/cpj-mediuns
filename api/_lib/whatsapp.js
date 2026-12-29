@@ -25,7 +25,7 @@ import { PREFIXO, varAsaas } from './asaasEnv.js';
 import { pedidoTeste, pedidoDaRef } from './whatsappPix.js';
 import { definirConfig } from '../../shared/config.js';
 import { somarDias, agoraBR } from '../../shared/oraculo.js';
-import { variaveisSemanal } from '../../shared/avisoSemanal.js';
+import { variaveisSemanal, proximoSemanal, MAX_SEMANAS } from '../../shared/avisoSemanal.js';
 import { normalizarRecuperacao, validarRecuperacao, ehPedido, responderPedido } from './recuperarSenha.js';
 import { AVISOS_ORACULO, normalizarOraculoWhats, variaveisConsulta } from '../../shared/oraculoWhats.js';
 
@@ -44,7 +44,7 @@ const aad = (casa) => casa + ':' + TIPO;
 // Avisos de cobrança que o bloco configura: [chave, rótulo]. As variáveis do modelo, nesta ordem:
 // {{1}} primeiro nome, {{2}} valor, {{3}} vencimento, {{4}} descrição, {{5}} link de pagamento. O semanal soma as vencidas
 // da pessoa e tem as suas (shared/avisoSemanal.js).
-export const EVENTOS = [['criada', 'Cobrança criada'], ['lembrete', 'Lembrete antes de vencer'], ['vencida', 'Venceu (atraso)'], ['semanal', 'Vencidos da semana'], ['paga', 'Pagamento confirmado']];
+export const EVENTOS = [['criada', 'Cobrança criada'], ['lembrete', 'Lembrete antes de vencer'], ['vencida', 'Venceu (atraso)'], ['semanal', 'Lembrete de vencidos'], ['paga', 'Pagamento confirmado']];
 export const MAX_VARIAVEIS = 5;
 const CONTAS = ['A', 'B'];
 
@@ -72,7 +72,10 @@ export function normalizarConfig(c = {}) {
     verifyToken: String(c.verifyToken || ''),
     // Por conta: { A, B }. Antes era um número só, que valia para as duas.
     lembreteDias: Object.fromEntries(CONTAS.map((k) => [k, inteiro(c.lembreteDias?.[k] ?? c.lembreteDias, 1, 10, 5)])),
-    semanalDia: inteiro(c.semanalDia, 0, 6, 1),   // dia da semana do aviso semanal (0 = domingo)
+    // Lembrete de vencidos: dia da semana (0 = domingo), de quantas em quantas semanas e o envio de onde se conta.
+    semanalDia: inteiro(c.semanalDia, 0, 6, 1),
+    semanalCada: inteiro(c.semanalCada, 1, MAX_SEMANAS, 1),
+    semanalInicio: /^\d{4}-\d{2}-\d{2}$/.test(c.semanalInicio || '') ? c.semanalInicio : '',
     imagemUrl: String(c.imagemUrl || '').trim(),
     eventos,
     oraculo: normalizarOraculoWhats(c.oraculo),
@@ -109,9 +112,12 @@ function validarConfig(c, atual) {
   }
   // As variáveis do semanal são outras: com o modelo de outro aviso, o texto sairia errado.
   const { semanal, ...outros } = cfg.eventos;
-  if (semanal.modelo && Object.values(outros).some((e) => e.modelo === semanal.modelo)) throw new HttpError(400, 'Vencidos da semana: precisa de um modelo só dele, as variáveis são diferentes.');
-  if (semanal.modelo && !semanal.contas.length) throw new HttpError(400, 'Vencidos da semana: marque pelo menos uma conta.');
+  if (semanal.modelo && Object.values(outros).some((e) => e.modelo === semanal.modelo)) throw new HttpError(400, 'Lembrete de vencidos: precisa de um modelo só dele, as variáveis são diferentes.');
+  if (semanal.modelo && !semanal.contas.length) throw new HttpError(400, 'Lembrete de vencidos: marque pelo menos uma conta.');
   if (cfg.imagemUrl && (cfg.imagemUrl.length > 500 || !/^https:\/\/[^\s"<>]+$/.test(cfg.imagemUrl))) throw new HttpError(400, 'Imagem do topo: use um endereço que comece com https://.');
+  // Mudou o dia ou o intervalo: conta de novo a partir do próximo dia escolhido. Senão, mantém a contagem.
+  cfg.semanalInicio = cfg.semanalDia === atual.semanalDia && cfg.semanalCada === atual.semanalCada ? atual.semanalInicio
+    : proximoSemanal({ ...cfg, semanalInicio: '' }, agoraBR().data);
   cfg.verifyToken ||= randomBytes(18).toString('base64url');
   return cfg;
 }

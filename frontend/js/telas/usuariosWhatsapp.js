@@ -5,17 +5,18 @@ import { esc, toast, hoje } from '../util.js';
 import { ICONE_WHATS } from './giraComum.js';
 import { ABAS_VISITA, TODAS_ABAS, VISITAS_DIAS, agruparVisitas, diasVisitas, rotuloAba, textoVisitas } from '/shared/visitas.js';
 import { config, logoCasa, LOGO_DO_APP } from '/shared/config.js';
-import { textoModeloSemanal } from '/shared/avisoSemanal.js';
+import { textoModeloSemanal, proximoSemanal, MAX_SEMANAS } from '/shared/avisoSemanal.js';
+import { agoraBR, somarDias, dataCurtaBR } from '/shared/oraculo.js';
 import { abertosRoot, cabRoot } from './usuariosComum.js';
 
 // ---------- WhatsApp (API oficial da Meta) ----------
 // Configuração da casa (o token e o App Secret ficam cifrados no servidor e nunca voltam), os avisos de cobrança do
 // ASAAS (um modelo aprovado na Meta por aviso), o webhook da Meta, um envio de teste e as últimas mensagens.
-const EVENTOS_WA = [['criada', 'Cobrança criada', '🧾'], ['lembrete', 'Lembrete antes de vencer', '⏰'], ['vencida', 'Venceu (atraso)', '⚠️'], ['semanal', 'Vencidos da semana', '📆'], ['paga', 'Pagamento confirmado', '✅']];
+const EVENTOS_WA = [['criada', 'Cobrança criada', '🧾'], ['lembrete', 'Lembrete antes de vencer', '⏰'], ['vencida', 'Venceu (atraso)', '⚠️'], ['semanal', 'Lembrete de vencidos', '📆'], ['paga', 'Pagamento confirmado', '✅']];
 
 const STATUS_WA = { pendente: 'Na fila', enviada: 'Enviada', entregue: 'Entregue', lida: 'Lida', falhou: 'Falhou', ignorada: 'Não enviada' };
 
-const ORIGEM_WA = { criada: 'Cobrança criada', lembrete: 'Lembrete', vencida: 'Venceu', semanal: 'Vencidos da semana', paga: 'Pago', teste: 'Teste', marcada: 'Consulta marcada' };
+const ORIGEM_WA = { criada: 'Cobrança criada', lembrete: 'Lembrete', vencida: 'Venceu', semanal: 'Lembrete de vencidos', paga: 'Pago', teste: 'Teste', marcada: 'Consulta marcada' };
 
 // Imagem sugerida para o topo: a logo da casa. A que veio com o app tem fundo transparente, que a Meta não aceita bem:
 // vai o ícone, que é a mesma arte com fundo branco. Casa sem logo: nada.
@@ -120,11 +121,16 @@ export function cardWhatsapp() {
   return h + '</div>';
 }
 
-// Vencidos da semana: o dia, quando sai e o texto do modelo (as variáveis são outras).
+// Lembrete de vencidos: o dia, quando sai e o texto do modelo (as variáveis são outras).
 function camposSemanal(w) {
   const txt = textoModeloSemanal();
-  return `<div class="wa-ev-l"><label class="field">Dia da semana<select name="semanalDia">${DIAS_SEMANA.map((d, i) => `<option value="${i}" ${i === w.config.semanalDia ? 'selected' : ''}>${d}</option>`).join('')}</select></label></div>
-            <small class="muted">${w.cronOk ? 'Sai nesse dia, entre 9h e 12h: uma mensagem por pessoa, somando o que ela tem vencido nas contas marcadas. Repete toda semana, até pagar.' : 'Falta a variável CRON_SECRET na Vercel: sem ela o aviso não sai.'}</small>
+  const c = w.config;
+  const agora = agoraBR();
+  const proximo = proximoSemanal(c, agora.hora < '12:00' ? agora.data : somarDias(agora.data, 1));   // depois das 12h, o de hoje já foi
+  return `<div class="wa-ev-l"><label class="field">Dia da semana<select name="semanalDia">${DIAS_SEMANA.map((d, i) => `<option value="${i}" ${i === c.semanalDia ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
+              <label class="field">Repetir<select name="semanalCada">${Array.from({ length: MAX_SEMANAS }, (_, i) => i + 1).map((n) => `<option value="${n}" ${n === c.semanalCada ? 'selected' : ''}>${n === 1 ? 'Toda semana' : `A cada ${n} semanas`}</option>`).join('')}</select></label></div>
+            ${w.cronOk && c.ativo && c.eventos.semanal.modelo ? `<small>Próximo envio: <b>${dataCurtaBR(proximo)}</b>. Mudar o dia ou o intervalo recomeça a contagem no próximo dia escolhido.</small>` : ''}
+            <small class="muted">${w.cronOk ? 'Sai nesse dia, entre 9h e 12h: uma mensagem por pessoa, somando o que ela tem vencido nas contas marcadas. Repete até pagar.' : 'Falta a variável CRON_SECRET na Vercel: sem ela o aviso não sai.'}</small>
             <small class="muted">Variáveis deste aviso: {{1}} primeiro nome, {{2}} quantos pagamentos, {{3}} total, {{4}} quais, {{5}} link. Precisa de um modelo só dele. Texto para cadastrar na Meta:</small>
             <div class="wa-copia"><code style="white-space:pre-wrap">${esc(txt)}</code><button type="button" class="btn small" data-act="wacopiar" data-v="${esc(txt)}">Copiar</button></div>`;
 }
@@ -184,7 +190,7 @@ export async function salvarWhatsapp(form) {
   }]));
   const config = {
     phoneNumberId: el.phoneNumberId.value, wabaId: el.wabaId.value, versao: el.versao.value.trim(),
-    lembreteDias: { A: Number(el['lembreteDias-A'].value), B: Number(el['lembreteDias-B'].value) }, semanalDia: Number(el.semanalDia.value), imagemUrl: el.imagemUrl.value.trim(), eventos,
+    lembreteDias: { A: Number(el['lembreteDias-A'].value), B: Number(el['lembreteDias-B'].value) }, semanalDia: Number(el.semanalDia.value), semanalCada: Number(el.semanalCada.value), imagemUrl: el.imagemUrl.value.trim(), eventos,
   };
   if (await acaoWhatsapp('salvar', { config, token: el.token.value, appSecret: el.appSecret.value })) toast('WhatsApp salvo.');
 }

@@ -1,6 +1,18 @@
-// Aviso semanal de vencidos pelo WhatsApp: uma mensagem por pessoa, somando o que ela tem vencido. O servidor manda
+// Lembrete de vencidos pelo WhatsApp (a chave dele é 'semanal'; o intervalo é em semanas): uma mensagem por pessoa, somando o que ela tem vencido. O servidor manda
 // (api/_lib/avisosCobranca.js) e a tela (Admin root → WhatsApp) mostra o texto para cadastrar o modelo na Meta.
 import { siglaOu } from './config.js';
+import { somarDias, diaDaSemana } from './oraculo.js';
+
+export const MAX_SEMANAS = 8;
+// O próximo dia de envio, de hoje em diante. c = { semanalDia, semanalCada (semanas), semanalInicio (de onde conta) }.
+export function proximoSemanal(c, hoje) {
+  const inicio = c.semanalInicio || hoje;
+  let d = inicio > hoje ? inicio : hoje;
+  d = somarDias(d, (c.semanalDia - diaDaSemana(d) + 7) % 7);
+  if (!c.semanalInicio) return d;
+  const semanas = Math.round((Date.parse(d) - Date.parse(inicio)) / (7 * 86400000));
+  return somarDias(d, ((c.semanalCada - (semanas % c.semanalCada)) % c.semanalCada) * 7);
+}
 
 const MAX_NA_LISTA = 4;
 const MAX_DESCRICAO = 60;

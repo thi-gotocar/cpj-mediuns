@@ -7,7 +7,7 @@
 //   lembrete               — o webhook do ASAAS não avisa antes do vencimento: os crons da Vercel (vercel.json: 9h, 10h e
 //                             11h de Brasília) chamam GET /api/oferendas?cron=diario (9h, junto com o do Oráculo) e ?cron=lembretes, com o CRON_SECRET, que lê as
 //                             pendentes a N dias do vencimento (N de cada conta) e manda; no mesmo pedido, tenta de novo as que falharam.
-//   semanal                — nos mesmos crons, no dia da semana escolhido: uma mensagem por pessoa, somando o que ela tem vencido.
+//   semanal                — nos mesmos crons, no dia da semana e no intervalo escolhidos: uma mensagem por pessoa, somando o que ela tem vencido.
 // Quem recebe: a pessoa ou o aluno do cadastro (referência do cliente que o app criou ou hash do CPF), com o celular do
 // cadastro; sem cadastro ligado, o celular do cliente no ASAAS. Variáveis do modelo: nome, valor, vencimento, descrição, link.
 import { createHash } from 'node:crypto';
@@ -18,8 +18,7 @@ import { PREFIXO, varAsaas } from './asaasEnv.js';
 import { vencidasAgora } from './atrasos.js';
 import { pedidoDaCobranca } from './whatsappPix.js';
 import { notificar, imagemDoAviso, configWhatsapp, casaValida, reenviarFalhas, CASA_PADRAO } from './whatsapp.js';
-import { diaDaSemana } from '../../shared/oraculo.js';
-import { agruparDevedores, variaveisSemanal } from '../../shared/avisoSemanal.js';
+import { agruparDevedores, variaveisSemanal, proximoSemanal } from '../../shared/avisoSemanal.js';
 
 const DO_EVENTO = { PAYMENT_CREATED: 'criada', PAYMENT_OVERDUE: 'vencida', PAYMENT_RECEIVED: 'paga', PAYMENT_CONFIRMED: 'paga' };
 
@@ -113,7 +112,7 @@ export async function cronLembretes(req) {
   return { ok: true, enviados, reenviadas };
 }
 
-// Vencidos da semana, em todos os crons do dia escolhido: a ref leva o dia e a pessoa, então o cron seguinte só manda o que
+// Lembrete de vencidos, em todos os crons do dia de envio: a ref leva o dia e a pessoa, então o cron seguinte só manda o que
 // faltou. Se o ASAAS não responder, não sai nada nesta hora (o total estaria errado) e a próxima tenta de novo.
 const LOTE_SEMANAL = 20;
 export async function cronSemanal(req) {
@@ -123,7 +122,7 @@ export async function cronSemanal(req) {
   const cfg = await configWhatsapp(casa);
   const ev = cfg.eventos.semanal;
   const hoje = hojeBR();
-  if (!cfg.ativo || !ev.modelo || diaDaSemana(hoje) !== cfg.semanalDia) return { ok: true, desligado: true };
+  if (!cfg.ativo || !ev.modelo || proximoSemanal(cfg, hoje) !== hoje) return { ok: true, desligado: true };
   const contas = ev.contas.filter((k) => varAsaas(PREFIXO[k], 'API_KEY'));
   if (!contas.length) return { ok: true, desligado: true };
   // A leitura não pode levar a função além do limite: ela roda junto com os lembretes, que seriam cortados no meio.

@@ -9,7 +9,7 @@ import { db } from '../api/_lib/db.js';
 import { hojeBR } from '../shared/formato.js';
 import { definirConfig } from '../shared/config.js';
 import { variaveisConsulta, textoModelo } from '../shared/oraculoWhats.js';
-import { agruparDevedores, variaveisSemanal, textoModeloSemanal } from '../shared/avisoSemanal.js';
+import { agruparDevedores, variaveisSemanal, textoModeloSemanal, proximoSemanal } from '../shared/avisoSemanal.js';
 import { diaDaSemana } from '../shared/oraculo.js';
 import { cifrarSegredos, decifrarSegredos } from '../api/_lib/segredos.js';
 
@@ -227,6 +227,18 @@ test('semanal: junta por pessoa, soma e escolhe o link', () => {
   assert.deepEqual(textoModeloSemanal().match(/\{\{\d\}\}/g), ['{{1}}', '{{2}}', '{{3}}', '{{4}}', '{{5}}']);
   assert.equal(normalizarConfig({}).semanalDia, 1);
   assert.equal(normalizarConfig({ eventos: { semanal: { pix: true } } }).eventos.semanal.pix, false);
+});
+
+test('lembrete de vencidos: intervalo em semanas, contado do primeiro envio', () => {
+  // 2026-12-28 é segunda.
+  const c = { semanalDia: 1, semanalCada: 3, semanalInicio: '2026-12-28' };
+  assert.equal(proximoSemanal(c, '2026-12-20'), '2026-12-28');
+  assert.equal(proximoSemanal(c, '2026-12-28'), '2026-12-28');
+  for (const d of ['2026-12-29', '2027-01-04', '2027-01-11', '2027-01-18']) assert.equal(proximoSemanal(c, d), '2027-01-18', d);
+  assert.equal(proximoSemanal(c, '2027-01-19'), '2027-02-08');
+  assert.equal(proximoSemanal({ ...c, semanalCada: 1 }, '2026-12-29'), '2027-01-04');
+  assert.equal(proximoSemanal({ semanalDia: 1, semanalCada: 1, semanalInicio: '' }, '2026-12-29'), '2027-01-04', 'configuração salva antes do intervalo');
+  assert.deepEqual([normalizarConfig({}).semanalCada, normalizarConfig({ semanalCada: 99 }).semanalCada, normalizarConfig({ semanalCada: 4 }).semanalCada], [1, 1, 4]);
 });
 
 test('semanal: só no dia, uma por pessoa, sem repetir; sem o ASAAS não sai e a hora seguinte tenta', async () => {
