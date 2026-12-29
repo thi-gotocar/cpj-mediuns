@@ -28,6 +28,7 @@ Parte de [regras.md](../regras.md) (índice).
 - Ninguém vem marcado. **Marcar os prontos** marca só os Prontos; os outros que podem são marcados um a um. Valor, primeiro vencimento, descrição e **quantas parcelas** (ou **Sem fim**, de propósito) valem para todos os marcados, e um resumo com a quantidade e o total pede a confirmação.
 - **Nunca duas para a mesma pessoa**: quem já tem uma assinatura ativa ou suspensa na conta Compras, em qualquer cliente com o CPF dela, não gera outra, mesmo que seja de outro assunto. Dois cadastros com o mesmo CPF também só geram uma (o segundo mostra em qual cadastro ela foi feita). Quem teve uma que terminou só gera outra se a tela já mostrava essa terminada.
 - Sem resposta do ASAAS, a pessoa fica em **Conferindo** e não gera de novo até a conferência achar a assinatura ou, passados 10 minutos, confirmar que ela não existe (a lista do ASAAS pode atrasar).
+- Conferir **guarda o id do cliente** (com o hash do CPF) para as buscas do Financeiro. Ele não decide nada aqui: a conferência e a geração perguntam sempre ao ASAAS.
 - A conta **Mensalidade** não é consultada: quem já paga por lá aparece como Pronto.
 - O app não altera nem remove assinatura: isso é no painel do ASAAS. Removida lá, a pessoa volta a Pronto (até 10 minutos depois de criada, ainda aparece como Criada).
 - As cobranças que a assinatura gera seguem o caminho das outras da conta Compras (avisos do WhatsApp, a vencer e atrasados), mas não entram em **Cobranças do app**.
