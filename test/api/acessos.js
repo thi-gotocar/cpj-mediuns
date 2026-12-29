@@ -645,3 +645,53 @@ caso(147, 'Esqueci a senha pelo WhatsApp: código só para quem escreve do celul
     if (aluno) { await api('POST', '/api/pessoas', ADMIN, { acao: 'excluirAluno', id: aluno }); await api('POST', '/api/pessoas', ADMIN, { acao: 'apagarAluno', id: aluno }); }
   }
 });
+
+caso(149, 'v272: cadastro novo pelo login avisa os aparelhos de quem edita alunos', async () => {
+  const { generateKeyPairSync } = await import('node:crypto');
+  const jwk = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ format: 'jwk' });
+  const nomes = ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'CPF_CHAVE'];
+  const env = Object.fromEntries(nomes.map((k) => [k, process.env[k]]));
+  const fetchReal = globalThis.fetch;
+  const pushes = [];
+  let status = 201;
+  globalThis.fetch = async (url, op) => {
+    if (!String(url).startsWith('https://push.teste/')) return fetchReal(url, op);
+    pushes.push(String(url));
+    return new Response(null, { status });
+  };
+  const inscrever = (tok, b) => api('POST', '/api/pessoas', tok, { acao: 'avisoCadastro', ...b });
+  const tipo = async (endpoint) => (await api('POST', '/api/auth/avisoTipo', null, { endpoint })).json.tipo;
+  const cadastrar = (nome, celular, cpf) => api('POST', '/api/auth/cadastrar', null, { nome, celular, email: celular + '@exemplo.com', cpf, senha: '24682468' });
+  const EP = 'https://push.teste/cad1';
+  try {
+    Object.assign(process.env, { VAPID_PUBLIC_KEY: Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url')]).toString('base64url'),
+      VAPID_PRIVATE_KEY: jwk.d, CPF_CHAVE: 'chave-de-teste-do-cpf-com-32-letras-ou-mais' });
+    sql("delete from consultas_limite where chave like 'cadastro:%'");
+    assert.equal((await inscrever(USER, { endpoint: EP })).status, 403);
+    assert.equal((await inscrever(ADMIN, { endpoint: 'http://push.teste/cad1' })).status, 400);
+    assert.equal((await inscrever(ADMIN, { endpoint: EP })).status, 200);
+    assert.equal((await api('GET', '/api/pessoas?lista=alunos', ADMIN)).json.cadastros.push, process.env.VAPID_PUBLIC_KEY);
+    assert.equal(await tipo(EP), 'pagamento', 'sem cadastro novo, o aviso é de pagamento');
+
+    let r = await cadastrar('Aviso Primeiro', '11966001101', '52998224725');
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.deepEqual(pushes, [EP]);
+    assert.equal(await tipo(EP), 'cadastro');
+    assert.equal(await tipo(EP), 'pagamento', 'a marca vale para um aviso só');
+
+    // Aparelho que não existe mais sai da lista, e o cadastro continua valendo.
+    status = 410;
+    r = await cadastrar('Aviso Segundo', '11966001102', '15350946056');
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(sql('select count(*) from cadastro_push'), '0');
+
+    // Desligado, não avisa.
+    await inscrever(ADMIN, { endpoint: EP });
+    assert.equal((await inscrever(ADMIN, { endpoint: EP, remover: true })).status, 200);
+    assert.equal(sql('select count(*) from cadastro_push'), '0');
+  } finally {
+    globalThis.fetch = fetchReal;
+    for (const k of nomes) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
+    sql("delete from cadastro_push; delete from alunos where nome like 'Aviso %'");
+  }
+});

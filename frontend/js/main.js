@@ -2,7 +2,7 @@
 
 import { estadoDoApp, logado, entrar, cadastrar, criarSenhaContato, verificarCpf, entrarCpf, criarSenhaCpf, redefinirSenha, instalar, sair, trocarSenha, criarSenhaCorrente } from './auth.js';
 import { quandoSessaoExpirar, definirVerComo } from './api.js';
-import { estado, prefs, salvarPrefs, pode, visaoAtiva, aoMudar, avisar, carregarTudo, atualizarDoServidor, atualizarOferendasAoAbrir, atualizarAoAbrir, atualizarUsuariosAoAbrir, registrarVisita, salvarPerfilAgora, mudarVisaoRoot, verComoPessoa, ehRootReal, veErvas, veOferendas, veGuias, veVideos, veGuiasCompras, veAmaci, veTransparencia, veReformas, vePedidos, veDiario, veGaleria, veOraculo, veOraculoAdmin, veOraculoWhats, vePessoas, veFila, temPendencia, ehConsulente } from './estado.js';
+import { estado, prefs, salvarPrefs, pode, visaoAtiva, aoMudar, avisar, carregarTudo, atualizarDoServidor, atualizarOferendasAoAbrir, atualizarAoAbrir, atualizarUsuariosAoAbrir, registrarVisita, salvarPerfilAgora, mudarVisaoRoot, verComoPessoa, ehRootReal, veErvas, veOferendas, veGuias, veVideos, veGuiasCompras, veAmaci, veTransparencia, veReformas, vePedidos, veDiario, veGaleria, veOraculo, veOraculoAdmin, veOraculoWhats, vePessoas, carregarAlunos, veFila, temPendencia, ehConsulente } from './estado.js';
 import { esc, toast, hoje, mascaraTel, mascaraData, guardarRascunhos, devolverRascunhos, guardarTela, devolverTela } from './util.js';
 import { PIN_NOVO, PIN_NOVO_MSG } from '/shared/permissoes.js';
 import { definirConfig, moduloLigado, siglaOu } from '/shared/config.js';
@@ -102,8 +102,9 @@ let emailLogin = '';
 let telaLogin = '';           // '' (entrar) · 'cadastro' (Criar cadastro) · 'esqueci' (Esqueci a senha) · 'criarsenha'
 // /?cadastro (botão Criar cadastro da página /fila): já abre no Criar cadastro; o endereço volta a ser o do app.
 if (new URLSearchParams(location.search).has('cadastro')) { telaLogin = 'cadastro'; history.replaceState(null, '', '/'); }
-// Notificação de pagamento tocada com o app fechado (o service worker abre /?aviso=pagamento).
-let abrirAviso = new URLSearchParams(location.search).get('aviso') === 'pagamento';
+// Notificação tocada com o app fechado (o service worker abre /?aviso=pagamento ou /?aviso=cadastro). O Atualizar página do
+// Perfil também recarrega por /?aviso=cadastro, para voltar à sub-aba Corrente.
+let abrirAviso = new URLSearchParams(location.search).get('aviso') || '';
 if (abrirAviso) history.replaceState(null, '', '/');
 let confirmarLogin = '';      // criar senha sem login: 'celular' ou 'email' (o outro contato do cadastro)
 // o que a pessoa digitou no Criar cadastro (volta depois de um erro). Vindo da senha da fila, o nome e o telefone que
@@ -306,7 +307,8 @@ async function iniciar() {
   estado.visaoRoot = 'root';
   try {
     await carregarTudo();
-    if (abrirAviso) irParaConvite();
+    if (abrirAviso === 'cadastro') irParaCadastros();
+    else if (abrirAviso === 'pagamento') irParaConvite();
   } catch (e) {
     if (e.status === 401) return;
     main.innerHTML = `<div class="card"><p class="erro">${esc(e.message)}</p><button class="btn" data-conta="recarregar">Tentar de novo</button></div>`;
@@ -316,7 +318,7 @@ async function iniciar() {
 // Com o aviso do Convite para o grupo ligado neste aparelho (só o root), a notificação abre Financeiro com o bloco aberto;
 // a lista busca sozinha. O aviso vem sem conteúdo: com outros avisos ligados (Oráculo, amaci), também abre aqui.
 async function irParaConvite() {
-  abrirAviso = false;
+  abrirAviso = '';
   const fin = await telaDe('financeiro');
   if (!fin.avisoLigado() || !ehRootReal() || estado.verComo || estado.visaoRoot !== 'root') return;
   prefs.tab = 'financeiro';
@@ -326,11 +328,28 @@ async function irParaConvite() {
   fin.abrirConvite();
   render();
 }
-// O service worker avisa: notificação tocada com o app aberto, ou pagamento novo (o Financeiro aberto busca de novo).
+// Cadastro novo pelo login: Perfil → Corrente, com a lista atual.
+async function irParaCadastros() {
+  abrirAviso = '';
+  if (!vePessoas()) return;
+  await telaDe('perfil');
+  prefs.tab = 'perfil';
+  estado.pfUi.sub = 'corrente';
+  estado.confirm = null;
+  if (estado.alunos) carregarAlunos();   // sem a lista ainda, a própria tela busca
+  render();
+}
+// O service worker avisa: notificação tocada com o app aberto, pagamento novo (o Financeiro aberto busca de novo) ou
+// cadastro novo (a lista de Pessoas, se já foi aberta, busca de novo).
 navigator.serviceWorker?.addEventListener('message', (e) => {
   if (!logado() || !estado.pronto) return;
   if (e.data?.tipo === 'abrirPagamento') irParaConvite();
-  else if (e.data?.tipo === 'pagamento' && prefs.tab === 'financeiro') TELAS.financeiro?.pagamentoNovo();
+  else if (e.data?.tipo === 'abrirCadastro') irParaCadastros();
+  else if (e.data?.tipo === 'cadastro') {
+    if (!pode('alunos:editar')) return;
+    toast('Chegou um cadastro novo.');
+    if (estado.alunos) carregarAlunos();
+  } else if (e.data?.tipo === 'pagamento' && prefs.tab === 'financeiro') TELAS.financeiro?.pagamentoNovo();
 });
 
 quandoSessaoExpirar(() => {
