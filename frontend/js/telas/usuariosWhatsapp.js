@@ -123,20 +123,22 @@ function caixaRecuperar(w) {
   const falta = !w.config.ativo ? 'Habilite antes o WhatsApp.' : !w.temAppSecret ? 'Salve antes o App Secret, em Conta da Meta.' : '';
   return caixaWa('recuperar', '🔐', 'Esqueci a senha', r.ativo ? (falta ? 'ligado, mas não funciona' : 'ligado') : 'desligado', r.ativo ? !falta : null, `
     <form id="f-recuperar" class="cfg-form wa-form" autocomplete="off" data-rascunho data-id="recuperar">
-      <label class="check"><input type="checkbox" name="ativo" ${r.ativo ? 'checked' : ''} ${falta && !r.ativo ? 'disabled' : ''}> Trocar a senha pelo WhatsApp</label>
-      <p class="muted" style="margin:0;font-size:.85rem">${falta ? `<b>${falta}</b> ` : ''}No login, quem esqueceu a senha escreve para o WhatsApp da casa e recebe um código, se o celular estiver no cadastro. Depende do <b>Webhook</b> acima, com o campo <b>messages</b> assinado. O app para em 900 respostas por mês, antes da cota gratuita da Meta.</p>
-      <label class="field">WhatsApp da casa<input type="tel" id="wa-rec-numero" name="numero" data-mascara="tel" inputmode="tel" value="${esc(r.numero)}" placeholder="(11) 91234-5678">
+      <label class="of-sw"><input type="checkbox" role="switch" data-act="warecuperar" ${r.ativo ? 'checked' : ''} ${falta && !r.ativo ? 'disabled' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Trocar a senha pelo WhatsApp</b></label>
+      <p style="margin:0;font-size:.85rem"><b>${falta || (r.ativo ? 'Ligado: o login já oferece o código.' : r.numero ? 'Desligado. Número guardado: ligue a chave acima.' : 'Desligado. Preencha o WhatsApp da casa e ligue a chave acima.')}</b></p>
+      <p class="muted" style="margin:0;font-size:.85rem">No login, quem esqueceu a senha escreve para o WhatsApp da casa e recebe um código, se o celular estiver no cadastro. Depende do <b>Webhook</b> acima, com o campo <b>messages</b> assinado. O app para em 900 respostas por mês, antes da cota gratuita da Meta.</p>
+      <label class="field">WhatsApp da casa<input type="tel" id="wa-rec-numero" name="numero" inputmode="tel" value="${esc(r.numero)}" placeholder="(11) 91234-5678">
         <small class="muted">O número ligado à Meta (o do Phone number ID), que manda os avisos.</small></label>
-      <label class="field">WhatsApp da administração<input type="tel" id="wa-rec-contato" name="contato" data-mascara="tel" inputmode="tel" value="${esc(r.contato)}" placeholder="(11) 91234-5678">
+      <label class="field">WhatsApp da administração<input type="tel" id="wa-rec-contato" name="contato" inputmode="tel" value="${esc(r.contato)}" placeholder="(11) 91234-5678">
         <small class="muted">Opcional. Aparece no login, para quem trocou de celular. Fica visível para qualquer pessoa.</small></label>
-      <button class="btn primary" type="submit">Salvar</button>
+      <button class="btn primary" type="submit">Salvar números</button>
     </form>`);
 }
 
+// A chave grava na hora, junto com os números digitados; o Salvar só grava os números (não muda o ligado).
+const gravarRecuperacao = (form, ativo) => acaoWhatsapp('recuperacao', { recuperacao: { ativo, numero: form.elements.numero.value, contato: form.elements.contato.value } });
 export async function salvarRecuperacao(form) {
-  const el = form.elements;
-  const recuperacao = { ativo: el.ativo.checked, numero: el.numero.value, contato: el.contato.value };
-  if (await acaoWhatsapp('recuperacao', { recuperacao })) toast('Esqueci a senha salvo.');
+  const r = await gravarRecuperacao(form, estado.whatsapp.config.recuperacao.ativo);
+  if (r) toast(r.config.recuperacao.ativo ? 'Números salvos.' : 'Números salvos. Para funcionar, ligue a chave.');
 }
 
 export const resumoWa = (p) => (p?.contagem?.falhou ? `${p.contagem.falhou} com falha` : '30 dias');
@@ -248,6 +250,11 @@ export const mudancasWhatsapp = {
   async waativo(t) {
     const ligar = t.checked;
     if (await acaoWhatsapp('ativar', { ativo: ligar })) toast(ligar ? 'WhatsApp habilitado.' : 'WhatsApp desligado.');
+    else t.checked = !ligar;
+  },
+  async warecuperar(t) {
+    const ligar = t.checked;
+    if (await gravarRecuperacao(t.form, ligar)) toast(ligar ? 'Esqueci a senha pelo WhatsApp ligado.' : 'Esqueci a senha pelo WhatsApp desligado.');
     else t.checked = !ligar;
   },
 };
