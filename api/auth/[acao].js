@@ -142,6 +142,10 @@ async function entrarNaLista(lista, senha, rotulo, confirmar) {
 
 // Token e usuário de quem foi achado em login_candidatos (versao: a versão da senha, para aluno).
 async function sessaoDe(c, versao) {
+  // Acesso bloqueado em Perfil → Pessoas (corrente, também com um perfil): não entra.
+  if (c.tipo !== 'aluno' && await db.rpc('pessoa_bloqueada', c.tipo === 'corrente' ? { pessoaId: c.id } : { id: c.id })) {
+    throw new HttpError(403, 'Seu acesso ao app está bloqueado. Fale com a administração.');
+  }
   if (c.tipo === 'usuario') {
     const usuario = await db.rpc('usuario_obter', { id: c.id });
     return { token: await emitirToken(usuario), usuario: publico(usuario) };

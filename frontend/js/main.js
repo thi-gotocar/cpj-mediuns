@@ -775,6 +775,8 @@ main.addEventListener('submit', async (e) => {
     await (await telaDe('ervas')).enviarFormulario();
   } else if (id === 'f-ren') {
     await (await telaDe('pessoas')).renomear(e.target);
+  } else if (id === 'f-pessoas-funcao') {
+    await (await telaDe('pessoas')).salvarPessoasFuncao(e.target);
   } else if (id === 'f-aluno') {
     await (await telaDe('pessoas')).salvarAluno(e.target);
   } else if (id === 'f-cad-dados') {

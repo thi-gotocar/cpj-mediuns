@@ -2,17 +2,19 @@
 
 import { FUNCOES, turmasLimpeza, CURIMBA, ehCurimba } from '/shared/regras.js';
 import { rotuloCorrente } from '/shared/config.js';
-import { estado, prefs, salvarPrefs, pode, pessoasOrd, adicionarPessoas, atualizarPessoa, carregarAlunos, acaoAlunos, revelarCpfAluno, acaoUsuarios, avisar } from '../estado.js';
+import { estado, prefs, salvarPrefs, pode, pessoasOrd, adicionarPessoas, atualizarPessoa, carregarAlunos, acaoAlunos, revelarCpfAluno, lerCpf, acaoUsuarios, avisar } from '../estado.js';
 import { esc, toast } from '../util.js';
 import { PIN_NOVO, PIN_NOVO_MSG } from '/shared/permissoes.js';
 import { cardOferendasPendentes, cliques as cliquesPerfil } from './perfil.js';
-import { cardAlunos, cardExAlunos, cardCadastrosLogin, confirmarPromover } from './pessoasAlunos.js';
+import { cardAlunos, cardExAlunos, cardCadastrosLogin, confirmarPromover, lerCamposAluno } from './pessoasAlunos.js';
 export { cabDobra, dBR } from './pessoasComum.js';
 import { listaLicencas, cliquesLicencas, mudancasLicencas } from './pessoasLicencas.js';
 export { enviarLicenca } from './pessoasLicencas.js';
 import { camposDe, resumoLinhas, editorLinhas, mudancasLinhas } from './pessoasLinhas.js';
 import { ALUNO, cardAdicionar, blocoAdicionar, cliquesAdicionar, mudancasAdicionar } from './pessoasAdicionar.js';
 export { renderAdicionar } from './pessoasAdicionar.js';
+import { bloqueados, avisarFicha, limparFicha, abrirFicha, selosPessoa, botaoSenha, camposFicha, lerFicha, salvarFicha, acoesFuncao, cliquesCorrente } from './pessoasCorrente.js';
+export { salvarPessoasFuncao } from './pessoasCorrente.js';
 import { janelaExcluir, cliquesExcluir } from './pessoasExcluir.js';
 export { salvarDadosCadastro, salvarAluno, salvarTurma, salvarAlunosTurma } from './pessoasAlunos.js';
 
@@ -51,7 +53,8 @@ function blocoTurmas(todas, editar) {
 // Uma pessoa (quem edita): linha 1 = nome, função, 🧹 turma, "+ médium de passe" e os botões ✎ (Editar) e 🗑️ (Excluir);
 // depois o resumo das entidades. Nada muda fora do Editar: em Editar, nome, função, turma, "+ médium de passe"
 // e as entidades ficam editáveis e só são gravados no Salvar (Cancelar descarta).
-function linhaPessoa(p, { funcao = true, acoes = true, simples = false } = {}) {
+// selo: false na lista de uma função só (o selo repetiria o quadradinho aberto e aperta o nome).
+function linhaPessoa(p, { funcao = true, acoes = true, simples = false, selo = true } = {}) {
   if (simples) {
     if (estado.limpezaPessoaEditando === p.id) {
       return `<div class="pp pp-editando"><form id="f-limpeza-pessoa-ed" data-rascunho class="pp-form limpeza-pessoa-ed" data-id="${p.id}" autocomplete="off">
@@ -66,10 +69,10 @@ function linhaPessoa(p, { funcao = true, acoes = true, simples = false } = {}) {
   const ed = estado.renomear === p.id;
   if (!ed) {
     // Linha 1: nome (quebra entre palavras se precisar), função, 🧹 turma e os botões; "+ médium de passe" na linha de baixo.
-    return `<div class="pp"><div class="pp-l1"><span class="nm">${esc(p.nome)}</span>
-        <span class="pp-l2">${funcao && !simples ? `<span class="badge pp-fn fn-${p.funcao}">${esc(FUNCOES.find((o) => o.k === p.funcao)?.label || p.funcao)}</span>` : ''}
+    return `<div class="pp${bloqueados().includes(p.id) ? ' al-bloqueado' : ''}"><div class="pp-l1"><span class="nm">${esc(p.nome)}${acoes ? selosPessoa(p) : ''}</span>
+        <span class="pp-l2">${funcao && selo && !simples ? `<span class="badge pp-fn fn-${p.funcao}">${esc(FUNCOES.find((o) => o.k === p.funcao)?.label || p.funcao)}</span>` : ''}
           <span class="badge pp-limp" title="Turma da limpeza">🧹 ${simples ? 'Turma ' : ''}${p.limpeza || '—'}</span></span>
-        ${acoes ? `<span class="pp-bts"><button class="btn small pp-bt pp-ico" data-act="ren" data-id="${p.id}" aria-label="Editar ${esc(p.nome)}" title="Editar"><span aria-hidden="true">✎</span></button><button class="btn small pp-bt pp-ico pp-del" data-act="excluirask" data-tipo="p" data-id="${p.id}" aria-label="Excluir ${esc(p.nome)}" title="Excluir"><span aria-hidden="true">🗑️</span></button></span>` : ''}</div>
+        ${acoes ? `<span class="pp-bts">${botaoSenha(p)}<button class="btn small pp-bt pp-ico" data-act="ren" data-id="${p.id}" aria-label="Editar ${esc(p.nome)}" title="Editar"><span aria-hidden="true">✎</span></button><button class="btn small pp-bt pp-ico pp-del" data-act="excluirask" data-tipo="p" data-id="${p.id}" aria-label="Excluir ${esc(p.nome)}" title="Excluir"><span aria-hidden="true">🗑️</span></button></span>` : ''}</div>
       ${!simples && p.funcao === 'medium' && p.experiente ? '<div class="pp-l3"><span class="badge new">+ médium de passe</span></div>' : ''}
       ${!simples && camposDe(p).length ? `<div class="pp-res">${resumoLinhas(p)}</div>` : ''}</div>`;
   }
@@ -79,7 +82,7 @@ function linhaPessoa(p, { funcao = true, acoes = true, simples = false } = {}) {
       <div class="pp-l2">${funcao && !simples ? `<select id="ren-func" aria-label="Função de ${esc(p.nome)}">${FUNCOES.map((o) => `<option value="${o.k}" ${o.k === p.funcao ? 'selected' : ''}>${o.label}</option>`).join('')}</select>` : ''}
         <label class="pp-limp ed">🧹 <select class="limp-sel" id="ren-limp" aria-label="Turma da limpeza de ${esc(p.nome)}"><option value="">—</option>${turmasLimpeza().map((t) => `<option value="${t}" ${Number(p.limpeza) === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         ${!simples && p.funcao === 'medium' ? `<label class="check small pp-exp"><input type="checkbox" id="ren-exp" ${p.experiente ? 'checked' : ''}> + médium de passe</label>` : ''}</div>
-      ${simples ? '' : camposDe(p).map((c) => editorLinhas(p, c)).join('')}
+      ${simples ? '' : camposDe(p).map((c) => editorLinhas(p, c)).join('') + camposFicha(p)}
     </form></div>`;
 }
 
@@ -106,22 +109,27 @@ function renderPessoas(embutida = false) {
     return h + `<div class="card empty"><p class="muted">${editar ? 'Ninguém cadastrado ainda. Digite os nomes abaixo; pode colar uma lista inteira separada por vírgulas.' : 'Ninguém cadastrado ainda.'}</p>${add}</div>${dosAlunos()}</section>`;
   }
   const funcaoCorrenteAberta = estado.correnteFuncaoAberta;
-  const pessoasPorFuncao = Object.fromEntries(QUADROS_CORRENTE.map((f) => [f.k, todas.filter((p) => p.funcao === f.k)]));
+  const semAcesso = editar ? todas.filter((p) => bloqueados().includes(p.id)) : [];
+  // Bloqueados só aparece quando há alguém: são os mesmos das funções, juntos.
+  const quadros = semAcesso.length ? [...QUADROS_CORRENTE, { k: 'bloqueados', pl: 'Bloqueados' }] : QUADROS_CORRENTE;
+  const pessoasPorFuncao = Object.fromEntries(quadros.map((f) => [f.k, f.k === 'bloqueados' ? semAcesso : todas.filter((p) => p.funcao === f.k)]));
   // A curimba na lista: como no sub-bloco da limpeza (sem função e sem as linhas, que ela não tem).
-  const linhaCorrente = (p) => (!ehCurimba(p) ? linhaPessoa(p, { acoes: editar })
+  const linhaCorrente = (p) => (!ehCurimba(p) ? linhaPessoa(p, { acoes: editar, selo: funcaoCorrenteAberta === 'bloqueados' })
     : editar ? linhaPessoa(p, { funcao: false })
       : `<div class="pp"><div class="pp-l1"><span class="nm">${esc(p.nome)}</span>${p.limpeza ? `<span class="badge pp-limp">🧹 Turma ${p.limpeza}</span>` : ''}</div></div>`);
-  const correnteListaAberta = pessoasPorFuncao[funcaoCorrenteAberta]?.length ? funcaoCorrenteAberta : null;
+  // Quem edita abre também a função vazia, para adicionar nela.
+  const correnteListaAberta = pessoasPorFuncao[funcaoCorrenteAberta] && (pessoasPorFuncao[funcaoCorrenteAberta].length || (editar && funcaoCorrenteAberta !== 'bloqueados')) ? funcaoCorrenteAberta : null;
   // Ordem: Corrente (funções, Turmas da limpeza, Oferendas pendentes, licenças e, no fim, o Adicionar), Alunos.
   h += `<div class="card pp-card fn-corrente corrente-card"><div class="grp-h"><h2><span class="estrela-ouro" aria-hidden="true">★</span> ${esc(rotuloCorrente())}</h2><span class="count">${ps.length} pessoa${ps.length === 1 ? '' : 's'}</span></div>
-    <div class="pf-of-totais seis">${QUADROS_CORRENTE.map((f) => {
+    <div class="pf-of-totais seis">${quadros.map((f) => {
       const abertas = pessoasPorFuncao[f.k];
       const aberta = funcaoCorrenteAberta === f.k;
       // Mesmo quadrado do bloco Oferendas pendentes (pf-of-total): nome em cima, número embaixo.
-      return `<button type="button" class="pf-of-total fn-${f.k}${aberta ? ' selecionado' : ''}" data-act="correnteFuncao" data-f="${f.k}" aria-expanded="${aberta}" aria-label="${f.pl}: ${abertas.length} pessoas${aberta ? ', recolher lista' : ', expandir lista'}"${abertas.length ? '' : ' disabled'}><b>${abertas.length}</b><span>${f.k === 'extra' ? 'At. Extra' : f.pl}</span></button>`;
+      return `<button type="button" class="pf-of-total fn-${f.k}${aberta ? ' selecionado' : ''}" data-act="correnteFuncao" data-f="${f.k}" aria-expanded="${aberta}" aria-label="${f.pl}: ${abertas.length} pessoas${aberta ? ', recolher lista' : ', expandir lista'}"${abertas.length || editar ? '' : ' disabled'}><b>${abertas.length}</b><span>${f.k === 'extra' ? 'At. Extra' : f.pl}</span></button>`;
     }).join('')}</div>
     ${correnteListaAberta === CURIMBA ? '<p class="nota">A curimba não conta presença nem falta, não entra no sorteio nem no total da corrente.</p>' : ''}
-    ${correnteListaAberta ? `<div class="ppl">${pessoasPorFuncao[correnteListaAberta].map(linhaCorrente).join('')}</div>` : ''}
+    ${correnteListaAberta ? `<div class="lista-aberta">${acoesFuncao(correnteListaAberta, quadros.find((f) => f.k === correnteListaAberta).pl, pessoasPorFuncao[correnteListaAberta])}
+      ${pessoasPorFuncao[correnteListaAberta].length ? `<div class="ppl">${pessoasPorFuncao[correnteListaAberta].map(linhaCorrente).join('')}</div>` : '<p class="nota">Ninguém nesta função.</p>'}</div>` : ''}
 ${cardOferendasPendentes()}${embutida ? dosAlunos() : ''}`;
   // licença: só a corrente; no Perfil, o Adicionar é o primeiro bloco da sub-aba Corrente (renderAdicionar).
   const resto = `${blocoTurmas(todas, editar)}${listaLicencas(ps, editar)}${embutida ? '' : add}`;
@@ -132,6 +140,7 @@ export const cliques = {
   ...cliquesLicencas,
   ...cliquesAdicionar,
   ...cliquesExcluir,
+  ...cliquesCorrente,
   cadquadro(el) { estado.cadQuadro = estado.cadQuadro === el.dataset.q ? null : el.dataset.q; estado.cadEditar = null; estado.cadAberto = null; avisar(); },
   cadpessoa(el) { estado.cadAberto = estado.cadAberto === el.dataset.id ? null : el.dataset.id; avisar(); },
   cadeditar(el) { estado.cadEditar = el.dataset.id; estado.alunoCpfRemover = null; estado.alunoCpfVisto = null; estado.alunoRasc = null; avisar(); document.getElementById('cad-nc')?.focus(); },
@@ -164,6 +173,7 @@ export const cliques = {
   },
   correnteFuncao(el) {
     estado.correnteFuncaoAberta = estado.correnteFuncaoAberta === el.dataset.f ? null : el.dataset.f;
+    estado.correnteAdicionar = null;
     if (estado.correnteFuncaoAberta) estado.limpezaTurmaAberta = null;
     avisar();
   },
@@ -204,12 +214,13 @@ export const cliques = {
     }
   },
   ren(el) {
-    estado.renomear = el.dataset.id;
+    estado.correnteAdicionar = null;
+    abrirFicha(el.dataset.id);
     avisar();
   },
   editarLimpezaPessoa(el) { estado.limpezaPessoaEditando = el.dataset.id; avisar(); },
   cancelLimpezaPessoa() { estado.limpezaPessoaEditando = null; avisar(); },
-  cancelren() { estado.renomear = null; avisar(); },
+  cancelren() { estado.renomear = null; limparFicha(); avisar(); },
   // "＋" ao lado da turma: cadastra uma turma nova e já deixa escolhida.
   async novaturma() {
     const nome = prompt('Nome da nova turma (ex.: Turma 12):');
@@ -229,17 +240,17 @@ export const cliques = {
     document.getElementById('al-nome')?.focus();
   },
   cancelaluno() { estado.editAluno = null; estado.alunoCpfRemover = null; estado.alunoCpfVisto = null; estado.alunoRasc = null; avisar(); },
-  alcpfremover(el) { estado.alunoCpfRemover = el.dataset.id; estado.alunoCpfVisto = null; avisar(); },
-  alcpfmanter() { estado.alunoCpfRemover = null; avisar(); },
+  alcpfremover(el) { estado.alunoCpfRemover = el.dataset.id; estado.alunoCpfVisto = null; avisarFicha(); },
+  alcpfmanter() { estado.alunoCpfRemover = null; avisarFicha(); },
   // Mostrar: busca o número inteiro e esconde sozinho em 30 s (como no Perfil).
   async alcpfver(el) {
     const id = el.dataset.id;
-    if (estado.alunoCpfVisto?.id === id) { estado.alunoCpfVisto = null; avisar(); return; }
-    const cpf = await revelarCpfAluno(id);
+    if (estado.alunoCpfVisto?.id === id) { estado.alunoCpfVisto = null; avisarFicha(); return; }
+    const cpf = estado.pessoaCpf?.id === id ? (await lerCpf(id, true))?.cpf : await revelarCpfAluno(id);
     if (!cpf) return;
     estado.alunoCpfVisto = { id, cpf };
-    avisar();
-    setTimeout(() => { if (estado.alunoCpfVisto?.id === id) { estado.alunoCpfVisto = null; avisar(); } }, 30000);
+    avisarFicha();
+    setTimeout(() => { if (estado.alunoCpfVisto?.id === id) { estado.alunoCpfVisto = null; avisarFicha(); } }, 30000);
   },
   editturma(el) { estado.editTurma = el.dataset.id; estado.alunosTurmaAberta = el.dataset.id; avisar(); document.getElementById('turma-nome')?.select(); },
   cancelturma() { estado.editTurma = null; avisar(); },
@@ -254,6 +265,19 @@ export const cliques = {
     if (await acaoAlunos('aluno', { id: el.dataset.id, repor })) toast(repor ? 'Pode repor amaci sem custo.' : 'Agora só repõe pagando.');
   },
   async reativarAluno(el) { if (await acaoAlunos('reativarAluno', { id: el.dataset.id })) toast('Voltou para os alunos.'); },
+  // Root: o mesmo para quem é da corrente.
+  async senhapessoa(el) {
+    const { id, nome } = el.dataset;
+    const senha = prompt(`Nova senha de ${nome}: de 6 a 8 números.\nDeixe em branco para LIMPAR a senha (a pessoa cria outra ao entrar).`);
+    if (senha === null) return;
+    if (!senha.trim()) {
+      if (!confirm(`Limpar a senha de ${nome}? A pessoa vai criar uma nova ao entrar, confirmando o celular ou o e-mail.`)) return;
+      if (await acaoUsuarios('pin', { pessoaId: id, limpar: true })) toast('Senha limpa.');
+      return;
+    }
+    if (!PIN_NOVO.test(senha.trim())) { toast(PIN_NOVO_MSG); return; }
+    if (await acaoUsuarios('pin', { pessoaId: id, senha: senha.trim() })) toast('Senha alterada.');
+  },
   // Root: nova senha para o aluno que esqueceu, ou em branco para limpar (ele cria outra ao entrar);
   // as sessões abertas dele são encerradas.
   async senhaaluno(el) {
@@ -298,8 +322,16 @@ export async function renomear(form) {
     const ls = [...form.querySelectorAll(`input[data-act="lnedit"][data-c="${c}"][data-l]:checked`)].map((i) => i.dataset.l).sort();
     if (ls.join() !== [...(p[c] || [])].sort().join()) patch[c] = ls;
   });
+  // Contato, CPF e bloqueio primeiro: se o servidor recusar, o formulário continua aberto.
+  const ficha = form.dataset.simples !== '1' ? lerFicha(id) : {};
+  if (Object.keys(ficha).length && !(await salvarFicha(id, ficha))) return;
   estado.renomear = null;
-  if (!Object.keys(patch).length) { avisar(); return; }
+  limparFicha();
+  if (!Object.keys(patch).length) {
+    avisar();
+    if (Object.keys(ficha).length) toast('bloqueado' in ficha ? (ficha.bloqueado ? 'Acesso ao app bloqueado.' : 'Acesso ao app liberado.') : 'Alterações salvas.');
+    return;
+  }
   if (await atualizarPessoa(id, patch)) {
     if (novaTurmaLimpeza) {
       estado.limpezaTurmaAberta = novaTurmaLimpeza;

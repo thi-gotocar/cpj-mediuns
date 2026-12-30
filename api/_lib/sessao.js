@@ -100,6 +100,9 @@ async function montarQuem(req, sessao, lido, permissao) {
     return quem;
   }
 
+  // Pessoa da corrente (também com um perfil) bloqueada em Perfil → Pessoas: a sessão aberta cai.
+  if (lido.bloqueado) throw new HttpError(401, 'Seu acesso ao app está bloqueado. Fale com a administração.');
+
   if (sessao.corrente) {
     const s = registro;
     // Pessoa excluída, ou a senha foi criada/trocada depois desta sessão.

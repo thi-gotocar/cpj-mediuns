@@ -10,7 +10,7 @@ import { carregarAlunos } from './estadoAlunos.js';
 import { esquecerVitrine } from './estadoCompras.js';
 import { pendente } from './estadoGira.js';
 export { editarGira, encerrarGira, reabrirGira, mudarDataGira, cancelarSorteio, declararAusencia, escolherEntidade, publicarEscala, travarEscala, salvarRecado, corrigirPresenca, sortear, remanejar, excluirGira } from './estadoGira.js';
-export { adicionarPessoas, atualizarPessoa, salvarLicenca, editarLicenca, removerLicenca, excluirPessoa, historicoCompleto } from './estadoPessoas.js';
+export { adicionarPessoas, atualizarPessoa, carregarBloqueados, bloquearPessoa, salvarLicenca, editarLicenca, removerLicenca, excluirPessoa, historicoCompleto } from './estadoPessoas.js';
 export { carregarPerfil, carregarAnamnese, acaoAnamnese, salvarAfinidade, carregarFoto, salvarFoto, lerCpf, salvarCpf, salvarInfoDe, mudarPerfil, salvarPerfilAgora, temPendencia } from './estadoPerfil.js';
 import { visitasPendentes, visitasEnviadas } from './estadoGeral.js';
 export { pedirNaGeral, atualizarAoAbrir, registrarVisita, carregarVisitas, atualizarUsuariosAoAbrir, atualizarOferendasAoAbrir } from './estadoGeral.js';
@@ -73,6 +73,9 @@ export const estado = {
   visitas: null,       // aba Admin root: quem entrou em cada aba nos últimos 7 dias (GET /api/usuarios?lista=visitas)
   senhas: null,        // aba Admin root: quem tem senha (PIN) no acesso da corrente
   alunos: null,        // aba Pessoas: { turmas, alunos }
+  bloqueados: null,    // aba Pessoas: ids de quem da corrente está sem acesso (undefined = carregando ou sem resposta)
+  pessoaCpf: null,     // aba Pessoas: CPF mascarado de quem está em Editar { id, tem, mascarado } (só o root)
+  correnteAdicionar: null, // aba Pessoas: função com o formulário de inclusão aberto
   alunosAdicionarTurma: null, // aba Pessoas: turma com o formulário de inclusão de alunos aberto
   limpezaPessoaEditando: null, // aba Pessoas: pessoa com turma da limpeza em edição
   stPerfis: null,      // Histórico → Estatísticas: contagens do Perfil { total, chefe, frente, orixa } (undefined = carregando)
@@ -225,7 +228,7 @@ export async function carregarTudo() {
 // Listas das abas que dependem de quem está logado: trocar de pessoa busca de novo.
 function limparListasDaPessoa() {
   Object.assign(estado, { oferendas: null, oferendasAnteriores: false, iemanja: null, ervas: null, guias: null, amaci: null, amaciExtra: null, amaciPres: undefined, amaciVou: null, asaas: null, festa: null, pedidos: null, transparencia: null, reformas: null, perfil: null,
-    anamnese: null, fotosPessoa: {}, curimba: null, minhaCurimba: null, videos: null, fotos: null, conduta: null, atrasos: null, usuarios: null,
+    anamnese: null, fotosPessoa: {}, curimba: null, minhaCurimba: null, videos: null, fotos: null, conduta: null, atrasos: null, usuarios: null, bloqueados: null,
     perfisCfg: null, senhas: null, eventosTipos: null, stPerfis: null, ervasHist: null, img: null, confirm: null,
     cvGeral: null, galeria: null, diario: null, ebook: null });
   esquecerVitrine();
