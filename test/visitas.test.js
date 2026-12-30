@@ -23,5 +23,7 @@ test('quem entrou nas abas: agrupa por grupo do cadastro e monta o texto do What
   assert.match(textoVisitas(todas, 'todas', () => 'x'), /^👀 \*Quem usou o app\*/);
   assert.deepEqual(diasVisitas('2026-03-02'), ['2026-02-24', '2026-02-25', '2026-02-26', '2026-02-27', '2026-02-28', '2026-03-01', '2026-03-02']);
   assert.equal(abaValida('guias'), true);
+  assert.equal(abaValida('treinos'), true);
+  assert.equal(abaValida('saude'), false, 'a Saúde fica de fora');
   assert.equal(abaValida('usuarios'), false, 'o Admin root não conta');
 });

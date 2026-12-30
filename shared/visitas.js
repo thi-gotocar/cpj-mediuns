@@ -8,10 +8,10 @@ export const VISITAS_DIAS = 7;
 // Opção da lista que junta todas as abas.
 export const TODAS_ABAS = 'todas';
 
-// As sub-abas Saúde e Treinos (e o cadastro de treinos) ficam de fora de propósito: quem as abre é dado de saúde, e o Diário é privado.
+// A sub-aba Saúde (e o cadastro de treinos) fica de fora de propósito: quem a abre é dado de saúde. Treinos conta: mostra só quem entrou, não o que registrou.
 // Abas que contam, com o nome que aparece na tela (data-tab do index.html → rótulo).
 export const ABAS_VISITA = [
-  ['gira', 'Geral'], ['agenda', 'Gira'], ['hist', 'Histórico'], ['diario', 'Diário'], ['perfil', 'Perfil'],
+  ['gira', 'Geral'], ['agenda', 'Gira'], ['hist', 'Histórico'], ['diario', 'Diário'], ['treinos', 'Treinos'], ['perfil', 'Perfil'],
   ['oferendas', 'Eventos'], ['ervas', 'Ervas'], ['guias', 'Compras'], ['pedidos', 'Pedidos'], ['asaas', 'ASAAS'],
   ['amaci', 'Amaci'], ['fotos', 'Fotos'], ['curimba', 'Curimba'], ['videos', 'Vídeos'], ['transparencia', 'Transparência'], ['financeiro', 'Financeiro'], ['assinaturas', 'Assinaturas'], ['avisosAsaas', 'Avisos do ASAAS'],
   ['oraculo', 'Oráculo'], ['gratidao', 'Gratidão 21 dias'],
