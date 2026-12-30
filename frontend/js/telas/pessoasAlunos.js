@@ -18,7 +18,8 @@ const telBR = (n) => {
 // CPF à mostra (Mostrar, por 30 s): { id, cpf }.
 const cpfBR = (d) => (d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : d);
 // Se o servidor recusou (CPF ou e-mail inválido), o redesenho volta com o que foi digitado (estado.alunoRasc).
-export function camposAluno(pre, d0 = {}, id = '') {
+// comCpf: a ficha da corrente só mostra o CPF para o admin root.
+export function camposAluno(pre, d0 = {}, id = '', { cpf: comCpf = true } = {}) {
   const r = estado.alunoRasc?.pre === pre ? estado.alunoRasc : null;
   const d = r ? { ...d0, nomeCompleto: r.nc, celular: r.cel, email: r.em } : d0;
   const tem = !!(id && d.temCpf);
@@ -29,13 +30,13 @@ export function camposAluno(pre, d0 = {}, id = '') {
         : `<button type="button" class="btn link small" data-act="alcpfver" data-id="${id}">${visto ? 'Ocultar' : '👁 Mostrar'}</button><button type="button" class="btn link small" data-act="alcpfremover" data-id="${id}">Remover</button>`}</span>` : '';
   return `<div class="al-dados">
     <label class="field al-full">Nome completo<input type="text" id="${pre}-nc" maxlength="80" value="${esc(d.nomeCompleto || '')}" autocomplete="off"></label>
-    <label class="field">CPF<input type="text" id="${pre}-cpf" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="${tem ? 'Novo CPF' : '000.000.000-00'}" value="${esc(r?.cpf || '')}"${remover ? ' disabled' : ''}>${cpfAtual}</label>
+    ${comCpf ? `<label class="field">CPF<input type="text" id="${pre}-cpf" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="${tem ? 'Novo CPF' : '000.000.000-00'}" value="${esc(r?.cpf || '')}"${remover ? ' disabled' : ''}>${cpfAtual}</label>` : ''}
     <label class="field">Celular<input type="tel" id="${pre}-cel" inputmode="tel" maxlength="16" placeholder="(11) 99999-9999" value="${esc(telBR(d.celular || ''))}" autocomplete="off"></label>
     <label class="field al-full">E-mail<input type="email" id="${pre}-em" maxlength="120" value="${esc(d.email || '')}" autocomplete="off" placeholder="nome@exemplo.com"></label>
   </div>`;
 }
 // O que mudou nos campos (para criar, tudo o que foi preenchido). CPF: digitado grava; Remover apaga.
-function lerCamposAluno(pre, d = {}, id = '') {
+export function lerCamposAluno(pre, d = {}, id = '') {
   const v = (s) => document.getElementById(`${pre}-${s}`)?.value ?? '';
   const out = {};
   const nc = v('nc').replace(/\s+/g, ' ').trim();

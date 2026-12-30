@@ -1129,6 +1129,7 @@ section.panel.pf-tela{gap:14px}
 /* Quadradinhos das turmas (limpeza e alunos): quantos couberem por linha */
 .pessoas-tela .pf-of-totais.auto{grid-template-columns:repeat(auto-fit,minmax(64px,1fr))}
 .pessoas-tela .pf-of-totais.seis{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pessoas-tela .pf-of-totais.seis .fn-bloqueados{grid-column:1/-1}
 .pessoas-tela .lista-aberta{display:grid;gap:10px}
 /* Cada pessoa: linha 1 = nome, selos e botões ✎ / 🗑️; embaixo, "+ médium de passe" e o resumo das entidades */
 .pessoas-tela .ppl{display:grid;gap:6px}

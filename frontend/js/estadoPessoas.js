@@ -29,6 +29,19 @@ export async function atualizarPessoa(id, patch) {
   return true;
 }
 
+// Quem da corrente está sem acesso ao app (quem edita Pessoas). Sem a resposta, o Editar não mostra o interruptor.
+export async function carregarBloqueados() {
+  try { estado.bloqueados = (await api('GET', '/pessoas?lista=bloqueados')).bloqueados; } catch { return; }
+  avisar();
+}
+
+export async function bloquearPessoa(id, bloqueado) {
+  try {
+    estado.bloqueados = (await api('POST', '/pessoas', { acao: 'bloquearPessoa', id, bloqueado })).bloqueados;
+    return true;
+  } catch (e) { toast(e.message); return false; }
+}
+
 // Licenças (admin): a resposta é a lista da corrente atualizada.
 export async function salvarLicenca(pessoaId, inicio, fim, motivo = '') {
   try {

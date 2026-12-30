@@ -1,7 +1,7 @@
 // Testes de integração da API: cadastro da corrente, alunos, turmas, curimba e licença.
 // Roda pelo test/api.test.js (ordem e banco compartilhados): veja test/api/contexto.js.
 
-import { caso, assert, sql, api, base, ADMIN, USER, RESP, tokenCorrente, tokenAluno, definirResp, LINHA_KEYS, emitirTokenGrupo } from './contexto.js';
+import { caso, assert, sql, api, base, ADMIN, USER, RESP, tokenCorrente, tokenAluno, entrarComSenha, definirResp, LINHA_KEYS, emitirTokenGrupo } from './contexto.js';
 
 caso(10, 'excluir pessoa: sai das listas, o histórico fica e cadastrar de novo traz de volta', async () => {
   await api('POST', '/api/pessoas', ADMIN, { nome: 'Pessoa Que Sai', funcao: 'cambone' });
@@ -398,4 +398,40 @@ caso(90, 'turma Curimba: o aluno posto nela entra nas aulas; no UP CPJ as aulas 
   await api('POST', '/api/pessoas', ADMIN, { acao: 'curimbaExcluirAula', id: aula.id });
   await api('POST', '/api/pessoas', ADMIN, { acao: 'curimbaExcluirAluno', id: linha.id });
   await api('DELETE', '/api/pessoas/' + pessoa.id, ADMIN);
+});
+
+caso(151, 'corrente com o acesso bloqueado: não entra, a sessão aberta cai (também com perfil) e desbloquear devolve', async () => {
+  await api('POST', '/api/pessoas', ADMIN, { nome: 'Bruna Bloqueio', funcao: 'cambone' });
+  const lista = async () => (await api('GET', '/api/pessoas', ADMIN)).json;
+  const id = (await lista()).find((p) => p.nome === 'Bruna Bloqueio').id;
+  const bloq = (v, token = ADMIN, alvo = id) => api('POST', '/api/pessoas', token, { acao: 'bloquearPessoa', id: alvo, bloqueado: v });
+  const token = await entrarComSenha('Bruna Bloqueio', '24681357');
+  const celular = sql(`select perfil -> 'info' ->> 'celular' from pessoas where id = '${id}'`);
+  const entrar = () => api('POST', '/api/auth/entrar', null, { email: celular, senha: '24681357' });
+  assert.equal((await entrar()).status, 200);
+  assert.equal((await bloq('sim')).status, 400);
+  assert.equal((await bloq(true, USER)).status, 403, 'só quem edita Pessoas');
+  assert.equal((await api('GET', '/api/pessoas?lista=bloqueados', USER)).status, 403);
+  assert.deepEqual((await bloq(true)).json.bloqueados, [id]);
+  assert.ok(!('bloqueado' in (await lista()).find((p) => p.id === id)), 'a lista da corrente não conta quem está bloqueado');
+  const me = await api('GET', '/api/auth/me', token);
+  assert.equal(me.status, 401);
+  assert.match(me.json.erro, /bloqueado/);
+  assert.equal((await entrar()).status, 403);
+  await bloq(false);
+  assert.equal((await api('GET', '/api/auth/me', token)).status, 200, 'desbloqueada: a mesma sessão volta a valer');
+  // Com um perfil (Acessos e perfis), o bloqueio vale igual.
+  assert.equal((await api('POST', '/api/usuarios', ADMIN, { papel: 'usuario', pessoaId: id })).status, 200);
+  const comPerfil = (await entrar()).json.token;
+  assert.equal((await api('GET', '/api/auth/me', comPerfil)).status, 200);
+  await bloq(true);
+  assert.equal((await api('GET', '/api/auth/me', comPerfil)).status, 401);
+  assert.equal((await entrar()).status, 403);
+  // O root nunca fica bloqueado.
+  sql(`update usuarios set papel = 'root' where pessoa_id = '${id}'`);
+  assert.equal((await entrar()).status, 200, 'root não fica de fora');
+  await bloq(false);
+  assert.ok((await bloq(true)).status >= 400, 'root não pode ser bloqueado');
+  sql(`delete from usuarios where pessoa_id = '${id}'`);
+  await api('DELETE', '/api/pessoas/' + id, ADMIN);
 });

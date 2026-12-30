@@ -596,11 +596,41 @@ export default [
      return jsonb_build_object('visivel', (p ->> 'visivel')::boolean);
    end;
    $$`],
+  // ================================================== v274: bloquear o acesso de alguém da corrente (como o do aluno)
+  [1120, `alter table pessoas add column if not exists bloqueado boolean not null default false`],
+  // p = { pessoaId } ou { id } (o usuário, para quem entra com um perfil). O admin root nunca fica bloqueado.
+  [1121, `create or replace function pessoa_bloqueada(p jsonb)
+   returns jsonb language sql stable as $$
+     select to_jsonb(exists (
+       select 1 from pessoas pe
+       where pe.bloqueado
+         and pe.id = coalesce(nullif(p ->> 'pessoaId', '')::uuid, (select u.pessoa_id from usuarios u where u.id = nullif(p ->> 'id', '')::uuid))
+         and not exists (select 1 from usuarios u where u.pessoa_id = pe.id and u.papel = 'root')))
+   $$`],
+  // Quem está sem acesso. Fica fora de pessoas_listar, que a corrente inteira recebe.
+  [1122, `create or replace function pessoas_bloqueadas(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object('bloqueados', coalesce((select jsonb_agg(id order by lower(nome)) from pessoas where bloqueado and saida is null), '[]'::jsonb))
+   $$`],
+  // p = { id, bloqueado }
+  [1123, `create or replace function pessoa_bloquear(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_bloquear boolean := coalesce((p ->> 'bloqueado')::boolean, false);
+   begin
+     if v_bloquear and exists (select 1 from usuarios where pessoa_id = (p ->> 'id')::uuid and papel = 'root') then
+       raise exception 'O admin root não pode ser bloqueado.';
+     end if;
+     update pessoas set bloqueado = v_bloquear where id = (p ->> 'id')::uuid and saida is null;
+     if not found then raise exception 'Pessoa não encontrada.'; end if;
+     return pessoas_bloqueadas();
+   end;
+   $$`],
   // A sessão (api/_lib/sessao.js), os módulos desligados e se a aba Eventos está oculta numa ida só.
   // p = { tipo: 'aluno' | 'corrente' | 'usuario', id | pessoaId }
-  [1119, `create or replace function sessao_ler(p jsonb)
+  [1124, `create or replace function sessao_ler(p jsonb)
    returns jsonb language sql stable as $$
      select jsonb_build_object('registro', case p ->> 'tipo' when 'aluno' then aluno_acesso(p) when 'corrente' then corrente_sessao(p) else usuario_obter(p) end,
+                               'bloqueado', case when p ->> 'tipo' = 'aluno' then 'false'::jsonb else pessoa_bloqueada(p) end,
                                'desligados', modulos_desligados(),
                                'eventosOcultos', coalesce((select valor = 'false' from sistema where chave = 'eventos_aba_visivel'), false))
    $$`],

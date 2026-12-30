@@ -2,6 +2,7 @@
 // POST /api/pessoas            { nomes: [..] | nome: "A, B; C", funcao, entradaHoje? } (quem tinha saído e é cadastrado de novo volta)
 //                              { acao: 'licenca', pessoaId, inicio, fim, motivo? } · { acao: 'editarLicenca', id, inicio, fim, motivo? }
 //                              { acao: 'removerLicenca', id }  → lista da corrente
+// GET  /api/pessoas?lista=bloqueados  { bloqueados: [ids] } da corrente (quem edita Pessoas) · POST { acao: 'bloquearPessoa', id, bloqueado } → o mesmo
 // GET  /api/pessoas?lista=alunos  { turmas, alunos, cadastros? }  (alunos da CPJ: fora da corrente; quem edita recebe também os cadastros pelo login: { novos, consulentes, oferenda, turmaConsulentes, turmaOferenda, push (chave pública dos avisos no aparelho) }; grupoOferenda: quem está no grupo Oferenda)
 //      quem edita Alunos recebe também { dados: { id: { nomeCompleto, celular, email, temCpf, cpf (mascarado) } }, pendencias: { id: [cobranças vencidas] }, pendenciasEm }
 // GET  /api/pessoas?lista=perfis  { total, chefe, frente, orixa, cabeca, cabecaPessoas }  (Histórico → Estatísticas e bloco do ano da aba Gira: só contagens do Perfil)
@@ -129,6 +130,7 @@ export default rota({
       if (eu.grupo === 'alunos') return { turmas: estado.turmas, alunos: estado.alunos.filter((a) => a.id === eu.alunoId) };
       return { ...(await comExtras(estado, eu, extras)), ...(cadastros ? { cadastros: { ...cadastros, push: chavePublicaPush() } } : {}) };
     }
+    if (req.query.lista === 'bloqueados') { await exigir(req, 'pessoas:editar'); return db.rpc('pessoas_bloqueadas'); }
     if (req.query.lista === 'amaci') return amaci(await exigir(req, 'amaci:ver'));
     if (req.query.lista === 'amaciExtra') return respostaAmaciExtra(await exigir(req, 'amaci:ver'), req.query);
     if (req.query.lista === 'amaciPresenca') return presencaGeral(await exigir(req, 'amaci:ver'));
@@ -177,7 +179,13 @@ export default rota({
       await exigir(req, 'curimba:editar');
       return acaoCurimba(b);
     }
-    await exigir(req, 'pessoas:editar');
+    const eu = await exigir(req, 'pessoas:editar');
+    if (b.acao === 'bloquearPessoa') {
+      const id = validarId(b.id, 'Pessoa');
+      if (typeof b.bloqueado !== 'boolean') throw new HttpError(400, 'Informe se o acesso fica bloqueado.');
+      if (b.bloqueado && id === eu.pessoaId) throw new HttpError(400, 'Você não pode bloquear o seu próprio acesso.');
+      return db.rpc('pessoa_bloquear', { id, bloqueado: b.bloqueado });
+    }
     if (b.acao === 'licenca' || b.acao === 'editarLicenca') {
       const inicio = validarData(String(b.inicio || ''));
       const fim = validarData(String(b.fim || ''));
