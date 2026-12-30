@@ -10,6 +10,8 @@ import { MAX_TREINOS, MAX_SERIES, MAX_DURACAO, emAndamento, duracaoMedia, textoD
 import { copia, dadosDe, maisDias, faixaSemana } from './diarioComum.js';
 import { telaRelatorio } from './treinosRelatorio.js';
 import { telaCorpo } from './treinosCorpo.js';
+import { telaCorrida } from './treinosCorrida.js';
+import { atividadeAuto, passarAuto, temExercicio } from '/shared/corrida.js';
 import { graficoLinha, dataCurta } from './treinosGrafico.js';
 
 const EXEMPLO = `# Treino A
@@ -35,7 +37,8 @@ const feito = (t, n) => registro(t)?.ex.find((e) => mesmoNome(e.n, n));
 
 function tirarRasc(prefixo) { const R = ui.rasc[ui.dia]; if (R) for (const k of Object.keys(R)) if (k.startsWith(prefixo)) delete R[k]; }
 const corpo = telaCorpo({ dia: () => ui.dia, rasc: (k) => ui.rasc[ui.dia]?.[k], dadosDe, gravar, limpar: () => tirarRasc('tr-co-') });
-function fechar() { corpo.fechar(); Object.assign(tr, { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, prontos: null, bloco: null, levar: false, pronto: null, troca: false }); tirarRasc('tr-'); }
+const corrida = telaCorrida({ dia: () => ui.dia, rasc: (k) => ui.rasc[ui.dia]?.[k], dadosDe, gravar, limpar: () => tirarRasc('tr-cr-') });
+function fechar() { corpo.fechar(); corrida.fechar(); Object.assign(tr, { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, prontos: null, bloco: null, levar: false, pronto: null, troca: false }); tirarRasc('tr-'); }
 
 const planoDe = (x) => [x.s ? `${x.s} × ${x.r || '1'}` : x.r, x.i ? `descanso ${x.i} s` : ''].filter(Boolean).join(' · ');
 function botaoVideo(x) {
@@ -277,10 +280,10 @@ function conteudo() {
   const F = ficha();
   if (tr.ed) return cardFicha(fichaEm(dias(), hoje()));
   const topo = `<div class="card di-cab"><div class="di-cab-l"><h2>${ui.dia === hoje() ? 'Hoje' : dLong(ui.dia)}</h2></div>
-    ${ui.dia === hoje() ? `<p class="muted di-data">${dLong(ui.dia)}</p>` : ''}${faixaSemana(ui.dia, { marcas: (d) => (feitos(d).length ? '<i class="di-p sd-tr-p"></i>' : ''), pre: 'tn' })}</div>`;
+    ${ui.dia === hoje() ? `<p class="muted di-data">${dLong(ui.dia)}</p>` : ''}${faixaSemana(ui.dia, { marcas: (d) => (temExercicio(dadosDe(d)) || feitos(d).length ? '<i class="di-p sd-tr-p"></i>' : ''), pre: 'tn' })}</div>`;
   const vazio = `<div class="card di-gl"><h2>🏋️ Treinos</h2><p class="muted di-ac-vazio">${estado.diario.catalogo?.treinos.length ? 'Escolha um treino pronto aqui embaixo ou cole a sua ficha.' : 'Cole a ficha do seu treino uma vez.'} Depois é só abrir o treino do dia, conferir a carga e tocar em Feito.</p>
     <button type="button" class="btn primary di-mais" data-act="sdtred">Colar minha ficha</button>${cardFora(feitos())}</div>`;
-  return `${avisoCorrendo()}${topo}${F ? cardTreinos(F) : vazio}${cardProntos()}${cardEvolucao()}${corpo.card()}${relatorio.card()}
+  return `${avisoCorrendo()}${topo}${F ? cardTreinos(F) : vazio}${corrida.card()}${cardProntos()}${cardEvolucao()}${corpo.card()}${relatorio.card()}
     <p class="muted di-ac-nota sd-pe">Siga o treino do seu profissional de educação física. O app só registra.</p>`;
 }
 
@@ -307,14 +310,12 @@ function blocoTestadores(D) {
 
 // ---------- gravar ----------
 const semEx = (L, t, n) => (L || []).map((x) => (mesmoNome(x.t, t) ? { ...x, ex: x.ex.filter((e) => !mesmoNome(e.n, n)) } : x));
-// Tira os treinos vazios. O treino que marcou a atividade física do dia desmarca ao sair (se não sobrou nenhum).
+// Tira os treinos vazios. O treino que marcou a atividade física do dia desmarca ao sair (se não sobrou nenhum, nem corrida).
 function ajustar(d, L) {
-  const auto = (d.treinos || []).some((x) => x.auto);
-  d.treinos = L.filter((x) => x.ex.length || emAndamento(x)).map(({ auto: _, ...x }) => x);
-  const com = d.treinos.find((x) => x.ex.length);
-  if (auto && com) com.auto = true;
-  else if (auto && d.habitos) delete d.habitos.atividade;
+  const auto = atividadeAuto(d);
+  d.treinos = L.filter((x) => x.ex.length || emAndamento(x));
   if (!d.treinos.length) delete d.treinos;
+  passarAuto(d, auto);
 }
 function marcar(ti, eis) {
   const t = ficha().treinos[ti];
@@ -336,7 +337,7 @@ function marcar(ti, eis) {
       R = { t: t.nome, ...(ui.dia === hoje() ? { h: agora() } : {}), ex: [] };
       L.push(R);
     }
-    if (!d.habitos?.atividade && !L.some((x) => x.ex.length)) { d.habitos = { ...(d.habitos || {}), atividade: true }; R.auto = true; }
+    if (!d.habitos?.atividade && !temExercicio(d)) { d.habitos = { ...(d.habitos || {}), atividade: true }; R.auto = true; }
     R.ex = [...R.ex.filter((e) => !novos.some((x) => mesmoNome(x.n, e.n))), ...novos].sort((a, b) => ordem(a.n) - ordem(b.n));
     d.treinos = L;
   });
@@ -347,7 +348,7 @@ export async function enviar(form) {
   if (!form.id.startsWith('f-tn-')) { await adm?.enviar(form); return; }
   if (enviando) return;
   enviando = true;
-  try { await (form.id === 'f-tn-corpo' ? corpo.salvar() : salvarFicha()); } finally { enviando = false; }
+  try { await (form.id === 'f-tn-corpo' ? corpo.salvar() : form.id === 'f-tn-corrida' ? corrida.salvar() : salvarFicha()); } finally { enviando = false; }
 }
 async function salvarFicha() {
   const { ficha: F, erros } = lerFicha(document.getElementById('di-tr-ficha')?.value);
@@ -358,10 +359,11 @@ async function salvarFicha() {
 }
 
 const alvo = (el) => [Number(el.dataset.t), Number(el.dataset.e)];
-export function digitando(t) { if (cad) { adm?.digitando(t); return; } (ui.rasc[ui.dia] ||= {})[t.dataset.diario] = t.value; }
+export function digitando(t) { if (cad) { adm?.digitando(t); return; } (ui.rasc[ui.dia] ||= {})[t.dataset.diario] = t.value; if (t.dataset.diario.startsWith('tr-cr-')) corrida.digitando(); }
 export const cliques = {
   ...relatorio.cliques,
   ...corpo.cliques,
+  ...corrida.cliques,
   tncad(el) { if (el.dataset.v) abrirCadastro(); else { cad = false; adm?.limpar(); avisar(); } },
   tnrecarregar() { estado.diario = null; avisar(); },
   tndia(el) { irPara(el.dataset.d); avisar(); },

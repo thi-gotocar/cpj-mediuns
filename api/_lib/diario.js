@@ -30,7 +30,7 @@ import { normalizarDia } from '../../shared/diario.js';
 import { catalogoTreinos } from '../../shared/treino.js';
 
 const CAMPOS_GRATIDAO = ['gratidao', 'gratidaoInicio'];
-const CAMPOS_TREINOS = ['fichaTreino', 'treinos', 'medidas'];
+const CAMPOS_TREINOS = ['fichaTreino', 'treinos', 'medidas', 'corridas'];
 
 const ehRoot = (eu) => pode(eu, 'usuarios:gerenciar');
 

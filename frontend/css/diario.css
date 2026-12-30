@@ -357,6 +357,20 @@ button.sd-lin{cursor:pointer}
 .ta-bts{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .ta-ord{display:flex;gap:6px;margin-left:auto}
 .ta-ord .btn{min-width:44px;min-height:44px}
+.tn-cr-sem{display:grid;gap:2px;justify-items:center;text-align:center;padding:16px 12px;border-radius:14px;background:var(--accent-soft)}
+.tn-cr-sem>b{font-size:2.5rem;line-height:1.1;color:var(--accent)}
+.tn-cr-cmp,.tn-cr-seg{margin:6px 0 0;font-size:.9rem}
+.tn-cr-cmp.sobe{color:var(--ok);font-weight:700}
+.tn-cr-seg{font-weight:700}
+.tn-cr-bars{margin:6px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;align-items:end}
+.tn-cr-bars li{display:grid;justify-items:center;gap:3px;font-size:.72rem}
+.tn-cr-bars i{width:70%;border-radius:5px 5px 2px 2px;background:color-mix(in srgb,var(--accent) 45%,transparent)}
+.tn-cr-bars .atual i{background:var(--accent)}
+.tn-cr-bars small{color:var(--muted);font-size:.68rem}
+.tn-cr-rec>li{padding:8px 12px}
+.tn-cr-rec .sd-n{flex:1}
+.tn-cr-form .btn.primary{flex:1}
+.tn-cr-novo{width:100%}
 .tn-co{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .sd-tr-linha{fill:none;stroke:var(--ok);stroke-width:2;opacity:.6}
 .di-p-ciclo{background:var(--di-rosa)}
