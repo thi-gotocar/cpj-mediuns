@@ -1,8 +1,8 @@
-// Avisos do ASAAS (sub-aba do Financeiro): acha os clientes com aviso de cobrança pelo WhatsApp ligado no ASAAS e desliga só esse canal;
-// do e-mail, só mostra a situação.
+// Avisos do ASAAS (sub-aba do Financeiro): acha os clientes com aviso de cobrança pelo WhatsApp ou por e-mail ligado no ASAAS e
+// desliga um canal por vez, sem mexer nos outros.
 //   GET  ?lista=asaaswhatsapp                       → { contas: [{ conta, ambiente }] (as que têm chave), grupos: [{ id, nome }] (os do cadastro) }
 //   GET  ?lista=asaaswhatsapp&conta=A|B&inicio=<n>[&grupo=<nome do grupo no ASAAS>] → { itens, total, proximo (null = acabou) }  (uma página de clientes)
-//   POST { acao: 'asaaswhatsapp', op: 'conferir' | 'desligar', conta, ids } → { itens }  (desligar: ASAAS → Editar)
+//   POST { acao: 'asaaswhatsapp', op: 'conferir' | 'desligar', conta, ids, canal? } → { itens }  (desligar: ASAAS → Editar; canal: 'whatsapp', o padrão, ou 'email')
 // item: { id, nome?, ligados (quantos avisos com WhatsApp), emails (quantos avisos ligados com e-mail), avisos (total), erro,
 //   mudo? (o cliente está com todos os avisos desligados), temEmail? (há endereço no ASAAS; o endereço não sai daqui),
 //   grupos? (os do cadastro em que a pessoa está; vazio = não achou a pessoa) }
@@ -21,9 +21,14 @@ const JUNTOS = 10;
 const MAX_IDS = 5;
 const ESPERA_LER_MS = 3500;
 const ESPERA_MUDAR_MS = 6000;
-const CANAIS = ['enabled', 'emailEnabledForProvider', 'smsEnabledForProvider', 'emailEnabledForCustomer', 'smsEnabledForCustomer', 'phoneCallEnabledForCustomer'];
+const CANAIS = ['enabled', 'emailEnabledForProvider', 'smsEnabledForProvider', 'emailEnabledForCustomer', 'smsEnabledForCustomer', 'phoneCallEnabledForCustomer', 'whatsappEnabledForCustomer'];
+// O que cada canal desliga no ASAAS e o número do item que ele zera.
+const DESLIGA = {
+  whatsapp: { campo: 'whatsappEnabledForCustomer', conta: 'ligados', nome: 'WhatsApp' },
+  email: { campo: 'emailEnabledForCustomer', conta: 'emails', nome: 'e-mail' },
+};
 
-const comWhats = (avisos) => avisos.filter((n) => n.whatsappEnabledForCustomer === true);
+const com = (avisos, campo) => avisos.filter((n) => n[campo] === true);
 
 async function lerAvisos(conta, id) {
   const r = await chamarAsaas(PREFIXO[conta], 'GET', `/customers/${encodeURIComponent(id)}/notifications?limit=100`, null, ESPERA_LER_MS);
@@ -36,27 +41,27 @@ async function lerAvisos(conta, id) {
 async function comErro(id, fazer) {
   try { return { id, erro: '', ...(await fazer()) }; } catch (e) {
     if (!(e instanceof HttpError)) throw e;
-    return { id, ligados: 0, erro: e.message };
+    return { id, erro: e.message };
   }
 }
 const conferir = (conta, id) => comErro(id, async () => {
   const avisos = await lerAvisos(conta, id);
-  return { ligados: comWhats(avisos).length, emails: avisos.filter((n) => n.enabled !== false && n.emailEnabledForCustomer === true).length, avisos: avisos.length };
+  return { ligados: com(avisos, 'whatsappEnabledForCustomer').length, emails: com(avisos, 'emailEnabledForCustomer').filter((n) => n.enabled !== false).length, avisos: avisos.length };
 });
 
-const desligar = (conta, id) => comErro(id, async () => {
-  const ligados = comWhats(await lerAvisos(conta, id));
-  if (!ligados.length) return { ligados: 0 };
+const desligar = (conta, id, { campo, conta: numero, nome }) => comErro(id, async () => {
+  const ligados = com(await lerAvisos(conta, id), campo);
+  if (!ligados.length) return { [numero]: 0 };
   const r = await chamarAsaas(PREFIXO[conta], 'PUT', '/notifications/batch', {
-    customer: id, notifications: ligados.map((n) => ({ id: n.id, whatsappEnabledForCustomer: false })),
+    customer: id, notifications: ligados.map((n) => ({ id: n.id, [campo]: false })),
   }, ESPERA_MUDAR_MS);
   const depois = new Map((r?.notifications || []).map((n) => [n.id, n]));
-  if (ligados.some((n) => depois.get(n.id)?.whatsappEnabledForCustomer !== false)) throw new HttpError(502, 'O ASAAS não confirmou. Confira de novo.');
-  // Só o WhatsApp pode mudar. Se o ASAAS mexer em outro canal, a tela para e avisa.
-  if (ligados.some((n) => CANAIS.some((c) => typeof n[c] === 'boolean' && depois.get(n.id)[c] !== n[c]))) {
-    return { ligados: 0, erro: 'O WhatsApp foi desligado, mas outro aviso deste cliente também mudou. Confira no painel do ASAAS.', parar: true };
+  if (ligados.some((n) => depois.get(n.id)?.[campo] !== false)) throw new HttpError(502, 'O ASAAS não confirmou. Confira de novo.');
+  // Só o canal pedido pode mudar. Se o ASAAS mexer em outro canal, a tela para e avisa.
+  if (ligados.some((n) => CANAIS.some((c) => c !== campo && typeof n[c] === 'boolean' && depois.get(n.id)[c] !== n[c]))) {
+    return { [numero]: 0, erro: `O ${nome} foi desligado, mas outro aviso deste cliente também mudou. Confira no painel do ASAAS.`, parar: true };
   }
-  return { ligados: 0 };
+  return { [numero]: 0 };
 });
 
 // Grupos do cadastro: Corrente, Curimba, cada turma e alunos sem turma; 'outros' = tem cadastro, mas fora deles (ex.: consulente).
@@ -112,7 +117,7 @@ export async function respostaAvisosAsaas(eu, query) {
   const itens = [];
   for (let i = 0; i < clientes.length; i += JUNTOS) {
     itens.push(...await Promise.all(clientes.slice(i, i + JUNTOS).map(async (c) => ({
-      ...(await conferir(conta, c.id)), nome: String(c.name || ''), mudo: c.notificationDisabled === true, temEmail: !!String(c.email || c.additionalEmails || '').trim(), grupos: gruposDoCliente(c),
+      ligados: 0, ...(await conferir(conta, c.id)), nome: String(c.name || ''), mudo: c.notificationDisabled === true, temEmail: !!String(c.email || c.additionalEmails || '').trim(), grupos: gruposDoCliente(c),
     }))));
   }
   return { itens, total: Number(r.totalCount) || 0, proximo: r.hasMore && r.data.length ? inicio + r.data.length : null };
@@ -122,8 +127,10 @@ export async function acaoAvisosAsaas(eu, b) {
   exigirVer(eu);
   if (!['conferir', 'desligar'].includes(b.op)) throw new HttpError(400, 'Ação inválida.');
   if (b.op === 'desligar' && !pode(eu, 'asaas:editar')) throw new HttpError(403, 'Seu perfil só pode olhar.');
+  const canal = b.canal === undefined ? 'whatsapp' : String(b.canal);
+  if (!Object.hasOwn(DESLIGA, canal)) throw new HttpError(400, 'Canal inválido.');
   const conta = exigirConta(String(b.conta || ''));
   const ids = Array.isArray(b.ids) ? [...new Set(b.ids.map(String))] : [];
   if (!ids.length || ids.length > MAX_IDS || !ids.every((id) => /^cus_\w{1,60}$/.test(id))) throw new HttpError(400, `Envie de 1 a ${MAX_IDS} clientes por vez.`);
-  return { itens: await Promise.all(ids.map((id) => (b.op === 'desligar' ? desligar : conferir)(conta, id))) };
+  return { itens: await Promise.all(ids.map((id) => (b.op === 'desligar' ? desligar(conta, id, DESLIGA[canal]) : conferir(conta, id)))) };
 }

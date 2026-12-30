@@ -1,5 +1,5 @@
-// Sub-aba "Avisos do ASAAS" do Financeiro: procura, conta por conta, os clientes com o aviso de cobrança pelo WhatsApp ligado no
-// ASAAS e desliga só esse canal; do e-mail, só mostra quem recebe (api/_lib/avisosAsaas.js). Quem só vê a aba ASAAS procura, mas não desliga.
+// Sub-aba "Avisos do ASAAS" do Financeiro: procura, conta por conta, os clientes com o aviso de cobrança pelo WhatsApp ou por
+// e-mail ligado no ASAAS e desliga um canal por vez (api/_lib/avisosAsaas.js). Quem só vê a aba ASAAS procura, mas não desliga.
 // Vai ao ASAAS aos poucos, um pedido depois do outro; o que chegou já aparece.
 
 import { pode, lerAvisosAsaas, acaoAvisosAsaas, avisar } from '../estado.js';
@@ -10,11 +10,11 @@ const LOTE = 5;
 const editar = () => pode('asaas:editar');
 const clientes = (n) => `${n} ${n === 1 ? 'cliente' : 'clientes'}`;
 
-// contas: [{ conta, ambiente }]; itens: id → { id, nome, ligados, emails, avisos, mudo, temEmail, erro, feito }; email: o filtro do bloco de e-mail;
+// contas: [{ conta, ambiente }]; itens: id → { id, nome, ligados, emails, avisos, mudo, temEmail, erro, feito, erroEmail }; email: o filtro do bloco de e-mail;
 // grupos: [{ id, nome }] do cadastro e grupo, o escolhido ('' = todos, 'sem' = sem ligação), que filtram o que já foi lido; grupoAsaas: o
 // nome do grupo no ASAAS com que a leitura foi feita (o ASAAS filtra); proximo: de onde continuar (null = leu tudo);
-// fazendo: 'lendo' | 'desligando'; parar: pedido de parada.
-const vazio = () => ({ contas: null, lendoContas: false, erro: '', conta: '', itens: new Map(), total: 0, proximo: 0, comecou: false, fazendo: '', feitos: '', parar: false, email: 'desligado', grupos: [], grupo: '', grupoAsaas: '' });
+// fazendo: 'lendo' | 'desligando'; canal: o que está sendo desligado ('whatsapp' | 'email'); parar: pedido de parada.
+const vazio = () => ({ contas: null, lendoContas: false, erro: '', conta: '', itens: new Map(), total: 0, proximo: 0, comecou: false, fazendo: '', canal: '', feitos: '', parar: false, email: 'ligado', grupos: [], grupo: '', grupoAsaas: '' });
 let ui = vazio();
 // Desligando, a tela fica como está: a lista continua dizendo quem já foi.
 export function limpar() { if (ui.fazendo !== 'desligando') ui = vazio(); }
@@ -50,27 +50,30 @@ async function procurar() {
   acabar(u);
 }
 
-// op: 'conferir' (os que falharam) ou 'desligar'.
-async function emLotes(op, ids) {
+const CANAL = { whatsapp: 'WhatsApp', email: 'E-mail' };
+// op: 'conferir' (os que falharam) ou 'desligar' (o canal).
+async function emLotes(op, ids, canal = 'whatsapp') {
   const u = ui;
+  u.canal = canal;
   comecar(u, op === 'desligar' ? 'desligando' : 'lendo');
   let certos = 0;
   for (let i = 0; i < ids.length && !u.parar && (u === ui || op === 'desligar'); i += LOTE) {
     u.feitos = `${i} de ${ids.length}`;
     if (u === ui) avisar();
     try {
-      const { itens } = await acaoAvisosAsaas(op, { conta: u.conta, ids: ids.slice(i, i + LOTE) });
+      const { itens } = await acaoAvisosAsaas(op, { conta: u.conta, ids: ids.slice(i, i + LOTE), canal });
       for (const { parar, ...x } of itens) {
         const antes = u.itens.get(x.id);
-        // Não deu para desligar: continua na lista dos ligados.
-        u.itens.set(x.id, { ...antes, ...x, ligados: x.erro && !parar ? antes.ligados : x.ligados, feito: op === 'desligar' && (!x.erro || !!parar) });
+        // Não deu para desligar: a resposta vem sem o número, e o cliente continua na lista dos ligados.
+        if (op === 'desligar' && canal === 'email') u.itens.set(x.id, { ...antes, ...x, erro: antes.erro, erroEmail: x.erro });
+        else u.itens.set(x.id, { ...antes, ...x, feito: op === 'desligar' && (!x.erro || !!parar) });
         if (!x.erro) certos += 1;
         if (parar) { u.erro = x.erro; u.parar = true; }
       }
       if (itens.every((x) => x.erro)) { u.erro = itens[0].erro; break; }
     } catch (e) { u.erro = e.message; break; }
   }
-  if (op === 'desligar') toast(certos === ids.length ? `WhatsApp desligado: ${clientes(certos)}.` : `Desligado em ${certos} de ${ids.length}. Veja a lista.`);
+  if (op === 'desligar') toast(certos === ids.length ? `${CANAL[canal]} desligado: ${clientes(certos)}.` : `Desligado em ${certos} de ${ids.length}. Veja a lista.`);
   acabar(u);
 }
 
@@ -95,7 +98,7 @@ function cardProcurar() {
   const lidos = ui.itens.size;
   const texto = ui.fazendo === 'lendo' ? 'Procurando…' : ui.comecou && ui.proximo !== null ? 'Continuar' : ui.comecou ? 'Procurar de novo' : 'Procurar clientes';
   return `<div class="card adm adm-financeiro"><div class="grp-h"><h2>Avisos do ASAAS</h2><span class="count">${esc(amb)}</span></div>
-    <p class="muted as-dica">Mostra quem recebe do ASAAS o aviso de cobrança por WhatsApp, para desligar, e por e-mail, só para ver. Os avisos que o app manda pelo WhatsApp não mudam.</p>
+    <p class="muted as-dica">Mostra quem recebe do ASAAS o aviso de cobrança por WhatsApp e por e-mail, para desligar. Os avisos que o app manda pelo WhatsApp não mudam.</p>
     ${ui.contas.length ? `<label class="field">Conta
       <select id="avz-conta" data-act="avzconta" ${ui.fazendo === 'desligando' ? 'disabled' : ''}>${ui.contas.map(({ conta }) => `<option value="${conta}"${conta === ui.conta ? ' selected' : ''}>${NOME_CONTA[conta]}</option>`).join('')}</select></label>
     <label class="field">Grupo no ASAAS (opcional)<input type="text" id="avz-grupo" maxlength="100" autocomplete="off" placeholder="Nome como está no ASAAS; vazio = todos" value="${esc(ui.grupoAsaas)}" ${travado()}></label>
@@ -118,15 +121,16 @@ function cardLista() {
   const falhas = falhasDe();
   return `<div class="card adm adm-financeiro"><div class="grp-h"><h2>Com WhatsApp ligado</h2><span class="count">${clientes(on.length)}</span></div>
     ${on.length ? '' : `<p class="muted as-dica">${ui.proximo === null && !falhas.length ? 'Nenhum cliente com o WhatsApp ligado.' : 'Nenhum até aqui.'}</p>`}
-    ${editar() && on.length ? `<div class="cp-bts"><button class="btn primary" data-act="avztodos" ${travado()}>${ui.fazendo === 'desligando' ? `Desligando ${ui.feitos}…` : `Desligar de todos (${on.length})`}</button></div>` : ''}
+    ${editar() && on.length ? `<div class="cp-bts"><button class="btn primary" data-act="avztodos" ${travado()}>${ui.fazendo === 'desligando' && ui.canal === 'whatsapp' ? `Desligando ${ui.feitos}…` : `Desligar de todos (${on.length})`}</button></div>` : ''}
     ${on.length || feitos.length ? `<ul class="as-lista as-res-lista">${[...on, ...feitos].map(linha).join('')}</ul>` : ''}
     ${falhas.length ? `<p class="erro">Não deu para ler ${clientes(falhas.length)}: ${esc(falhas[0].erro)}</p>
       <div class="cp-bts"><button class="btn" data-act="avzfalhas" ${travado()}>Ler estes de novo</button></div>` : ''}</div>`;
 }
 
-// E-mail: só leitura. Quem não deu para ler (sem emails) fica fora das contas.
-const EMAIL = { ligado: ['Ligado', 'pleno'], desligado: ['Desligado', 'hot'], sem: ['Sem endereço', 're'] };
+// E-mail. Quem não deu para ler (sem emails) fica fora das contas.
+const EMAIL = { ligado: ['Ligado', 'hot'], desligado: ['Desligado', 'pleno'], sem: ['Sem endereço', 're'] };
 const situacaoEmail = (x) => (!x.temEmail ? 'sem' : x.mudo || !x.emails ? 'desligado' : 'ligado');
+const comEmail = () => doGrupo().filter((x) => x.emails !== undefined && situacaoEmail(x) === 'ligado');
 function cardEmail() {
   const doFiltro = doGrupo();
   const lidos = doFiltro.filter((x) => x.emails !== undefined);
@@ -137,11 +141,14 @@ function cardEmail() {
   const faltam = doFiltro.length - lidos.length;
   const detalhe = (x) => (x.mudo ? 'todos os avisos de cobrança desligados' : `e-mail em ${x.emails} de ${x.avisos} avisos`);
   return `<div class="card adm adm-financeiro"><div class="grp-h"><h2>E-mail</h2><span class="count">${clientes(lidos.length)}</span></div>
-    <p class="muted as-dica">Só para ver: o app não muda o e-mail. Sem endereço no ASAAS, a pessoa não recebe.</p>
+    <p class="muted as-dica">Desligar tira só o e-mail; WhatsApp, SMS e ligação ficam como estão. Sem endereço no ASAAS, a pessoa não recebe.</p>
     <div class="as-tipos">${Object.entries(EMAIL).map(([k, [t]]) => `<button type="button" class="chip${ui.email === k ? ' on' : ''}" data-act="avzemail" data-k="${k}" aria-pressed="${ui.email === k}">${t} · ${grupos[k].length}</button>`).join('')}</div>
+    ${editar() && ui.email === 'ligado' && mostra.length ? `<div class="cp-bts"><button class="btn primary" data-act="avzemailtodos" ${travado()}>${ui.fazendo === 'desligando' && ui.canal === 'email' ? `Desligando ${ui.feitos}…` : `Desligar e-mail de todos (${mostra.length})`}</button></div>` : ''}
     ${mostra.length ? `<ul class="as-lista as-res-lista">${mostra.map((x) => `<li class="as-res"><div class="as-res-c">
       <span class="as-l1"><b>${esc(x.nome || 'Sem nome')}</b><span class="badge ${EMAIL[ui.email][1]}">${EMAIL[ui.email][0]}</span></span>
-      <span class="as-l2 muted">${esc(x.id)} · ${detalhe(x)}</span></div></li>`).join('')}</ul>` : '<p class="muted as-dica">Ninguém nesta situação.</p>'}
+      <span class="as-l2 muted">${esc(x.id)} · ${detalhe(x)}</span>
+      ${x.erroEmail ? `<span class="as-l2 erro">${esc(x.erroEmail)}</span>` : ''}
+      ${editar() && ui.email === 'ligado' ? `<div class="cp-bts"><button class="btn" data-act="avzemailum" data-id="${esc(x.id)}" ${travado()}>Desligar e-mail</button></div>` : ''}</div></li>`).join('')}</ul>` : '<p class="muted as-dica">Ninguém nesta situação.</p>'}
     ${faltam ? `<p class="muted as-dica">Fora da conta: ${clientes(faltam)} que não deu para ler.</p>` : ''}</div>`;
 }
 
@@ -168,6 +175,15 @@ export const cliques = {
     const ids = ligadosDe().map((x) => x.id);
     if (ui.fazendo || !ids.length || !confirm(`Desligar o WhatsApp do ASAAS para ${clientes(ids.length)} da conta ${conta()}${ui.grupo ? ` (${nomeGrupo()})` : ''}? Para ligar de novo, é no painel do ASAAS, um por um.`)) return;
     emLotes('desligar', ids);
+  },
+  avzemailum(el) {
+    if (ui.fazendo || !confirm(`Desligar os e-mails de cobrança do ASAAS para ${ui.itens.get(el.dataset.id)?.nome || 'este cliente'}?`)) return;
+    emLotes('desligar', [el.dataset.id], 'email');
+  },
+  avzemailtodos() {
+    const ids = comEmail().map((x) => x.id);
+    if (ui.fazendo || !ids.length || !confirm(`Desligar os e-mails de cobrança do ASAAS para ${clientes(ids.length)} da conta ${conta()}${ui.grupo ? ` (${nomeGrupo()})` : ''}? Para ligar de novo, é no painel do ASAAS, um por um.`)) return;
+    emLotes('desligar', ids, 'email');
   },
 };
 

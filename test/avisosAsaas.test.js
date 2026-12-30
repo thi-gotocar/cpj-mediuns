@@ -32,7 +32,7 @@ beforeEach(() => {
       puts.push(b);
       if (modo === 'recusa') return Response.json({ errors: [{ description: 'Sem permissão.' }] }, { status: 403 });
       if (modo === 'sem confirmar') return Response.json({});
-      const lista = b.notifications.map((n) => Object.assign(avisos[b.customer].find((x) => x.id === n.id), n, modo === 'mexeu' ? { emailEnabledForCustomer: false } : {}));
+      const lista = b.notifications.map((n) => Object.assign(avisos[b.customer].find((x) => x.id === n.id), n, modo === 'mexeu' ? { emailEnabledForCustomer: false, whatsappEnabledForCustomer: false } : {}));
       return Response.json({ notifications: lista });
     }
     const id = u.pathname.match(/customers\/(\w+)\/notifications/)?.[1];
@@ -99,6 +99,23 @@ test('desliga só o WhatsApp, só nos avisos que tinham', async () => {
   assert.deepEqual(avisos.cus_1.map((n) => [n.whatsappEnabledForCustomer, n.emailEnabledForCustomer, n.smsEnabledForCustomer]), [[false, true, true], [false, true, true], [false, true, true]]);
   await desligar(['cus_1']);
   assert.equal(puts.length, 1);
+});
+
+test('desliga só o e-mail, inclusive no aviso desativado, e não diz nada do WhatsApp', async () => {
+  const email = (ids, eu = ROOT, canal = 'email') => acaoAvisosAsaas(eu, { op: 'desligar', conta: 'A', ids, canal });
+  avisos.cus_1[1].emailEnabledForCustomer = false;
+  avisos.cus_1[2].enabled = false;
+  assert.deepEqual((await email(['cus_1'])).itens, [{ id: 'cus_1', erro: '', emails: 0 }]);
+  assert.deepEqual(puts, [{ customer: 'cus_1', notifications: [{ id: 'not_1', emailEnabledForCustomer: false }, { id: 'not_3', emailEnabledForCustomer: false }] }]);
+  assert.deepEqual(avisos.cus_1.map((n) => n.whatsappEnabledForCustomer), [true, false, true]);
+  modo = 'recusa';
+  const [falha] = (await email(['cus_2'])).itens;
+  assert.ok(falha.erro);
+  assert.equal(falha.emails, undefined);
+  modo = 'mexeu';
+  assert.equal((await email(['cus_2'])).itens[0].parar, true);
+  await assert.rejects(email(['cus_3'], SO_VE), { status: 403 });
+  await assert.rejects(email(['cus_3'], ROOT, 'toString'), { status: 400 });
 });
 
 test('falha nunca vira "sem WhatsApp" nem "desligado"', async () => {
