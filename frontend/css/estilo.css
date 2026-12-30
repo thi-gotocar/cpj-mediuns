@@ -1887,6 +1887,11 @@ textarea.gw-msg{font:inherit;font-size:1rem;min-height:120px}
 .as-busca-bts a{text-decoration:none}
 .as-res-lista li.as-res{grid-template-columns:auto minmax(0,1fr);align-items:start;gap:4px 10px;padding:6px 10px}
 .as-res-m{display:flex;align-items:center;min-height:24px}
+.as-res-lista li.as-min{padding:0 10px}
+.as-min .as-res-m{min-height:44px}
+.as-min .as-sub-h{padding:4px 0}
+span.as-sub-h{cursor:default}
+.as-min .as-sub-h[aria-expanded=true]~:last-child{margin-bottom:8px}
 .as-res-m input{width:20px;height:20px;margin:0}
 .as-res-c{display:grid;gap:1px;min-width:0}
 .as-res.marcado .as-res-c{opacity:.55}

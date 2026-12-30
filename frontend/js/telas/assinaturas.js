@@ -25,10 +25,10 @@ const REFAZER = [undefined, 'falha', 'conferindo', 'sem_cpf'];
 
 // base: { ambiente, configurada, mensalidade, modelo, turmas }; itens: id → situação (sem ela, ainda lendo); lidos: turma → itens já
 // conferidos com a tela aberta (voltar à turma não vai ao ASAAS de novo; gerar confere sempre, no servidor); marcados: ids;
-// filtro: situação à mostra; form: o que foi digitado; confirmar: os dados à espera do Confirmar.
+// abertos: pessoas com os detalhes à mostra (id na lista, 'd'/'p' + id nos duplicados); filtro: situação à mostra; form: o que foi digitado; confirmar: os dados à espera do Confirmar.
 const formVazio = () => ({ valor: '', vencimento: '', parcelas: '', semFim: false, descricao: '' });
 const doModelo = (m) => (m ? { valor: Number(m.valor).toFixed(2).replace('.', ','), parcelas: m.parcelas ? String(m.parcelas) : '', semFim: !m.parcelas, descricao: m.descricao } : {});
-const vazio = () => ({ base: null, lendoBase: false, erro: '', turma: '', alunos: null, itens: new Map(), lidos: new Map(), marcados: new Set(), filtro: '', lendo: false, gerando: '', salvando: false, form: formVazio(), confirmar: null });
+const vazio = () => ({ base: null, lendoBase: false, erro: '', turma: '', alunos: null, itens: new Map(), lidos: new Map(), marcados: new Set(), abertos: new Set(), filtro: '', lendo: false, gerando: '', salvando: false, form: formVazio(), confirmar: null });
 let ui = vazio();
 // Gerando, a tela fica como está: a lista continua dizendo quem já foi.
 export function limpar() { if (!ui.gerando) ui = vazio(); }
@@ -124,19 +124,24 @@ const descreve = (s) => `${R(s.valor)}${s.ciclo === 'MONTHLY' ? ' por mês' : ''
 const descreveCobranca = (c) => `${NOME_CONTA[c.conta]}: ${c.paga ? 'mensalidade paga' : c.vencimento < hoje() ? 'cobrança vencida' : 'cobrança em aberto'} · ${R(c.valor)}${c.descricao ? ` · ${esc(c.descricao)}` : ''} · ${c.paga || c.vencimento < hoje() ? 'venceu' : 'vence'} ${dia(c.vencimento)}`;
 const marcavel = (x) => editar() && x?.pode;
 
+const seta = (aberto) => `<span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span>`;
+
+// Cada pessoa vem minimizada (nome e situação); tocar no nome mostra os detalhes.
 function linha(a) {
   const x = ui.itens.get(a.id);
   const [rot, cor] = x ? SITUACAO[x.situacao] || [x.situacao, ''] : [ui.base.configurada ? 'Lendo…' : 'Não conferido', 'sn-sem'];
   const travado = ocupado() || ui.confirmar;
-  return `<li class="as-res">
+  const aberto = ui.abertos.has(a.id);
+  const detalhes = !x ? '' : `${x.detalhe ? `<span class="as-l2 muted">${esc(x.detalhe)}</span>` : ''}
+      ${x.assinaturas.map((s) => `<span class="as-l2">${descreve(s)}</span><span class="as-l2 muted">${esc(s.id)}</span>`).join('')}
+      ${x.clientes.length === 1 ? `<span class="as-l2 muted">No ASAAS: <b>${esc(x.clientes[0].nome || 'Sem nome')}</b></span>` : ''}
+      ${(x.mensalidade || []).map((s) => `<span class="as-l2">Mensalidade: ${descreve(s)}</span>`).join('')}
+      ${(x.cobrancas || []).map((c) => `<span class="as-l2">${descreveCobranca(c)}</span>`).join('')}`.trim();
+  const topo = `<b>${esc(a.nome)}</b><span class="as-sub-x"><span class="badge ${cor}">${esc(rot)}</span>`;
+  return `<li class="as-res as-min">
     <label class="as-res-m"><input type="checkbox" data-act="assinmarcar" data-id="${a.id}" aria-label="Marcar ${esc(a.nome)}" ${ui.marcados.has(a.id) ? 'checked' : ''} ${marcavel(x) && !travado ? '' : 'disabled'}></label>
     <div class="as-res-c">
-      <span class="as-l1"><b>${esc(a.nome)}</b><span class="badge ${cor}">${esc(rot)}</span></span>
-      ${x?.detalhe ? `<span class="as-l2 muted">${esc(x.detalhe)}</span>` : ''}
-      ${(x?.assinaturas || []).map((s) => `<span class="as-l2">${descreve(s)}</span><span class="as-l2 muted">${esc(s.id)}</span>`).join('')}
-      ${x?.clientes.length === 1 ? `<span class="as-l2 muted">No ASAAS: <b>${esc(x.clientes[0].nome || 'Sem nome')}</b></span>` : ''}
-      ${(x?.mensalidade || []).map((s) => `<span class="as-l2">Mensalidade: ${descreve(s)}</span>`).join('')}
-      ${(x?.cobrancas || []).map((c) => `<span class="as-l2">${descreveCobranca(c)}</span>`).join('')}
+      ${detalhes ? `<button type="button" class="as-sub-h" data-act="assinabrir" data-k="${a.id}" aria-expanded="${aberto}">${topo}${seta(aberto)}</span></button>${aberto ? detalhes : ''}` : `<span class="as-sub-h">${topo}</span></span>`}
     </div></li>`;
 }
 
@@ -165,13 +170,17 @@ function cardDuplicados() {
   const talvez = itens.filter((x) => x.parecidos?.length);
   const semBusca = itens.filter((x) => x.parecidos === null).length;
   if (!certos.length && !talvez.length && !semBusca) return '';
-  const grupo = (x, aviso, l) => `<div class="as-grupo"><div class="as-grupo-h"><b>${esc(nomeDe.get(x.id))}</b><span class="muted">${aviso}</span></div><ul class="as-lista">${l}</ul></div>`;
+  const grupo = (x, tipo, aviso, l) => {
+    const k = tipo + x.id, aberto = ui.abertos.has(k);
+    return `<div class="as-sub"><button type="button" class="as-sub-h" data-act="assinabrir" data-k="${k}" aria-expanded="${aberto}"><b>${esc(nomeDe.get(x.id))}</b><span class="as-sub-x">${aviso} ${seta(aberto)}</span></button>
+      ${aberto ? `<div class="as-sub-c" style="padding-top:10px"><ul class="as-lista">${l}</ul></div>` : ''}</div>`;
+  };
   const ids = [...new Set([...certos.map((d) => d.x.id), ...itens.filter((x) => x.parecidos === null || x.parecidos?.length).map((x) => x.id)])];
   return `<div class="card adm adm-financeiro"><div class="grp-h"><h2>Cadastros duplicados</h2><span class="count">${pessoas(certos.length)}</span></div>
     ${certos.length ? `<p class="muted as-dica">Mais de um cliente com o mesmo CPF. Arrume no painel do ASAAS e confira de novo. Duplicado na conta Compras não gera assinatura.</p>
-    <div class="as-grupos">${certos.map(({ x, L }) => grupo(x, x.clientes.length > 1 ? 'Não gera' : 'Só na Mensalidade', L.map((c) => fichaCliente(c, `${plural(c.assinaturas, 'assinatura', 'assinaturas')} · ${plural(c.cobrancas, 'cobrança em aberto', 'cobranças em aberto')}`)).join(''))).join('')}</div>` : ''}
+    <div class="as-subs">${certos.map(({ x, L }) => grupo(x, 'd', x.clientes.length > 1 ? 'Não gera' : 'Só na Mensalidade', L.map((c) => fichaCliente(c, `${plural(c.assinaturas, 'assinatura', 'assinaturas')} · ${plural(c.cobrancas, 'cobrança em aberto', 'cobranças em aberto')}`)).join(''))).join('')}</div>` : ''}
     ${talvez.length ? `<h3>Possíveis duplicados · ${talvez.length}</h3><p class="muted as-dica">Mesmo nome, mas sem o CPF do cadastro. Pode ser outra pessoa: confira no ASAAS se há assinatura nele. Não impede de gerar.</p>
-    <div class="as-grupos">${talvez.map((x) => grupo(x, '', x.parecidos.map((c) => fichaCliente(c, c.semCpf ? 'Sem CPF no ASAAS' : 'CPF diferente no ASAAS')).join(''))).join('')}</div>` : ''}
+    <div class="as-subs">${talvez.map((x) => grupo(x, 'p', '', x.parecidos.map((c) => fichaCliente(c, c.semCpf ? 'Sem CPF no ASAAS' : 'CPF diferente no ASAAS')).join(''))).join('')}</div>` : ''}
     ${semBusca ? `<p class="muted as-dica">Não deu para procurar pelo nome de ${pessoas(semBusca)}.</p>` : ''}
     <div class="cp-bts"><button class="btn" data-act="assinconferirdup" data-ids="${ids.join(',')}" ${ocupado() || ui.confirmar ? 'disabled' : ''}><span aria-hidden="true">↻</span> Conferir estes de novo</button></div></div>`;
 }
@@ -271,6 +280,7 @@ async function salvarModelo() {
 
 export const cliques = {
   assintentar() { ui.erro = ''; avisar(); },
+  assinabrir(el) { const { k } = el.dataset; if (!ui.abertos.delete(k)) ui.abertos.add(k); avisar(); },
   assinfiltro(el) { ui.filtro = el.dataset.k; avisar(); },
   assinconferir() { if (!ocupado()) conferir(ui.alunos.map((a) => a.id)); },
   assinconferirdup(el) { if (!ocupado()) conferir(el.dataset.ids.split(',')); },
@@ -293,7 +303,12 @@ export const cliques = {
 
 export const mudancas = {
   assinturma(t) { if (!ui.gerando) abrirTurma(t.value); },
-  assinmarcar(t) { if (t.checked) ui.marcados.add(t.dataset.id); else ui.marcados.delete(t.dataset.id); avisar(); },
+  // Marcar quem tem assinatura terminada ou cobrança abre os detalhes: gerar conta que isso foi visto (vistas).
+  assinmarcar(t) {
+    const { id } = t.dataset;
+    if (t.checked) { ui.marcados.add(id); if (vistas(ui.itens.get(id)).length) ui.abertos.add(id); } else ui.marcados.delete(id);
+    avisar();
+  },
   assincampo(t) { ui.form[t.dataset.k] = t.value.trim(); },
   assinsemfim(t) { ui.form.semFim = t.checked; avisar(); },
 };
