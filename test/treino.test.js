@@ -67,10 +67,11 @@ test('treino: ficha que vale, última carga e evolução em kg', () => {
   assert.equal(textoCarga({ c: [4.5] }), '4,5 kg');
 });
 
-import { catalogoTreinos, treinoPronto, comTreino, mesmoTreino, fichaNoCatalogo, CATALOGO_VAZIO, prontosPorBloco, gruposProntos, blocosDe, comBloco, videoDe } from '../shared/treino.js';
+import { catalogoTreinos, treinoPronto, comTreino, mesmoTreino, fichaNoCatalogo, comFicha, CATALOGO_VAZIO, prontosPorBloco, gruposProntos, blocosDe, comBloco, videoDe } from '../shared/treino.js';
 import { VIDEOS_EXERCICIOS } from '../shared/videosExercicios.js';
 import { EXERCICIOS_BASICOS } from '../shared/exerciciosBasicos.js';
 import { TREINOS_CALISTENIA } from '../shared/treinosCalistenia.js';
+import { OBJETIVOS, faltaNoPedido, pedidoTreino, respostaTreino, resumoPedido } from '../shared/treinoPedido.js';
 import { TREINOS_NIVEIS } from '../shared/treinosNiveis.js';
 import { TREINOS_MINIBAND } from '../shared/treinosMiniband.js';
 import { TREINOS_BASICO2, TREINOS_INTERMEDIARIO2 } from '../shared/treinosNivel2.js';
@@ -244,4 +245,26 @@ test('treino: peso e medidas do corpo', () => {
   assert.deepEqual(normalizarDia({ medidas: { coxa: 1 } }), {});
   const E = evolucaoCorpo([{ data: '2026-12-11', dados: { peso: 71, medidas: { cintura: 80 } } }, { data: '2026-12-01', dados: { peso: 72.5 } }, { data: '2027-01-01', dados: { peso: 60 } }], '2026-12-30');
   assert.deepEqual(E.map((e) => [e.k, e.ultima, textoMudanca(e), e.pontos.map((p) => p.pos)]), [['peso', 71, '−1,5 kg', [0, 1]], ['cintura', 80, '', [0.5]]]);
+});
+
+test('treino: pedido limpo, com o que falta, e a resposta sem cargas', () => {
+  const P = { obj: 'forca', nivel: 'basico', dias: 3, onde: 'academia', dor: '  joelho \r\n', obs: '', lixo: 1 };
+  assert.deepEqual(pedidoTreino(P), { obj: 'forca', nivel: 'basico', dias: 3, onde: 'academia', dor: 'joelho' });
+  assert.equal(resumoPedido(P), 'Ganhar força · Básico · 3 dias por semana · Academia');
+  assert.equal(pedidoTreino(undefined), null);
+  for (const x of [{ obj: 'x' }, { nivel: '' }, { dias: '3' }, { dias: 8 }, { onde: null }, { obj: 'outro' }]) assert.ok(faltaNoPedido({ ...P, ...x }), JSON.stringify(x));
+  assert.equal(pedidoTreino({ ...P, obs: 'x'.repeat(900) }).obs.length, 400);
+  assert.equal(new Set(OBJETIVOS.map(([k]) => k)).size, OBJETIVOS.length);
+  assert.equal(respostaTreino({ recado: ' ', ficha: { treinos: [] } }), null);
+  assert.deepEqual(respostaTreino({ recado: ' Vá devagar ' }), { recado: 'Vá devagar' });
+  assert.deepEqual(respostaTreino({ ficha: { treinos: [{ nome: 'A', ex: [{ n: 'Supino', s: 3, c: [20], u: 'lb' }] }] } }), { ficha: { treinos: [{ nome: 'A', ex: [{ n: 'Supino', s: 3 }] }] } });
+});
+
+test('treino: a ficha que chegou entra na da pessoa sem perder as cargas', () => {
+  const F = { nome: 'Minha', treinos: [{ nome: 'A', ex: [{ n: 'Supino', s: 3, c: [20] }] }, { nome: 'B', ex: [{ n: 'Remada' }] }] };
+  const N = { nome: 'Nova', treinos: [{ nome: 'a', ex: [{ n: 'supino', s: 4 }, { n: 'Prancha' }] }, { nome: 'C', ex: [{ n: 'Stiff' }] }] };
+  const A = { nome: 'a', ex: [{ n: 'supino', s: 4, c: [20] }, { n: 'Prancha' }] };
+  assert.deepEqual(comFicha(F, N, false), { nome: 'Minha', treinos: [A, F.treinos[1], N.treinos[1]] });
+  assert.deepEqual(comFicha(F, N, true), { nome: 'Nova', treinos: [A, N.treinos[1]] });
+  assert.deepEqual(comFicha(null, N, false), N);
 });

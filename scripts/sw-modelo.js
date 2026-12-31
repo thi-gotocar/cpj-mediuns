@@ -118,7 +118,7 @@ self.addEventListener('fetch', (e) => {
   })());
 });
 
-// Notificação de pagamento (Oráculo, amaci extra ou Convite para o grupo) ou de cadastro novo pelo login: o aviso vem sem
+// Notificação de pagamento (Oráculo, amaci extra ou Convite para o grupo), de cadastro novo pelo login ou de pedido de treino: o aviso vem sem
 // conteúdo (api/_lib/push.js), e o servidor diz de que tipo é. O app aberto fica sabendo (busca de novo a lista).
 // O nome e a logo da casa vêm do servidor; sem rede, o aviso sai neutro.
 async function casaDoAviso() {
@@ -134,8 +134,12 @@ const janelasDoApp = async () => (await self.clients.matchAll({ type: 'window', 
 const TEXTOS_AVISO = {
   pagamento: 'Chegou um pagamento. Toque para abrir o app.',
   cadastro: 'Novo cadastro no app. Toque para ver.',
+  treinoPedido: 'Chegou um pedido de treino. Toque para ver.',
+  treinoPronto: 'Chegou a resposta do seu pedido de treino. Toque para ver.',
   aviso: 'Chegou um aviso. Toque para abrir o app.',   // sem rede para perguntar o tipo
 };
+// Os que abrem a própria tela; os outros abrem como pagamento.
+const DE_TIPO = new Set(['cadastro', 'treinoPedido', 'treinoPronto']);
 async function tipoDoAviso() {
   try {
     const sub = await self.registration.pushManager.getSubscription();
@@ -153,16 +157,16 @@ self.addEventListener('push', (e) => {
     await self.registration.showNotification(nome, {
       body: TEXTOS_AVISO[tipo], icon: icone, ...(badge ? { badge } : {}), tag: tipo, renotify: true, data: { tipo },
     });
-    (await janelasDoApp()).forEach((c) => c.postMessage({ tipo: tipo === 'cadastro' ? 'cadastro' : 'pagamento' }));
+    (await janelasDoApp()).forEach((c) => c.postMessage({ tipo: DE_TIPO.has(tipo) ? tipo : 'pagamento' }));
   })());
 });
 // Tocar na notificação: traz o app aberto para a frente; senão, abre o app.
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const cadastro = e.notification.data?.tipo === 'cadastro';
+  const { tipo } = e.notification.data || {}, abrir = DE_TIPO.has(tipo) ? tipo : 'pagamento';
   e.waitUntil((async () => {
     const [app] = await janelasDoApp();
-    if (app) { await app.focus(); app.postMessage({ tipo: cadastro ? 'abrirCadastro' : 'abrirPagamento' }); return; }
-    await self.clients.openWindow(cadastro ? '/?aviso=cadastro' : '/?aviso=pagamento');
+    if (app) { await app.focus(); app.postMessage({ tipo: 'abrir' + abrir[0].toUpperCase() + abrir.slice(1) }); return; }
+    await self.clients.openWindow('/?aviso=' + abrir);
   })());
 });

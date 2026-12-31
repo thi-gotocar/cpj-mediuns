@@ -103,7 +103,7 @@ let emailLogin = '';
 let telaLogin = '';           // '' (entrar) · 'cadastro' (Criar cadastro) · 'esqueci' (Esqueci a senha) · 'criarsenha'
 // /?cadastro (botão Criar cadastro da página /fila): já abre no Criar cadastro; o endereço volta a ser o do app.
 if (new URLSearchParams(location.search).has('cadastro')) { telaLogin = 'cadastro'; history.replaceState(null, '', '/'); }
-// Notificação tocada com o app fechado (o service worker abre /?aviso=pagamento ou /?aviso=cadastro). O Atualizar página do
+// Notificação tocada com o app fechado (o service worker abre /?aviso=pagamento, cadastro, treinoPedido ou treinoPronto). O Atualizar página do
 // Perfil também recarrega por /?aviso=cadastro, para voltar à sub-aba Corrente.
 let abrirAviso = new URLSearchParams(location.search).get('aviso') || '';
 if (abrirAviso) history.replaceState(null, '', '/');
@@ -310,6 +310,7 @@ async function iniciar() {
     await carregarTudo();
     if (abrirAviso === 'cadastro') irParaCadastros();
     else if (abrirAviso === 'pagamento') irParaConvite();
+    else if (abrirAviso.startsWith('treino')) irParaTreinos(abrirAviso === 'treinoPedido');
   } catch (e) {
     if (e.status === 401) return;
     main.innerHTML = `<div class="card"><p class="erro">${esc(e.message)}</p><button class="btn" data-conta="recarregar">Tentar de novo</button></div>`;
@@ -340,12 +341,30 @@ async function irParaCadastros() {
   if (estado.alunos) carregarAlunos();   // sem a lista ainda, a própria tela busca
   render();
 }
+
+// Aviso de pedido de treino: o root cai na lista de pedidos; quem pediu, nos Treinos, com a resposta aberta.
+async function irParaTreinos(pedidos) {
+  abrirAviso = '';
+  if (!veDiario()) return;
+  const tela = await telaDe('treinos');
+  prefs.tab = 'treinos';
+  estado.confirm = null;
+  atualizarAoAbrir('diario', '/pessoas?lista=diario');
+  tela.limpar();
+  if (pedidos && pode('usuarios:gerenciar')) tela.abrirPedidos();
+  render();
+}
 // O service worker avisa: notificação tocada com o app aberto, pagamento novo (o Financeiro aberto busca de novo) ou
 // cadastro novo (a lista de Pessoas, se já foi aberta, busca de novo).
 navigator.serviceWorker?.addEventListener('message', (e) => {
   if (!logado() || !estado.pronto) return;
   if (e.data?.tipo === 'abrirPagamento') irParaConvite();
   else if (e.data?.tipo === 'abrirCadastro') irParaCadastros();
+  else if (e.data?.tipo === 'abrirTreinoPedido' || e.data?.tipo === 'abrirTreinoPronto') irParaTreinos(e.data.tipo === 'abrirTreinoPedido');
+  else if (e.data?.tipo === 'treinoPedido' || e.data?.tipo === 'treinoPronto') {
+    toast(e.data.tipo === 'treinoPedido' ? 'Chegou um pedido de treino.' : 'Chegou a resposta do seu pedido de treino.');
+    if (estado.diario) atualizarAoAbrir('diario', '/pessoas?lista=diario');
+  }
   else if (e.data?.tipo === 'cadastro') {
     if (!pode('alunos:editar')) return;
     toast('Chegou um cadastro novo.');

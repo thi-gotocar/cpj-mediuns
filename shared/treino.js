@@ -356,10 +356,14 @@ export function comTreino(F, novo) {
 // A ficha com o bloco inteiro ({ n, treinos } de prontosPorBloco). trocar: só os treinos do bloco, com o nome dele, mantendo as
 // cargas dos treinos de mesmo nome; senão, soma os que faltam e não mexe nos que a pessoa já tem.
 export function comBloco(F, C, b, trocar) {
-  const novos = b.treinos.map((t) => treinoPronto(C, t)), nomeB = b.n || undefined;
-  if (!F || trocar) return limpo({ nome: nomeB, treinos: novos.map((t) => comTreino(F, t).treinos.find((x) => mesmoNome(x.nome, t.nome))) });
+  const novos = b.treinos.map((t) => treinoPronto(C, t));
+  if (!F || trocar) return soEstes(F, novos, b.n || undefined);
   return { ...F, treinos: [...F.treinos, ...novos.filter((t) => !F.treinos.some((x) => mesmoNome(x.nome, t.nome)))] };
 }
+const soEstes = (F, novos, n) => limpo({ nome: n, treinos: novos.map((t) => comTreino(F, t).treinos.find((x) => mesmoNome(x.nome, t.nome))) });
+// A ficha com a que o root mandou (pedido de treino). trocar: só os treinos dela; senão, soma, e os de mesmo nome são atualizados. As
+// cargas dos exercícios que continuam ficam.
+export const comFicha = (F, nova, trocar) => (!F || trocar ? soEstes(F, nova.treinos, nova.nome) : nova.treinos.reduce(comTreino, F));
 // Traz uma ficha para o cadastro: os exercícios e os treinos que ainda não estão lá, sem as cargas. O nome da ficha vira o bloco
 // deles e dos que já estavam lá sem bloco.
 export function fichaNoCatalogo(C, F, novoId) {

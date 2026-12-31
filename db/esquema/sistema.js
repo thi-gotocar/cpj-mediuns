@@ -650,16 +650,21 @@ export default [
      return coalesce((select jsonb_agg(endpoint) from cadastro_push), '[]'::jsonb);
    end;
    $$`],
-  // O aparelho pergunta de que é o aviso que acabou de chegar (e a marca é gasta).
-  [1116, `create or replace function push_tipo(p jsonb)
+  // v275: o aparelho pergunta de que é o aviso que acabou de chegar (e a marca é gasta): cadastro novo, pedido de treino
+  // (root), treino que chegou (quem pediu) ou, sem marca, pagamento.
+  [1135, `create or replace function push_tipo(p jsonb)
    returns jsonb language plpgsql as $$
+   declare v_adm boolean;
    begin
      update cadastro_push set pendente = false where endpoint = p ->> 'endpoint' and pendente;
-     return jsonb_build_object('tipo', case when found then 'cadastro' else 'pagamento' end);
+     if found then return jsonb_build_object('tipo', 'cadastro'); end if;
+     update treinos_push t set pendente = false where t.endpoint = p ->> 'endpoint'
+        and t.adm = (select x.adm from treinos_push x where x.endpoint = p ->> 'endpoint' and x.pendente order by x.adm limit 1) returning t.adm into v_adm;
+     return jsonb_build_object('tipo', case when v_adm then 'treinoPedido' when not v_adm then 'treinoPronto' else 'pagamento' end);
    end;
    $$`],
   // Aparelho que não recebe mais (ou desligado no Oráculo, que cancela a inscrição do navegador) sai de todas as listas.
-  [1117, `create or replace function push_inscrever(p jsonb)
+  [1136, `create or replace function push_inscrever(p jsonb)
    returns jsonb language plpgsql as $$
    begin
      if coalesce((p ->> 'remover')::boolean, false) then
@@ -667,6 +672,7 @@ export default [
        delete from amaci_push where endpoint = p ->> 'endpoint';
        delete from grupo_push where endpoint = p ->> 'endpoint';
        delete from cadastro_push where endpoint = p ->> 'endpoint';
+       delete from treinos_push where endpoint = p ->> 'endpoint';
      else
        insert into push_inscricoes (endpoint, chave) values (p ->> 'endpoint', p ->> 'chave')
        on conflict (endpoint) do update set chave = excluded.chave, criado_em = now();
