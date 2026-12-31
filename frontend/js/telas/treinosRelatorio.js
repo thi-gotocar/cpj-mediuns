@@ -6,6 +6,7 @@ import { estado, avisar } from '../estado.js';
 import { esc, toast, hoje, dShort, baixar, compartilharImagem, podeCompartilharImagem } from '../util.js';
 import { relatorioTreinos, textoMudanca } from '/shared/treino.js';
 import { maisDias } from './diarioComum.js';
+import { bloco } from './treinosBloco.js';
 
 const PERIODOS = [30, 90];
 const MAX_LINHAS = 15;   // por grupo
@@ -67,8 +68,8 @@ export function telaRelatorio() {
         <button type="button" class="btn small" data-act="tnrelbaixar">Salvar imagem</button></div>`
       : vazio ? '<p class="muted di-ac-vazio">Nenhum treino nesse período.</p>'
         : `<button type="button" class="btn primary di-mais" data-act="tnrel" ${re.gerando ? 'disabled' : ''}>${re.gerando ? 'Gerando…' : 'Gerar relatório em imagem'}</button>`;
-    return `<div class="card di-gl"><h2>📄 Relatório</h2><p class="muted di-ac-nota">Uma imagem com os seus treinos e a evolução, para guardar ou mostrar a quem você quiser.</p>
-      <div class="di-chips">${PERIODOS.map((n) => `<button type="button" class="di-chip" data-act="tnreln" data-v="${n}" aria-pressed="${re.n === n}" ${re.gerando ? 'disabled' : ''}>${n} dias</button>`).join('')}</div>${corpo}</div>`;
+    return bloco('relatorio', '📄 Relatório', 'Imagem para guardar ou mostrar', () => `<p class="muted di-ac-nota">Uma imagem com os seus treinos e a evolução, para guardar ou mostrar a quem você quiser.</p>
+      <div class="di-chips">${PERIODOS.map((n) => `<button type="button" class="di-chip" data-act="tnreln" data-v="${n}" aria-pressed="${re.n === n}" ${re.gerando ? 'disabled' : ''}>${n} dias</button>`).join('')}</div>${corpo}`);
   }
 
   const cliques = {

@@ -351,7 +351,7 @@ async function irParaTreinos(pedidos) {
   estado.confirm = null;
   atualizarAoAbrir('diario', '/pessoas?lista=diario');
   tela.limpar();
-  if (pedidos && pode('usuarios:gerenciar')) tela.abrirPedidos();
+  if (pedidos && pode('usuarios:gerenciar')) tela.abrirPedidos(); else tela.abrirResposta();
   render();
 }
 // O service worker avisa: notificação tocada com o app aberto, pagamento novo (o Financeiro aberto busca de novo) ou

@@ -11,6 +11,7 @@ import { copia, dadosDe, maisDias, faixaSemana } from './diarioComum.js';
 import { telaRelatorio } from './treinosRelatorio.js';
 import { telaCorpo } from './treinosCorpo.js';
 import { telaCorrida } from './treinosCorrida.js';
+import * as blocos from './treinosBloco.js';
 import { telaPedido } from './treinosPedido.js';
 import { telaDisputa } from './treinosDisputa.js';
 import { atividadeAuto, passarAuto, temExercicio } from '/shared/corrida.js';
@@ -142,7 +143,7 @@ function barraTempo(t) {
 // Em andamento e fora da vista (outro dia ou outro treino aberto).
 function avisoCorrendo() {
   const C = correndo();
-  if (!C || (C.data === ui.dia && tr.aberto && mesmoNome(tr.aberto, C.x.t))) return '';
+  if (!C || (C.data === ui.dia && blocos.aberto('ficha') && tr.aberto && mesmoNome(tr.aberto, C.x.t))) return '';
   return `<div class="card di-gl tn-corre"><div class="tn-tempo"><span>⏱ ${mostrador(inicioDe(C.data, C.x))} <small>${esc(C.x.t)}</small></span><button type="button" class="btn" data-act="tncorre">Abrir</button></div></div>`;
 }
 
@@ -170,15 +171,16 @@ function cardTreinos(F) {
   }).join('');
   // Feitos no dia que não estão mais na ficha.
   const fora = feitos().filter((x) => !F.treinos.some((t) => mesmoNome(t.nome, x.t)));
-  return `<div class="card di-gl"><div class="grp-h"><h2>🏋️ ${esc(F.nome || 'Minha ficha')}</h2></div>${lista}${cardFora(fora)}
-    <button type="button" class="btn link small di-mais" data-act="sdtred">✏️ Editar ou trocar a ficha</button></div>`;
+  const n = F.treinos.length, hj = feitos().filter((x) => x.ex.length).map((x) => x.t);
+  return blocos.bloco('ficha', `🏋️ ${esc(F.nome || 'Minha ficha')}`, hj.length ? `✓ ${hj.map(esc).join(', ')}` : `${n} ${n === 1 ? 'treino' : 'treinos'}`, () => `${lista}${cardFora(fora)}
+    <button type="button" class="btn link small di-mais" data-act="sdtred">✏️ Editar ou trocar a ficha</button>`);
 }
 const cardFora = (L) => (L.length ? `<p class="di-rot">Também feito neste dia <span class="muted">(fora da ficha atual)</span></p><ul class="sd-l">${L.map((x) => `<li><span class="sd-lin"><span class="sd-n">${esc(x.t)}<small class="muted">${x.ex.map((e) => esc(e.n) + (textoFeito(e) ? ` ${textoFeito(e)}` : '')).join(' · ')}</small></span></span>
     <button type="button" class="di-gl-x" data-act="sdtrfora" data-v="${esc(x.t)}" aria-label="Tirar ${esc(x.t)}">×</button></li>`).join('')}</ul>` : '');
 
 // Treinos prontos do cadastro, por grupo (Básico, Intermediário…) e bloco; grupo de um bloco só mostra os treinos direto: usar o bloco inteiro ou só um treino, que é copiado para a ficha. Para quem já tem ficha,
 // vem minimizado. Abrir o bloco mostra os treinos, e o treino, os exercícios.
-const prontosAbertos = () => tr.prontos ?? !fichaEm(dias(), hoje());
+const prontosAbertos = () => !!tr.prontos;
 function cardProntos() {
   const C = estado.diario.catalogo;
   if (!C?.treinos.length) return '';
@@ -249,14 +251,17 @@ function cardEvolucao() {
     return `<li><button type="button" class="sd-lin" data-act="sdtrevo" data-v="${esc(e.n.toLowerCase())}" aria-expanded="${aberto}"><span class="sd-n">${esc(e.n)}<small class="muted">${e.pontos.length} ${e.pontos.length === 1 ? 'dia' : 'dias'} com ${e.un === 'kg' ? 'carga' : 'repetições'}</small></span>
       <span class="sd-v"><b>${num(e.ultima)} ${unidadeEvolucao(e.un)}</b><br><small class="${dif > 0 ? 'alvo' : 'muted'}">${textoMudanca(e) || (e.pontos.length > 1 ? 'igual ao início' : 'primeiro registro')}</small></span><span class="sd-ed" aria-hidden="true">${aberto ? '▴' : '▾'}</span></button>${aberto ? `<div class="sd-tr-g">${grafico(e)}</div>` : ''}</li>`;
   }).join('');
-  return `<div class="card di-gl di-gl-card"><h2>📈 Evolução</h2><div class="di-gl-qs dois">${quadro('7 dias', doPeriodo(7))}${quadro('30 dias', doPeriodo(30))}</div>${T.n ? `<p class="muted di-ac-nota">Duração média em 30 dias: <b>${textoDuracao(T.media)}</b> (${T.n} ${T.n === 1 ? 'treino' : 'treinos'} com o tempo).</p>` : ''}
-    ${E.length ? `<p class="muted di-ac-nota">Cada exercício comparado com o seu primeiro registro. Com a mesma carga, contam as repetições.</p><ul class="sd-l sd-tr-evo">${lista}</ul>${E.length > 5 ? `<button type="button" class="btn small di-mais" data-act="sdtrmais">${tr.todos ? 'Ver menos' : `Ver todos (${E.length})`}</button>` : ''}` : '<p class="muted di-ac-vazio">Anote a carga ou as repetições e a evolução aparece aqui.</p>'}</div>`;
+  const d30 = doPeriodo(30);
+  return blocos.bloco('evolucao', '📈 Evolução', `${d30} ${d30 === 1 ? 'dia' : 'dias'} de treino em 30 dias`, () => `<div class="di-gl-qs dois">${quadro('7 dias', doPeriodo(7))}${quadro('30 dias', d30)}</div>${T.n ? `<p class="muted di-ac-nota">Duração média em 30 dias: <b>${textoDuracao(T.media)}</b> (${T.n} ${T.n === 1 ? 'treino' : 'treinos'} com o tempo).</p>` : ''}
+    ${E.length ? `<p class="muted di-ac-nota">Cada exercício comparado com o seu primeiro registro. Com a mesma carga, contam as repetições.</p><ul class="sd-l sd-tr-evo">${lista}</ul>${E.length > 5 ? `<button type="button" class="btn small di-mais" data-act="sdtrmais">${tr.todos ? 'Ver menos' : `Ver todos (${E.length})`}</button>` : ''}` : '<p class="muted di-ac-vazio">Anote a carga ou as repetições e a evolução aparece aqui.</p>'}`, 'di-gl-card');
 }
 
 function irPara(data) { fechar(); ui.dia = data > hoje() ? hoje() : data; }
-export function limpar() { irPara(hoje()); relatorio.soltar(); cad = false; adm?.limpar(); }
+export function limpar() { irPara(hoje()); blocos.fecharTodos(); relatorio.soltar(); cad = false; adm?.limpar(); }
 // Notificação de pedido tocada: o root cai na parte Pedidos do cadastro.
 export function abrirPedidos() { abrirCadastro('pedidos'); }
+// A de resposta: quem pediu vê o treino que chegou já aberto.
+export const abrirResposta = () => pedido.abrir();
 
 // Cadastro de treinos (só o root): cad = aberto; adm = o módulo, baixado na primeira vez.
 let cad = false, adm = null;
@@ -268,13 +273,13 @@ function abrirCadastro(sec) {
   } else if (sec) adm.abrirParte(sec);
   avisar();
 }
-const nNovos = (D) => (D.pedidos || []).filter((x) => x.situacao === 'novo').length;
-const partesRoot = (D) => (D.root ? `<div class="subabas" role="tablist" aria-label="Treinos">${[['', 'Meus treinos'], ['1', 'Cadastro de treinos']].map(([v, t]) => `<button type="button" class="subaba" role="tab" data-act="tncad" data-v="${v}" aria-selected="${cad === !!v}">${t}${v && nNovos(D) ? ` <span class="count" aria-label="pedidos novos">${nNovos(D)}</span>` : ''}</button>`).join('')}</div>` : '');
+const nNovos = (D) => (D.pedidos || []).filter((x) => x.situacao === 'novo').length + (D.disputas || []).filter((x) => x.situacao === 'aguardando').length;
+const partesRoot = (D) => (D.root ? `<div class="subabas" role="tablist" aria-label="Treinos">${[['', 'Meus treinos'], ['1', 'Cadastro de treinos']].map(([v, t]) => `<button type="button" class="subaba" role="tab" data-act="tncad" data-v="${v}" aria-selected="${cad === !!v}">${t}${v && nNovos(D) ? ` <span class="count" aria-label="esperando você">${nNovos(D)}</span>` : ''}</button>`).join('')}</div>` : '');
 
 // Outra conta no mesmo aparelho: nada da anterior pode aparecer.
 let dono = null;
 export function render() {
-  if (dono !== estado.me?.id) { limpar(); pedido.limpar(); ui.rasc = {}; tr.evo = null; dono = estado.me?.id; }
+  if (dono !== estado.me?.id) { limpar(); pedido.limpar(); disputa.limpar(); ui.rasc = {}; tr.evo = null; dono = estado.me?.id; }
   const D = estado.diario;
   if (D === null) { carregarDiario(); return '<div class="loading">Carregando…</div>'; }
   if (D.erro) return `<section class="panel"><div class="card"><p class="erro">${esc(D.erro)}</p><button class="btn" data-act="tnrecarregar">Tentar de novo</button></div></section>`;
@@ -283,17 +288,17 @@ export function render() {
   if (cad && D.root) return `<section class="panel di-tela">${partesRoot(D)}${adm ? adm.corpo() : '<div class="loading">Carregando…</div>'}</section>`;
   if (correndo() || corrida.contando()) ligarRelogio();
   return `<section class="panel di-tela">${partesRoot(D)}${conteudo()}
-    <p class="di-priv"><span aria-hidden="true">🔒</span> <span><b>Só você vê.</b> Ninguém da Casa lê o que você registra aqui, nem a administração. As exceções são o pedido de treino, se você enviar um, e o seu número nas competições, se você entrar.</span></p>${blocoPublicar()}</section>`;
+    <p class="di-priv"><span aria-hidden="true">🔒</span> <span><b>Só você vê.</b> Ninguém da Casa lê o que você registra aqui, nem a administração. As exceções são o pedido de treino, se você enviar um, e o seu número e as suas fotos nas competições, se você entrar.</span></p>${blocoPublicar()}</section>`;
 }
 function conteudo() {
   const F = ficha();
   if (tr.ed) return cardFicha(fichaEm(dias(), hoje()));
   const topo = `<div class="card di-cab"><div class="di-cab-l"><h2>${ui.dia === hoje() ? 'Hoje' : dLong(ui.dia)}</h2></div>
     ${ui.dia === hoje() ? `<p class="muted di-data">${dLong(ui.dia)}</p>` : ''}${faixaSemana(ui.dia, { marcas: (d) => (temExercicio(dadosDe(d)) || feitos(d).length ? '<i class="di-p sd-tr-p"></i>' : ''), pre: 'tn' })}</div>`;
-  const vazio = `<div class="card di-gl"><h2>🏋️ Treinos</h2><p class="muted di-ac-vazio">${estado.diario.catalogo?.treinos.length ? 'Escolha um treino pronto aqui embaixo ou cole a sua ficha.' : 'Cole a ficha do seu treino uma vez.'} Depois é só abrir o treino do dia, conferir a carga e tocar em Feito.</p>
-    <button type="button" class="btn primary di-mais" data-act="sdtred">Colar minha ficha</button>${cardFora(feitos())}</div>`;
+  const vazio = () => blocos.bloco('ficha', '🏋️ Treinos', 'Escolha um modelo ou cole a sua ficha', () => `<p class="muted di-ac-vazio">${estado.diario.catalogo?.treinos.length ? 'Escolha um treino pronto aqui embaixo ou cole a sua ficha.' : 'Cole a ficha do seu treino uma vez.'} Depois é só abrir o treino do dia, conferir a carga e tocar em Feito.</p>
+    <button type="button" class="btn primary di-mais" data-act="sdtred">Colar minha ficha</button>${cardFora(feitos())}`);
   // A musculação junta (o relatório é só dela), depois a corrida e, no fim, o corpo, que serve às duas.
-  return `${avisoCorrendo()}${corrida.aviso()}${topo}${pedido.card()}${F ? cardTreinos(F) : vazio}${disputa.card()}${cardProntos()}${cardEvolucao()}${relatorio.card()}${corrida.card()}${corpo.card()}
+  return `${avisoCorrendo()}${corrida.aviso()}${topo}${pedido.card()}${F ? cardTreinos(F) : vazio()}${disputa.card()}${cardProntos()}${cardEvolucao()}${relatorio.card()}${corrida.card()}${corpo.card()}
     <p class="muted di-ac-nota sd-pe">Siga o treino do seu profissional de educação física. O app só registra.</p>`;
 }
 
@@ -358,21 +363,22 @@ export async function enviar(form) {
   if (!form.id.startsWith('f-tn-')) { await adm?.enviar(form); return; }
   if (enviando) return;
   enviando = true;
-  try { await (form.id === 'f-tn-pedido' ? pedido.enviar() : form.id === 'f-tn-corpo' ? corpo.salvar() : form.id === 'f-tn-corrida' ? corrida.salvar() : salvarFicha()); } finally { enviando = false; }
+  try { await (form.id === 'f-tn-pedido' ? pedido.enviar() : form.id === 'f-tn-desafio' ? disputa.enviar() : form.id === 'f-tn-corpo' ? corpo.salvar() : form.id === 'f-tn-corrida' ? corrida.salvar() : salvarFicha()); } finally { enviando = false; }
 }
 async function salvarFicha() {
   const { ficha: F, erros } = lerFicha(document.getElementById('di-tr-ficha')?.value);
   tr.erros = erros;
   if (!F) { avisar(); toast('Confira as linhas indicadas.'); return; }
   document.activeElement?.blur();
-  if (await gravar(hoje(), (d) => { d.fichaTreino = F; })) { fechar(); toast('Ficha salva.'); avisar(); }
+  if (await gravar(hoje(), (d) => { d.fichaTreino = F; })) { fechar(); blocos.abrir('ficha'); toast('Ficha salva.'); avisar(); }
 }
 
 const alvo = (el) => [Number(el.dataset.t), Number(el.dataset.e)];
-export function digitando(t) { if (cad) { adm?.digitando(t); return; } if (t.dataset.diario.startsWith('tr-pd-')) { pedido.digitando(t); return; } (ui.rasc[ui.dia] ||= {})[t.dataset.diario] = t.value; if (t.dataset.diario.startsWith('tr-cr-')) corrida.digitando(); }
+export function digitando(t) { if (cad) { adm?.digitando(t); return; } if (t.dataset.diario.startsWith('tr-pd-')) { pedido.digitando(t); return; } if (t.dataset.diario.startsWith('tr-ds-')) { disputa.digitando(t); return; } (ui.rasc[ui.dia] ||= {})[t.dataset.diario] = t.value; if (t.dataset.diario.startsWith('tr-cr-')) corrida.digitando(); }
 export const cliques = {
   ...relatorio.cliques,
   ...corpo.cliques,
+  ...blocos.cliques,
   ...corrida.cliques,
   ...pedido.cliques,
   ...disputa.cliques,
@@ -438,7 +444,7 @@ export const cliques = {
     tr.dur = false; tirarRasc('tr-min');
     gravar(ui.dia, (d) => { d.treinos.find((x) => mesmoNome(x.t, el.dataset.v)).min = min; });
   },
-  tncorre() { const C = correndo(); if (!C) return; irPara(C.data); tr.aberto = ficha()?.treinos.find((t) => mesmoNome(t.nome, C.x.t))?.nome || null; avisar(); },
+  tncorre() { const C = correndo(); if (!C) return; irPara(C.data); blocos.abrir('ficha'); tr.aberto = ficha()?.treinos.find((t) => mesmoNome(t.nome, C.x.t))?.nome || null; avisar(); },
   async tntestpoe() {
     const k = document.getElementById('tn-test')?.value;
     if (!k) { toast('Escolha a pessoa.'); return; }
@@ -463,7 +469,7 @@ export const cliques = {
     enviando = true;
     try {
       if (!(await gravar(hoje(), (d) => { d.fichaTreino = N; }))) return;
-      fechar(); toast('Pronto! Os treinos estão na sua ficha.'); avisar();
+      fechar(); blocos.abrir('ficha'); toast('Pronto! Os treinos estão na sua ficha.'); avisar();
       document.querySelector('.di-tela')?.scrollIntoView({ block: 'start' });
     } finally { enviando = false; }
   },
@@ -492,6 +498,7 @@ export const cliques = {
 };
 // Exercício já feito: mudar a carga grava ao sair do campo. Espera um instante: redesenhar na hora perderia o toque no botão seguinte.
 export const mudancas = {
+  ...disputa.mudancas,
   async sdtrpub(el) { if (await publicarTreinos(el.checked)) toast(el.checked ? 'Treinos visíveis para todos.' : 'Treinos: só o root e quem testa veem.'); else el.checked = !el.checked; },
   sdtrcarga(el) {
     const [ti, ei] = alvo(el), dia = ui.dia;

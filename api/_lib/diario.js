@@ -3,7 +3,7 @@
 // sem os dias, para a tela mostrar o quadro desfocado). Só o root vê a aba
 // até ligar "Visível para todos". Acesso da curimba (login do grupo, sem pessoa) não tem diário.
 //
-//   GET  /api/pessoas?lista=diario  → { publicada, orientador, gratidao, cartas, sino, treinos, catalogo, testadores, pedido, pedidos, push, disputas, root, dias: [{ data, dados }] }
+//   GET  /api/pessoas?lista=diario  → { publicada, orientador, gratidao, cartas, sino, treinos, catalogo, testadores, pedido, pedidos, push, desafios, disputas, root, dias: [{ data, dados }] }
 //   POST /api/pessoas { acao: 'diario', op: 'salvar', data, dados }  → { data, dados }  (dados limpos; {} apaga o dia)
 //                     { acao: 'diario', op: 'publicar', publicada }    (só o root) → o mesmo do GET
 //                     { acao: 'diario', op: 'orientador', visivel }    (só o root) → o mesmo do GET
@@ -17,9 +17,14 @@
 //                     { acao: 'diario', op: 'fecharPedido', id, fim }  (a própria pessoa; fim: cancelar, usou ou dispensou) → { pedido }
 //                     { acao: 'diario', op: 'atenderPedido', id, resposta? } (só o root; sem resposta: em andamento) → { pedidos }
 //                     { acao: 'diario', op: 'avisoTreino', endpoint, adm?, remover? }  aviso no aparelho (adm: só o root)
-//                     { acao: 'diario', op: 'criarDisputa', dados }    (só o root) → { disputas }
-//                     { acao: 'diario', op: 'excluirDisputa', id }     (só o root) → { disputas }
+//                     { acao: 'diario', op: 'desafios', publicada }    (só o root) → { desafios, disputas }
+//                     { acao: 'diario', op: 'criarDisputa', dados }    (o root publica na hora; os outros aguardam o root) → { disputas }
+//                     { acao: 'diario', op: 'publicarDisputa', id, publicar } (só o root; false: recusa) → { disputas }
+//                     { acao: 'diario', op: 'excluirDisputa', id }     (o root ou quem criou) → { disputas }
 //                     { acao: 'diario', op: 'entrarDisputa', id, entrar } (a própria pessoa; entrar false: sai) → { disputas }
+//                     { acao: 'diario', op: 'desafioFotos', id }       (participante ou root) → { fotos: [{ id, nome, data, eu, tem, vale, joinhas, dei }], precisa }
+//                     { acao: 'diario', op: 'desafioFoto', id }        (id da foto) → { foto: JPEG em base64 }
+//                     { acao: 'diario', op: 'desafioFotoEnviar', id, foto } · { op: 'desafioFotoExcluir', id } · { op: 'desafioJoinha', id, dar } → o mesmo, com as disputas
 // orientador: o Orientador (sugestão de banho no card Banho) aparece para todos; desligado, só o root vê.
 // gratidao: a sub-aba Gratidão 21 dias está no ar; desligada, só o root vê, e o salvar de quem não é root mantém as
 // gratidões que já estavam gravadas no dia (não dá para escrever nem apagar por fora da tela).
@@ -32,6 +37,7 @@
 // pedido: o pedido de treino aberto da própria pessoa; pedidos: os de todos, só para o root (shared/treinoPedido.js). Ficam fora do
 // diário: o root lê o que a pessoa escreveu no pedido e mais nada dela.
 // disputas: as competições (shared/treinoDisputa.js). O placar, com o nome e o número de quem entrou, só vai para quem participa e para o root.
+// desafios: as competições estão no ar; desligado, só o root vê, e os outros não criam nem entram (sair vale sempre).
 import { HttpError, validarData, validarId, hojeBR } from './http.js';
 import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
@@ -39,7 +45,7 @@ import { chavePessoa } from '../../shared/ervas.js';
 import { normalizarDia } from '../../shared/diario.js';
 import { catalogoTreinos } from '../../shared/treino.js';
 import { faltaNoPedido, pedidoTreino, respostaTreino } from '../../shared/treinoPedido.js';
-import { disputaNova, faltaNaDisputa } from '../../shared/treinoDisputa.js';
+import { disputaNova, faltaNaDisputa, FOTO_MAX } from '../../shared/treinoDisputa.js';
 import { enviarPush, chavePublicaPush, endpointValido } from './push.js';
 
 const CAMPOS_GRATIDAO = ['gratidao', 'gratidaoInicio'];
@@ -55,25 +61,26 @@ function conferirDiario(eu, publicada) {
   if (!publicada && !ehRoot(eu)) throw new HttpError(403, 'A aba Diário não está disponível no momento.');
 }
 const exigirDiario = async (eu) => conferirDiario(eu, await db.rpc('diario_publicada'));
-async function exigirTreinos(eu) {
-  const [publicada, treinos, testadores] = await db.lote([{ funcao: 'diario_publicada' }, { funcao: 'treinos_publicada' }, { funcao: 'treinos_testadores' }]);
+async function exigirTreinos(eu, desafio) {
+  const [publicada, treinos, testadores, desafios] = await db.lote(['diario_publicada', 'treinos_publicada', 'treinos_testadores', ...(desafio ? ['treinos_disputas_publicada'] : [])].map((funcao) => ({ funcao })));
   conferirDiario(eu, publicada);
   if (!ehRoot(eu) && !veTreinos(eu, treinos, testadores)) throw new HttpError(403, 'A sub-aba Treinos não está disponível no momento.');
+  if (desafio && !desafios && !ehRoot(eu)) throw new HttpError(403, 'Os desafios não estão disponíveis no momento.');
 }
 
 const quemDisputa = (eu) => ({ chave: chavePessoa(eu), adm: ehRoot(eu), hoje: hojeBR() });
 
 // Tudo numa ida só ao banco.
-const LEITURAS = ['diario_publicada', 'diario_orientador', 'gratidao_publicada', 'cartas_publicada', 'sino_publicada', 'treinos_publicada', 'treinos_catalogo', 'treinos_testadores'];
+const LEITURAS = ['diario_publicada', 'diario_orientador', 'gratidao_publicada', 'cartas_publicada', 'sino_publicada', 'treinos_publicada', 'treinos_catalogo', 'treinos_testadores', 'treinos_disputas_publicada'];
 export async function diario(eu) {
   const root = ehRoot(eu), chave = chavePessoa(eu);
-  const [publicada, orientador, gratidao, cartas, sino, treinos, catalogo, testadores, pedidos, dias, pedido, disputas] = await db.lote([
+  const [publicada, orientador, gratidao, cartas, sino, treinos, catalogo, testadores, desafios, pedidos, dias, pedido, disputas] = await db.lote([
     ...LEITURAS.map((funcao) => ({ funcao })), { funcao: 'treinos_pedidos', p: { adm: root } },
     ...(eu.verComo ? [] : [{ funcao: 'diario_listar', p: { chave } }, { funcao: 'treinos_pedido_meu', p: { chave } }, { funcao: 'treinos_disputas_ver', p: quemDisputa(eu) }])]);
   conferirDiario(eu, publicada);
   const vt = root ? !!treinos : veTreinos(eu, treinos, testadores);
   return { publicada: !!publicada, orientador: orientador !== false, gratidao: !!gratidao, cartas: !!cartas, sino: !!sino, treinos: vt,
-    ...(vt || root ? { catalogo, pedido: pedido || null, push: chavePublicaPush(), disputas: disputas || [] } : {}), ...(root ? { testadores: testadores || [], pedidos } : {}), root, dias: dias || [], ...(eu.verComo ? { privado: true } : {}) };
+    ...(vt || root ? { catalogo, pedido: pedido || null, push: chavePublicaPush(), desafios: !!desafios, disputas: disputas || [] } : {}), ...(root ? { testadores: testadores || [], pedidos } : {}), root, dias: dias || [], ...(eu.verComo ? { privado: true } : {}) };
 }
 
 // O aviso no aparelho nunca derruba o que já foi gravado.
@@ -156,22 +163,51 @@ export async function acaoDiario(eu, b) {
     if (!remover) await exigirTreinos(eu);
     return db.rpc('treinos_push_salvar', { endpoint, adm, remover, chave: chavePessoa(eu) });
   }
+  if (b.op === 'desafios') {
+    if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root muda a visibilidade dos desafios.');
+    if (typeof b.publicada !== 'boolean') throw new HttpError(400, 'Informe se os desafios ficam visíveis para todos.');
+    return db.rpc('treinos_disputas_publicar', { publicada: b.publicada, ...quemDisputa(eu) });
+  }
   if (b.op === 'criarDisputa') {
-    if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root cria competições.');
-    const quem = quemDisputa(eu), dados = disputaNova(b.dados, quem.hoje);
-    if (!dados) throw new HttpError(400, faltaNaDisputa(b.dados, quem.hoje));
+    const quem = quemDisputa(eu), dados = disputaNova(b.dados, quem.hoje, !quem.adm);
+    if (!dados) throw new HttpError(400, faltaNaDisputa(b.dados, quem.hoje, !quem.adm));
     validarData(dados.ini); validarData(dados.fim);
-    return { disputas: await db.rpc('treinos_disputa_criar', { ...dados, ...quem }) };
+    await exigirTreinos(eu, true);
+    return { disputas: await db.rpc('treinos_disputa_criar', { ...dados, autorNome: eu.nome, ...quem }) };
+  }
+  if (b.op === 'publicarDisputa') {
+    if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root publica os desafios.');
+    if (typeof b.publicar !== 'boolean') throw new HttpError(400, 'Informe se o desafio é publicado.');
+    return { disputas: await db.rpc('treinos_disputa_publicar', { id: validarId(b.id, 'Desafio'), publicar: b.publicar, ...quemDisputa(eu) }) };
   }
   if (b.op === 'excluirDisputa') {
-    if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root exclui competições.');
     return { disputas: await db.rpc('treinos_disputa_excluir', { id: validarId(b.id, 'Competição'), ...quemDisputa(eu) }) };
   }
   if (b.op === 'entrarDisputa') {
     if (typeof b.entrar !== 'boolean') throw new HttpError(400, 'Informe se quer entrar ou sair.');
     const id = validarId(b.id, 'Competição');
-    if (b.entrar) await exigirTreinos(eu);   // sair vale sempre
+    if (b.entrar) await exigirTreinos(eu, true);   // sair vale sempre
     return { disputas: await db.rpc('treinos_disputa_entrar', { id, entrar: b.entrar, nome: eu.nome, ...quemDisputa(eu) }) };
+  }
+  // As fotos saem só com sessão, uma por vez, e nunca por endereço público (diferente da Galeria).
+  if (b.op === 'desafioFotos') return db.rpc('treinos_disputa_fotos', { id: validarId(b.id, 'Desafio'), ...quemDisputa(eu) });
+  if (b.op === 'desafioFotoExcluir') return db.rpc('treinos_disputa_foto_excluir', { id: validarId(b.id, 'Foto'), ...quemDisputa(eu) });
+  if (b.op === 'desafioJoinha') {
+    if (typeof b.dar !== 'boolean') throw new HttpError(400, 'Informe se dá ou tira a joinha.');
+    const id = validarId(b.id, 'Foto');
+    await exigirTreinos(eu, true);
+    return db.rpc('treinos_disputa_joinha', { id, dar: b.dar, ...quemDisputa(eu) });
+  }
+  if (b.op === 'desafioFoto') {
+    const foto = await db.rpc('treinos_disputa_foto', { id: validarId(b.id, 'Foto'), ...quemDisputa(eu) });
+    if (!foto) throw new HttpError(404, 'Esta foto já foi apagada.');
+    return { foto };
+  }
+  if (b.op === 'desafioFotoEnviar') {
+    const id = validarId(b.id, 'Desafio'), buf = Buffer.from(typeof b.foto === 'string' && b.foto.length <= Math.ceil(FOTO_MAX / 3) * 4 ? b.foto : '', 'base64');
+    if (buf.length < 100 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) throw new HttpError(400, 'Foto inválida ou grande demais.');
+    await exigirTreinos(eu, true);
+    return db.rpc('treinos_disputa_foto_salvar', { id, foto: buf.toString('base64'), ...quemDisputa(eu) });
   }
   if (b.op !== 'salvar') throw new HttpError(400, 'Ação inválida.');
   await exigirDiario(eu);

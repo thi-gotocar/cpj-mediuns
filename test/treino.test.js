@@ -72,7 +72,7 @@ import { VIDEOS_EXERCICIOS } from '../shared/videosExercicios.js';
 import { EXERCICIOS_BASICOS } from '../shared/exerciciosBasicos.js';
 import { TREINOS_CALISTENIA } from '../shared/treinosCalistenia.js';
 import { OBJETIVOS, faltaNoPedido, pedidoTreino, respostaTreino, resumoPedido } from '../shared/treinoPedido.js';
-import { disputaNova, faltaNaDisputa, posicoes, textoPrazo, textoValor, valorDisputa } from '../shared/treinoDisputa.js';
+import { textoJoinhas, disputaNova, faltaNaDisputa, posicoes, textoPrazo, textoValor, valorDisputa } from '../shared/treinoDisputa.js';
 import { TREINOS_NIVEIS } from '../shared/treinosNiveis.js';
 import { TREINOS_MINIBAND } from '../shared/treinosMiniband.js';
 import { TREINOS_BASICO2, TREINOS_INTERMEDIARIO2 } from '../shared/treinosNivel2.js';
@@ -272,7 +272,10 @@ test('treino: a ficha que chegou entra na da pessoa sem perder as cargas', () =>
 
 test('treino: competição válida, o número de cada um e o placar com empate', () => {
   const D = { nome: '  Corrida  de janeiro ', tp: 'corrida', ini: '2027-01-01', fim: '2027-01-31' }, h = '2027-01-10';
-  assert.deepEqual(disputaNova({ ...D, lixo: 1 }, h), { ...D, nome: 'Corrida de janeiro' });
+  assert.deepEqual(disputaNova({ ...D, lixo: 1 }, h), { ...D, nome: 'Corrida de janeiro', descricao: '', regras: '', premio: '' });
+  assert.equal(disputaNova({ ...D, premio: ' Um livro ', regras: 'x'.repeat(900) }, h).regras.length, 500);
+  assert.ok(faltaNaDisputa(D, h, true), 'o de uma pessoa não começa no passado');
+  assert.equal(faltaNaDisputa({ ...D, ini: h }, h, true), '');
   for (const x of [{ nome: ' ' }, { tp: 'peso' }, { ini: 'x' }, { ini: '2027-02-01' }, { fim: '2027-04-03' }, { fim: '2027-01-09' }, { fim: '2027-13-01' }]) assert.ok(faltaNaDisputa({ ...D, ...x }, h), JSON.stringify(x));
   assert.ok(faltaNaDisputa(undefined, h));
   assert.equal(faltaNaDisputa({ ...D, fim: '2027-04-02' }, h), '');
@@ -284,6 +287,8 @@ test('treino: competição válida, o número de cada um e o placar com empate',
   const P = [{ nome: 'Bia', v: 3000, eu: false }, { nome: 'Ana', v: 0, eu: true }, { nome: 'Caio', v: 3000, eu: false }];
   assert.deepEqual(posicoes(P).map((x) => [x.pos, x.nome]), [[1, 'Bia'], [1, 'Caio'], [3, 'Ana']]);
   assert.deepEqual(posicoes(P, 6500).map((x) => [x.pos, x.nome]), [[1, 'Ana'], [2, 'Bia'], [2, 'Caio']]);
+  assert.deepEqual([[0, false, true], [2, false, true], [3, true, true], [1, false, false]].map(([joinhas, vale, tem]) => textoJoinhas({ joinhas, vale, tem }, 3)),
+    ['👍 0 · faltam 3 joinhas para valer', '👍 2 · falta 1 joinha para valer', '✅ Valeu · 👍 3', 'Não valeu: faltou joinha']);
   assert.deepEqual([textoValor('corrida', 6500), textoValor('dias', 1)], ['6,5 km', '1 dia']);
   assert.deepEqual(['2026-12-31', h, '2027-01-31', '2027-02-01'].map((x) => textoPrazo(D, x)), ['começa amanhã', 'faltam 21 dias', 'termina hoje', 'terminou']);
 });
