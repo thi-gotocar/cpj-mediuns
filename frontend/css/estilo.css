@@ -587,6 +587,9 @@ button.eu-avatar{cursor:zoom-in}
 .wa-qd:disabled{opacity:.5;cursor:default}
 .wa-qd:disabled b{color:var(--muted)}
 .wa-lista{display:grid;gap:6px}
+.wa-tipos{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:4px}
+.wa-tipos .chip{color:var(--ink);font:inherit;font-size:.85rem;min-height:36px;padding:4px 12px}
+.wa-tipos .chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 .wa-msg{display:grid;gap:2px;font-size:.85rem;padding:6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .wa-msg.erro{padding:6px 10px}
 .wa-msg.erro .wa-st{color:var(--warn)}

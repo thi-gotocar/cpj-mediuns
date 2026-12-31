@@ -89,6 +89,7 @@ export async function enviar(form) {
 export const cliques = {
   wacaixa: cliquesWhatsapp.wacaixa,
   wasituacao: cliquesWhatsapp.wasituacao,
+  watipo: cliquesWhatsapp.watipo,
   wacopiar: cliquesWhatsapp.wacopiar,
   owconta() { abertosRoot.add('whatsapp'); document.querySelector('#tabs [data-tab="usuarios"]')?.click(); },
   async owteste() {
