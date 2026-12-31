@@ -188,7 +188,7 @@ function cabecalho(D) {
   return `<div class="card di-cab"><p class="di-ola">${ehHoje ? `Olá${nome ? ', ' + esc(nome) : ''} 🤍` : 'Seu registro de'}</p>
     <h2>${ehHoje ? 'Como você está hoje?' : dLong(ui.dia)}</h2>
     <p class="muted di-data">${ehHoje ? `${dLong(ui.dia)} · ` : ''}<span title="${esc(textoLua)}"><span aria-hidden="true">${iconeLua}</span> ${nomeLua}</span></p>
-    <p class="di-priv"><span aria-hidden="true">🔒</span> <span><b>Seu diário é só seu.</b> Ninguém da Casa lê o que você registra aqui, nem a administração.</span></p>
+    <p class="di-priv"><span aria-hidden="true">🔒</span> <span><b>Seu diário é só seu.</b> Ninguém da Casa lê o que você registra aqui, nem a administração.${estado.diario?.disputas?.some((x) => x.participo) ? ' A exceção é o seu número nas competições dos Treinos em que você entrou.' : ''}</span></p>
     ${seletorDia(D)}
     <div class="di-cab-l"><label class="of-sw"><input type="checkbox" role="switch" data-act="digira" ${gira ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>${ehHoje ? 'Hoje é dia de gira' : 'Dia de gira'}</b>
       <span class="muted">${auto ? (amaciNaAgenda(ui.dia) && !giraDaAgenda(ui.dia) ? '(amaci na agenda)' : '(pela agenda)') : ''}</span></label>

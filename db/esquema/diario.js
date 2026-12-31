@@ -341,8 +341,78 @@ export default [
      return jsonb_build_object('pedidos', treinos_pedidos('{"adm":true}'::jsonb), 'avisar', coalesce(v_avisar, '[]'::jsonb));
    end;
    $$`],
-  // Cadastro apagado de vez: o pedido e os aparelhos dele vão junto com o diário.
-  [1134, `create or replace function diario_apagar_trg()
+  // ================================================== v276: competições dos Treinos
+  // O root cria e só entra quem quiser. O número de cada um é somado dos registros dele na hora da leitura, só de quem entrou e
+  // só no período; nada é copiado. Regras em shared/treinoDisputa.js. Some 30 dias depois do fim (apagada na criação de outra).
+  [1137, `create table if not exists treinos_disputas (
+     id        uuid primary key default gen_random_uuid(),
+     nome      text not null,
+     tp        text not null check (tp in ('corrida', 'caminhada', 'dias')),
+     ini       date not null,
+     fim       date not null,
+     criado_em timestamptz not null default now()
+   )`],
+  [1138, `create table if not exists treinos_disputas_gente (
+     disputa uuid not null references treinos_disputas (id) on delete cascade,
+     chave   text not null,
+     nome    text not null default '',
+     primary key (disputa, chave)
+   )`],
+  // p = { chave, adm, hoje }. O placar só vai para quem participa e para o root. valorDisputa faz a mesma conta na tela.
+  [1139, `create or replace function treinos_disputas_ver(p jsonb)
+   returns jsonb language sql stable as $$
+     select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'nome', d.nome, 'tp', d.tp, 'ini', to_char(d.ini, 'YYYY-MM-DD'), 'fim', to_char(d.fim, 'YYYY-MM-DD'),
+       'n', (select count(*) from treinos_disputas_gente g where g.disputa = d.id), 'participo', d.participo,
+       'placar', case when d.participo or (p ->> 'adm')::boolean then (
+         select coalesce(jsonb_agg(jsonb_build_object('nome', g.nome, 'eu', g.chave = p ->> 'chave', 'v', coalesce(
+           case when d.tp = 'dias' then
+             (select count(*) from diario r where r.chave = g.chave and r.data between d.ini and least(d.fim, (p ->> 'hoje')::date)
+                and (jsonb_path_exists(r.dados, '$.treinos[*].ex[*]') or jsonb_path_exists(r.dados, '$.corridas[*]')))
+           else
+             (select sum((c ->> 'm')::int) from diario r, jsonb_path_query(r.dados, '$.corridas[*]') c
+               where r.chave = g.chave and r.data between d.ini and least(d.fim, (p ->> 'hoje')::date) and c ->> 'tp' = d.tp)
+           end, 0)) order by g.nome), '[]'::jsonb)
+           from treinos_disputas_gente g where g.disputa = d.id) end) order by d.fim desc, d.criado_em desc), '[]'::jsonb)
+       from (select x.*, exists (select 1 from treinos_disputas_gente e where e.disputa = x.id and e.chave = p ->> 'chave') as participo
+               from treinos_disputas x where x.fim >= (p ->> 'hoje')::date - 30) d
+   $$`],
+  // Só o root: p = { nome, tp, ini, fim, chave, adm, hoje } → a lista
+  [1140, `create or replace function treinos_disputa_criar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     delete from treinos_disputas where fim < (p ->> 'hoje')::date - 30;
+     if (select count(*) from treinos_disputas where fim >= (p ->> 'hoje')::date) >= 3 then
+       raise exception 'Já há 3 competições abertas. Espere uma terminar ou exclua uma.';
+     end if;
+     insert into treinos_disputas (nome, tp, ini, fim) values (p ->> 'nome', p ->> 'tp', (p ->> 'ini')::date, (p ->> 'fim')::date);
+     return treinos_disputas_ver(p);
+   end;
+   $$`],
+  // A própria pessoa: p = { id, entrar, nome, chave, adm, hoje } → a lista. Sair vale mesmo depois do fim.
+  [1141, `create or replace function treinos_disputa_entrar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if (p ->> 'entrar')::boolean then
+       if not exists (select 1 from treinos_disputas where id = (p ->> 'id')::uuid and fim >= (p ->> 'hoje')::date) then
+         raise exception 'Esta competição já terminou ou foi excluída.';
+       end if;
+       insert into treinos_disputas_gente (disputa, chave, nome) values ((p ->> 'id')::uuid, p ->> 'chave', coalesce(p ->> 'nome', ''))
+       on conflict (disputa, chave) do nothing;
+     else
+       delete from treinos_disputas_gente where disputa = (p ->> 'id')::uuid and chave = p ->> 'chave';
+     end if;
+     return treinos_disputas_ver(p);
+   end;
+   $$`],
+  [1142, `create or replace function treinos_disputa_excluir(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     delete from treinos_disputas where id = (p ->> 'id')::uuid;
+     return treinos_disputas_ver(p);
+   end;
+   $$`],
+  // Cadastro apagado de vez: o pedido, os aparelhos e as competições dele vão junto com o diário.
+  [1143, `create or replace function diario_apagar_trg()
    returns trigger language plpgsql as $$
    begin
      delete from diario where chave = tg_argv[0] || old.id::text;
@@ -350,6 +420,7 @@ export default [
      delete from diario_curtidas where chave = tg_argv[0] || old.id::text;
      delete from treinos_pedidos where chave = tg_argv[0] || old.id::text;
      delete from treinos_push where chave = tg_argv[0] || old.id::text;
+     delete from treinos_disputas_gente where chave = tg_argv[0] || old.id::text;
      return old;
    end;
    $$`],

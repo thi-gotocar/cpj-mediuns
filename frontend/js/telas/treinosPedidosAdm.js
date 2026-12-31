@@ -1,7 +1,7 @@
 // Pedidos de treino, o lado do root (parte Pedidos do Cadastro de treinos): ler, montar o treino e enviar. A pessoa decide se usa.
 // Vem com o diário (estado.diario.pedidos). Os rascunhos ficam só na tela, por pedido.
 
-import { estado, avisar, acaoPedidoTreino } from '../estado.js';
+import { estado, avisar, acaoTreinos } from '../estado.js';
 import { esc, toast, dDM } from '../util.js';
 import { CATALOGO_VAZIO, MAX_TEXTO_FICHA, prontosPorBloco, treinoPronto, fichaTexto, lerFicha } from '/shared/treino.js';
 import { MAX_RECADO, SITUACOES, resumoPedido } from '/shared/treinoPedido.js';
@@ -45,11 +45,11 @@ export async function enviar() {
   if (erros.length) { avisar(); toast('Confira as linhas indicadas.'); return; }
   if (!ficha && !R.recado.trim()) { toast('Monte o treino ou escreva um recado.'); return; }
   document.activeElement?.blur();
-  if (await acaoPedidoTreino('atenderPedido', { id: P.id, resposta: { recado: R.recado, ...(ficha ? { ficha } : {}) } })) { limpar(); toast(`Enviado para ${P.nome}.`); avisar(); }
+  if (await acaoTreinos('atenderPedido', { id: P.id, resposta: { recado: R.recado, ...(ficha ? { ficha } : {}) } })) { limpar(); toast(`Enviado para ${P.nome}.`); avisar(); }
 }
 export const cliques = {
   tapdabrir(el) { pe.id = pe.id === el.dataset.v ? null : el.dataset.v; pe.erros = []; avisar(); },
-  async tapdand() { if (await acaoPedidoTreino('atenderPedido', { id: pe.id })) toast('A pessoa vê que você está montando.'); },
+  async tapdand() { if (await acaoTreinos('atenderPedido', { id: pe.id })) toast('A pessoa vê que você está montando.'); },
 };
 export const mudancas = {
   tapdmodelo(el) {

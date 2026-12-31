@@ -2,7 +2,7 @@
 // Ligado fica guardado no aparelho com a conta e o endereço da inscrição: se o navegador trocou ou perdeu a inscrição (o Oráculo pode
 // cancelar), o botão volta a desligado sem perguntar nada ao servidor.
 
-import { estado, avisar, acaoPedidoTreino } from '../estado.js';
+import { estado, avisar, acaoTreinos } from '../estado.js';
 import { emDemo } from '../auth.js';
 import { toast } from '../util.js';
 
@@ -39,14 +39,14 @@ export async function alternarAviso(adm) {
     let sub = await reg.pushManager.getSubscription();
     if (ligado(adm)) {
       // A inscrição do navegador fica: os outros avisos usam a mesma.
-      if (sub && !(await acaoPedidoTreino('avisoTreino', { endpoint: sub.endpoint, adm, remover: true }))) return;
+      if (sub && !(await acaoTreinos('avisoTreino', { endpoint: sub.endpoint, adm, remover: true }))) return;
       guardar(adm, '');
       toast('Aviso desligado neste aparelho.');
       return;
     }
     if ((await Notification.requestPermission()) !== 'granted') { toast('Sem permissão, o aparelho não mostra os avisos.'); return; }
     sub ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64Url(estado.diario.push) });
-    if (!(await acaoPedidoTreino('avisoTreino', { endpoint: sub.endpoint, adm }))) return;
+    if (!(await acaoTreinos('avisoTreino', { endpoint: sub.endpoint, adm }))) return;
     guardar(adm, dono() + sub.endpoint);
     toast('Pronto: este aparelho vai avisar.');
   } catch (e) { toast(e.message || 'Não foi possível mudar o aviso.'); } finally { ocupado = false; avisar(); }

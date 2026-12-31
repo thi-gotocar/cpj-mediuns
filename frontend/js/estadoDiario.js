@@ -139,15 +139,16 @@ export async function salvarCatalogoTreinos({ rev, ...dados }) {
   } catch (e) { toast(e.message); avisar(); return false; }
 }
 
-// Pedido de treino: pedirTreino, fecharPedido, atenderPedido (root) e avisoTreino. A resposta traz o pedido da pessoa ou os do root.
-export async function acaoPedidoTreino(op, dados) {
-  if (emDemo()) { toast('Modo demonstração: o pedido não é enviado.'); return false; }
+// Treinos: pedido (pedirTreino, fecharPedido, atenderPedido, avisoTreino) e competições (entrarDisputa, criarDisputa, excluirDisputa).
+// A resposta traz só o que mudou.
+export async function acaoTreinos(op, dados) {
+  if (emDemo()) { toast('Modo demonstração: nada é enviado.'); return false; }
   try {
     const r = await api('POST', '/pessoas', { acao: 'diario', op, ...dados });
     // Objeto novo: uma busca por trás que saiu antes não volta o pedido ao que era (estadoGeral.js buscarPorTras).
-    const { pedido = estado.diario?.pedido, pedidos = estado.diario?.pedidos } = r;
+    const { pedido = estado.diario?.pedido, pedidos = estado.diario?.pedidos, disputas = estado.diario?.disputas } = r;
     // O root também pode ser quem pediu.
-    if (estado.diario) estado.diario = { ...estado.diario, pedido: r.pedidos?.find((x) => x.id === pedido?.id) || pedido, ...(pedidos ? { pedidos } : {}) };
+    if (estado.diario) estado.diario = { ...estado.diario, pedido: r.pedidos?.find((x) => x.id === pedido?.id) || pedido, ...(pedidos ? { pedidos } : {}), ...(disputas ? { disputas } : {}) };
     avisar();
     return true;
   } catch (e) { toast(e.message); avisar(); return false; }
