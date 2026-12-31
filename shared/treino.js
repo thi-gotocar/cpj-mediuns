@@ -292,8 +292,8 @@ export function lerFicha(txt) {
 // No exercício, s, r e i são o ponto de partida ao montar um treino. Quem escolhe um treino pronto leva uma cópia para a
 // própria ficha: mudar o cadastro depois não mexe na ficha de ninguém.
 export const MAX_CATALOGO = 300;
-export const MAX_PRONTOS = 40;
-export const MAX_BLOCOS = 12;
+export const MAX_PRONTOS = 120;
+export const MAX_BLOCOS = 40;
 const BLOCOS_INICIAIS = [{ id: 'basico', n: 'Básico' }, { id: 'intermed', n: 'Intermediário' }];
 export const blocosDe = (C) => C.blocos || BLOCOS_INICIAIS;
 // Os treinos prontos juntos por bloco, só os blocos com treino: [{ id, n, treinos }]; os sem bloco vêm no fim (id e n vazios).

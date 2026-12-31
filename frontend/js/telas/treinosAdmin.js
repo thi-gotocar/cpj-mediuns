@@ -6,21 +6,25 @@ import { estado, avisar, salvarCatalogoTreinos } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
 import { idDoYoutube } from '/shared/videos.js';
 import { MAX_SERIES, MAX_REPS, MAX_NOME_TREINO, MAX_OBS_TREINO, MAX_EXERCICIOS, MAX_CATALOGO, MAX_PRONTOS, MAX_BLOCOS, CATALOGO_VAZIO, blocosDe, mesmoNome, linkVideo, videoSugerido, catalogoTreinos, fichaEm, fichaNoCatalogo, lerFicha, MAX_TEXTO_FICHA } from '/shared/treino.js';
+import { EXERCICIOS_BASICOS } from '/shared/exerciciosBasicos.js';
 import { TREINOS_MINIBAND } from '/shared/treinosMiniband.js';
 import { TREINOS_CALISTENIA } from '/shared/treinosCalistenia.js';
 import { TREINOS_BASICO2, TREINOS_INTERMEDIARIO2 } from '/shared/treinosNivel2.js';
 import { TREINOS_AVANCADO2 } from '/shared/treinosAvancado2.js';
+import { TREINOS_NIVEIS } from '/shared/treinosNiveis.js';
 
 // sec: parte aberta; ex: exercício em edição ({ id, n, v, s, r, i } como digitado); tr: treino em edição ({ id, nome, obs, ex });
 // col: ficha sendo colada ({ b: bloco, txt, erros }); bl: bloco em edição ({ id, n, ts: ids dos treinos }); tirar: pedindo a confirmação de excluir; busca: filtro dos exercícios.
 const ad = { sec: 'treinos', ex: null, tr: null, bl: null, col: null, tirar: false, busca: '' };
 const cat = () => estado.diario?.catalogo || CATALOGO_VAZIO;
 // Conjuntos de treinos que vêm com o app; o nome da ficha é o do bloco.
-const CONJUNTOS = [TREINOS_BASICO2, TREINOS_INTERMEDIARIO2, TREINOS_AVANCADO2, TREINOS_MINIBAND, TREINOS_CALISTENIA].map((x) => lerFicha(x).ficha);
+const CONJUNTOS = [TREINOS_BASICO2, TREINOS_INTERMEDIARIO2, TREINOS_AVANCADO2, ...TREINOS_NIVEIS, TREINOS_MINIBAND, TREINOS_CALISTENIA].map((x) => lerFicha(x).ficha);
 const faltaDe = (F) => F.treinos.filter((t) => !cat().treinos.some((x) => mesmoNome(x.nome, t.nome))).length;
+const basicosQueFaltam = () => EXERCICIOS_BASICOS.filter((x) => !cat().exercicios.some((y) => mesmoNome(y.n, x.n)));
 const minhaFicha = () => fichaEm(estado.diario?.dias, hoje());
 const novoId = () => Math.random().toString(36).slice(2, 12) || 'x1';
 const porNome = (L) => [...L].sort((a, b) => a.n.localeCompare(b.n, 'pt-BR'));
+const nExercicios = (n) => `${n} ${n === 1 ? 'exercício' : 'exercícios'}`;
 const nTreinos = (n) => `${n} ${n === 1 ? 'treino' : 'treinos'}`;
 const planoTexto = (x) => [x.s ? `${x.s} × ${x.r || '1'}` : x.r, x.i ? `descanso ${x.i} s` : ''].filter(Boolean).join(' · ');
 export function limpar() { Object.assign(ad, { ex: null, tr: null, bl: null, col: null, tirar: false, busca: '' }); }
@@ -46,9 +50,10 @@ function formExercicio() {
 const filtrados = () => { const b = ad.busca.trim().toLowerCase(); return porNome(cat().exercicios).filter((x) => x.n.toLowerCase().includes(b)); };
 function telaExercicios() {
   if (ad.ex) return formExercicio();
-  const E = cat().exercicios, L = filtrados();
+  const E = cat().exercicios, L = filtrados(), B = basicosQueFaltam();
   return `<div class="card di-gl"><div class="grp-h"><h2>Exercícios</h2>${E.length ? `<span class="count">${E.length}</span>` : ''}</div>
     <button type="button" class="btn primary di-mais" data-act="taexabrir" data-v="">＋ Novo exercício</button>
+    ${B.length ? `<button type="button" class="btn small di-mais" data-act="tabasicos">＋ Básicos de academia</button><details class="di-ac-nota"><summary>Põe ${nExercicios(B.length)}, já com vídeo. Ver quais</summary><p class="muted">${B.map((x) => esc(x.n)).join(' · ')}</p></details>` : ''}
     ${E.length > 8 ? `<label class="field">Buscar<input type="text" id="ta-busca" data-diario="busca" value="${esc(ad.busca)}" autocomplete="off"></label>` : ''}
     ${L.length ? `<ul class="sd-l">${L.map((x) => `<li><button type="button" class="sd-lin" data-act="taexabrir" data-v="${x.id}"><span class="sd-n">${esc(x.n)}<small class="muted">${[planoTexto(x), x.v ? '▶ com vídeo' : videoSugerido(x.n) ? '▶ vídeo sugerido' : 'sem vídeo'].filter(Boolean).map(esc).join(' · ')}</small></span><span class="sd-ed">Editar</span></button></li>`).join('')}</ul>`
     : `<p class="muted di-ac-vazio">${E.length ? 'Nenhum exercício com esse nome.' : 'Nenhum exercício cadastrado.'}</p>`}</div>`;
@@ -81,6 +86,15 @@ function formColar() {
     ${erros.length ? `<div class="di-aviso" role="alert">${erros.slice(0, 5).map((e) => `<div>${esc(e)}</div>`).join('')}${erros.length > 5 ? `<div>E mais ${erros.length - 5}.</div>` : ''}</div>` : ''}
     <div class="di-gl-bts"><button class="btn primary">Cadastrar treinos</button><button type="button" class="btn" data-act="tafechar">Cancelar</button></div></form>`;
 }
+// Os conjuntos do app que ainda não estão (inteiros) no cadastro.
+function botoesConjuntos() {
+  const L = CONJUNTOS.map((f, i) => ({ f, i, n: faltaDe(f) })).filter((x) => x.n), total = L.reduce((s, x) => s + x.n, 0);
+  if (!L.length) return '';
+  return `<p class="di-rot">Prontos do app <span class="muted">(já com vídeo)</span></p>
+    <div class="ta-conj">${L.map(({ f, i, n }) => `<button type="button" class="btn small" data-act="taconjunto" data-v="${i}">＋ ${esc(f.nome)} <span class="muted">(${n})</span></button>`).join('')}</div>
+    <p class="muted di-ac-nota">Cada um põe os treinos dele no bloco de mesmo nome. Depois dá para mudar.</p>
+    ${L.length > 1 ? `<button type="button" class="btn small di-mais" data-act="taconjunto" data-v="todos">＋ Pôr todos (${nTreinos(total)})</button>` : ''}`;
+}
 function telaProntos() {
   if (ad.tr) return formTreino();
   if (ad.col) return formColar();
@@ -89,7 +103,7 @@ function telaProntos() {
     <p class="muted di-ac-nota">${estado.diario.treinos ? 'Quem vê a sub-aba Treinos escolhe os daqui.' : 'Por enquanto só veem você e quem você escolheu para testar, no fim de Meus treinos.'} Mudar um treino aqui não mexe na ficha de quem já escolheu.</p>
     <button type="button" class="btn primary di-mais" data-act="tatrabrir" data-v="">＋ Novo treino</button>
     <button type="button" class="btn small di-mais" data-act="tacolar">Colar uma ficha</button>
-    ${CONJUNTOS.map((f, i) => (faltaDe(f) ? `<button type="button" class="btn small di-mais" data-act="taconjunto" data-v="${i}">＋ Treinos ${esc(f.nome)}</button><p class="muted di-ac-nota">Põe ${nTreinos(faltaDe(f))} no bloco <b>${esc(f.nome)}</b>, já com vídeo. Depois dá para mudar.</p>` : '')).join('')}
+    ${botoesConjuntos()}
     ${C.treinos.length ? `<ul class="sd-l">${C.treinos.map((t) => `<li><button type="button" class="sd-lin" data-act="tatrabrir" data-v="${t.id}"><span class="sd-n">${esc(t.nome)}<small class="muted">${esc(blocosDe(C).find((b) => b.id === t.b)?.n || 'Sem bloco')} · ${t.ex.length} ${t.ex.length === 1 ? 'exercício' : 'exercícios'}</small></span><span class="sd-ed">Editar</span></button></li>`).join('')}</ul>` : '<p class="muted di-ac-vazio">Nenhum treino pronto.</p>'}
     ${F ? `<button type="button" class="btn small di-mais" data-act="taimportar">Trazer da minha ficha</button><p class="muted di-ac-nota">Traz os exercícios e os treinos da sua ficha que ainda não estão no cadastro, sem as suas cargas. ${F.nome ? `Eles ficam no bloco <b>${esc(F.nome)}</b>, menos os que já têm bloco.` : ''}</p>` : ''}</div>`;
 }
@@ -245,9 +259,15 @@ export const cliques = {
     gravar((C) => { C[k] = C[k].filter((x) => x.id !== id); }, k === 'exercicios' ? 'Exercício excluído.' : 'Treino excluído.');
   },
   taconjunto(el) {
-    const f = CONJUNTOS[el.dataset.v], N = fichaNoCatalogo(cat(), f, novoId), n = faltaDe(f);
+    const L = el.dataset.v === 'todos' ? CONJUNTOS.filter(faltaDe) : [CONJUNTOS[el.dataset.v]];
+    const N = L.reduce((C, f) => fichaNoCatalogo(C, f, novoId), cat()), n = L.reduce((s, f) => s + faltaDe(f), 0);
     if (N.exercicios.length > MAX_CATALOGO || N.treinos.length > MAX_PRONTOS || N.blocos.length > MAX_BLOCOS) { toast('Não cabe: o cadastro passaria do limite.'); return; }
-    gravar((c) => { c.exercicios = N.exercicios; c.treinos = N.treinos; c.blocos = N.blocos; }, `${nTreinos(n)} no bloco ${f.nome}.`);
+    gravar((c) => { c.exercicios = N.exercicios; c.treinos = N.treinos; c.blocos = N.blocos; }, `${nTreinos(n)} ${L.length > 1 ? `em ${L.length} blocos` : `no bloco ${L[0].nome}`}.`);
+  },
+  tabasicos() {
+    const B = basicosQueFaltam();
+    if (cat().exercicios.length + B.length > MAX_CATALOGO) { toast('Não cabe: o cadastro passaria do limite.'); return; }
+    gravar((c) => { c.exercicios.push(...B.map((x) => ({ id: novoId(), ...x }))); }, `${nExercicios(B.length)} no cadastro.`);
   },
   taimportar() {
     const C = cat(), N = fichaNoCatalogo(C, minhaFicha(), novoId);

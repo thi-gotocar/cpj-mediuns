@@ -69,7 +69,9 @@ test('treino: ficha que vale, última carga e evolução em kg', () => {
 
 import { catalogoTreinos, treinoPronto, comTreino, mesmoTreino, fichaNoCatalogo, CATALOGO_VAZIO, prontosPorBloco, gruposProntos, blocosDe, comBloco, videoDe } from '../shared/treino.js';
 import { VIDEOS_EXERCICIOS } from '../shared/videosExercicios.js';
+import { EXERCICIOS_BASICOS } from '../shared/exerciciosBasicos.js';
 import { TREINOS_CALISTENIA } from '../shared/treinosCalistenia.js';
+import { TREINOS_NIVEIS } from '../shared/treinosNiveis.js';
 import { TREINOS_MINIBAND } from '../shared/treinosMiniband.js';
 import { TREINOS_BASICO2, TREINOS_INTERMEDIARIO2 } from '../shared/treinosNivel2.js';
 import { TREINOS_AVANCADO2 } from '../shared/treinosAvancado2.js';
@@ -93,6 +95,26 @@ test('treino: calistenia fica no grupo dela, com a orientação inteira', () => 
   assert.deepEqual(gruposProntos(C).map((g) => [g.n, g.blocos[0].treinos.length]), [['Calistenia', 3]]);
   assert.deepEqual(catalogoTreinos(C).treinos.map((t) => t.obs), ficha.treinos.map((t) => t.obs), 'orientação não é cortada');
   assert.ok(ficha.treinos.every((t) => TREINOS_CALISTENIA.includes(t.obs.split('\n').at(-1) + '\n')), 'orientação inteira');
+});
+
+test('treino: quatro tipos por nível, todos com vídeo, e o cadastro inteiro cabe', () => {
+  let i = 0;
+  const F = [TREINOS_BASICO2, TREINOS_INTERMEDIARIO2, TREINOS_AVANCADO2, ...TREINOS_NIVEIS, TREINOS_MINIBAND, TREINOS_CALISTENIA].map((x) => { const { ficha, erros } = lerFicha(x); assert.deepEqual(erros, []); return ficha; });
+  const { rev: _, ...C } = F.reduce((c, f) => fichaNoCatalogo(c, f, () => 'n' + ++i), CATALOGO_VAZIO);
+  assert.deepEqual(catalogoTreinos(C), C, 'nada é cortado nem repetido');
+  assert.equal(C.treinos.length, F.reduce((s, f) => s + f.treinos.length, 0));
+  assert.deepEqual(gruposProntos(C).map((g) => [g.n, g.blocos.length]), [['Básico', 4], ['Intermediário', 4], ['Avançado', 4], ['Miniband', 1], ['Calistenia', 1]]);
+  assert.deepEqual(C.exercicios.filter((x) => !VIDEOS_EXERCICIOS[x.n.toLowerCase()]).map((x) => x.n), []);
+  // A orientação passa do limite sem avisar: a última linha de cada treino tem de estar inteira.
+  const linhas = new Set(TREINOS_NIVEIS.flatMap((x) => x.split('\n')));
+  const cortadas = F.slice(3, 3 + TREINOS_NIVEIS.length).flatMap((f) => f.treinos).filter((t) => t.obs && !linhas.has('> ' + t.obs.split('\n').at(-1)));
+  assert.deepEqual(cortadas.map((t) => t.nome), []);
+});
+
+test('treino: básicos de academia cabem no cadastro, todos com vídeo', () => {
+  const C = { exercicios: EXERCICIOS_BASICOS.map((x, i) => ({ id: `b${i}`, ...x })), treinos: [] };
+  assert.deepEqual(catalogoTreinos(C), C, 'nada é cortado');
+  assert.deepEqual(EXERCICIOS_BASICOS.filter((x) => !VIDEOS_EXERCICIOS[x.n.toLowerCase()]), []);
 });
 
 test('treino: vídeo na ficha em texto', () => {

@@ -66,6 +66,7 @@
 .di-pend-i .muted{font-size:.8rem}
 .di-pend-bt{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none}
 .di-mais{justify-self:start}
+.ta-conj{display:flex;flex-wrap:wrap;gap:8px}
 .di-ervas{display:flex;flex-wrap:wrap;gap:6px}
 .di-erva{display:inline-flex;align-items:center;gap:4px;border-radius:20px;padding:4px 4px 4px 10px;font-size:.88rem;border:1px solid var(--line);background:var(--bg)}
 .di-erva small{font-size:.7rem;font-weight:700}
