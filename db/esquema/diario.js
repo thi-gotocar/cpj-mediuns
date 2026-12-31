@@ -525,7 +525,7 @@ export default [
      on conflict (disputa, chave, data) do update set foto = excluded.foto, vale = false;
      delete from treinos_disputas_joinhas k using treinos_disputas_fotos f
       where k.foto = f.id and f.disputa = (p ->> 'id')::uuid and f.chave = p ->> 'chave' and f.data = (p ->> 'hoje')::date;
-     return treinos_disputa_fotos(p) || jsonb_build_object('disputas', treinos_disputas_ver(p));
+     return treinos_disputa_fotos_placar(p);
    end;
    $$`],
   // p = { id: foto, chave, adm, hoje }: a própria pessoa ou o root.
@@ -535,7 +535,7 @@ export default [
    begin
      delete from treinos_disputas_fotos where id = (p ->> 'id')::uuid and ((p ->> 'adm')::boolean or chave = p ->> 'chave') returning disputa into v_disputa;
      if v_disputa is null then raise exception 'Foto não encontrada.'; end if;
-     return treinos_disputa_fotos(p || jsonb_build_object('id', v_disputa)) || jsonb_build_object('disputas', treinos_disputas_ver(p));
+     return treinos_disputa_fotos_placar(p || jsonb_build_object('id', v_disputa));
    end;
    $$`],
   // p = { id: foto, dar, chave, adm, hoje }: só outro participante, enquanto a imagem existe (depois, não há o que conferir).
@@ -552,7 +552,7 @@ export default [
        delete from treinos_disputas_joinhas where foto = (p ->> 'id')::uuid and chave = p ->> 'chave';
        if found then update treinos_disputas_fotos set vale = false where id = (p ->> 'id')::uuid; end if;   -- a leitura abaixo confere de novo
      end if;
-     return treinos_disputa_fotos(p || jsonb_build_object('id', v_disputa)) || jsonb_build_object('disputas', treinos_disputas_ver(p));
+     return treinos_disputa_fotos_placar(p || jsonb_build_object('id', v_disputa));
    end;
    $$`],
   // p = { chave, adm, hoje }. fotos: dias comprovados. O placar só vai para quem participa e para o root. O que não foi publicado só vai para quem
@@ -578,5 +578,14 @@ export default [
                from treinos_disputas x, (select treinos_disputas_publicada() = 'true'::jsonb as ligada) v
               where (v.ligada or (p ->> 'adm')::boolean) and x.fim >= (p ->> 'hoje')::date - 30
                 and (x.situacao = 'publicada' or x.autor = p ->> 'chave' or (x.situacao = 'aguardando' and (p ->> 'adm')::boolean))) d
+   $$`],
+  // As fotos e o placar. Em dois comandos: num só, o placar (stable) não veria a foto que acabou de valer.
+  [1162, `create or replace function treinos_disputa_fotos_placar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_fotos jsonb;
+   begin
+     v_fotos := treinos_disputa_fotos(p);
+     return v_fotos || jsonb_build_object('disputas', treinos_disputas_ver(p));
+   end;
    $$`],
 ];
