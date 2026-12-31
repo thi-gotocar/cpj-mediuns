@@ -8,7 +8,7 @@
 //   POST ?webhook=asaas                          — o ASAAS avisa (token no cabeçalho asaas-access-token)
 //   POST { acao: 'guias', op: 'pix', pedido, cpf? } — a pessoa gera o Pix do que pediu (cpf só na 1ª vez)
 //   GET  ?lista=asaas                            — aba ASAAS (root e quem tem a aba no perfil): situação e cobranças
-//   GET  ?lista=asaaswebhooks[&conta=A|B&dia=AAAA-MM-DD] — Financeiro → Webhooks recebidos (ver webhooksAsaas)
+//   GET  ?lista=asaaswebhooks — Financeiro → Webhooks recebidos (ver webhooksAsaas)
 //   GET  ?lista=asaaslinks[&ver=cobrancas|nomes] — Financeiro → Links do ASAAS (ver linksAsaas)
 //   GET  ?lista=asaasbusca&q=&conta=             — aba ASAAS → Buscar (ver buscaAsaas)
 //   POST { acao: 'asaas', op: 'ativar', ativo } · { acao: 'asaas', op: 'cancelar', id }   (root)
@@ -843,16 +843,15 @@ export async function respostaAsaas(eu, query = {}) {
   return { ...r, cobrancas: cobrancasDaTela(r.cobrancas) };
 }
 
-// Webhooks recebidos (Financeiro): sem dia, quantos chegaram por conta e dia; com dia, os eventos daquela conta (sem conta = os
-// antigos, de antes de o app guardar de qual conta vieram).
-export async function webhooksAsaas(eu, query) {
+// Webhooks recebidos (Financeiro): { dias, eventos: [{ conta ('' = não identificada), dia, evento, ... }] }, do dia mais novo para o
+// mais antigo. Um lote só, dia a dia pelo índice de recebido_em: contar tudo lia os 180 dias guardados.
+const DIAS_WEBHOOKS = 4;   // hoje e os 3 anteriores
+export async function webhooksAsaas(eu) {
   exigirVer(eu);
-  if (!query.dia) return { dias: await db.rpc('asaas_webhooks_dias') };
-  const dia = String(query.dia);
-  const conta = String(query.conta || '');
-  if (!dataValida(dia)) throw new HttpError(400, 'Dia inválido.');
-  if (conta && !Object.hasOwn(PREFIXO, conta)) throw new HttpError(400, 'Conta inválida.');
-  return { eventos: await db.rpc('asaas_webhooks_dia', { conta, dia }) };
+  const hoje = hojeBR();
+  const partes = Array.from({ length: DIAS_WEBHOOKS }, (_, i) => maisDias(hoje, -i)).flatMap((dia) => [...Object.keys(PREFIXO), ''].map((conta) => ({ conta, dia })));
+  const listas = await db.lote(partes.map((p) => ({ funcao: 'asaas_webhooks_dia', p })));
+  return { dias: DIAS_WEBHOOKS, eventos: listas.flatMap((L, i) => (L || []).map((e) => ({ ...e, ...partes[i] }))) };
 }
 
 // Links do ASAAS (Financeiro): direto do ASAAS, em três leituras para a tela não esperar pela mais lenta (nada fica guardado,

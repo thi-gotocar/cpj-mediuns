@@ -603,14 +603,14 @@ caso(125, 'v231: Financeiro — convite para o grupo: só o root, guarda a busca
   sql("delete from sistema where chave = 'grupo_whats'");
 });
 
-caso(136, 'v252: Financeiro — webhooks recebidos por conta e dia', async () => {
+caso(136, 'v252: Financeiro — webhooks recebidos por conta, dos últimos 4 dias', async () => {
   const nomes = ['ASAAS_COMPRAS_API_KEY', 'ASAAS_COMPRAS_WEBHOOK_TOKEN', 'ASAAS_MENSALIDADE_API_KEY', 'ASAAS_MENSALIDADE_WEBHOOK_TOKEN'];
   const env = Object.fromEntries(nomes.map((k) => [k, process.env[k]]));
   const hook = (rota, token, id, customer) => fetch(base + '/api/oferendas?webhook=' + rota, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'asaas-access-token': token },
     body: JSON.stringify({ id, event: 'PAYMENT_CREATED', payment: { id: 'pay_' + id, customer, value: 30, status: 'PENDING', description: 'Mensalidade' } }),
   }).then((r) => r.status);
-  const ler = async (extra = '', t = ADMIN) => api('GET', '/api/oferendas?lista=asaaswebhooks' + extra, t);
+  const ler = async (t = ADMIN) => api('GET', '/api/oferendas?lista=asaaswebhooks', t);
   try {
     sql(`delete from asaas_eventos`);
     delete process.env.ASAAS_COMPRAS_API_KEY; delete process.env.ASAAS_MENSALIDADE_API_KEY;
@@ -620,18 +620,19 @@ caso(136, 'v252: Financeiro — webhooks recebidos por conta e dia', async () =>
     assert.equal(await hook('asaas2', 'token-b', 'evt_w2', 'cus_wh1'), 200);
     assert.equal(await hook('asaas2', 'token-b', 'evt_w2', 'cus_wh1'), 200, 'o reenvio não conta de novo');
     assert.equal(await hook('asaas2', 'errado', 'evt_w3', 'cus_wh1'), 401);
-    // 23h30 de Brasília (já é outro dia em UTC) fica no dia de Brasília; o que o próprio app gravou não entra.
-    sql(`insert into asaas_eventos (id, evento, dados, recebido_em) values ('evt_w4', 'PAYMENT_CREATED', '{}', '2026-12-02T02:30:00Z'), ('conferido:pay_w', 'PAYMENT_RECEIVED', '{}', '2026-12-02T02:30:00Z')`);
+    // 23h30 de Brasília (já é outro dia em UTC) fica no dia de Brasília; o que o próprio app gravou e o de 4 dias atrás não entram.
+    const quando = (n, h) => `((now() at time zone 'America/Sao_Paulo')::date - ${n} + time '${h}') at time zone 'America/Sao_Paulo'`;
+    sql(`insert into asaas_eventos (id, evento, dados, recebido_em) values ('evt_w4', 'PAYMENT_CREATED', '{}', ${quando(1, '23:30')}),
+      ('conferido:pay_w', 'PAYMENT_RECEIVED', '{}', ${quando(1, '23:30')}), ('evt_w5', 'PAYMENT_OVERDUE', '{}', ${quando(3, '00:10')}), ('evt_w6', 'PAYMENT_OVERDUE', '{}', ${quando(4, '23:50')})`);
 
-    assert.equal((await ler('', USER)).status, 403);
-    const { dias } = (await ler()).json;
-    assert.deepEqual(dias.map((d) => [d.conta, d.total]).sort(), [['', 1], ['A', 1], ['B', 1]]);
-    assert.equal(dias.find((d) => d.conta === '').dia, '2026-12-01');
-    const { eventos } = (await ler(`&conta=B&dia=${dias.find((d) => d.conta === 'B').dia}`)).json;
-    assert.deepEqual(eventos.map((e) => [e.id, e.nome, Number(e.valor), e.paymentId]), [['evt_w2', 'Cliente Webhook', 30, 'pay_evt_w2']]);
-    assert.deepEqual((await ler('&dia=2026-12-01')).json.eventos.map((e) => e.id), ['evt_w4']);
-    assert.equal((await ler('&dia=2026-13-01')).status, 400);
-    assert.equal((await ler('&dia=2026-12-01&conta=C')).status, 400);
+    assert.equal((await ler(USER)).status, 403);
+    const { dias, eventos } = (await ler()).json;
+    const dia = (n) => sql(`select ((now() at time zone 'America/Sao_Paulo')::date - ${n})::text`);
+    assert.equal(dias, 4);
+    assert.deepEqual(eventos.map((e) => [e.id, e.conta, e.dia, e.evento]), [['evt_w1', 'A', dia(0), 'PAYMENT_CREATED'], ['evt_w2', 'B', dia(0), 'PAYMENT_CREATED'],
+      ['evt_w4', '', dia(1), 'PAYMENT_CREATED'], ['evt_w5', '', dia(3), 'PAYMENT_OVERDUE']]);
+    const w2 = eventos.find((e) => e.id === 'evt_w2');
+    assert.deepEqual([w2.nome, Number(w2.valor), w2.paymentId], ['Cliente Webhook', 30, 'pay_evt_w2']);
   } finally {
     for (const k of nomes) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
     sql(`delete from asaas_eventos`);

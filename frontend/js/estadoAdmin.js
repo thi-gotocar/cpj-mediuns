@@ -168,8 +168,8 @@ export async function pessoasAsaas() {
   return (await api('GET', '/oferendas?lista=asaaspessoas')).grupos;
 }
 
-// Webhooks recebidos (Financeiro): sem dia, { dias: [{ conta, dia, total }] }; com dia, { eventos }. A tela guarda o resultado.
-export const webhooksAsaas = ({ conta = '', dia = '' } = {}) => api('GET', `/oferendas?lista=asaaswebhooks${dia ? `&dia=${dia}&conta=${conta}` : ''}`);
+// Webhooks recebidos (Financeiro): { dias, eventos: [{ conta, dia, evento… }] }, do mais novo para o mais antigo. A tela guarda o resultado.
+export const webhooksAsaas = () => api('GET', '/oferendas?lista=asaaswebhooks');
 
 // Links do ASAAS (Financeiro): os links; ver 'cobrancas', as dos últimos 30 dias; ver 'nomes' (conta e ids), quem é cada cliente
 // (api/_lib/asaas.js, linksAsaas). A tela guarda o resultado.

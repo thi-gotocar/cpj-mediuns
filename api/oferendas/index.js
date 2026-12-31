@@ -164,7 +164,7 @@ export default rota({
     if (req.query.lista === 'ebookAdmin') return respostaEbookAdmin(await exigir(req));
     if (req.query.lista === 'asaasbusca') return buscaAsaas(await exigir(req), req.query);
     if (req.query.lista === 'grupopagos') return convitePagos(await exigir(req), req.query);
-    if (req.query.lista === 'asaaswebhooks') return webhooksAsaas(await exigir(req), req.query);
+    if (req.query.lista === 'asaaswebhooks') return webhooksAsaas(await exigir(req));
     if (req.query.lista === 'asaaslinks') return linksAsaas(await exigir(req), req.query);
     if (req.query.lista === 'assinaturas') return respostaAssinaturas(await exigir(req), req.query);
     if (req.query.lista === 'asaaswhatsapp') return respostaAvisosAsaas(await exigir(req), req.query);
