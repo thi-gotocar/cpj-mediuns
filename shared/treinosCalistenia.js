@@ -1,5 +1,5 @@
 // Treinos de calistenia que o root põe no cadastro com um toque (treinosAdmin.js), no texto da ficha (shared/treino.js lerFicha).
-// Só o peso do corpo: precisa de uma barra fixa e de um banco firme. A maioria dos exercícios ainda não tem vídeo da casa.
+// Só o peso do corpo: precisa de uma barra fixa e de um banco firme. Todos têm vídeo da casa (videosExercicios.js).
 export const TREINOS_CALISTENIA = `Ficha: Calistenia
 
 # Calistenia: Empurrar (peito, ombros e tríceps)

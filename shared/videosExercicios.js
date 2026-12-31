@@ -107,4 +107,18 @@ export const VIDEOS_EXERCICIOS = {
   'abdominal bicicleta com miniband': 'mb-bicicleta',
   'prancha abrindo as pernas com miniband': 'mb-prancha-pernas',
   'escalador com miniband': 'mb-escalador',
+  // Calistenia (treinosCalistenia.js)
+  'flexão de braço': 'cal-flexao',
+  'flexão pike': 'cal-flexao-pike',
+  'mergulho no banco': 'cal-mergulho-banco',
+  'flexão inclinada no banco': 'cal-flexao-inclinada',
+  'barra fixa supinada': 'cal-barra-supinada',
+  'barra fixa negativa': 'cal-barra-negativa',
+  'remada invertida': 'cal-remada-invertida',
+  'suspensão na barra': 'cal-suspensao',
+  'agachamento sem peso': 'cal-agachamento',
+  'afundo sem peso': 'cal-afundo',
+  'ponte de glúteos': 'cal-ponte',
+  'panturrilha em pé sem peso': 'cal-panturrilha',
+  'agachamento isométrico na parede': 'cal-cadeira-parede',
 };

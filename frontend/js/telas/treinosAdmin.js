@@ -16,7 +16,6 @@ import { TREINOS_AVANCADO2 } from '/shared/treinosAvancado2.js';
 const ad = { sec: 'treinos', ex: null, tr: null, bl: null, col: null, tirar: false, busca: '' };
 const cat = () => estado.diario?.catalogo || CATALOGO_VAZIO;
 // Conjuntos de treinos que vêm com o app; o nome da ficha é o do bloco.
-const semVideo = (f) => new Set(f.treinos.flatMap((t) => t.ex).filter((x) => !videoSugerido(x.n)).map((x) => x.n)).size;
 const CONJUNTOS = [TREINOS_BASICO2, TREINOS_INTERMEDIARIO2, TREINOS_AVANCADO2, TREINOS_MINIBAND, TREINOS_CALISTENIA].map((x) => lerFicha(x).ficha);
 const faltaDe = (F) => F.treinos.filter((t) => !cat().treinos.some((x) => mesmoNome(x.nome, t.nome))).length;
 const minhaFicha = () => fichaEm(estado.diario?.dias, hoje());
@@ -90,7 +89,7 @@ function telaProntos() {
     <p class="muted di-ac-nota">${estado.diario.treinos ? 'Quem vê a sub-aba Treinos escolhe os daqui.' : 'Por enquanto só veem você e quem você escolheu para testar, no fim de Meus treinos.'} Mudar um treino aqui não mexe na ficha de quem já escolheu.</p>
     <button type="button" class="btn primary di-mais" data-act="tatrabrir" data-v="">＋ Novo treino</button>
     <button type="button" class="btn small di-mais" data-act="tacolar">Colar uma ficha</button>
-    ${CONJUNTOS.map((f, i) => (faltaDe(f) ? `<button type="button" class="btn small di-mais" data-act="taconjunto" data-v="${i}">＋ Treinos ${esc(f.nome)}</button><p class="muted di-ac-nota">Põe ${nTreinos(faltaDe(f))} no bloco <b>${esc(f.nome)}</b>${semVideo(f) ? `. Ainda sem vídeo: ${semVideo(f)} exercícios` : ', já com vídeo'}. Depois dá para mudar.</p>` : '')).join('')}
+    ${CONJUNTOS.map((f, i) => (faltaDe(f) ? `<button type="button" class="btn small di-mais" data-act="taconjunto" data-v="${i}">＋ Treinos ${esc(f.nome)}</button><p class="muted di-ac-nota">Põe ${nTreinos(faltaDe(f))} no bloco <b>${esc(f.nome)}</b>, já com vídeo. Depois dá para mudar.</p>` : '')).join('')}
     ${C.treinos.length ? `<ul class="sd-l">${C.treinos.map((t) => `<li><button type="button" class="sd-lin" data-act="tatrabrir" data-v="${t.id}"><span class="sd-n">${esc(t.nome)}<small class="muted">${esc(blocosDe(C).find((b) => b.id === t.b)?.n || 'Sem bloco')} · ${t.ex.length} ${t.ex.length === 1 ? 'exercício' : 'exercícios'}</small></span><span class="sd-ed">Editar</span></button></li>`).join('')}</ul>` : '<p class="muted di-ac-vazio">Nenhum treino pronto.</p>'}
     ${F ? `<button type="button" class="btn small di-mais" data-act="taimportar">Trazer da minha ficha</button><p class="muted di-ac-nota">Traz os exercícios e os treinos da sua ficha que ainda não estão no cadastro, sem as suas cargas. ${F.nome ? `Eles ficam no bloco <b>${esc(F.nome)}</b>, menos os que já têm bloco.` : ''}</p>` : ''}</div>`;
 }

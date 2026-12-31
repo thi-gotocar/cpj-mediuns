@@ -74,7 +74,7 @@ import { TREINOS_MINIBAND } from '../shared/treinosMiniband.js';
 import { TREINOS_BASICO2, TREINOS_INTERMEDIARIO2 } from '../shared/treinosNivel2.js';
 import { TREINOS_AVANCADO2 } from '../shared/treinosAvancado2.js';
 
-for (const [bloco, texto, n] of [['Básico 2', TREINOS_BASICO2, 3], ['Intermediário 2', TREINOS_INTERMEDIARIO2, 4], ['Avançado 2', TREINOS_AVANCADO2, 3], ['Miniband', TREINOS_MINIBAND, 3]]) test(`treino: treinos do ${bloco} entram no cadastro, todos com vídeo`, () => {
+for (const [bloco, texto, n] of [['Básico 2', TREINOS_BASICO2, 3], ['Intermediário 2', TREINOS_INTERMEDIARIO2, 4], ['Avançado 2', TREINOS_AVANCADO2, 3], ['Miniband', TREINOS_MINIBAND, 3], ['Calistenia', TREINOS_CALISTENIA, 3]]) test(`treino: treinos do ${bloco} entram no cadastro, todos com vídeo`, () => {
   const { ficha, erros } = lerFicha(texto);
   assert.deepEqual(erros, []);
   let i = 0;
@@ -84,7 +84,7 @@ for (const [bloco, texto, n] of [['Básico 2', TREINOS_BASICO2, 3], ['Intermedi�
   assert.deepEqual(C.exercicios.filter((x) => !VIDEOS_EXERCICIOS[x.n.toLowerCase()]).map((x) => x.n), []);
 });
 
-test('treino: calistenia entra no cadastro, no grupo dela', () => {
+test('treino: calistenia fica no grupo dela, com a orientação inteira', () => {
   const { ficha, erros } = lerFicha(TREINOS_CALISTENIA);
   assert.deepEqual(erros, []);
   let i = 0;
