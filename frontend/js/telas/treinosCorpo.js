@@ -6,6 +6,7 @@ import { estado, avisar } from '../estado.js';
 import { esc, toast, hoje, dDM } from '../util.js';
 import { CORPO, lerCorpo, evolucaoCorpo, textoMudanca } from '/shared/treino.js';
 import { graficoLinha, dataCurta } from './treinosGrafico.js';
+import { bloco } from './treinosBloco.js';
 
 const num = (n) => String(n).replace('.', ',');
 
@@ -33,10 +34,9 @@ export function telaCorpo({ dia, rasc, dadosDe, gravar, limpar }) {
   }
   function card() {
     const E = evolucaoCorpo(estado.diario?.dias, hoje()), tem = CORPO.some(([k]) => doDia(k));
-    return `<div class="card di-gl di-gl-card"><h2>📏 Seu corpo</h2>
-      ${E.length ? `<p class="muted di-ac-nota">Cada medida comparada com o seu primeiro registro.</p><ul class="sd-l sd-tr-evo">${E.map(linha).join('')}</ul>` : '<p class="muted di-ac-vazio">Anote o peso e, se quiser, as medidas para ver a evolução.</p>'}
+    return bloco('corpo', '📏 Seu corpo', 'Peso e medidas', () => `${E.length ? `<p class="muted di-ac-nota">Cada medida comparada com o seu primeiro registro.</p><ul class="sd-l sd-tr-evo">${E.map(linha).join('')}</ul>` : '<p class="muted di-ac-vazio">Anote o peso e, se quiser, as medidas para ver a evolução.</p>'}
       ${co.form ? form(E) : `<button type="button" class="btn small di-mais" data-act="tncoform">${tem ? 'Corrigir' : '＋ Registrar'} ${dia() === hoje() ? 'hoje' : `em ${dDM(dia())}`}</button>`}
-      <p class="muted di-ac-nota">Só você vê. O peso é o mesmo da Saúde. Os dados ficam no banco do app <b>sem criptografia</b>.</p></div>`;
+      <p class="muted di-ac-nota">Só você vê. O peso é o mesmo da Saúde. Os dados ficam no banco do app <b>sem criptografia</b>.</p>`, 'di-gl-card');
   }
 
   async function salvar() {

@@ -139,19 +139,29 @@ export async function salvarCatalogoTreinos({ rev, ...dados }) {
   } catch (e) { toast(e.message); avisar(); return false; }
 }
 
-// Treinos: pedido (pedirTreino, fecharPedido, atenderPedido, avisoTreino) e competições (entrarDisputa, criarDisputa, excluirDisputa).
+// Treinos: pedido (pedirTreino, fecharPedido, atenderPedido, avisoTreino) e competições (entrarDisputa, criarDisputa, publicarDisputa, excluirDisputa, desafios).
 // A resposta traz só o que mudou.
 export async function acaoTreinos(op, dados) {
   if (emDemo()) { toast('Modo demonstração: nada é enviado.'); return false; }
   try {
     const r = await api('POST', '/pessoas', { acao: 'diario', op, ...dados });
     // Objeto novo: uma busca por trás que saiu antes não volta o pedido ao que era (estadoGeral.js buscarPorTras).
-    const { pedido = estado.diario?.pedido, pedidos = estado.diario?.pedidos, disputas = estado.diario?.disputas } = r;
+    const { pedido = estado.diario?.pedido, pedidos = estado.diario?.pedidos, disputas = estado.diario?.disputas, desafios = estado.diario?.desafios } = r;
     // O root também pode ser quem pediu.
-    if (estado.diario) estado.diario = { ...estado.diario, pedido: r.pedidos?.find((x) => x.id === pedido?.id) || pedido, ...(pedidos ? { pedidos } : {}), ...(disputas ? { disputas } : {}) };
+    if (estado.diario) estado.diario = { ...estado.diario, pedido: r.pedidos?.find((x) => x.id === pedido?.id) || pedido, ...(pedidos ? { pedidos } : {}), ...(disputas ? { disputas } : {}), ...(desafios === undefined ? {} : { desafios }) };
     avisar();
     return true;
   } catch (e) { toast(e.message); avisar(); return false; }
+}
+
+// Fotos dos desafios: ficam só na tela que abriu, nunca no estado nem no aparelho; o placar, que muda com elas, entra no estado. Falhou: null.
+export async function fotosDesafio(op, dados) {
+  if (emDemo()) { toast('Modo demonstração: as fotos não funcionam.'); return null; }
+  try {
+    const r = await api('POST', '/pessoas', { acao: 'diario', op, ...dados });
+    if (r.disputas && estado.diario) estado.diario = { ...estado.diario, disputas: r.disputas };
+    return r;
+  } catch (e) { toast(e.message); return null; }
 }
 
 // Treinos (sub-aba do Diário): o root liga e desliga para todos.

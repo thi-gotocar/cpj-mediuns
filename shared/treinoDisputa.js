@@ -1,28 +1,44 @@
-// Competições dos Treinos: o root cria, e só entra quem quiser. De quem entra aparecem o nome e o número da competição, para os
+// Competições dos Treinos: o root cria, ou uma pessoa cria um desafio e o root publica. Só entra quem quiser. De quem entra aparecem o nome e o número da competição, para os
 // outros participantes e a administração; o resto do Diário continua só da pessoa.
-//   disputa: { id, nome, tp, ini, fim, n: participantes, participo, placar: [{ nome, v, eu }] | null }   v em metros ou em dias
+//   disputa: { id, nome, tp, ini, fim, n: participantes, participo, placar: [{ nome, v, eu, fotos: dias comprovados }] | null,
+//              descricao, regras, premio, autor: nome de quem criou ('' = root), meu, situacao: aguardando → publicada ou recusada }   v em metros ou em dias
 // Peso, medidas, cargas e ritmo nunca entram em competição.
 import { temExercicio, textoKm } from './corrida.js';
 
 export const TIPOS_DISPUTA = [['corrida', 'Km de corrida'], ['caminhada', 'Km de caminhada'], ['dias', 'Dias com treino']];
 export const MAX_NOME_DISPUTA = 60;
 export const MAX_DIAS_DISPUTA = 92;
-export const MAX_DISPUTAS = 3;           // abertas ao mesmo tempo (o limite também está em treinos_disputa_criar)
+export const MAX_DISPUTAS = 8;           // publicadas e abertas ao mesmo tempo (o limite também está em treinos_disputa_vaga)
+export const DURACOES = [7, 15, 30, 60, 90];
+export const MAX_TEXTOS = { descricao: 300, regras: 500, premio: 120 };
+// Foto do dia (comprovante): só do dia de hoje; a imagem some depois de FOTO_DIAS e o dia continua contado.
+export const FOTO_DIAS = 7;
+export const FOTO_MAX = 80 * 1024;       // bytes
+// O que aparece ao lado da foto. precisa: quantas joinhas faltam ao todo (treinos_disputa_fotos).
+export function textoJoinhas({ joinhas, vale, tem }, precisa) {
+  if (vale) return `✅ Valeu · 👍 ${joinhas}`;
+  if (!tem) return 'Não valeu: faltou joinha';
+  const n = Math.max(1, precisa - joinhas);
+  return `👍 ${joinhas} · ${n === 1 ? 'falta 1 joinha' : `faltam ${n} joinhas`} para valer`;
+}
 export const nomeTipo = (tp) => TIPOS_DISPUTA.find(([k]) => k === tp)?.[1] || '';
 
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const nomeLimpo = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, MAX_NOME_DISPUTA).trim() : '');
 export const diasEntre = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
-// O que falta na competição nova ('' se está certa).
-export function faltaNaDisputa(v, hoje) {
+const texto = (v, max) => (typeof v === 'string' ? v.replace(/\r/g, '').trim().slice(0, max).trim() : '');
+// O que falta na competição nova ('' se está certa). pessoa: desafio de quem não é root, que não começa no passado.
+export function faltaNaDisputa(v, hoje, pessoa) {
   if (!nomeLimpo(v?.nome)) return 'Dê um nome para a competição.';
   if (!nomeTipo(v.tp)) return 'Escolha o que vai contar.';
   if (!DATA.test(v.ini) || !DATA.test(v.fim) || !(diasEntre(v.ini, v.fim) >= 0)) return 'Confira as datas: o fim não pode vir antes do começo.';
   if (diasEntre(v.ini, v.fim) >= MAX_DIAS_DISPUTA) return `A competição pode ter até ${MAX_DIAS_DISPUTA} dias.`;
+  if (pessoa && v.ini < hoje) return 'O desafio começa hoje ou depois.';
   if (v.fim < hoje) return 'O fim não pode ser um dia que já passou.';
   return '';
 }
-export const disputaNova = (v, hoje) => (faltaNaDisputa(v, hoje) ? null : { nome: nomeLimpo(v.nome), tp: v.tp, ini: v.ini, fim: v.fim });
+export const disputaNova = (v, hoje, pessoa) => (faltaNaDisputa(v, hoje, pessoa) ? null
+  : { nome: nomeLimpo(v.nome), tp: v.tp, ini: v.ini, fim: v.fim, ...Object.fromEntries(Object.entries(MAX_TEXTOS).map(([k, max]) => [k, texto(v[k], max)])) });
 
 // O número da pessoa, pelos dias dela. A mesma conta de treinos_disputas_ver (db/esquema/diario.js), que soma o dos outros.
 // Em dias, cada dia conta uma vez, com musculação, corrida ou caminhada.

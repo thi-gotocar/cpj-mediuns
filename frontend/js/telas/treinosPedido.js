@@ -12,11 +12,11 @@ import { botaoAviso, alternarAviso } from './treinosAviso.js';
 const nTreinos = (n) => `${n} ${n === 1 ? 'treino' : 'treinos'}`;
 
 export function telaPedido({ ficha, usar, planoDe, botaoVideo }) {
-  // aberto: null = só o treino que chegou vem aberto; form: o que está sendo preenchido; tirar: pedindo a confirmação (cancelar ou dispensar).
-  const pd = { aberto: null, form: {}, tirar: false };
+  // form: o que está sendo preenchido; tirar: pedindo a confirmação (cancelar ou dispensar).
+  const pd = { aberto: false, form: {}, tirar: false };
   const pedido = () => estado.diario?.pedido || null;
-  const aberto = () => pd.aberto ?? pedido()?.situacao === 'enviado';
-  function fechar() { pd.aberto = null; pd.tirar = false; }
+  const abrir = () => { pd.aberto = true; };
+  function fechar() { pd.aberto = false; pd.tirar = false; }
   function limpar() { fechar(); pd.form = {}; }
 
   const escolha = (k, rot, L) => `<p class="di-rot">${rot}</p><div class="di-chips" role="group" aria-label="${rot}">${L.map(([v, t]) => `<button type="button" class="di-chip" data-act="tnpdop" data-k="${k}" data-v="${v}" aria-pressed="${String(pd.form[k]) === String(v)}">${t}</button>`).join('')}</div>`;
@@ -54,7 +54,7 @@ export function telaPedido({ ficha, usar, planoDe, botaoVideo }) {
   }
 
   function card() {
-    const P = pedido(), s = P?.situacao, ab = aberto();
+    const P = pedido(), s = P?.situacao, ab = pd.aberto;
     const [tit, sub] = !P ? ['🙋 Pedir um treino para mim', 'Conte o que você precisa e receba o treino aqui']
       : s === 'enviado' ? P.resposta.ficha ? ['🎁 Seu treino chegou', nTreinos(P.resposta.ficha.treinos.length)] : ['💬 Resposta do seu pedido', 'A administração respondeu']
         : ['🙋 Seu pedido de treino', `Enviado em ${dDM(P.criadoEm.slice(0, 10))} · ${s === 'novo' ? 'esperando resposta' : 'a administração está montando'}`];
@@ -72,10 +72,10 @@ export function telaPedido({ ficha, usar, planoDe, botaoVideo }) {
   const umaVez = (fn) => async (el) => { if (ocupado) return; ocupado = true; try { await fn(el); } finally { ocupado = false; } };
   const fim = (f) => acaoTreinos('fecharPedido', { id: pedido().id, fim: f });
   return {
-    card, fechar, limpar, enviar,
+    card, abrir, fechar, limpar, enviar,
     digitando(t) { pd.form[t.dataset.diario.slice(6)] = t.value; },
     cliques: {
-      tnpdabrir() { pd.aberto = !aberto(); pd.tirar = false; avisar(); },
+      tnpdabrir() { pd.aberto = !pd.aberto; pd.tirar = false; avisar(); },
       tnpdop(el) { const { k, v } = el.dataset; pd.form[k] = k === 'dias' ? Number(v) : v; avisar(); },
       tnpdaviso(el) { alternarAviso(el.dataset.v === 'adm'); },
       tnpdtirar: umaVez(async (el) => {

@@ -244,26 +244,36 @@ caso(153, 'v276: competição só com quem quis entrar; o placar não sai para o
   try {
     await op(ADMIN, 'publicar', { publicada: true });
     await op(ADMIN, 'treinos', { publicada: true });
-    assert.equal((await op(ana, 'criarDisputa', { dados: D })).status, 403);
     assert.equal((await op(ADMIN, 'criarDisputa', { dados: { ...D, tp: 'peso' } })).status, 400);
     const r = await op(ADMIN, 'criarDisputa', { dados: D });
     assert.equal(r.status, 200, JSON.stringify(r.json));
     const { id } = r.json.disputas[0];
+    // Desligado (o começo): só o root vê; os outros não entram nem criam.
+    const antesDeLigar = await ler(bruno);
+    assert.deepEqual([antesDeLigar.desafios, antesDeLigar.disputas], [false, []]);
+    assert.equal((await op(ana, 'entrarDisputa', { id, entrar: true })).status, 403);
+    assert.equal((await op(ana, 'desafios', { publicada: true })).status, 403);
+    const lig = await op(ADMIN, 'desafios', { publicada: true });
+    assert.deepEqual([lig.json.desafios, lig.json.disputas.length], [true, 1], JSON.stringify(lig.json));
     for (const [data, dados] of [[antes, { corridas: [corr('corrida', 9000)] }], [ontem, { corridas: [corr('corrida', 5000), corr('caminhada', 2000)] }], [h, { corridas: [corr('corrida', 1500)], treinos: [{ t: 'A', ex: [{ n: 'Supino' }] }] }]]) {
       assert.equal((await op(ana, 'salvar', { data, dados })).status, 200);
     }
 
     // Sem entrar, ninguém aparece, nem para o root.
-    assert.deepEqual((await ler(bruno)).disputas, [{ id, ...D, n: 0, participo: false, placar: null }]);
+    assert.deepEqual((await ler(bruno)).disputas, [{ id, ...D, descricao: '', regras: '', premio: '', autor: '', meu: false, situacao: 'publicada', n: 0, participo: false, placar: null }]);
     assert.deepEqual((await ler(ADMIN)).disputas[0].placar, []);
     const e = await op(ana, 'entrarDisputa', { id, entrar: true });
     assert.equal(e.status, 200, JSON.stringify(e.json));
-    assert.deepEqual(e.json.disputas[0].placar, [{ nome: 'Ana', eu: true, v: 6500 }]);
+    assert.deepEqual(e.json.disputas[0].placar, [{ nome: 'Ana', eu: true, v: 6500, fotos: 0 }]);
     assert.equal(valorDisputa((await ler(ana)).dias, D, h), 6500, 'a tela e o banco fazem a mesma conta');
     const [b] = (await ler(bruno)).disputas;
     assert.deepEqual([b.n, b.participo, b.placar], [1, false, null], 'quem não entrou vê só quantos são');
-    assert.deepEqual((await ler(ADMIN)).disputas[0].placar, [{ nome: 'Ana', eu: false, v: 6500 }]);
-    assert.deepEqual((await op(bruno, 'entrarDisputa', { id, entrar: true })).json.disputas[0].placar, [{ nome: 'Ana', eu: false, v: 6500 }, { nome: 'Bruno', eu: true, v: 0 }]);
+    assert.deepEqual((await ler(ADMIN)).disputas[0].placar, [{ nome: 'Ana', eu: false, v: 6500, fotos: 0 }]);
+    // Desligar de novo esconde de todos, e o root deixa de ver o número de quem entrou.
+    assert.deepEqual((await op(ADMIN, 'desafios', { publicada: false })).json.disputas[0].placar, []);
+    assert.deepEqual((await ler(ana)).disputas, []);
+    await op(ADMIN, 'desafios', { publicada: true });
+    assert.deepEqual((await op(bruno, 'entrarDisputa', { id, entrar: true })).json.disputas[0].placar, [{ nome: 'Ana', eu: false, v: 6500, fotos: 0 }, { nome: 'Bruno', eu: true, v: 0, fotos: 0 }]);
 
     // Dias com treino e caminhada: a mesma conta da tela.
     for (const [tp, v] of [['dias', 2], ['caminhada', 2000]]) {
@@ -271,7 +281,6 @@ caso(153, 'v276: competição só com quem quis entrar; o placar não sai para o
       const minha = (await op(ana, 'entrarDisputa', { id: nova.id, entrar: true })).json.disputas.find((x) => x.tp === tp);
       assert.deepEqual([minha.placar[0].v, valorDisputa((await ler(ana)).dias, nova, h)], [v, v]);
     }
-    assert.equal((await op(ADMIN, 'criarDisputa', { dados: D })).status, 400, 'até 3 abertas');
 
     // Terminada: não entra mais ninguém, mas sair vale sempre; depois de 30 dias, some.
     sql(`update treinos_disputas set ini = '${antes}', fim = '${ontem}' where id = '${id}'`);
@@ -285,13 +294,144 @@ caso(153, 'v276: competição só com quem quis entrar; o placar não sai para o
     sql(`update treinos_disputas set ini = '${maisDias(h, -40)}', fim = '${maisDias(h, -31)}' where id = '${id}'`);
     assert.equal((await ler(ADMIN)).disputas.some((x) => x.id === id), false);
 
-    assert.equal((await op(ana, 'excluirDisputa', { id })).status, 403);
+    await op(ana, 'excluirDisputa', { id });
+    assert.equal(sql(`select count(*) from treinos_disputas where id = '${id}'`), '1', 'só o root ou quem criou exclui');
     for (const x of (await ler(ADMIN)).disputas) await op(ADMIN, 'excluirDisputa', { id: x.id });
     assert.deepEqual((await ler(ADMIN)).disputas, []);
   } finally {
     sql('delete from treinos_disputas');
+    await op(ADMIN, 'desafios', { publicada: false });
     await op(ADMIN, 'treinos', { publicada: true });   // desligado, o salvar mantém os treinos
     for (const data of [antes, ontem, h]) await op(ana, 'salvar', { data, dados: {} });
+    await op(ADMIN, 'treinos', { publicada: false });
+    await op(ADMIN, 'publicar', { publicada: false });
+  }
+});
+
+caso(154, 'v277: desafio de uma pessoa só aparece depois que o root publica', async () => {
+  const { hojeBR } = await import('../../shared/formato.js');
+  const op = (tok, o, b = {}) => api('POST', '/api/pessoas', tok, { acao: 'diario', op: o, ...b });
+  const ler = async (tok) => (await api('GET', '/api/pessoas?lista=diario', tok)).json.disputas;
+  const ana = await tokenCorrente('Ana'), bruno = await tokenCorrente('Bruno'), h = hojeBR(), dia = (n) => new Date(Date.parse(h) + n * 864e5).toISOString().slice(0, 10);
+  const D = { nome: 'Desafio da Ana', tp: 'dias', ini: h, fim: dia(6), descricao: 'Vamos juntos', regras: 'Vale caminhada', premio: 'Um livro' };
+  try {
+    await op(ADMIN, 'publicar', { publicada: true });
+    assert.equal((await op(ana, 'criarDisputa', { dados: D })).status, 403, 'Treinos desligados');
+    await op(ADMIN, 'treinos', { publicada: true });
+    assert.equal((await op(ana, 'criarDisputa', { dados: D })).status, 403, 'desafios desligados');
+    await op(ADMIN, 'desafios', { publicada: true });
+    assert.equal((await op(ana, 'criarDisputa', { dados: { ...D, ini: dia(-1) } })).status, 400);
+    const r = await op(ana, 'criarDisputa', { dados: { ...D, situacao: 'publicada', autorNome: 'Outra' } });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    const [{ id, ...x }] = r.json.disputas;
+    assert.deepEqual(x, { ...D, autor: 'Ana', meu: true, situacao: 'aguardando', n: 0, participo: false, placar: null });
+    assert.equal((await op(ana, 'criarDisputa', { dados: D })).status, 400, 'um por pessoa');
+    assert.deepEqual(await ler(bruno), [], 'antes de publicar, os outros não veem');
+    assert.equal((await op(bruno, 'entrarDisputa', { id, entrar: true })).status, 400);
+    assert.equal((await op(ana, 'publicarDisputa', { id, publicar: true })).status, 403);
+    assert.equal((await ler(ADMIN))[0].situacao, 'aguardando');
+
+    assert.equal((await op(ADMIN, 'publicarDisputa', { id, publicar: true })).json.disputas[0].situacao, 'publicada');
+    assert.equal((await op(ADMIN, 'publicarDisputa', { id, publicar: false })).status, 400, 'já respondido');
+    const [b] = await ler(bruno);
+    assert.deepEqual([b.autor, b.meu, b.premio, b.regras], ['Ana', false, 'Um livro', 'Vale caminhada']);
+    assert.equal((await op(bruno, 'entrarDisputa', { id, entrar: true })).status, 200);
+    assert.equal((await ler(ana))[0].placar, null, 'quem criou só vê o placar se entrar');
+    await op(bruno, 'excluirDisputa', { id });
+    assert.equal((await ler(bruno)).length, 1);
+    assert.deepEqual((await op(ana, 'excluirDisputa', { id })).json.disputas, []);
+
+    // Recusado: só quem criou vê, e pode criar outro.
+    const outro = (await op(ana, 'criarDisputa', { dados: D })).json.disputas[0].id;
+    assert.deepEqual((await op(ADMIN, 'publicarDisputa', { id: outro, publicar: false })).json.disputas, []);
+    assert.equal((await ler(ana))[0].situacao, 'recusada');
+    assert.deepEqual((await op(ana, 'criarDisputa', { dados: D })).json.disputas.map((y) => y.situacao), ['aguardando']);
+
+    // Até 8 publicadas: o root não cria nem publica a mais.
+    for (let i = 0; i < 8; i++) assert.equal((await op(ADMIN, 'criarDisputa', { dados: D })).status, 200);
+    assert.equal((await op(ADMIN, 'criarDisputa', { dados: D })).status, 400);
+    const espera = (await ler(ADMIN)).find((y) => y.situacao === 'aguardando');
+    assert.equal((await op(ADMIN, 'publicarDisputa', { id: espera.id, publicar: true })).status, 400);
+  } finally {
+    sql('delete from treinos_disputas');
+    await op(ADMIN, 'desafios', { publicada: false });
+    await op(ADMIN, 'treinos', { publicada: false });
+    await op(ADMIN, 'publicar', { publicada: false });
+  }
+});
+
+caso(155, 'v277: foto do dia do desafio, só para participantes e root; a imagem some em 7 dias', async () => {
+  const { hojeBR } = await import('../../shared/formato.js');
+  const op = (tok, o, b = {}) => api('POST', '/api/pessoas', tok, { acao: 'diario', op: o, ...b });
+  const ana = await tokenCorrente('Ana'), bruno = await tokenCorrente('Bruno'), h = hojeBR(), dia = (n) => new Date(Date.parse(h) + n * 864e5).toISOString().slice(0, 10);
+  const jpeg = (n, tam = 200) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(tam, n)]).toString('base64');
+  try {
+    await op(ADMIN, 'publicar', { publicada: true });
+    await op(ADMIN, 'treinos', { publicada: true });
+    await op(ADMIN, 'desafios', { publicada: true });
+    const { id } = (await op(ADMIN, 'criarDisputa', { dados: { nome: 'Com foto', tp: 'dias', ini: dia(-10), fim: dia(5) } })).json.disputas[0];
+    assert.equal((await op(ana, 'desafioFotoEnviar', { id, foto: jpeg(1) })).status, 400, 'só quem participa');
+    await op(ana, 'entrarDisputa', { id, entrar: true });
+    assert.equal((await op(ana, 'desafioFotoEnviar', { id, foto: Buffer.alloc(300, 1).toString('base64') })).status, 400, 'só JPEG');
+    assert.equal((await op(ana, 'desafioFotoEnviar', { id, foto: jpeg(1, 90 * 1024) })).status, 400, 'grande demais');
+    const e = await op(ana, 'desafioFotoEnviar', { id, foto: jpeg(1) });
+    assert.equal(e.status, 200, JSON.stringify(e.json));
+    const [{ id: foto, ...x }] = e.json.fotos;
+    assert.deepEqual(x, { nome: 'Ana', data: h, eu: true, tem: true, vale: false, joinhas: 0, dei: false });
+    assert.equal((await op(ana, 'desafioFotoEnviar', { id, foto: jpeg(2) })).json.fotos.length, 1, 'a do mesmo dia é trocada');
+    assert.equal((await op(ana, 'desafioFoto', { id: foto })).json.foto, jpeg(2));
+
+    // Quem não participa não vê a lista nem a imagem; o root vê; quem entra passa a ver.
+    assert.deepEqual((await op(bruno, 'desafioFotos', { id })).json.fotos, []);
+    assert.equal((await op(bruno, 'desafioFoto', { id: foto })).status, 404);
+    assert.equal((await op(ADMIN, 'desafioFoto', { id: foto })).status, 200);
+    await op(bruno, 'entrarDisputa', { id, entrar: true });
+    assert.deepEqual((await op(bruno, 'desafioFotos', { id })).json.fotos.map((y) => [y.nome, y.eu]), [['Ana', false]]);
+    assert.equal((await op(bruno, 'desafioFoto', { id: foto })).json.foto, jpeg(2));
+    assert.equal((await op(bruno, 'desafioFotoExcluir', { id: foto })).status, 400);
+
+    // Joinhas: a própria e a de quem não participa não contam; com 4 ou mais no desafio, precisa de 3.
+    const joinha = (tok, dar = true, qual = foto) => op(tok, 'desafioJoinha', { id: qual, dar });
+    const doPlacar = (j) => j.disputas.find((y) => y.id === id).placar.find((y) => y.nome === 'Ana').fotos;
+    assert.equal((await joinha(ana)).status, 400);
+    assert.equal((await joinha(ADMIN)).status, 400);
+    sql(`insert into treinos_disputas_gente (disputa, chave, nome) values ('${id}', 'p:t1', 'T1'), ('${id}', 'p:t2', 'T2')`);
+    const j1 = await joinha(bruno);
+    assert.deepEqual([j1.status, j1.json.precisa, j1.json.fotos[0].joinhas, j1.json.fotos[0].dei, j1.json.fotos[0].vale, doPlacar(j1.json)], [200, 3, 1, true, false, 0]);
+    assert.equal((await joinha(bruno)).json.fotos[0].joinhas, 1, 'uma por pessoa');
+    sql(`insert into treinos_disputas_joinhas (foto, disputa, chave) values ('${foto}', '${id}', 'p:t1'), ('${foto}', '${id}', 'p:t2')`);
+    const j3 = await joinha(bruno);
+    assert.deepEqual([j3.json.fotos[0].joinhas, j3.json.fotos[0].vale, doPlacar(j3.json)], [3, true, 1]);
+    assert.equal((await joinha(bruno, false)).json.fotos[0].vale, false, 'tirou: volta a faltar');
+    // Só 2 no desafio: vale com a do outro. Entrar mais gente depois não desfaz; trocar a foto zera.
+    sql("delete from treinos_disputas_gente where chave in ('p:t1', 'p:t2')");
+    const so2 = await joinha(bruno);
+    assert.deepEqual([so2.json.precisa, so2.json.fotos[0].joinhas, so2.json.fotos[0].vale], [1, 1, true]);
+    sql(`insert into treinos_disputas_gente (disputa, chave, nome) values ('${id}', 'p:t1', 'T1'), ('${id}', 'p:t2', 'T2')`);
+    const mais = (await op(ana, 'desafioFotos', { id })).json;
+    assert.deepEqual([mais.precisa, mais.fotos[0].vale], [3, true]);
+    const [trocada] = (await op(ana, 'desafioFotoEnviar', { id, foto: jpeg(4) })).json.fotos;
+    assert.deepEqual([trocada.joinhas, trocada.vale], [0, false]);
+    await op(ADMIN, 'desafios', { publicada: false });
+    assert.equal((await op(bruno, 'desafioFoto', { id: foto })).status, 404, 'desligado, ninguém vê a dos outros');
+    assert.equal((await op(ADMIN, 'desafioFoto', { id: foto })).status, 404);
+    await op(ADMIN, 'desafios', { publicada: true });
+
+    // Depois de 7 dias a imagem é apagada, e o dia continua contado.
+    sql(`update treinos_disputas_fotos set data = '${dia(-7)}' where id = '${foto}'`);
+    assert.equal((await joinha(bruno)).status, 400, 'sem a imagem, não há o que conferir');
+    assert.equal((await op(ana, 'desafioFoto', { id: foto })).status, 404);
+    assert.deepEqual((await op(ana, 'desafioFotos', { id })).json.fotos.map((y) => [y.data, y.tem]), [[dia(-7), false]]);
+    assert.equal(sql(`select foto is null from treinos_disputas_fotos where id = '${foto}'`), 't');
+
+    // O root exclui a de qualquer um; sair apaga as da pessoa.
+    const b = (await op(bruno, 'desafioFotoEnviar', { id, foto: jpeg(3) })).json.fotos.find((y) => y.eu);
+    assert.equal((await op(ADMIN, 'desafioFotoExcluir', { id: b.id })).json.fotos.length, 1);
+    await op(ana, 'entrarDisputa', { id, entrar: false });
+    assert.equal(sql('select count(*) from treinos_disputas_fotos'), '0');
+  } finally {
+    sql('delete from treinos_disputas');
+    await op(ADMIN, 'desafios', { publicada: false });
     await op(ADMIN, 'treinos', { publicada: false });
     await op(ADMIN, 'publicar', { publicada: false });
   }

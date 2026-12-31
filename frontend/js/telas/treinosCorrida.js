@@ -9,6 +9,7 @@ import { esc, toast, hoje, dDM, pd } from '../util.js';
 import { TIPOS_CORRIDA, ESFORCOS, FAIXAS, PERIODOS, MAX_CORRIDAS_DIA, MAX_OBS, extras, lerCorrida, textoKm, textoTempo, textoRitmo, minSeg, resumoCorridas, evolucaoRitmo, porMes, recordesBatidos, SAIDA_LONGA, segundosSaida, pausarSaida, saidaAberta, atividadeAuto, temExercicio, passarAuto } from '/shared/corrida.js';
 import { energiaCorrida, MIN_COMPARAR } from '/shared/diario.js';
 import { maisDias } from './diarioComum.js';
+import { abrir, bloco } from './treinosBloco.js';
 import { graficoLinha } from './treinosGrafico.js';
 
 const CAMPOS = ['km', 'h', 'min', 'seg'];
@@ -182,9 +183,8 @@ export function telaCorrida({ dia, rasc, dadosDe, gravar, limpar, relogio, mostr
   }
   function card() {
     const tp = tipo(), A = aberta();
-    return `<div class="card di-gl di-gl-card"><h2>🏃 Corrida e caminhada</h2>
-      ${cr.form ? form() : `${A ? cronometro(A) : ''}${chips('tncrtipo', tp)}
-      ${numeros(tp)}`}</div>`;
+    return bloco('corrida', '🏃 Corrida e caminhada', 'Distância, tempo e ritmo', () => `${cr.form ? form() : `${A ? cronometro(A) : ''}${chips('tncrtipo', tp)}
+      ${numeros(tp)}`}`, 'di-gl-card');
   }
 
   async function salvar() {
@@ -253,7 +253,7 @@ export function telaCorrida({ dia, rasc, dadosDe, gravar, limpar, relogio, mostr
       if (el.dataset.v !== 'sim' || !A) { avisar(); return; }
       if (await gravar(A.data, (d) => { delete d.saida; })) toast('Tempo descartado.');
     },
-    tncrver() { if (dia() !== hoje()) irPara(hoje()); avisar(); document.getElementById('tn-cr-cron')?.scrollIntoView({ block: 'center' }); },
+    tncrver() { if (dia() !== hoje()) irPara(hoje()); abrir('corrida'); avisar(); document.getElementById('tn-cr-cron')?.scrollIntoView({ block: 'center' }); },
     tncrform(el) { cr.form.tp = el.dataset.v; avisar(); },
     tncrfechar() { soltar(); avisar(); },
     async tncrtirar(el) {
