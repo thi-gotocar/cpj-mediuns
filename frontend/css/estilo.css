@@ -582,10 +582,7 @@ button.eu-avatar{cursor:zoom-in}
 .wa-qd b{font-size:1.35rem;line-height:1.1}
 .wa-qd span{font-size:.78rem;color:var(--muted)}
 .wa-qd:is(.enviada,.entregue,.lida) b{color:var(--ok)}
-.wa-qd.pago b{color:var(--ok)}
-.wa-qd:is(.falhou,.vencido) b{color:var(--warn)}
-.wa-qd span{max-width:100%;text-align:center;line-height:1.2;overflow-wrap:anywhere}
-.fin-wh-dia{margin:4px 0 0}
+.wa-qd.falhou b{color:var(--warn)}
 .wa-qd[aria-expanded="true"]{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
 .wa-qd:disabled{opacity:.5;cursor:default}
 .wa-qd:disabled b{color:var(--muted)}
@@ -1803,6 +1800,17 @@ section.panel.gi-tela{gap:12px}
 .as-sub-x{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:.85rem;white-space:nowrap}
 .as-sub-x .seta{color:var(--accent);font-size:1rem}
 .as-sub-c{padding:0 12px 10px;border-top:1px solid var(--line)}
+/* Webhooks recebidos: dentro do dia, uma linha por tipo; dentro do tipo, uma por aviso. */
+.wh-tipos{border-top:1px solid var(--line)}
+.wh-tipo+.wh-tipo{border-top:1px solid var(--line)}
+.wh-tipo-h,.wh-item{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:6px 12px;background:none;border:0;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.wh-quem{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.wh-tipo-h b,.wh-item b{color:var(--ink)}
+.wh-tipo.pago .wh-tipo-h b{color:var(--ok)}
+.wh-tipo.vencido .wh-tipo-h b{color:var(--warn)}
+.wh-lista{list-style:none;margin:0 0 8px 12px;padding:0;border-left:2px solid var(--line)}
+.wh-item{font-size:.92rem}
+.wh-info{display:grid;gap:3px;padding:0 12px 10px;font-size:.85rem;overflow-wrap:anywhere}
 /* Pedidos e pagamentos: um grupo por vez, com os quadradinhos de situação (mesmo desenho dos de Pessoas/Oferendas). */
 .as-grupos{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .as-grupo{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:10px}

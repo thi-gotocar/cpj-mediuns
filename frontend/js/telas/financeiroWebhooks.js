@@ -1,4 +1,4 @@
-// Financeiro → Webhooks recebidos: os avisos que o ASAAS mandou nos últimos dias, por conta e por tipo, para conferir.
+// Financeiro → Webhooks recebidos: os avisos que o ASAAS mandou nos últimos dias, por conta, dia e tipo, para conferir.
 // Tudo vem numa leitura só, ao abrir o bloco (api/_lib/asaas.js, webhooksAsaas).
 
 import { webhooksAsaas, avisar } from '../estado.js';
@@ -19,8 +19,8 @@ const COR = { PAYMENT_CONFIRMED: 'pago', PAYMENT_RECEIVED: 'pago', PAYMENT_OVERD
 const ORDEM = Object.keys(EVENTO);
 const posicao = (k) => (ORDEM.includes(k) ? ORDEM.indexOf(k) : ORDEM.length);
 
-// eventos: null = não lido; sel: 'conta|tipo' com a lista aberta.
-const vazio = () => ({ aberto: false, eventos: null, dias: 0, lendo: false, erro: '', sel: '' });
+// eventos: null = não lido; abertos: 'conta|dia', 'conta|dia|tipo' e 'conta|dia|tipo|id' à mostra.
+const vazio = () => ({ aberto: false, eventos: null, dias: 0, lendo: false, erro: '', abertos: new Set() });
 let ui = vazio();
 export function limpar() { ui = vazio(); }
 
@@ -37,34 +37,39 @@ const nomeDia = (d) => new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { w
 const contar = (n) => `${n} ${n === 1 ? 'webhook' : 'webhooks'}`;
 const linkSeguro = (l) => (/^https:\/\//i.test(l || '') ? l : '');
 
-function linha(e) {
-  const quem = [e.nome, e.pedido && `pedido nº ${e.pedido}`].filter(Boolean).join(' · ');
+// Botão que abre e fecha um nível; o conteúdo só é montado quando aberto.
+function dobra(k, classe, titulo, resumo, conteudo) {
+  const aberto = ui.abertos.has(k);
+  return `<button type="button" class="${classe}" data-act="finwhabrir" data-k="${esc(k)}" aria-expanded="${aberto}">${titulo}<span class="as-sub-x">${resumo} <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>${aberto ? conteudo() : ''}`;
+}
+
+// Fechado, só quem e quanto; aberto, o resto.
+function linha(k, e) {
   const link = linkSeguro(e.link);
-  return `<li>
-    <span class="as-l1"><b>${esc(EVENTO[e.evento] || e.evento)}</b><span class="muted">${horaBR(e.recebidoEm)}</span></span>
-    <span class="as-l3"><span class="as-l2">${esc(quem || 'Sem nome guardado')}</span>${e.valor != null ? `<b>${reais(centavos(Number(e.valor)))}</b>` : ''}</span>
-    ${e.descricao ? `<span class="as-l2">${esc(e.descricao)}</span>` : ''}
-    <span class="as-l2 muted">→ ${esc(e.resultado || '—')}</span>
-    <span class="as-l2 muted">${esc([e.evento, e.status, e.paymentId].filter(Boolean).join(' · '))}${link ? ` · <a href="${esc(link)}" target="_blank" rel="noopener">fatura</a>` : ''}</span></li>`;
+  const info = (nome, v) => (v ? `<span><span class="muted">${nome}:</span> ${v}</span>` : '');
+  return `<li>${dobra(`${k}|${e.id}`, 'wh-item', `<span class="wh-quem">${esc(e.nome || 'Sem nome guardado')}</span>`, e.valor != null ? `<b>${reais(centavos(Number(e.valor)))}</b>` : '', () => `<div class="wh-info">
+    ${info('Hora', horaBR(e.recebidoEm))}${info('Descrição', esc(e.descricao || ''))}${info('Pedido', e.pedido ? 'nº ' + esc(e.pedido) : '')}
+    ${info('No app', esc(e.resultado || '—'))}${info('Situação', esc(e.status || ''))}${info('Evento', esc(e.evento))}${info('Código', esc(e.paymentId || ''))}
+    ${link ? `<a href="${esc(link)}" target="_blank" rel="noopener">Ver fatura</a>` : ''}</div>`)}</li>`;
 }
 
-// A lista de um tipo, com o dia separando.
-function lista(L) {
-  const dias = [...new Set(L.map((e) => e.dia))];
-  return dias.map((d) => { const D = L.filter((e) => e.dia === d); return `<p class="fin-wh-dia"><b>${esc(nomeDia(d))}</b> <span class="muted">${contar(D.length)}</span></p><ul class="as-lista">${D.map(linha).join('')}</ul>`; }).join('');
+function blocoTipo(kDia, tipo, L) {
+  const k = `${kDia}|${tipo}`;
+  return `<div class="wh-tipo ${COR[tipo] || ''}">${dobra(k, 'wh-tipo-h', `<span class="wh-quem">${esc(EVENTO[tipo] || tipo)}</span>`, `<b>${L.length}</b>`, () => `<ul class="wh-lista">${L.map((e) => linha(k, e)).join('')}</ul>`)}</div>`;
 }
 
-// Um quadradinho por tipo que chegou, com a quantidade; tocar abre embaixo a lista só daquele, tocar de novo fecha.
+function blocoDia(conta, dia, L) {
+  const k = `${conta}|${dia}`;
+  const tipos = [...new Set(L.map((e) => e.evento))].sort((a, b) => posicao(a) - posicao(b));
+  return `<div class="as-sub">${dobra(k, 'as-sub-h', `<b>${esc(nomeDia(dia))}</b>`, contar(L.length), () => `<div class="wh-tipos">${tipos.map((t) => blocoTipo(k, t, L.filter((e) => e.evento === t))).join('')}</div>`)}</div>`;
+}
+
 function blocoConta(conta) {
   const L = ui.eventos.filter((e) => e.conta === conta);
   if (!conta && !L.length) return '';
-  const tipos = [...new Set(L.map((e) => e.evento))].sort((a, b) => posicao(a) - posicao(b));
-  const chave = (t) => `${conta}|${t}`;
-  const aberto = tipos.find((t) => chave(t) === ui.sel);
-  const quadro = (t) => `<button type="button" class="wa-qd ${COR[t] || ''}" data-act="finwhtipo" data-k="${esc(chave(t))}" aria-expanded="${t === aberto}"><b>${L.filter((e) => e.evento === t).length}</b><span>${esc(EVENTO[t] || t)}</span></button>`;
-  return `<div class="as-sit"><div class="as-sit-h"><h3>${conta ? 'Conta ' + esc(NOME_CONTA[conta]) : 'Conta não identificada'}</h3><span class="muted">${contar(L.length)}</span></div>
-    ${L.length ? `<div class="wa-qds">${tipos.map(quadro).join('')}</div>` : '<p class="muted" style="margin:0">Nenhum webhook recebido.</p>'}
-    ${aberto ? lista(L.filter((e) => e.evento === aberto)) : ''}</div>`;
+  const dias = [...new Set(L.map((e) => e.dia))];
+  return `<div class="as-sit"><div class="as-sit-h"><h3>${conta ? 'Conta ' + esc(NOME_CONTA[conta]) : 'Conta não identificada'}</h3></div>
+    ${dias.length ? `<div class="as-subs">${dias.map((d) => blocoDia(conta, d, L.filter((e) => e.dia === d))).join('')}</div>` : '<p class="muted" style="margin:0">Nenhum webhook recebido.</p>'}</div>`;
 }
 
 export function cardWebhooks() {
@@ -73,7 +78,7 @@ export function cardWebhooks() {
   if (!ui.aberto) return `<div class="card adm adm-financeiro">${cab}</div>`;
   const corpo = ui.erro ? `<p class="erro">${esc(ui.erro)}</p>`
     : !ui.eventos ? '<p class="muted" style="margin:0">Carregando…</p>'
-      : `<p class="muted" style="margin:0;font-size:.88rem">Tudo o que o ASAAS mandou nos últimos ${ui.dias} dias. Toque num tipo para conferir.</p>${[...Object.keys(NOME_CONTA), ''].map(blocoConta).join('')}`;
+      : `<p class="muted" style="margin:0;font-size:.88rem">Últimos ${ui.dias} dias. Toque para abrir.</p>${[...Object.keys(NOME_CONTA), ''].map(blocoConta).join('')}`;
   return `<div class="card adm adm-financeiro">${cab}${corpo}
     <div class="cp-bts"><button class="btn" data-act="finwhatualizar" ${ui.lendo ? 'disabled' : ''}><span aria-hidden="true">↻</span> Atualizar</button></div></div>`;
 }
@@ -84,7 +89,13 @@ export const cliques = {
     if (ui.aberto && !ui.eventos && !ui.lendo) ler();
     avisar();
   },
-  finwhtipo(el) { const { k } = el.dataset; ui.sel = ui.sel === k ? '' : k; avisar(); },
-  // O tipo aberto continua aberto, lido de novo.
-  finwhatualizar() { ui = { ...vazio(), aberto: true, sel: ui.sel }; ler(); avisar(); },
+  // Fechar um dia ou um tipo fecha também o que estava aberto dentro dele.
+  finwhabrir(el) {
+    const { k } = el.dataset;
+    if (ui.abertos.has(k)) ui.abertos.forEach((x) => { if (x === k || x.startsWith(k + '|')) ui.abertos.delete(x); });
+    else ui.abertos.add(k);
+    avisar();
+  },
+  // O que estava aberto continua aberto, lido de novo.
+  finwhatualizar() { ui = { ...vazio(), aberto: true, abertos: ui.abertos }; ler(); avisar(); },
 };
