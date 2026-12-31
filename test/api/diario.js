@@ -232,3 +232,67 @@ caso(152, 'v275: pedido de treino, do pedido ao uso, com aviso; o root só lê o
     await op(ADMIN, 'publicar', { publicada: false });
   }
 });
+
+caso(153, 'v276: competição só com quem quis entrar; o placar não sai para os outros', async () => {
+  const { valorDisputa } = await import('../../shared/treinoDisputa.js');
+  const { hojeBR } = await import('../../shared/formato.js');
+  const maisDias = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+  const op = (tok, o, b = {}) => api('POST', '/api/pessoas', tok, { acao: 'diario', op: o, ...b });
+  const ler = async (tok) => (await api('GET', '/api/pessoas?lista=diario', tok)).json;
+  const ana = await tokenCorrente('Ana'), bruno = await tokenCorrente('Bruno'), h = hojeBR(), ontem = maisDias(h, -1), antes = maisDias(h, -5);
+  const D = { nome: 'Corrida do mês', tp: 'corrida', ini: ontem, fim: maisDias(h, 10) }, corr = (tp, m) => ({ tp, m, s: Math.round(m * 0.4) });
+  try {
+    await op(ADMIN, 'publicar', { publicada: true });
+    await op(ADMIN, 'treinos', { publicada: true });
+    assert.equal((await op(ana, 'criarDisputa', { dados: D })).status, 403);
+    assert.equal((await op(ADMIN, 'criarDisputa', { dados: { ...D, tp: 'peso' } })).status, 400);
+    const r = await op(ADMIN, 'criarDisputa', { dados: D });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    const { id } = r.json.disputas[0];
+    for (const [data, dados] of [[antes, { corridas: [corr('corrida', 9000)] }], [ontem, { corridas: [corr('corrida', 5000), corr('caminhada', 2000)] }], [h, { corridas: [corr('corrida', 1500)], treinos: [{ t: 'A', ex: [{ n: 'Supino' }] }] }]]) {
+      assert.equal((await op(ana, 'salvar', { data, dados })).status, 200);
+    }
+
+    // Sem entrar, ninguém aparece, nem para o root.
+    assert.deepEqual((await ler(bruno)).disputas, [{ id, ...D, n: 0, participo: false, placar: null }]);
+    assert.deepEqual((await ler(ADMIN)).disputas[0].placar, []);
+    const e = await op(ana, 'entrarDisputa', { id, entrar: true });
+    assert.equal(e.status, 200, JSON.stringify(e.json));
+    assert.deepEqual(e.json.disputas[0].placar, [{ nome: 'Ana', eu: true, v: 6500 }]);
+    assert.equal(valorDisputa((await ler(ana)).dias, D, h), 6500, 'a tela e o banco fazem a mesma conta');
+    const [b] = (await ler(bruno)).disputas;
+    assert.deepEqual([b.n, b.participo, b.placar], [1, false, null], 'quem não entrou vê só quantos são');
+    assert.deepEqual((await ler(ADMIN)).disputas[0].placar, [{ nome: 'Ana', eu: false, v: 6500 }]);
+    assert.deepEqual((await op(bruno, 'entrarDisputa', { id, entrar: true })).json.disputas[0].placar, [{ nome: 'Ana', eu: false, v: 6500 }, { nome: 'Bruno', eu: true, v: 0 }]);
+
+    // Dias com treino e caminhada: a mesma conta da tela.
+    for (const [tp, v] of [['dias', 2], ['caminhada', 2000]]) {
+      const nova = (await op(ADMIN, 'criarDisputa', { dados: { ...D, tp } })).json.disputas.find((x) => x.tp === tp);
+      const minha = (await op(ana, 'entrarDisputa', { id: nova.id, entrar: true })).json.disputas.find((x) => x.tp === tp);
+      assert.deepEqual([minha.placar[0].v, valorDisputa((await ler(ana)).dias, nova, h)], [v, v]);
+    }
+    assert.equal((await op(ADMIN, 'criarDisputa', { dados: D })).status, 400, 'até 3 abertas');
+
+    // Terminada: não entra mais ninguém, mas sair vale sempre; depois de 30 dias, some.
+    sql(`update treinos_disputas set ini = '${antes}', fim = '${ontem}' where id = '${id}'`);
+    assert.equal((await ler(ana)).disputas.find((x) => x.id === id).placar.find((x) => x.eu).v, 14000, 'só até o fim');
+    assert.equal((await op(ana, 'entrarDisputa', { id, entrar: true })).status, 400);
+    await op(ADMIN, 'treinos', { publicada: false });
+    assert.equal((await op(bruno, 'entrarDisputa', { id, entrar: true })).status, 403);
+    assert.equal((await op(bruno, 'entrarDisputa', { id, entrar: false })).status, 200);
+    assert.equal(sql(`select count(*) from treinos_disputas_gente where disputa = '${id}'`), '1');
+    assert.equal('disputas' in (await ler(bruno)), false);
+    sql(`update treinos_disputas set ini = '${maisDias(h, -40)}', fim = '${maisDias(h, -31)}' where id = '${id}'`);
+    assert.equal((await ler(ADMIN)).disputas.some((x) => x.id === id), false);
+
+    assert.equal((await op(ana, 'excluirDisputa', { id })).status, 403);
+    for (const x of (await ler(ADMIN)).disputas) await op(ADMIN, 'excluirDisputa', { id: x.id });
+    assert.deepEqual((await ler(ADMIN)).disputas, []);
+  } finally {
+    sql('delete from treinos_disputas');
+    await op(ADMIN, 'treinos', { publicada: true });   // desligado, o salvar mantém os treinos
+    for (const data of [antes, ontem, h]) await op(ana, 'salvar', { data, dados: {} });
+    await op(ADMIN, 'treinos', { publicada: false });
+    await op(ADMIN, 'publicar', { publicada: false });
+  }
+});

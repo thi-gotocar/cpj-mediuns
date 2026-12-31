@@ -12,6 +12,7 @@ import { telaRelatorio } from './treinosRelatorio.js';
 import { telaCorpo } from './treinosCorpo.js';
 import { telaCorrida } from './treinosCorrida.js';
 import { telaPedido } from './treinosPedido.js';
+import { telaDisputa } from './treinosDisputa.js';
 import { atividadeAuto, passarAuto, temExercicio } from '/shared/corrida.js';
 import { graficoLinha, dataCurta } from './treinosGrafico.js';
 
@@ -40,7 +41,8 @@ function tirarRasc(prefixo) { const R = ui.rasc[ui.dia]; if (R) for (const k of 
 const corpo = telaCorpo({ dia: () => ui.dia, rasc: (k) => ui.rasc[ui.dia]?.[k], dadosDe, gravar, limpar: () => tirarRasc('tr-co-') });
 const corrida = telaCorrida({ dia: () => ui.dia, rasc: (k) => ui.rasc[ui.dia]?.[k], dadosDe, gravar, limpar: () => tirarRasc('tr-cr-'), relogio: (s) => relogio(s), mostrador: (desde) => mostrador(desde), irPara: (data) => irPara(data) });
 const pedido = telaPedido({ ficha: () => fichaEm(dias(), hoje()), planoDe: (x) => planoDe(x), botaoVideo: (x) => botaoVideo(x), usar: (nova, trocar) => gravar(hoje(), (d) => { d.fichaTreino = comFicha(fichaEm(dias(), hoje()), nova, trocar); }) });
-function fechar() { corpo.fechar(); corrida.fechar(); pedido.fechar(); Object.assign(tr, { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, prontos: null, grupo: null, bloco: null, levar: false, pronto: null, troca: false }); tirarRasc('tr-'); }
+const disputa = telaDisputa();
+function fechar() { corpo.fechar(); corrida.fechar(); pedido.fechar(); disputa.fechar(); Object.assign(tr, { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, prontos: null, grupo: null, bloco: null, levar: false, pronto: null, troca: false }); tirarRasc('tr-'); }
 
 const planoDe = (x) => [x.s ? `${x.s} × ${x.r || '1'}` : x.r, x.i ? `descanso ${x.i} s` : ''].filter(Boolean).join(' · ');
 function botaoVideo(x) {
@@ -281,7 +283,7 @@ export function render() {
   if (cad && D.root) return `<section class="panel di-tela">${partesRoot(D)}${adm ? adm.corpo() : '<div class="loading">Carregando…</div>'}</section>`;
   if (correndo() || corrida.contando()) ligarRelogio();
   return `<section class="panel di-tela">${partesRoot(D)}${conteudo()}
-    <p class="di-priv"><span aria-hidden="true">🔒</span> <span><b>Só você vê.</b> Ninguém da Casa lê o que você registra aqui, nem a administração. A exceção é o pedido de treino, se você enviar um.</span></p>${blocoPublicar()}</section>`;
+    <p class="di-priv"><span aria-hidden="true">🔒</span> <span><b>Só você vê.</b> Ninguém da Casa lê o que você registra aqui, nem a administração. As exceções são o pedido de treino, se você enviar um, e o seu número nas competições, se você entrar.</span></p>${blocoPublicar()}</section>`;
 }
 function conteudo() {
   const F = ficha();
@@ -291,7 +293,7 @@ function conteudo() {
   const vazio = `<div class="card di-gl"><h2>🏋️ Treinos</h2><p class="muted di-ac-vazio">${estado.diario.catalogo?.treinos.length ? 'Escolha um treino pronto aqui embaixo ou cole a sua ficha.' : 'Cole a ficha do seu treino uma vez.'} Depois é só abrir o treino do dia, conferir a carga e tocar em Feito.</p>
     <button type="button" class="btn primary di-mais" data-act="sdtred">Colar minha ficha</button>${cardFora(feitos())}</div>`;
   // A musculação junta (o relatório é só dela), depois a corrida e, no fim, o corpo, que serve às duas.
-  return `${avisoCorrendo()}${corrida.aviso()}${topo}${pedido.card()}${F ? cardTreinos(F) : vazio}${cardProntos()}${cardEvolucao()}${relatorio.card()}${corrida.card()}${corpo.card()}
+  return `${avisoCorrendo()}${corrida.aviso()}${topo}${pedido.card()}${F ? cardTreinos(F) : vazio}${disputa.card()}${cardProntos()}${cardEvolucao()}${relatorio.card()}${corrida.card()}${corpo.card()}
     <p class="muted di-ac-nota sd-pe">Siga o treino do seu profissional de educação física. O app só registra.</p>`;
 }
 
@@ -373,6 +375,7 @@ export const cliques = {
   ...corpo.cliques,
   ...corrida.cliques,
   ...pedido.cliques,
+  ...disputa.cliques,
   tncad(el) { if (el.dataset.v) abrirCadastro(); else { cad = false; adm?.limpar(); avisar(); } },
   tnrecarregar() { estado.diario = null; avisar(); },
   tndia(el) { irPara(el.dataset.d); avisar(); },

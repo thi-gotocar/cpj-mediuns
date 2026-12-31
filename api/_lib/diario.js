@@ -3,7 +3,7 @@
 // sem os dias, para a tela mostrar o quadro desfocado). Só o root vê a aba
 // até ligar "Visível para todos". Acesso da curimba (login do grupo, sem pessoa) não tem diário.
 //
-//   GET  /api/pessoas?lista=diario  → { publicada, orientador, gratidao, cartas, sino, treinos, catalogo, testadores, pedido, pedidos, push, root, dias: [{ data, dados }] }
+//   GET  /api/pessoas?lista=diario  → { publicada, orientador, gratidao, cartas, sino, treinos, catalogo, testadores, pedido, pedidos, push, disputas, root, dias: [{ data, dados }] }
 //   POST /api/pessoas { acao: 'diario', op: 'salvar', data, dados }  → { data, dados }  (dados limpos; {} apaga o dia)
 //                     { acao: 'diario', op: 'publicar', publicada }    (só o root) → o mesmo do GET
 //                     { acao: 'diario', op: 'orientador', visivel }    (só o root) → o mesmo do GET
@@ -17,6 +17,9 @@
 //                     { acao: 'diario', op: 'fecharPedido', id, fim }  (a própria pessoa; fim: cancelar, usou ou dispensou) → { pedido }
 //                     { acao: 'diario', op: 'atenderPedido', id, resposta? } (só o root; sem resposta: em andamento) → { pedidos }
 //                     { acao: 'diario', op: 'avisoTreino', endpoint, adm?, remover? }  aviso no aparelho (adm: só o root)
+//                     { acao: 'diario', op: 'criarDisputa', dados }    (só o root) → { disputas }
+//                     { acao: 'diario', op: 'excluirDisputa', id }     (só o root) → { disputas }
+//                     { acao: 'diario', op: 'entrarDisputa', id, entrar } (a própria pessoa; entrar false: sai) → { disputas }
 // orientador: o Orientador (sugestão de banho no card Banho) aparece para todos; desligado, só o root vê.
 // gratidao: a sub-aba Gratidão 21 dias está no ar; desligada, só o root vê, e o salvar de quem não é root mantém as
 // gratidões que já estavam gravadas no dia (não dá para escrever nem apagar por fora da tela).
@@ -28,6 +31,7 @@
 // catalogo: os exercícios e treinos prontos que o root cadastra (shared/treino.js); vai para quem vê os Treinos.
 // pedido: o pedido de treino aberto da própria pessoa; pedidos: os de todos, só para o root (shared/treinoPedido.js). Ficam fora do
 // diário: o root lê o que a pessoa escreveu no pedido e mais nada dela.
+// disputas: as competições (shared/treinoDisputa.js). O placar, com o nome e o número de quem entrou, só vai para quem participa e para o root.
 import { HttpError, validarData, validarId, hojeBR } from './http.js';
 import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
@@ -35,6 +39,7 @@ import { chavePessoa } from '../../shared/ervas.js';
 import { normalizarDia } from '../../shared/diario.js';
 import { catalogoTreinos } from '../../shared/treino.js';
 import { faltaNoPedido, pedidoTreino, respostaTreino } from '../../shared/treinoPedido.js';
+import { disputaNova, faltaNaDisputa } from '../../shared/treinoDisputa.js';
 import { enviarPush, chavePublicaPush, endpointValido } from './push.js';
 
 const CAMPOS_GRATIDAO = ['gratidao', 'gratidaoInicio'];
@@ -56,17 +61,19 @@ async function exigirTreinos(eu) {
   if (!ehRoot(eu) && !veTreinos(eu, treinos, testadores)) throw new HttpError(403, 'A sub-aba Treinos não está disponível no momento.');
 }
 
+const quemDisputa = (eu) => ({ chave: chavePessoa(eu), adm: ehRoot(eu), hoje: hojeBR() });
+
 // Tudo numa ida só ao banco.
 const LEITURAS = ['diario_publicada', 'diario_orientador', 'gratidao_publicada', 'cartas_publicada', 'sino_publicada', 'treinos_publicada', 'treinos_catalogo', 'treinos_testadores'];
 export async function diario(eu) {
   const root = ehRoot(eu), chave = chavePessoa(eu);
-  const [publicada, orientador, gratidao, cartas, sino, treinos, catalogo, testadores, pedidos, dias, pedido] = await db.lote([
+  const [publicada, orientador, gratidao, cartas, sino, treinos, catalogo, testadores, pedidos, dias, pedido, disputas] = await db.lote([
     ...LEITURAS.map((funcao) => ({ funcao })), { funcao: 'treinos_pedidos', p: { adm: root } },
-    ...(eu.verComo ? [] : [{ funcao: 'diario_listar', p: { chave } }, { funcao: 'treinos_pedido_meu', p: { chave } }])]);
+    ...(eu.verComo ? [] : [{ funcao: 'diario_listar', p: { chave } }, { funcao: 'treinos_pedido_meu', p: { chave } }, { funcao: 'treinos_disputas_ver', p: quemDisputa(eu) }])]);
   conferirDiario(eu, publicada);
   const vt = root ? !!treinos : veTreinos(eu, treinos, testadores);
   return { publicada: !!publicada, orientador: orientador !== false, gratidao: !!gratidao, cartas: !!cartas, sino: !!sino, treinos: vt,
-    ...(vt || root ? { catalogo, pedido: pedido || null, push: chavePublicaPush() } : {}), ...(root ? { testadores: testadores || [], pedidos } : {}), root, dias: dias || [], ...(eu.verComo ? { privado: true } : {}) };
+    ...(vt || root ? { catalogo, pedido: pedido || null, push: chavePublicaPush(), disputas: disputas || [] } : {}), ...(root ? { testadores: testadores || [], pedidos } : {}), root, dias: dias || [], ...(eu.verComo ? { privado: true } : {}) };
 }
 
 // O aviso no aparelho nunca derruba o que já foi gravado.
@@ -148,6 +155,23 @@ export async function acaoDiario(eu, b) {
     if (!endpoint) throw new HttpError(400, 'Aparelho inválido.');
     if (!remover) await exigirTreinos(eu);
     return db.rpc('treinos_push_salvar', { endpoint, adm, remover, chave: chavePessoa(eu) });
+  }
+  if (b.op === 'criarDisputa') {
+    if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root cria competições.');
+    const quem = quemDisputa(eu), dados = disputaNova(b.dados, quem.hoje);
+    if (!dados) throw new HttpError(400, faltaNaDisputa(b.dados, quem.hoje));
+    validarData(dados.ini); validarData(dados.fim);
+    return { disputas: await db.rpc('treinos_disputa_criar', { ...dados, ...quem }) };
+  }
+  if (b.op === 'excluirDisputa') {
+    if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root exclui competições.');
+    return { disputas: await db.rpc('treinos_disputa_excluir', { id: validarId(b.id, 'Competição'), ...quemDisputa(eu) }) };
+  }
+  if (b.op === 'entrarDisputa') {
+    if (typeof b.entrar !== 'boolean') throw new HttpError(400, 'Informe se quer entrar ou sair.');
+    const id = validarId(b.id, 'Competição');
+    if (b.entrar) await exigirTreinos(eu);   // sair vale sempre
+    return { disputas: await db.rpc('treinos_disputa_entrar', { id, entrar: b.entrar, nome: eu.nome, ...quemDisputa(eu) }) };
   }
   if (b.op !== 'salvar') throw new HttpError(400, 'Ação inválida.');
   await exigirDiario(eu);

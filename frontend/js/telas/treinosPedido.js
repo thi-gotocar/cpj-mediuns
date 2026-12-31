@@ -3,7 +3,7 @@
 //   telaPedido({ ficha, usar, planoDe, botaoVideo }) → { card, fechar, limpar, enviar, digitando, cliques }
 //   ficha(): a ficha de hoje (ou null); usar(nova, trocar): grava a ficha que chegou → true se deu certo
 
-import { estado, avisar, acaoPedidoTreino } from '../estado.js';
+import { estado, avisar, acaoTreinos } from '../estado.js';
 import { esc, toast, dDM } from '../util.js';
 import { MAX_TREINOS, mesmoNome } from '/shared/treino.js';
 import { OBJETIVOS, NIVEIS, LUGARES, MAX_DOR, MAX_OBS_PEDIDO, faltaNoPedido, resumoPedido } from '/shared/treinoPedido.js';
@@ -66,11 +66,11 @@ export function telaPedido({ ficha, usar, planoDe, botaoVideo }) {
     const falta = faltaNoPedido(pd.form);
     if (falta) { toast(falta); return; }
     document.activeElement?.blur();
-    if (await acaoPedidoTreino('pedirTreino', { dados: pd.form })) { limpar(); pd.aberto = true; toast('Pedido enviado.'); avisar(); }
+    if (await acaoTreinos('pedirTreino', { dados: pd.form })) { limpar(); pd.aberto = true; toast('Pedido enviado.'); avisar(); }
   }
   let ocupado = false;
   const umaVez = (fn) => async (el) => { if (ocupado) return; ocupado = true; try { await fn(el); } finally { ocupado = false; } };
-  const fim = (f) => acaoPedidoTreino('fecharPedido', { id: pedido().id, fim: f });
+  const fim = (f) => acaoTreinos('fecharPedido', { id: pedido().id, fim: f });
   return {
     card, fechar, limpar, enviar,
     digitando(t) { pd.form[t.dataset.diario.slice(6)] = t.value; },
