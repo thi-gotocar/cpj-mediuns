@@ -664,11 +664,11 @@ export default [
      return jsonb_build_object('ok', true);
    end;
    $$`],
-  // ================================================== v279: histórico do WhatsApp por conta
-  // Bloco do Admin root (todas) e sub-aba WhatsApp do Oráculo (origem): em 30 dias, quantas de cada situação (no total e por
-  // conta) e as últimas 50 de cada conta e situação. A conta do ASAAS sai da ref (asaas:A:… ou asaas:B:…); o lembrete de
+  // ================================================== v280: histórico do WhatsApp por conta e por tipo de aviso
+  // Bloco do Admin root (todas) e sub-aba WhatsApp do Oráculo (origem): em 30 dias, quantas de cada situação (no total, por
+  // conta e, em porTipo, por conta, situação e aviso) e as últimas 50 de cada conta, situação e aviso. A conta do ASAAS sai da ref (asaas:A:… ou asaas:B:…); o lembrete de
   // vencidos soma as contas, então é um grupo à parte.
-  [1163, `create or replace function notificacoes_painel(p jsonb)
+  [1164, `create or replace function notificacoes_painel(p jsonb)
    returns jsonb language sql stable as $$
      with m as (
        select n.*, case when n.origem in ('oraculo', 'teste') then n.origem
@@ -677,14 +677,17 @@ export default [
          from notificacoes n
         where n.casa = p ->> 'casa' and n.limpa_em is null and (p ->> 'origem' is null or n.origem = p ->> 'origem')
           and n.criado_em > now() - interval '30 days'
-     ), q as (select conta, status, count(*) as n from m group by conta, status)
+     ), t as (select conta, status, evento, count(*) as n from m group by conta, status, evento),
+     q as (select conta, status, sum(n) as n from t group by conta, status)
      select jsonb_build_object(
        'ultimas', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'evento', n.evento, 'origem', n.origem, 'conta', n.conta, 'nome', n.nome,
                     'telefone', n.telefone, 'modelo', n.modelo, 'status', n.status, 'erro', n.erro, 'tentativas', n.tentativas,
                     'criadoEm', n.criado_em, 'atualizadoEm', n.atualizado_em) order by n.criado_em desc)
-                  from (select *, row_number() over (partition by conta, status order by criado_em desc) as ordem from m) n where n.ordem <= 50), '[]'::jsonb),
+                  from (select *, row_number() over (partition by conta, status, evento order by criado_em desc) as ordem from m) n where n.ordem <= 50), '[]'::jsonb),
        'contagem', coalesce((select jsonb_object_agg(s.status, s.n) from (select status, sum(n) as n from q group by status) s), '{}'::jsonb),
        'porConta', coalesce((select jsonb_object_agg(c.conta, c.n) from (select conta, jsonb_object_agg(status, n) as n from q group by conta) c), '{}'::jsonb),
+       'porTipo', coalesce((select jsonb_object_agg(c.conta, c.x) from (select conta, jsonb_object_agg(status, y) as x
+                    from (select conta, status, jsonb_object_agg(evento, n) as y from t group by conta, status) s group by conta) c), '{}'::jsonb),
        'bloqueados', (select count(*) from notificacoes_bloqueio where casa = p ->> 'casa'))
    $$`],
 ];

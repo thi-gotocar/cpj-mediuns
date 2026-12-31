@@ -165,20 +165,22 @@ export async function salvarRecuperacao(form) {
 
 export const resumoWa = (p) => (p?.contagem?.falhou ? `${p.contagem.falhou} com falha` : '30 dias');
 // Um quadradinho por situação, com a quantidade; tocar abre embaixo a lista só daquela, tocar de novo fecha.
+// Na lista aberta, os botões separam por tipo de aviso (criada, paga, vencida…), cada um com a sua quantidade.
 let situacaoAberta = '';   // '<conta>:<situação>'; sem conta na sub-aba do Oráculo
-function situacoesWa(contagem, ultimas, conta = '') {
+let tipoAberto = '';   // o aviso escolhido na lista aberta ('' = todos)
+function situacoesWa(contagem, ultimas, porTipo, conta = '') {
   const qtd = (s) => contagem?.[s] || 0;
   const chave = (s) => `${conta}:${s}`;
   const quadro = (s) => `<button type="button" class="wa-qd ${s}" data-act="wasituacao" data-s="${chave(s)}" aria-expanded="${chave(s) === situacaoAberta && qtd(s) > 0}" ${qtd(s) ? '' : 'disabled'}><b>${qtd(s)}</b><span>${STATUS_WA[s]}</span></button>`;
   const aberta = Object.keys(STATUS_WA).find((s) => chave(s) === situacaoAberta && qtd(s));
-  return `<div class="wa-qds">${Object.keys(STATUS_WA).map(quadro).join('')}</div>${aberta ? listaWa(ultimas, aberta, qtd(aberta)) : ''}`;
+  return `<div class="wa-qds">${Object.keys(STATUS_WA).map(quadro).join('')}</div>${aberta ? listaWa(ultimas, aberta, qtd(aberta), porTipo?.[aberta]) : ''}`;
 }
 
 const notaWa = (p) => `<p class="muted" style="margin:0;font-size:.85rem">Últimos 30 dias. Toque numa situação para ver as mensagens.${p.bloqueados ? ` ${p.bloqueados} ${p.bloqueados === 1 ? 'pediu' : 'pediram'} para sair.` : ''}</p>`;
 // limpar: com o botão Limpar as que falharam (só no Admin root; na sub-aba do Oráculo não).
 const botoesWa = (p, limpar) => `<div class="row">${p.contagem?.falhou ? '<button class="btn small" data-act="wareenviar">Tentar de novo as que falharam</button>' : ''}${p.contagem?.falhou && limpar ? '<button class="btn small" data-act="walimpar">Limpar as que falharam</button>' : ''}<button class="btn small" data-act="waatualizar" aria-label="Atualizar a lista">↻</button></div>`;
 
-export const painelWhatsapp = (p) => (p ? notaWa(p) + situacoesWa(p.contagem, p.ultimas) + botoesWa(p, false) : '');
+export const painelWhatsapp = (p) => (p ? notaWa(p) + situacoesWa(p.contagem, p.ultimas, p.porTipo?.oraculo) + botoesWa(p, false) : '');
 
 function historicoWa(p) {
   if (!p) return '';
@@ -186,14 +188,22 @@ function historicoWa(p) {
     const c = p.porConta?.[k] || {};
     const total = Object.values(c).reduce((s, n) => s + n, 0);
     return caixaWa('h-' + k, icone, rotulo, !total ? 'nenhuma mensagem' : `${total} ${total === 1 ? 'mensagem' : 'mensagens'}${c.falhou ? ` · ${c.falhou} com falha` : ''}`, c.falhou ? false : null,
-      situacoesWa(c, (p.ultimas || []).filter((n) => n.conta === k), k));
+      situacoesWa(c, (p.ultimas || []).filter((n) => n.conta === k), p.porTipo?.[k], k));
   });
   return notaWa(p) + grupos.join('') + botoesWa(p, true);
 }
 
-function listaWa(ultimas, situacao, total) {
-  const lista = (ultimas || []).filter((n) => n.status === situacao);
-  return `<div class="wa-lista"><b>${STATUS_WA[situacao]}</b>${lista.map((n) => `<div class="wa-msg${situacao === 'falhou' ? ' erro' : ''}">
+const MAX_LISTA_WA = 50;   // a API manda até 50 de cada tipo
+const ORDEM_WA = Object.keys(ORIGEM_WA);
+function listaWa(ultimas, situacao, todas, porTipo) {
+  const tipos = Object.keys(porTipo || {}).sort((a, b) => ORDEM_WA.indexOf(a) - ORDEM_WA.indexOf(b));
+  const tipo = tipos.includes(tipoAberto) ? tipoAberto : '';
+  const total = tipo ? porTipo[tipo] : todas;
+  const lista = (ultimas || []).filter((n) => n.status === situacao && (!tipo || n.evento === tipo)).slice(0, MAX_LISTA_WA);
+  const botao = (k, rotulo, n) => `<button type="button" class="chip${k === tipo ? ' on' : ''}" data-act="watipo" data-v="${esc(k)}" aria-pressed="${k === tipo}">${esc(rotulo)} <b>${n}</b></button>`;
+  const icone = (k) => EVENTOS_WA.find(([e]) => e === k)?.[2];
+  const filtro = tipos.length > 1 ? `<div class="wa-tipos" role="group" aria-label="Tipo de aviso">${botao('', 'Todas', todas)}${tipos.map((k) => botao(k, `${icone(k) ? icone(k) + ' ' : ''}${ORIGEM_WA[k] || k}`, porTipo[k])).join('')}</div>` : '';
+  return `<div class="wa-lista"><b>${STATUS_WA[situacao]}</b>${filtro}${lista.map((n) => `<div class="wa-msg${situacao === 'falhou' ? ' erro' : ''}">
       <span><b>${esc(n.nome || n.telefone || '—')}</b> <span class="muted">· ${esc(ORIGEM_WA[n.evento] || n.evento)} · ${quandoWa(n.criadoEm)}</span></span>
       ${n.erro ? `<span class="wa-st">${esc(n.erro)}</span>` : ''}</div>`).join('')}
     ${total > lista.length ? `<small class="muted">Mostrando as ${lista.length} mais recentes.</small>` : ''}</div>`;
@@ -255,7 +265,8 @@ export function cardVisitas() {
 
 export const cliquesWhatsapp = {
   wacaixa(el) { mexidas.set(el.dataset.k, !el.parentElement.open); },   // o navegador abre e fecha logo depois do clique
-  wasituacao(el) { situacaoAberta = situacaoAberta === el.dataset.s ? '' : el.dataset.s; avisar(); },
+  watipo(el) { tipoAberto = el.dataset.v; avisar(); },
+  wasituacao(el) { tipoAberto = ''; situacaoAberta = situacaoAberta === el.dataset.s ? '' : el.dataset.s; avisar(); },
   visatualizar() { estado.visitas = null; avisar(); },
   wacopiar(el) {
     const fb = () => toast('Não consegui copiar. Selecione e copie.');

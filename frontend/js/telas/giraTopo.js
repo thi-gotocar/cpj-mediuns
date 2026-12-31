@@ -2,7 +2,7 @@
 
 import { estado, pode, eventosFechados, visaoAtiva, carregarOferendas, acaoOracoes, avisar, veGuiasCompras, carregarVitrine, carregarCvGeral } from '../estado.js';
 import { esc, dDM, dLong, toast, hoje, pd, corDaFaixa } from '../util.js';
-import { eventosDoTopo, proximosEventos, orixasDoDia, dataCurta, linkGoogleEvento, rotuloTipo, aniversariantesDoDia } from '/shared/eventos.js';
+import { eventosDoTopo, proximosEventos, orixasDoDia, dataCurta, linkGoogleEvento, rotuloTipo, aniversariantesDoDia, mensagensAniversario } from '/shared/eventos.js';
 import { moduloLigado } from '/shared/config.js';
 import { textoEntrega, dataBR, ROTULO_MEDIUM, compromissosDe, qtdTxt } from '/shared/oferendas.js';
 import { abertos, cabDobra, ICONE_WHATS } from './giraComum.js';
@@ -22,7 +22,7 @@ function carregarEventosMod() {
 export function cardSemana({ ocultarAvisos = false, amaci = false, gira = null } = {}) {
   const hj = hoje();
   const eventos = ocultarAvisos ? estado.eventos.filter((e) => e.tipo !== 'aviso') : estado.eventos;
-  // Orixás (DIAS_ORIXAS): só no próprio dia. Aniversariantes (dia/mês do Perfil, com 🎈🎂 antes do nome): de ontem, hoje e amanhã.
+  // Orixás (DIAS_ORIXAS): só no próprio dia. Aniversariantes (dia/mês do Perfil): de ontem, hoje e amanhã; o de hoje vira um cartão de festa.
   // No mesmo dia: eventos, depois orixás, depois aniversários.
   const ordem = (e) => (e.niver ? 2 : e.orixa ? 1 : 0);
   const prox = proximosEventos(eventos, hj);
@@ -32,13 +32,13 @@ export function cardSemana({ ocultarAvisos = false, amaci = false, gira = null }
     : [...[...new Set([...eventosDoTopo(eventos, hj), ...prox])].filter((e) => !(itemGira && e.tipo === 'gira' && e.data === itemGira.data)),
       ...(itemGira ? [itemGira] : []), ...orixasDoDia(hj), ...aniversariosPerto(hj)].sort((a, b) => a.data.localeCompare(b.data) || ordem(a) - ordem(b));
   // Cada evento: "folhinha" com o dia da semana (ou HOJE) e a data, o nome e o tipo num selo à direita.
-  const semana = (d) => (d === hj ? 'Hoje' : pd(d).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '').replace(/^./, (c) => c.toUpperCase()));
+  const semana = (d, niver) => (niver && d !== hj ? (d < hj ? 'Ontem' : 'Amanhã') : d === hj ? 'Hoje' : pd(d).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '').replace(/^./, (c) => c.toUpperCase()));
   const tipo = (e) => (e.niver ? ['niver', 'Aniversário'] : e.orixa ? ['orixa', 'Orixá'] : [e.tipo || 'evento', rotuloTipo(e)]);
-  // Mostra os três próximos (e o próximo amaci em destaque, se vier depois); "Ver mais" (embaixo da lista) mostra todos e "Ver menos" volta.
+  // Mostra os três próximos (e, se vierem depois, o próximo amaci em destaque e os aniversários de hoje); "Ver mais" (embaixo da lista) mostra todos e "Ver menos" volta.
   const destaque = amaci ? amacisEmDestaque(evs, hj) : new Set();
   const todos = !!estado.evsTodos;
   const primeiroAmaci = evs.find((e) => destaque.has(e.id));
-  const lista = todos ? evs : evs.filter((e, i) => i < 3 || e === primeiroAmaci || e === itemGira);
+  const lista = todos ? evs : evs.filter((e, i) => i < 3 || e === primeiroAmaci || e === itemGira || (e.niver && e.data === hj));
   const mais = (todos ? evs.length > 3 : evs.length > lista.length) ? `<button class="btn link small evs-mais" data-act="evsmais" aria-expanded="${todos}">${todos ? 'Ver menos' : 'Ver mais'}</button>` : '';
   // Root: WhatsApp com a imagem dos aniversariantes de hoje (só aparece quando há algum).
   const niver = !ocultarAvisos && pode('usuarios:gerenciar') && aniversariantesDoDia(estado.pessoas, hj).length
@@ -52,8 +52,8 @@ export function cardSemana({ ocultarAvisos = false, amaci = false, gira = null }
   const btCal = `<button class="btn small evs-cal-ico${estado.evsCal ? ' ativo' : ''}" data-act="evscal" aria-expanded="${!!estado.evsCal}" title="Pôr os eventos no calendário do celular" aria-label="Pôr os eventos no calendário do celular">📲</button>`;
   return `<div class="card ev-semana"><div class="grp-h"><h2 class="evs-tit"><span aria-hidden="true">📅</span> Eventos</h2><span class="or-cab-d">${niver}${btCad}${btCal}${evs.length ? `<span class="evs-qtd">${evs.length}</span>` : ''}</span></div>
     ${cadAberto ? `<div class="evs-cadastro ev-grupo" data-tela="eventos">${evMod ? evMod.blocosEventos(true) + evMod.blocoTipos() : (carregarEventosMod(), '<p class="muted">Carregando…</p>')}</div>` : ''}
-    ${lista.length ? `<div class="evs-lista">${lista.map((e) => { if (e === itemGira) return gira.html; if (destaque.has(e.id)) return caixaAmaci(e, hj); const [k, rot] = tipo(e); return `<div class="evs-l${e.data === hj ? ' hoje' : ''}">
-        <span class="evs-data"><span class="evs-sem">${semana(e.data)}</span><b>${dataCurta(e.data)}</b></span>
+    ${lista.length ? `<div class="evs-lista">${lista.map((e) => { if (e === itemGira) return gira.html; if (destaque.has(e.id)) return caixaAmaci(e, hj); if (e.niver && e.data === hj) return festaNiver(e); const [k, rot] = tipo(e); return `<div class="evs-l${e.data === hj ? ' hoje' : ''}${e.niver ? ' evs-l-niver' : ''}">
+        <span class="evs-data"><span class="evs-sem">${semana(e.data, e.niver)}</span><b>${dataCurta(e.data)}</b></span>
         <span class="evs-nome">${e.niver ? '<span class="evs-niver" aria-hidden="true">🎈🎂</span> ' : ''}${esc(e.nome)}${verConvite(e)}</span>
         <span class="evs-tipo ${k}">${rot}</span></div>`; }).join('')}</div>`
       : '<p class="muted" style="margin:0;font-size:.88rem">Nenhum evento cadastrado.</p>'}
@@ -130,6 +130,10 @@ export async function enviarOracao(form) {
   if (await acaoOracoes('oracao', { texto: texto.join('\n') })) { estado.oraNova = false; estado.oraTexto = ''; toast('Pedido de oração publicado.'); avisar(); }
 }
 
+// Aniversário de hoje no card 📅 Eventos: cartão de festa, com a mesma mensagem do cartão da aba Gira e da imagem.
+const festaNiver = (e) => `<div class="evs-festa"><span class="evs-festa-bolo" aria-hidden="true">🎂</span>
+    <div class="evs-festa-c"><span class="evs-festa-rot">Hoje é aniversário de</span><b>${esc(e.nome)}</b><p>${esc(e.msg)}</p></div><span class="evs-festa-balao" aria-hidden="true">🎈</span></div>`;
+
 // Aniversários de ontem, hoje e amanhã, cada um na própria data.
 function aniversariosPerto(hj) {
   const d = pd(hj);
@@ -137,8 +141,10 @@ function aniversariosPerto(hj) {
     const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + k);
     return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
   });
-  return dias.flatMap((data) => estado.pessoas.filter((p) => p.aniversario === data.slice(5)).map((p) => ({ data, nome: p.nome, niver: true })))
-    .sort((a, b) => a.data.localeCompare(b.data) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  return dias.flatMap((data) => {
+    const L = aniversariantesDoDia(estado.pessoas, data), msgs = data === hj ? mensagensAniversario(L.length, data) : [];
+    return L.map((p, i) => ({ data, nome: p.nome, niver: true, msg: msgs[i] }));
+  });
 }
 
 // Aula de curimba (só para quem está nos alunos da aba Curimba): presença e faltas nas aulas até hoje.

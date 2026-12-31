@@ -307,6 +307,14 @@ caso(130, 'v242: Oráculo — aviso da consulta marcada e lembrete pelo WhatsApp
     const contas = (await api('GET', '/api/usuarios?lista=whatsapp', ADMIN)).json.painel;
     assert.deepEqual([contas.porConta.A, contas.porConta.B, contas.porConta.semanal, contas.contagem.entregue], [{ entregue: 1 }, { entregue: 1, lida: 1 }, { entregue: 1 }, 3]);
     assert.equal(contas.ultimas.filter((n) => n.conta === 'B').length, 2);
+    // Por tipo de aviso, e as 50 mais recentes são de cada tipo: muitas de um não escondem as de outro.
+    sql(`insert into notificacoes (ref, origem, evento, modelo, idioma, status, criado_em) values ('asaas:A:pay_9:criada', 'asaas', 'criada', 'm', 'pt_BR', 'entregue', now() - interval '3 days')`);
+    sql(`insert into notificacoes (ref, origem, evento, modelo, idioma, status) select 'asaas:A:pg' || g || ':vencida', 'asaas', 'vencida', 'm', 'pt_BR', 'entregue' from generate_series(1, 55) g`);
+    const tipos = (await api('GET', '/api/usuarios?lista=whatsapp', ADMIN)).json.painel;
+    assert.deepEqual([tipos.porTipo.A, tipos.porConta.A], [{ entregue: { paga: 1, criada: 1, vencida: 55 } }, { entregue: 57 }]);
+    const daA = (e) => tipos.ultimas.filter((n) => n.conta === 'A' && n.evento === e).length;
+    assert.deepEqual([daA('criada'), daA('vencida')], [1, 50]);
+    sql("delete from notificacoes where ref like 'asaas:A:pg%' or ref = 'asaas:A:pay_9:criada'");
     assert.deepEqual(Object.keys((await api('GET', '/api/usuarios?lista=whatsapp&origem=oraculo', ADMIN)).json.painel.porConta), ['oraculo']);
 
     // Limpar as que falharam: somem do painel e da fila de reenvio, mas a linha fica (o aviso repetido não sai de novo).

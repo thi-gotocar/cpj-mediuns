@@ -188,7 +188,7 @@ export const FAIXA_JEJUM = { min: 80, max: 130 };
 export const DIAS_ESTIMATIVA = 14;   // HbA1c estimada só com pelo menos 14 dias com medição
 
 const hora = (v) => (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : undefined);
-const dataValida = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v ? v : undefined);
+const dataValida = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v ? v : undefined);
 // Número com vírgula aceita, entre min e max, com `casas` decimais.
 function decimal(v, min, max, casas) {
   const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(',', '.').trim() || NaN);
@@ -457,7 +457,8 @@ const porHora = (a, b) => a.h.localeCompare(b.h);
 const nomeLimpo = (v, max) => texto(typeof v === 'string' ? v.replace(/\s+/g, ' ') : v, max);
 const idRemedio = (v) => (typeof v === 'string' && /^[a-z0-9]{1,12}$/.test(v) ? v : undefined);
 
-// Lista de remédios: [{ id, nome, dose, horas: ['HH:MM'] }]; sem horas: só quando precisa. undefined: a lista não mudou neste dia.
+// Lista de remédios: [{ id, nome, dose, horas: ['HH:MM'], ini, fim }]; sem horas: só quando precisa; ini e fim (datas, opcionais): o tratamento
+// com prazo, os dois dias incluídos. undefined: a lista não mudou neste dia.
 function medicacao(v) {
   if (!Array.isArray(v)) return undefined;
   const ids = new Set();
@@ -466,7 +467,8 @@ function medicacao(v) {
     if (!id || !nome || ids.has(id)) return null;
     ids.add(id);
     const horas = [...new Set((Array.isArray(r.horas) ? r.horas : []).filter(hora))].sort().slice(0, MAX_HORARIOS);
-    return limpo({ id, nome, dose: nomeLimpo(r.dose, MAX_DOSE), horas: horas.length ? horas : undefined });
+    const ini = dataValida(r.ini), fim = dataValida(r.fim);
+    return limpo({ id, nome, dose: nomeLimpo(r.dose, MAX_DOSE), horas: horas.length ? horas : undefined, ini, fim: ini && fim < ini ? undefined : fim });
   }).filter(Boolean).slice(0, MAX_REMEDIOS);
   return L.length || !v.length ? L : undefined;   // só itens inválidos não apaga a lista que valia
 }
@@ -510,12 +512,15 @@ export function horasDoIntervalo(primeira, n) {
 // O intervalo que os horários (em ordem) formam, ou null.
 export const intervaloDasHoras = (horas) => (horas?.length ? INTERVALOS_DOSE.find((n) => horasDoIntervalo(horas[0], n).join() === horas.join()) ?? null : null);
 
-// Lista de remédios que vale numa data: a última gravada até ela ([] se nenhuma).
+// Lista de remédios que vale numa data: a última gravada até ela ([] se nenhuma), com os que ainda não começaram ou já terminaram.
 export function medicacaoEm(dias, data) {
   let L = [], em = '';
   for (const x of dias || []) if (x.dados?.medicacao && x.data <= data && x.data >= em) { L = x.dados.medicacao; em = x.data; }
   return L;
 }
+
+// Os da lista que são para tomar nessa data (dentro do início e do fim).
+export const remediosDoDia = (dias, data) => medicacaoEm(dias, data).filter((r) => (!r.ini || r.ini <= data) && (!r.fim || r.fim >= data));
 
 // Doses de um dia, pela hora: [{ id, nome, dose, p, h, estado }]. estado: 'tomado' | 'atrasado' | 'pendente' (hoje) |
 // 'semRegistro' (dia que passou: não dá para dizer que não tomou). agora: 'HH:MM', só usado em hoje.
@@ -523,7 +528,7 @@ export function medicacaoEm(dias, data) {
 export function dosesDoDia(dias, data, hoje, agora) {
   const T = (dias || []).find((x) => x.data === data)?.dados?.tomados || [];
   const usados = new Set();
-  const previstas = medicacaoEm(dias, data).flatMap((r) => (r.horas || []).map((p) => {
+  const previstas = remediosDoDia(dias, data).flatMap((r) => (r.horas || []).map((p) => {
     const t = T.find((x) => x.id === r.id && x.p === p);
     if (t) { usados.add(t); return { ...t, estado: 'tomado' }; }
     const estado = data < hoje ? 'semRegistro' : data === hoje && minutos(agora) > minutos(p) + TOLERANCIA_DOSE ? 'atrasado' : 'pendente';
@@ -547,7 +552,7 @@ export function dosesParaLembrar(dias, hoje, agora) {
 export function dosePrevistaPerto(dias, data, id, h) {
   const T = (dias || []).find((x) => x.data === data)?.dados?.tomados || [];
   const longe = (p) => Math.abs(minutos(p) - minutos(h));
-  return (medicacaoEm(dias, data).find((r) => r.id === id)?.horas || [])
+  return (remediosDoDia(dias, data).find((r) => r.id === id)?.horas || [])
     .filter((p) => longe(p) <= 180 && !T.some((t) => t.id === id && t.p === p)).sort((a, b) => longe(a) - longe(b))[0];
 }
 
@@ -586,7 +591,7 @@ export function resumoDoses(dias, hoje, n) {
     if (i < n) T.filter((t) => !t.p).forEach((t) => { de(t).avulsas++; });
     if (!i) break;
     const vespera = medicacaoEm(dias, somar(data, -1));
-    for (const r of medicacaoEm(dias, data)) if (r.horas && horasDe(vespera, r.id) === r.horas.join()) {
+    for (const r of remediosDoDia(dias, data)) if (r.horas && horasDe(vespera, r.id) === r.horas.join()) {
       const x = de(r);
       x.previstas += r.horas.length;
       x.tomadas += r.horas.filter((p) => T.some((t) => t.id === r.id && t.p === p)).length;
