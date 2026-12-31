@@ -177,7 +177,7 @@ export function pontosGrafico(E) {
   const porRep = E.un === 'kg' && !muda(E.pontos.map((p) => p.v)) && muda(R.map((p) => p.rep));
   return { un: porRep ? 'rep' : E.un, pontos: noTempo((porRep ? R : E.pontos).map((p) => ({ data: p.data, v: porRep ? p.rep : p.v, texto: p.texto }))) };
 }
-function noTempo(P) {
+export function noTempo(P) {
   const ini = Date.parse(P[0].data), total = Date.parse(P.at(-1).data) - ini;
   return P.map((p) => ({ ...p, pos: total ? (Date.parse(p.data) - ini) / total : 0.5 }));
 }

@@ -5,7 +5,7 @@
 import { LINHAS } from './regras.js';
 import { BANHO_ORIXA, BANHO_GUIA } from './banhos.js';
 import { fichaTreino, treinosDoDia, medidasDoDia } from './treino.js';
-import { corridasDoDia } from './corrida.js';
+import { corridasDoDia, saidaDoDia } from './corrida.js';
 
 // Escala de 1 a 5 com rostos: como a pessoa se sente, no geral.
 export const HUMOR = [[1, '😣', 'Muito mal'], [2, '😟', 'Mal'], [3, '😐', 'Mais ou menos'], [4, '🙂', 'Bem'], [5, '😄', 'Muito bem']];
@@ -822,7 +822,7 @@ export function jornadaGratidao(dias, hoje) {
 //     diabetes: a configuração a partir deste dia (só os campos que mudaram; configDiabetesEm junta)
 //   medicacao: a lista de remédios a partir deste dia · tomados: as doses do dia · refeicoes: [{ t, h, itens }]
 //   pressao: [{ h, s: máxima, d: mínima, b: batimentos }] · metaPressao: { s, d } a partir deste dia
-//   fichaTreino (a partir deste dia), treinos (os feitos no dia) e medidas (do corpo, em cm): shared/treino.js · corridas: shared/corrida.js
+//   fichaTreino (a partir deste dia), treinos (os feitos no dia) e medidas (do corpo, em cm): shared/treino.js · corridas e saida: shared/corrida.js
 export function normalizarDia(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return {};
   const ervas = Array.isArray(d.banho?.ervas)
@@ -845,6 +845,7 @@ export function normalizarDia(d) {
     treinos: treinosDoDia(d.treinos),
     medidas: medidasDoDia(d.medidas),
     corridas: corridasDoDia(d.corridas),
+    saida: saidaDoDia(d.saida),
     gira: typeof d.gira === 'boolean' ? d.gira : undefined,
     habitos: habitos(d.habitos),
     ciclo: ciclo(d.ciclo),
@@ -881,6 +882,13 @@ export const CUIDADOS_COMPARAR = [['atividade', 'Atividade física'], ['banho', 
 const media1 = (l) => (l.length ? Math.round((l.reduce((s, n) => s + n, 0) / l.length) * 10) / 10 : null);
 // Energia do dia: a média da manhã/chegada e da noite/saída que foram marcadas.
 export const energiaDoDia = (d) => media1([d?.antes?.energia, d?.depois?.energia].filter(Boolean));
+// Corrida × energia: a energia média nos dias com registro do tipo (tp) e nos dias sem corrida nem caminhada, de desde a ate.
+export function energiaCorrida(dias, tp, { desde, ate }) {
+  const L = (dias || []).filter((x) => x.data >= desde && x.data <= ate && energiaDoDia(x.dados) !== null);
+  const com = L.filter((x) => x.dados.corridas?.some((c) => c.tp === tp)).map((x) => energiaDoDia(x.dados));
+  const sem = L.filter((x) => !x.dados.corridas?.length).map((x) => energiaDoDia(x.dados));
+  return { com: media1(com), sem: media1(sem), nCom: com.length, nSem: sem.length, ok: com.length >= MIN_COMPARAR && sem.length >= MIN_COMPARAR };
+}
 // Dia em vibração densa: mais emoções densas que leves (contando manhã e noite, sem repetir).
 const emocoesDoDia = (d) => [...new Set([...(d?.antes?.emo || []), ...(d?.depois?.emo || [])])];
 const diaDenso = (d) => { const e = emocoesDoDia(d); const n = e.filter((k) => DENSAS.includes(k)).length; return n > 0 && n > e.length - n; };

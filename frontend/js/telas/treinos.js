@@ -37,7 +37,7 @@ const feito = (t, n) => registro(t)?.ex.find((e) => mesmoNome(e.n, n));
 
 function tirarRasc(prefixo) { const R = ui.rasc[ui.dia]; if (R) for (const k of Object.keys(R)) if (k.startsWith(prefixo)) delete R[k]; }
 const corpo = telaCorpo({ dia: () => ui.dia, rasc: (k) => ui.rasc[ui.dia]?.[k], dadosDe, gravar, limpar: () => tirarRasc('tr-co-') });
-const corrida = telaCorrida({ dia: () => ui.dia, rasc: (k) => ui.rasc[ui.dia]?.[k], dadosDe, gravar, limpar: () => tirarRasc('tr-cr-') });
+const corrida = telaCorrida({ dia: () => ui.dia, rasc: (k) => ui.rasc[ui.dia]?.[k], dadosDe, gravar, limpar: () => tirarRasc('tr-cr-'), relogio: (s) => relogio(s), mostrador: (desde) => mostrador(desde), irPara: (data) => irPara(data) });
 function fechar() { corpo.fechar(); corrida.fechar(); Object.assign(tr, { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, prontos: null, bloco: null, levar: false, pronto: null, troca: false }); tirarRasc('tr-'); }
 
 const planoDe = (x) => [x.s ? `${x.s} × ${x.r || '1'}` : x.r, x.i ? `descanso ${x.i} s` : ''].filter(Boolean).join(' · ');
@@ -105,29 +105,31 @@ function linhaExercicio(ti, ei) {
 
 // ---------- iniciar, finalizar e a duração ----------
 const DUR_LONGA = 240;   // minutos: acima disso, deve ter esquecido de finalizar
-const segundos = (data, x) => Math.max(0, Math.floor((Date.now() - new Date(`${data}T${x.ini}`).getTime()) / 1000));
+const inicioDe = (data, x) => new Date(`${data}T${x.ini}`).getTime();
+const passados = (desde) => Math.max(0, Math.floor((Date.now() - desde) / 1000));
+const segundos = (data, x) => passados(inicioDe(data, x));
 const relogio = (s) => [...(s >= 3600 ? [Math.floor(s / 3600)] : []), Math.floor(s / 60) % 60, s % 60].map((n, i) => (i ? String(n).padStart(2, '0') : n)).join(':');
 // O treino em andamento, de hoje ou de ontem (começou antes da meia-noite): { data, x } ou null.
 function correndo() {
   for (const data of [hoje(), maisDias(hoje(), -1)]) { const x = feitos(data).find(emAndamento); if (x) return { data, x }; }
   return null;
 }
-// O relógio anda sozinho, sem redesenhar a tela; para quando não há nenhum nela.
+// O relógio (do treino e da corrida) anda sozinho, sem redesenhar a tela; para quando não há nenhum nela. desde: em ms.
 let tique = null;
-const mostrador = (data, x) => `<b class="tn-rel" data-tnrel="${data}|${x.ini}">${relogio(segundos(data, x))}</b>`;
+const mostrador = (desde) => `<b class="tn-rel" data-tnrel="${desde}">${relogio(passados(desde))}</b>`;
 function ligarRelogio() {
   if (tique) return;
   tique = setInterval(() => {
     const L = document.querySelectorAll('[data-tnrel]');
     if (!L.length) { clearInterval(tique); tique = null; return; }
-    L.forEach((el) => { const [data, ini] = el.dataset.tnrel.split('|'); el.textContent = relogio(segundos(data, { ini })); });
+    L.forEach((el) => { el.textContent = relogio(passados(Number(el.dataset.tnrel))); });
   }, 1000);
 }
 function barraTempo(t) {
   const R = registro(t.nome), v = `data-v="${esc(t.nome)}"`;
   if (tr.dur) return `<div class="tn-tempo"><label class="field">Duração (minutos)<input type="text" id="di-tr-min" data-diario="tr-min" inputmode="numeric" maxlength="3" value="${esc(ui.rasc[ui.dia]?.['tr-min'] ?? R?.min ?? '')}" placeholder="60" autocomplete="off"></label>
     <button type="button" class="btn primary" data-act="tndursalvar" ${v}>Salvar</button><button type="button" class="btn" data-act="tndur">Cancelar</button></div>`;
-  if (emAndamento(R)) return `<div class="tn-tempo tn-fixo"><span>⏱ ${mostrador(ui.dia, R)} <small class="muted">${t.ex.filter((x) => feito(t.nome, x.n)).length} de ${t.ex.length}</small></span><button type="button" class="btn primary" data-act="tnfim" ${v}>Finalizar</button>${R.ex.length ? '' : `<button type="button" class="btn" data-act="tncancelar" ${v}>Cancelar</button>`}</div>`;
+  if (emAndamento(R)) return `<div class="tn-tempo tn-fixo"><span>⏱ ${mostrador(inicioDe(ui.dia, R))} <small class="muted">${t.ex.filter((x) => feito(t.nome, x.n)).length} de ${t.ex.length}</small></span><button type="button" class="btn primary" data-act="tnfim" ${v}>Finalizar</button>${R.ex.length ? '' : `<button type="button" class="btn" data-act="tncancelar" ${v}>Cancelar</button>`}</div>`;
   if (R?.min) return `<div class="tn-tempo"><span>⏱ <b>${textoDuracao(R.min)}</b></span><button type="button" class="btn link small" data-act="tndur">Corrigir</button></div>`;
   const anotar = R ? '<button type="button" class="btn link small" data-act="tndur">Anotar a duração</button>' : '';
   if (ui.dia !== hoje()) return anotar && `<div class="tn-tempo">${anotar}</div>`;
@@ -137,7 +139,7 @@ function barraTempo(t) {
 function avisoCorrendo() {
   const C = correndo();
   if (!C || (C.data === ui.dia && tr.aberto && mesmoNome(tr.aberto, C.x.t))) return '';
-  return `<div class="card di-gl tn-corre"><div class="tn-tempo"><span>⏱ ${mostrador(C.data, C.x)} <small>${esc(C.x.t)}</small></span><button type="button" class="btn" data-act="tncorre">Abrir</button></div></div>`;
+  return `<div class="card di-gl tn-corre"><div class="tn-tempo"><span>⏱ ${mostrador(inicioDe(C.data, C.x))} <small>${esc(C.x.t)}</small></span><button type="button" class="btn" data-act="tncorre">Abrir</button></div></div>`;
 }
 
 function listaExercicios(ti) {
@@ -272,7 +274,7 @@ export function render() {
   if (D.privado) return quadroPrivado(estado.me?.nome);
   if (ui.dia > hoje()) limpar();
   if (cad && D.root) return `<section class="panel di-tela">${partesRoot(D)}${adm ? adm.corpo() : '<div class="loading">Carregando…</div>'}</section>`;
-  if (correndo()) ligarRelogio();
+  if (correndo() || corrida.contando()) ligarRelogio();
   return `<section class="panel di-tela">${partesRoot(D)}${conteudo()}
     <p class="di-priv"><span aria-hidden="true">🔒</span> <span><b>Só você vê.</b> Ninguém da Casa lê o que você registra aqui, nem a administração.</span></p>${blocoPublicar()}</section>`;
 }
@@ -283,7 +285,7 @@ function conteudo() {
     ${ui.dia === hoje() ? `<p class="muted di-data">${dLong(ui.dia)}</p>` : ''}${faixaSemana(ui.dia, { marcas: (d) => (temExercicio(dadosDe(d)) || feitos(d).length ? '<i class="di-p sd-tr-p"></i>' : ''), pre: 'tn' })}</div>`;
   const vazio = `<div class="card di-gl"><h2>🏋️ Treinos</h2><p class="muted di-ac-vazio">${estado.diario.catalogo?.treinos.length ? 'Escolha um treino pronto aqui embaixo ou cole a sua ficha.' : 'Cole a ficha do seu treino uma vez.'} Depois é só abrir o treino do dia, conferir a carga e tocar em Feito.</p>
     <button type="button" class="btn primary di-mais" data-act="sdtred">Colar minha ficha</button>${cardFora(feitos())}</div>`;
-  return `${avisoCorrendo()}${topo}${F ? cardTreinos(F) : vazio}${corrida.card()}${cardProntos()}${cardEvolucao()}${corpo.card()}${relatorio.card()}
+  return `${avisoCorrendo()}${corrida.aviso()}${topo}${F ? cardTreinos(F) : vazio}${corrida.card()}${cardProntos()}${cardEvolucao()}${corpo.card()}${relatorio.card()}
     <p class="muted di-ac-nota sd-pe">Siga o treino do seu profissional de educação física. O app só registra.</p>`;
 }
 

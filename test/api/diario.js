@@ -68,10 +68,10 @@ caso(98, 'diário: diabetes (glicemia, remédio, insulina, hipo, peso, HbA1c e c
   // Sub-aba Saúde: remédios e refeições; a lista vazia (parou com todos) fica gravada.
   const saude = { medicacao: [{ id: 'm1', nome: 'Metformina', dose: '500 mg', horas: ['08:00'] }], tomados: [{ id: 'm1', nome: 'Metformina', p: '08:00', h: '08:10' }],
     refeicoes: [{ t: 'almoco', h: '12:30', itens: ['Arroz'], qtd: ['150 g'], prot: 32.5, kcal: 450 }], pressao: [{ h: '08:00', s: 120, d: 80, b: 70 }], metaPressao: { s: 130, d: 80 },
-    fichaTreino: { nome: 'Força', treinos: [{ nome: 'A', ex: [{ n: 'Supino', s: 3, r: '12', i: 40, c: [20] }] }] }, treinos: [{ t: 'A', h: '18:00', ex: [{ n: 'Supino', c: [20, 22, 24], r: [12, 10, 8] }] }], medidas: { cintura: 82.5, braco: 34 }, corridas: [{ tp: 'corrida', m: 5200, s: 1830 }] };
+    fichaTreino: { nome: 'Força', treinos: [{ nome: 'A', ex: [{ n: 'Supino', s: 3, r: '12', i: 40, c: [20] }] }] }, treinos: [{ t: 'A', h: '18:00', ex: [{ n: 'Supino', c: [20, 22, 24], r: [12, 10, 8] }] }], medidas: { cintura: 82.5, braco: 34 }, corridas: [{ tp: 'corrida', m: 5200, s: 1830, e: 'moderado', obs: 'No parque' }], saida: { tp: 'caminhada', ini: 1709721000000, s: 60 } };
   const salvarSaude = async (dados) => (await op(ana, { op: 'salvar', data: '2024-03-06', dados })).json.dados;
   // Treinos começam desligados: quem não é root não grava; ligados, grava; desligados de novo, o que já estava fica.
-  const { fichaTreino, treinos, medidas, corridas, ...semTreinos } = saude;
+  const { fichaTreino, treinos, medidas, corridas, saida, ...semTreinos } = saude;
   assert.deepEqual(await salvarSaude({ ...saude, inventado: 1 }), semTreinos);
   assert.equal((await op(ana, { op: 'treinos', publicada: true })).status, 403);
   assert.equal((await op(ADMIN, { op: 'treinos', publicada: true })).json.treinos, true);
