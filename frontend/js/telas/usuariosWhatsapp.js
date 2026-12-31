@@ -26,6 +26,9 @@ function imagemSugerida() {
   return location.origin + (logo === LOGO_DO_APP ? '/icon-512.png' : logo);
 }
 
+// Histórico: um grupo por conta. As duas do ASAAS aparecem sempre; os outros grupos, só quando têm mensagem.
+const CONTAS_WA = [['A', '🛒', 'Compras'], ['B', '📅', 'Mensalidade'], ['semanal', '📆', 'Lembrete de vencidos (soma as contas)'], ['oraculo', '🔮', 'Oráculo'], ['teste', '🧪', 'Testes'], ['outras', '📨', 'Outras']];
+
 const DIAS_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
 let carregandoWa = false;
@@ -51,7 +54,7 @@ export function cardWhatsapp() {
   const ab = abertosRoot.has('whatsapp');
   const w = estado.whatsapp;
   let h = `<div class="card adm root">${cabRoot('whatsapp', '<span aria-hidden="true">📲</span> WhatsApp (Meta)', w?.config ? (w.config.ativo ? 'ligado' : 'desligado') : '', ab)}`;
-  if (!ab) return h + '</div>';
+  if (!ab) { mexidas.clear(); situacaoAberta = ''; return h + '</div>'; }   // reabre com tudo minimizado
   if (!w) {
     if (!carregandoWa) { carregandoWa = true; carregarWhatsapp().finally(() => { carregandoWa = false; }); }
     return h + '<div class="loading">Carregando…</div></div>';
@@ -65,7 +68,7 @@ export function cardWhatsapp() {
   const urlMeta = `${location.origin}/api/oferendas?webhook=meta&casa=${encodeURIComponent(w.casa)}`;
   const conta = (k, rotulo, e, k2) => `<label class="check small"><input type="checkbox" name="ev-${k}-${k2}" ${e.contas.includes(k2) ? 'checked' : ''}> ${rotulo}${w.asaas?.[k2] ? '' : ' (não ligada)'}</label>`;
   const pronto = c.phoneNumberId && c.versao && w.temToken;
-  h += `<label class="of-sw"><input type="checkbox" role="switch" data-act="waativo" ${c.ativo ? 'checked' : ''} ${!pronto && !c.ativo ? 'disabled' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>WhatsApp habilitado</b></label>
+  const configuracoes = `<label class="of-sw"><input type="checkbox" role="switch" data-act="waativo" ${c.ativo ? 'checked' : ''} ${!pronto && !c.ativo ? 'disabled' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>WhatsApp habilitado</b></label>
     <p class="muted" style="margin:0;font-size:.85rem">${c.ativo ? 'Ligado: os avisos marcados abaixo saem na hora.'
       : `Desligado: nenhum aviso sai e o app não faz nenhum pedido à Meta por causa disso.${pronto ? '' : ' Para habilitar, salve antes o Phone number ID, a versão da API e o token.'}`}</p>
     ${avisos.map((a) => `<p class="aviso" style="margin:0">${a}</p>`).join('')}
@@ -82,7 +85,7 @@ export function cardWhatsapp() {
         <small class="muted">${w.temToken ? 'Em branco mantém o guardado.' : 'Business Manager → Usuários do sistema → Gerar token (permissões whatsapp_business_messaging e whatsapp_business_management).'}</small></label>
       <label class="field">App Secret<input type="password" name="appSecret" autocomplete="new-password" placeholder="${w.temAppSecret ? 'guardado' : 'Configurações do app → Básico'}">
         <small class="muted">Confere a assinatura do webhook da Meta.${w.temAppSecret ? ' Em branco mantém o guardado.' : ''}</small></label>
-`, !pronto)}
+`)}
     ${caixaWa('webhook', '🔗', 'Webhook', 'entrega, leitura e SAIR', null, `
     <p class="muted" style="margin:0;font-size:.85rem">No painel da Meta (WhatsApp → Configuração): URL de retorno e token de verificação; assine o campo <b>messages</b>. Assim chegam a entrega e a leitura, e quem responder <b>SAIR</b> para de receber.</p>
     <div class="wa-copia"><code>${esc(urlMeta)}</code><button type="button" class="btn small" data-act="wacopiar" data-v="${esc(urlMeta)}">Copiar</button></div>
@@ -116,8 +119,9 @@ export function cardWhatsapp() {
     <label class="field">Mensagem<select id="wa-aviso">${EVENTOS_WA.filter(([k]) => c.eventos[k].modelo).map(([k, rotulo]) => `<option value="${k}">${rotulo} (${esc(c.eventos[k].modelo)})</option>`).join('')}<option value="">hello_world (só com o número de teste da Meta)</option></select></label>
     <div class="row"><input id="wa-tel" type="tel" inputmode="tel" placeholder="Celular com DDD" class="grow" aria-label="Celular para o teste"><button class="btn" data-act="wateste">Enviar teste</button></div>
     <small class="muted">Manda o modelo salvo do aviso, com dados de exemplo, só para esse celular. Funciona mesmo com o WhatsApp desligado.</small>
-`, true)}
-    ${caixaWa('msgs', '📨', 'Últimas mensagens', resumoWa(w.painel), w.painel?.contagem?.falhou ? false : null, painelWhatsapp(w.painel, true))}`;
+`)}`;
+  h += caixaWa('config', '⚙️', 'Configurações', avisos.length || !pronto ? 'incompletas' : 'conta, avisos, login e teste', avisos.length || !pronto ? false : null, configuracoes)
+    + caixaWa('msgs', '📨', 'Histórico', resumoWa(w.painel), w.painel?.contagem?.falhou ? false : null, historicoWa(w.painel));
   return h + '</div>';
 }
 
@@ -161,24 +165,38 @@ export async function salvarRecuperacao(form) {
 
 export const resumoWa = (p) => (p?.contagem?.falhou ? `${p.contagem.falhou} com falha` : '30 dias');
 // Um quadradinho por situação, com a quantidade; tocar abre embaixo a lista só daquela, tocar de novo fecha.
-// limpar: com o botão Limpar as que falharam (só no Admin root; na sub-aba do Oráculo não).
-let situacaoAberta = '';
-export function painelWhatsapp(p, limpar = false) {
-  if (!p) return '';
-  const qtd = (s) => p.contagem?.[s] || 0;
-  const quadro = (s) => `<button type="button" class="wa-qd ${s}" data-act="wasituacao" data-s="${s}" aria-expanded="${s === situacaoAberta && qtd(s) > 0}" ${qtd(s) ? '' : 'disabled'}><b>${qtd(s)}</b><span>${STATUS_WA[s]}</span></button>`;
-  return `<p class="muted" style="margin:0;font-size:.85rem">Últimos 30 dias. Toque numa situação para ver as mensagens.${p.bloqueados ? ` ${p.bloqueados} ${p.bloqueados === 1 ? 'pediu' : 'pediram'} para sair.` : ''}</p>
-    <div class="wa-qds">${Object.keys(STATUS_WA).map(quadro).join('')}</div>
-    ${qtd(situacaoAberta) ? listaWa(p, situacaoAberta) : ''}
-    <div class="row">${qtd('falhou') ? '<button class="btn small" data-act="wareenviar">Tentar de novo as que falharam</button>' : ''}${qtd('falhou') && limpar ? '<button class="btn small" data-act="walimpar">Limpar as que falharam</button>' : ''}<button class="btn small" data-act="waatualizar" aria-label="Atualizar a lista">↻</button></div>`;
+let situacaoAberta = '';   // '<conta>:<situação>'; sem conta na sub-aba do Oráculo
+function situacoesWa(contagem, ultimas, conta = '') {
+  const qtd = (s) => contagem?.[s] || 0;
+  const chave = (s) => `${conta}:${s}`;
+  const quadro = (s) => `<button type="button" class="wa-qd ${s}" data-act="wasituacao" data-s="${chave(s)}" aria-expanded="${chave(s) === situacaoAberta && qtd(s) > 0}" ${qtd(s) ? '' : 'disabled'}><b>${qtd(s)}</b><span>${STATUS_WA[s]}</span></button>`;
+  const aberta = Object.keys(STATUS_WA).find((s) => chave(s) === situacaoAberta && qtd(s));
+  return `<div class="wa-qds">${Object.keys(STATUS_WA).map(quadro).join('')}</div>${aberta ? listaWa(ultimas, aberta, qtd(aberta)) : ''}`;
 }
 
-function listaWa(p, situacao) {
-  const lista = (p.ultimas || []).filter((n) => n.status === situacao);
+const notaWa = (p) => `<p class="muted" style="margin:0;font-size:.85rem">Últimos 30 dias. Toque numa situação para ver as mensagens.${p.bloqueados ? ` ${p.bloqueados} ${p.bloqueados === 1 ? 'pediu' : 'pediram'} para sair.` : ''}</p>`;
+// limpar: com o botão Limpar as que falharam (só no Admin root; na sub-aba do Oráculo não).
+const botoesWa = (p, limpar) => `<div class="row">${p.contagem?.falhou ? '<button class="btn small" data-act="wareenviar">Tentar de novo as que falharam</button>' : ''}${p.contagem?.falhou && limpar ? '<button class="btn small" data-act="walimpar">Limpar as que falharam</button>' : ''}<button class="btn small" data-act="waatualizar" aria-label="Atualizar a lista">↻</button></div>`;
+
+export const painelWhatsapp = (p) => (p ? notaWa(p) + situacoesWa(p.contagem, p.ultimas) + botoesWa(p, false) : '');
+
+function historicoWa(p) {
+  if (!p) return '';
+  const grupos = CONTAS_WA.filter(([k]) => k === 'A' || k === 'B' || p.porConta?.[k]).map(([k, icone, rotulo]) => {
+    const c = p.porConta?.[k] || {};
+    const total = Object.values(c).reduce((s, n) => s + n, 0);
+    return caixaWa('h-' + k, icone, rotulo, !total ? 'nenhuma mensagem' : `${total} ${total === 1 ? 'mensagem' : 'mensagens'}${c.falhou ? ` · ${c.falhou} com falha` : ''}`, c.falhou ? false : null,
+      situacoesWa(c, (p.ultimas || []).filter((n) => n.conta === k), k));
+  });
+  return notaWa(p) + grupos.join('') + botoesWa(p, true);
+}
+
+function listaWa(ultimas, situacao, total) {
+  const lista = (ultimas || []).filter((n) => n.status === situacao);
   return `<div class="wa-lista"><b>${STATUS_WA[situacao]}</b>${lista.map((n) => `<div class="wa-msg${situacao === 'falhou' ? ' erro' : ''}">
       <span><b>${esc(n.nome || n.telefone || '—')}</b> <span class="muted">· ${esc(ORIGEM_WA[n.evento] || n.evento)} · ${quandoWa(n.criadoEm)}</span></span>
       ${n.erro ? `<span class="wa-st">${esc(n.erro)}</span>` : ''}</div>`).join('')}
-    ${p.contagem[situacao] > lista.length ? `<small class="muted">Mostrando as ${lista.length} mais recentes.</small>` : ''}</div>`;
+    ${total > lista.length ? `<small class="muted">Mostrando as ${lista.length} mais recentes.</small>` : ''}</div>`;
 }
 
 export async function salvarWhatsapp(form) {

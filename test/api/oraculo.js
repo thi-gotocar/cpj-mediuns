@@ -301,6 +301,14 @@ caso(130, 'v242: Oráculo — aviso da consulta marcada e lembrete pelo WhatsApp
     const da = (s) => cheio.ultimas.filter((n) => n.status === s).length;
     assert.deepEqual([da('ignorada'), cheio.contagem.ignorada, da('lida'), cheio.contagem.lida], [50, 60, 1, 1]);
 
+    // Por conta: a do ASAAS sai da ref; o lembrete de vencidos soma as contas e fica à parte.
+    sql(`insert into notificacoes (ref, origem, evento, modelo, idioma, status) values ('asaas:A:pay_1:paga', 'asaas', 'paga', 'm', 'pt_BR', 'entregue'),
+      ('asaas:B:pay_2:paga', 'asaas', 'paga', 'm', 'pt_BR', 'entregue'), ('asaas:B:pay_3:paga', 'asaas', 'paga', 'm', 'pt_BR', 'lida'), ('semanal:2026-01-05:x', 'asaas', 'semanal', 'm', 'pt_BR', 'entregue')`);
+    const contas = (await api('GET', '/api/usuarios?lista=whatsapp', ADMIN)).json.painel;
+    assert.deepEqual([contas.porConta.A, contas.porConta.B, contas.porConta.semanal, contas.contagem.entregue], [{ entregue: 1 }, { entregue: 1, lida: 1 }, { entregue: 1 }, 3]);
+    assert.equal(contas.ultimas.filter((n) => n.conta === 'B').length, 2);
+    assert.deepEqual(Object.keys((await api('GET', '/api/usuarios?lista=whatsapp&origem=oraculo', ADMIN)).json.painel.porConta), ['oraculo']);
+
     // Limpar as que falharam: somem do painel e da fila de reenvio, mas a linha fica (o aviso repetido não sai de novo).
     sql(`insert into notificacoes (ref, origem, evento, modelo, idioma, telefone, status) values ('asaas:falha', 'asaas', 'vencida', 'm', 'pt_BR', '5511955554444', 'falhou')`);
     const antesLimpar = (await api('GET', '/api/usuarios?lista=whatsapp', ADMIN)).json.painel;

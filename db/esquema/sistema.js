@@ -538,22 +538,6 @@ export default [
      return jsonb_build_object('limpas', v_n);
    end;
    $$`],
-  // ================================================== v249: últimas mensagens separadas por situação
-  // Bloco do Admin root (todas) e sub-aba WhatsApp do Oráculo (origem): em 30 dias, quantas de cada situação e as últimas 50 de cada.
-  [1032, `create or replace function notificacoes_painel(p jsonb)
-   returns jsonb language sql stable as $$
-     select jsonb_build_object(
-       'ultimas', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'evento', n.evento, 'origem', n.origem, 'nome', n.nome,
-                    'telefone', n.telefone, 'modelo', n.modelo, 'status', n.status, 'erro', n.erro, 'tentativas', n.tentativas,
-                    'criadoEm', n.criado_em, 'atualizadoEm', n.atualizado_em) order by n.criado_em desc)
-                  from (select *, row_number() over (partition by status order by criado_em desc) as ordem from notificacoes
-                         where casa = p ->> 'casa' and limpa_em is null and (p ->> 'origem' is null or origem = p ->> 'origem')
-                           and criado_em > now() - interval '30 days') n where n.ordem <= 50), '[]'::jsonb),
-       'contagem', coalesce((select jsonb_object_agg(s.status, s.n) from (select status, count(*) as n from notificacoes
-                    where casa = p ->> 'casa' and (p ->> 'origem' is null or origem = p ->> 'origem')
-                      and limpa_em is null and criado_em > now() - interval '30 days' group by status) s), '{}'::jsonb),
-       'bloqueados', (select count(*) from notificacoes_bloqueio where casa = p ->> 'casa'))
-   $$`],
   // ================================================== v250: aviso de cobrança sem celular diz o motivo
   // Põe o aviso na fila numa ida só: acha a pessoa (chave 'p:'/'a:' dada, a referência do cliente no ASAAS ou o hash do
   // CPF), escolhe o celular (o do cadastro; sem ele, o telefoneReserva) e confere o bloqueio.
@@ -679,5 +663,28 @@ export default [
      end if;
      return jsonb_build_object('ok', true);
    end;
+   $$`],
+  // ================================================== v279: histórico do WhatsApp por conta
+  // Bloco do Admin root (todas) e sub-aba WhatsApp do Oráculo (origem): em 30 dias, quantas de cada situação (no total e por
+  // conta) e as últimas 50 de cada conta e situação. A conta do ASAAS sai da ref (asaas:A:… ou asaas:B:…); o lembrete de
+  // vencidos soma as contas, então é um grupo à parte.
+  [1163, `create or replace function notificacoes_painel(p jsonb)
+   returns jsonb language sql stable as $$
+     with m as (
+       select n.*, case when n.origem in ('oraculo', 'teste') then n.origem
+                        when n.ref like 'asaas:A:%' then 'A' when n.ref like 'asaas:B:%' then 'B'
+                        when n.ref like 'semanal:%' then 'semanal' else 'outras' end as conta
+         from notificacoes n
+        where n.casa = p ->> 'casa' and n.limpa_em is null and (p ->> 'origem' is null or n.origem = p ->> 'origem')
+          and n.criado_em > now() - interval '30 days'
+     ), q as (select conta, status, count(*) as n from m group by conta, status)
+     select jsonb_build_object(
+       'ultimas', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'evento', n.evento, 'origem', n.origem, 'conta', n.conta, 'nome', n.nome,
+                    'telefone', n.telefone, 'modelo', n.modelo, 'status', n.status, 'erro', n.erro, 'tentativas', n.tentativas,
+                    'criadoEm', n.criado_em, 'atualizadoEm', n.atualizado_em) order by n.criado_em desc)
+                  from (select *, row_number() over (partition by conta, status order by criado_em desc) as ordem from m) n where n.ordem <= 50), '[]'::jsonb),
+       'contagem', coalesce((select jsonb_object_agg(s.status, s.n) from (select status, sum(n) as n from q group by status) s), '{}'::jsonb),
+       'porConta', coalesce((select jsonb_object_agg(c.conta, c.n) from (select conta, jsonb_object_agg(status, n) as n from q group by conta) c), '{}'::jsonb),
+       'bloqueados', (select count(*) from notificacoes_bloqueio where casa = p ->> 'casa'))
    $$`],
 ];
