@@ -6,11 +6,12 @@
 import { estado, avisar, carregarDiario, salvarDiaDiario, publicarTreinos, testadorTreinos, carregarAlunos, pessoasOrd } from '../estado.js';
 import { esc, toast, hoje, dDM, dLong, quadroPrivado } from '../util.js';
 import { abrirVideo } from './treinosVideo.js';
-import { MAX_TREINOS, MAX_SERIES, MAX_DURACAO, emAndamento, duracaoMedia, textoDuracao, MAX_TREINOS_DIA, videoDe, treinoPronto, prontosPorBloco, gruposProntos, comBloco, mesmoTreino, comTreino, MAX_TEXTO_FICHA, mesmoNome, lerCarga, cargas, lerReps, reps, textoCarga, textoFeito, textoMudanca, mudancaEvolucao, unidadeEvolucao, pontosGrafico, fichaEm, fichaTexto, lerFicha, ultimaCarga, ultimoTreino, evolucaoCargas } from '/shared/treino.js';
+import { MAX_TREINOS, MAX_SERIES, MAX_DURACAO, emAndamento, duracaoMedia, textoDuracao, MAX_TREINOS_DIA, videoDe, treinoPronto, prontosPorBloco, gruposProntos, comBloco, mesmoTreino, comTreino, comFicha, MAX_TEXTO_FICHA, mesmoNome, lerCarga, cargas, lerReps, reps, textoCarga, textoFeito, textoMudanca, mudancaEvolucao, unidadeEvolucao, pontosGrafico, fichaEm, fichaTexto, lerFicha, ultimaCarga, ultimoTreino, evolucaoCargas } from '/shared/treino.js';
 import { copia, dadosDe, maisDias, faixaSemana } from './diarioComum.js';
 import { telaRelatorio } from './treinosRelatorio.js';
 import { telaCorpo } from './treinosCorpo.js';
 import { telaCorrida } from './treinosCorrida.js';
+import { telaPedido } from './treinosPedido.js';
 import { atividadeAuto, passarAuto, temExercicio } from '/shared/corrida.js';
 import { graficoLinha, dataCurta } from './treinosGrafico.js';
 
@@ -38,7 +39,8 @@ const feito = (t, n) => registro(t)?.ex.find((e) => mesmoNome(e.n, n));
 function tirarRasc(prefixo) { const R = ui.rasc[ui.dia]; if (R) for (const k of Object.keys(R)) if (k.startsWith(prefixo)) delete R[k]; }
 const corpo = telaCorpo({ dia: () => ui.dia, rasc: (k) => ui.rasc[ui.dia]?.[k], dadosDe, gravar, limpar: () => tirarRasc('tr-co-') });
 const corrida = telaCorrida({ dia: () => ui.dia, rasc: (k) => ui.rasc[ui.dia]?.[k], dadosDe, gravar, limpar: () => tirarRasc('tr-cr-'), relogio: (s) => relogio(s), mostrador: (desde) => mostrador(desde), irPara: (data) => irPara(data) });
-function fechar() { corpo.fechar(); corrida.fechar(); Object.assign(tr, { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, prontos: null, grupo: null, bloco: null, levar: false, pronto: null, troca: false }); tirarRasc('tr-'); }
+const pedido = telaPedido({ ficha: () => fichaEm(dias(), hoje()), planoDe: (x) => planoDe(x), botaoVideo: (x) => botaoVideo(x), usar: (nova, trocar) => gravar(hoje(), (d) => { d.fichaTreino = comFicha(fichaEm(dias(), hoje()), nova, trocar); }) });
+function fechar() { corpo.fechar(); corrida.fechar(); pedido.fechar(); Object.assign(tr, { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, prontos: null, grupo: null, bloco: null, levar: false, pronto: null, troca: false }); tirarRasc('tr-'); }
 
 const planoDe = (x) => [x.s ? `${x.s} × ${x.r || '1'}` : x.r, x.i ? `descanso ${x.i} s` : ''].filter(Boolean).join(' · ');
 function botaoVideo(x) {
@@ -251,23 +253,26 @@ function cardEvolucao() {
 
 function irPara(data) { fechar(); ui.dia = data > hoje() ? hoje() : data; }
 export function limpar() { irPara(hoje()); relatorio.soltar(); cad = false; adm?.limpar(); }
+// Notificação de pedido tocada: o root cai na parte Pedidos do cadastro.
+export function abrirPedidos() { abrirCadastro('pedidos'); }
 
 // Cadastro de treinos (só o root): cad = aberto; adm = o módulo, baixado na primeira vez.
 let cad = false, adm = null;
-function abrirCadastro() {
+function abrirCadastro(sec) {
   cad = true;
   if (!adm) {
-    import('./treinosAdmin.js').then((m) => { adm = m; Object.assign(cliques, m.cliques); Object.assign(mudancas, m.mudancas); avisar(); })
+    import('./treinosAdmin.js').then((m) => { adm = m; if (sec) m.abrirParte(sec); Object.assign(cliques, m.cliques); Object.assign(mudancas, m.mudancas); avisar(); })
       .catch(() => { cad = false; toast('Sem conexão para abrir isto agora.'); avisar(); });
-  }
+  } else if (sec) adm.abrirParte(sec);
   avisar();
 }
-const partesRoot = (D) => (D.root ? `<div class="subabas" role="tablist" aria-label="Treinos">${[['', 'Meus treinos'], ['1', 'Cadastro de treinos']].map(([v, t]) => `<button type="button" class="subaba" role="tab" data-act="tncad" data-v="${v}" aria-selected="${cad === !!v}">${t}</button>`).join('')}</div>` : '');
+const nNovos = (D) => (D.pedidos || []).filter((x) => x.situacao === 'novo').length;
+const partesRoot = (D) => (D.root ? `<div class="subabas" role="tablist" aria-label="Treinos">${[['', 'Meus treinos'], ['1', 'Cadastro de treinos']].map(([v, t]) => `<button type="button" class="subaba" role="tab" data-act="tncad" data-v="${v}" aria-selected="${cad === !!v}">${t}${v && nNovos(D) ? ` <span class="count" aria-label="pedidos novos">${nNovos(D)}</span>` : ''}</button>`).join('')}</div>` : '');
 
 // Outra conta no mesmo aparelho: nada da anterior pode aparecer.
 let dono = null;
 export function render() {
-  if (dono !== estado.me?.id) { limpar(); ui.rasc = {}; tr.evo = null; dono = estado.me?.id; }
+  if (dono !== estado.me?.id) { limpar(); pedido.limpar(); ui.rasc = {}; tr.evo = null; dono = estado.me?.id; }
   const D = estado.diario;
   if (D === null) { carregarDiario(); return '<div class="loading">Carregando…</div>'; }
   if (D.erro) return `<section class="panel"><div class="card"><p class="erro">${esc(D.erro)}</p><button class="btn" data-act="tnrecarregar">Tentar de novo</button></div></section>`;
@@ -276,7 +281,7 @@ export function render() {
   if (cad && D.root) return `<section class="panel di-tela">${partesRoot(D)}${adm ? adm.corpo() : '<div class="loading">Carregando…</div>'}</section>`;
   if (correndo() || corrida.contando()) ligarRelogio();
   return `<section class="panel di-tela">${partesRoot(D)}${conteudo()}
-    <p class="di-priv"><span aria-hidden="true">🔒</span> <span><b>Só você vê.</b> Ninguém da Casa lê o que você registra aqui, nem a administração.</span></p>${blocoPublicar()}</section>`;
+    <p class="di-priv"><span aria-hidden="true">🔒</span> <span><b>Só você vê.</b> Ninguém da Casa lê o que você registra aqui, nem a administração. A exceção é o pedido de treino, se você enviar um.</span></p>${blocoPublicar()}</section>`;
 }
 function conteudo() {
   const F = ficha();
@@ -286,7 +291,7 @@ function conteudo() {
   const vazio = `<div class="card di-gl"><h2>🏋️ Treinos</h2><p class="muted di-ac-vazio">${estado.diario.catalogo?.treinos.length ? 'Escolha um treino pronto aqui embaixo ou cole a sua ficha.' : 'Cole a ficha do seu treino uma vez.'} Depois é só abrir o treino do dia, conferir a carga e tocar em Feito.</p>
     <button type="button" class="btn primary di-mais" data-act="sdtred">Colar minha ficha</button>${cardFora(feitos())}</div>`;
   // A musculação junta (o relatório é só dela), depois a corrida e, no fim, o corpo, que serve às duas.
-  return `${avisoCorrendo()}${corrida.aviso()}${topo}${F ? cardTreinos(F) : vazio}${cardProntos()}${cardEvolucao()}${relatorio.card()}${corrida.card()}${corpo.card()}
+  return `${avisoCorrendo()}${corrida.aviso()}${topo}${pedido.card()}${F ? cardTreinos(F) : vazio}${cardProntos()}${cardEvolucao()}${relatorio.card()}${corrida.card()}${corpo.card()}
     <p class="muted di-ac-nota sd-pe">Siga o treino do seu profissional de educação física. O app só registra.</p>`;
 }
 
@@ -351,7 +356,7 @@ export async function enviar(form) {
   if (!form.id.startsWith('f-tn-')) { await adm?.enviar(form); return; }
   if (enviando) return;
   enviando = true;
-  try { await (form.id === 'f-tn-corpo' ? corpo.salvar() : form.id === 'f-tn-corrida' ? corrida.salvar() : salvarFicha()); } finally { enviando = false; }
+  try { await (form.id === 'f-tn-pedido' ? pedido.enviar() : form.id === 'f-tn-corpo' ? corpo.salvar() : form.id === 'f-tn-corrida' ? corrida.salvar() : salvarFicha()); } finally { enviando = false; }
 }
 async function salvarFicha() {
   const { ficha: F, erros } = lerFicha(document.getElementById('di-tr-ficha')?.value);
@@ -362,11 +367,12 @@ async function salvarFicha() {
 }
 
 const alvo = (el) => [Number(el.dataset.t), Number(el.dataset.e)];
-export function digitando(t) { if (cad) { adm?.digitando(t); return; } (ui.rasc[ui.dia] ||= {})[t.dataset.diario] = t.value; if (t.dataset.diario.startsWith('tr-cr-')) corrida.digitando(); }
+export function digitando(t) { if (cad) { adm?.digitando(t); return; } if (t.dataset.diario.startsWith('tr-pd-')) { pedido.digitando(t); return; } (ui.rasc[ui.dia] ||= {})[t.dataset.diario] = t.value; if (t.dataset.diario.startsWith('tr-cr-')) corrida.digitando(); }
 export const cliques = {
   ...relatorio.cliques,
   ...corpo.cliques,
   ...corrida.cliques,
+  ...pedido.cliques,
   tncad(el) { if (el.dataset.v) abrirCadastro(); else { cad = false; adm?.limpar(); avisar(); } },
   tnrecarregar() { estado.diario = null; avisar(); },
   tndia(el) { irPara(el.dataset.d); avisar(); },

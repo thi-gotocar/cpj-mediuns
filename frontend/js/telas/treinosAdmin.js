@@ -12,6 +12,7 @@ import { TREINOS_CALISTENIA } from '/shared/treinosCalistenia.js';
 import { TREINOS_BASICO2, TREINOS_INTERMEDIARIO2 } from '/shared/treinosNivel2.js';
 import { TREINOS_AVANCADO2 } from '/shared/treinosAvancado2.js';
 import { TREINOS_NIVEIS } from '/shared/treinosNiveis.js';
+import * as pedidos from './treinosPedidosAdm.js';
 
 // sec: parte aberta; ex: exercício em edição ({ id, n, v, s, r, i } como digitado); tr: treino em edição ({ id, nome, obs, ex });
 // col: ficha sendo colada ({ b: bloco, txt, erros }); bl: bloco em edição ({ id, n, ts: ids dos treinos }); tirar: pedindo a confirmação de excluir; busca: filtro dos exercícios.
@@ -27,7 +28,8 @@ const porNome = (L) => [...L].sort((a, b) => a.n.localeCompare(b.n, 'pt-BR'));
 const nExercicios = (n) => `${n} ${n === 1 ? 'exercício' : 'exercícios'}`;
 const nTreinos = (n) => `${n} ${n === 1 ? 'treino' : 'treinos'}`;
 const planoTexto = (x) => [x.s ? `${x.s} × ${x.r || '1'}` : x.r, x.i ? `descanso ${x.i} s` : ''].filter(Boolean).join(' · ');
-export function limpar() { Object.assign(ad, { ex: null, tr: null, bl: null, col: null, tirar: false, busca: '' }); }
+export function abrirParte(sec) { ad.sec = sec; }
+export function limpar() { pedidos.limpar(); Object.assign(ad, { ex: null, tr: null, bl: null, col: null, tirar: false, busca: '' }); }
 
 // Séries, repetições e descanso; pre: o prefixo do campo ('' no exercício, '<posição>|' no treino).
 const camposPlano = (x, pre) => `<div class="ta-pl">${[['s', 'Séries', 2, 'numeric', '3'], ['r', 'Repetições', MAX_REPS, 'text', '12'], ['i', 'Descanso (s)', 4, 'numeric', '40']]
@@ -129,8 +131,8 @@ function telaBlocos() {
 }
 
 export function corpo() {
-  const partes = `<div class="ta-partes" role="tablist" aria-label="Cadastro de treinos">${[['treinos', 'Treinos prontos'], ['blocos', 'Blocos'], ['exercicios', 'Exercícios']].map(([k, t]) => `<button type="button" class="di-chip" role="tab" data-act="tasec" data-v="${k}" aria-pressed="${ad.sec === k}" aria-selected="${ad.sec === k}">${t}</button>`).join('')}</div>`;
-  return partes + { exercicios: telaExercicios, blocos: telaBlocos, treinos: telaProntos }[ad.sec]();
+  const partes = `<div class="ta-partes" role="tablist" aria-label="Cadastro de treinos">${[['pedidos', `Pedidos${pedidos.novos() ? ` (${pedidos.novos()})` : ''}`], ['treinos', 'Treinos prontos'], ['blocos', 'Blocos'], ['exercicios', 'Exercícios']].map(([k, t]) => `<button type="button" class="di-chip" role="tab" data-act="tasec" data-v="${k}" aria-pressed="${ad.sec === k}" aria-selected="${ad.sec === k}">${t}</button>`).join('')}</div>`;
+  return partes + { pedidos: pedidos.corpo, exercicios: telaExercicios, blocos: telaBlocos, treinos: telaProntos }[ad.sec]();
 }
 
 // ---------- gravar ----------
@@ -200,17 +202,19 @@ let enviando = false;
 export async function enviar(form) {
   if (enviando) return;
   enviando = true;
-  try { await { 'f-ta-ex': salvarExercicio, 'f-ta-bl': salvarBloco, 'f-ta-tr': salvarTreino, 'f-ta-col': salvarColada }[form.id]?.(); } finally { enviando = false; }
+  try { await { 'f-ta-ex': salvarExercicio, 'f-ta-bl': salvarBloco, 'f-ta-tr': salvarTreino, 'f-ta-col': salvarColada, 'f-ta-ped': pedidos.enviar }[form.id]?.(); } finally { enviando = false; }
 }
 
 // O que está sendo digitado fica no próprio item em edição ('<posição>|campo' nos exercícios do treino).
 export function digitando(t) {
+  if (ad.sec === 'pedidos') { pedidos.digitando(t); return; }
   const [a, b] = t.dataset.diario.split('|');
   if (a === 'busca') { ad.busca = t.value; avisar(); } else if (b) { if (ad.tr?.ex[a]) ad.tr.ex[a][b] = t.value; } else if (ad.sec === 'treinos' && (ad.tr || ad.col)) (ad.tr || ad.col)[a] = t.value;
   else if (ad.bl && ad.sec === 'blocos') ad.bl[a] = t.value; else if (ad.ex) ad.ex[a] = t.value;
 }
 const topo = () => document.querySelector('.di-tela')?.scrollIntoView({ block: 'nearest' });
 export const cliques = {
+  ...pedidos.cliques,
   tasec(el) { ad.sec = el.dataset.v; ad.tirar = false; avisar(); },
   tacolar() { ad.col = { b: blocosDe(cat())[0]?.id || '', txt: '', erros: [] }; avisar(); topo(); },
   tafechar() { limpar(); avisar(); },
@@ -279,6 +283,7 @@ export const cliques = {
   },
 };
 export const mudancas = {
+  ...pedidos.mudancas,
   tacolb(el) { ad.col.b = el.value; },
   tabloco(el) { ad.tr.b = el.value || undefined; },
   taincluir(el) {

@@ -349,7 +349,10 @@ button.sd-lin{cursor:pointer}
 .tn-vd-h>b{flex:1;min-width:0}
 .tn-vd-h>.btn{min-width:44px;min-height:44px}
 .tn-vd-casa{display:block;width:100%;max-height:calc(100dvh - 130px);aspect-ratio:1;object-fit:contain;border-radius:10px}
-.ta-partes{display:flex;gap:6px}
+.ta-partes{display:flex;flex-wrap:wrap;gap:6px}
+.tn-pd-novo{color:var(--accent);font-weight:700}
+.tn-pd-t{border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.tn-pd-t>summary{cursor:pointer}
 .ta-m{flex:none;margin-right:10px;width:26px;height:26px;display:grid;place-items:center;border:1px solid var(--line);border-radius:8px;color:var(--ok);font-weight:700}
 .tn-pr .sd-n>b{font-family:var(--f-display);font-size:1.15rem}
 .ta-pl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:end}

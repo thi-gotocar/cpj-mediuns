@@ -8,7 +8,7 @@
 //                           palavras-passe (cpj, alunos, curimba) acabaram: a resposta manda entrar com e-mail/celular ou achar o cadastro pelo CPF
 //   POST /api/auth/cadastrar { cpf, verificar: true }  → { existe, temSenha, confirmar? }  o CPF já é de alguém?
 //   POST /api/auth/cadastrar { nome, celular, email, cpf, senha }  autocadastro: entra como aluno sem turma → { token, usuario }
-//   POST /api/auth/avisoTipo { endpoint }  → { tipo: 'cadastro' | 'pagamento' }  o service worker pergunta de que é o aviso que chegou
+//   POST /api/auth/avisoTipo { endpoint }  → { tipo: 'cadastro' | 'treinoPedido' | 'treinoPronto' | 'pagamento' }  o service worker pergunta de que é o aviso que chegou
 //   POST /api/auth/criarSenhaContato { contato | cpf, confirmacao, senha }  cria a senha confirmando o outro contato → { token, usuario }
 //   POST /api/auth/redefinirSenha { celular, codigo, senha }  Esqueci a senha: o código que chegou no WhatsApp → { token, usuario }
 //   POST /api/auth/senha    { atual, nova }   → { token }  (logado)

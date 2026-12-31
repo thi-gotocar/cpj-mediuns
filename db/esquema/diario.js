@@ -243,4 +243,114 @@ export default [
      return treinos_testadores();
    end;
    $$`],
+  // ================================================== v275: pedido de treino (sub-aba Treinos)
+  // Fora do diário: é a única parte dos Treinos que o root lê. Um pedido aberto por pessoa; cancelar apaga. Concluído, a dor,
+  // a observação e a resposta são apagadas na hora, e o resto depois de 90 dias. dados e resposta vêm limpos (shared/treinoPedido.js).
+  [1125, `create table if not exists treinos_pedidos (
+     id            uuid primary key default gen_random_uuid(),
+     chave         text not null,
+     nome          text not null default '',
+     dados         jsonb not null,
+     situacao      text not null default 'novo' check (situacao in ('novo', 'andamento', 'enviado', 'concluido')),
+     resposta      jsonb,
+     fim           text,
+     criado_em     timestamptz not null default now(),
+     atualizado_em timestamptz not null default now()
+   )`],
+  [1126, `create unique index if not exists treinos_pedidos_aberto on treinos_pedidos (chave) where situacao <> 'concluido'`],
+  // Aparelhos que pediram o aviso. adm: os do root (chegou pedido); os outros, os de quem pediu (chegou o treino).
+  // pendente: o próximo aviso que chegar ao aparelho é este (o push vai sem conteúdo; veja push_tipo).
+  [1127, `create table if not exists treinos_push (
+     endpoint  text not null,
+     adm       boolean not null,
+     chave     text not null,
+     pendente  boolean not null default false,
+     criado_em timestamptz not null default now(),
+     primary key (endpoint, adm)
+   )`],
+  [1128, `create or replace function treinos_push_salvar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if coalesce((p ->> 'remover')::boolean, false) then
+       delete from treinos_push where endpoint = p ->> 'endpoint' and adm = (p ->> 'adm')::boolean;
+     else
+       insert into treinos_push (endpoint, adm, chave) values (p ->> 'endpoint', (p ->> 'adm')::boolean, p ->> 'chave')
+       on conflict (endpoint, adm) do update set chave = excluded.chave;
+     end if;
+     return jsonb_build_object('ok', true);
+   end;
+   $$`],
+  // O pedido aberto da pessoa, ou null.
+  [1129, `create or replace function treinos_pedido_meu(p jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object('id', id, 'situacao', situacao, 'dados', dados, 'resposta', resposta, 'criadoEm', criado_em)
+       from treinos_pedidos where chave = p ->> 'chave' and situacao <> 'concluido'
+   $$`],
+  // Os do root: os abertos (mais antigos primeiro) e os últimos concluídos. adm false: null, sem ler a tabela.
+  [1130, `create or replace function treinos_pedidos(p jsonb)
+   returns jsonb language sql stable as $$
+     select case when (p ->> 'adm')::boolean then
+       coalesce((select jsonb_agg(jsonb_build_object('id', id, 'nome', nome, 'situacao', situacao, 'dados', dados, 'resposta', resposta, 'criadoEm', criado_em) order by criado_em)
+         from treinos_pedidos where situacao <> 'concluido'), '[]'::jsonb)
+       || coalesce((select jsonb_agg(x.j order by x.atualizado_em desc) from (
+         select atualizado_em, jsonb_build_object('id', id, 'nome', nome, 'situacao', situacao, 'dados', dados, 'fim', fim, 'criadoEm', criado_em) as j
+           from treinos_pedidos where situacao = 'concluido' order by atualizado_em desc limit 20) x), '[]'::jsonb) end
+   $$`],
+  // p = { chave, nome, dados } → { pedido, avisar: aparelhos do root }
+  [1131, `create or replace function treinos_pedido_criar(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare v_avisar jsonb;
+   begin
+     delete from treinos_pedidos where situacao = 'concluido' and atualizado_em < now() - interval '90 days';
+     insert into treinos_pedidos (chave, nome, dados) values (p ->> 'chave', coalesce(p ->> 'nome', ''), p -> 'dados')
+     on conflict (chave) where situacao <> 'concluido' do nothing;
+     if not found then raise exception 'Você já tem um pedido aberto.'; end if;
+     with m as (update treinos_push set pendente = true where adm returning endpoint) select jsonb_agg(endpoint) into v_avisar from m;
+     return jsonb_build_object('pedido', treinos_pedido_meu(p), 'avisar', coalesce(v_avisar, '[]'::jsonb));
+   end;
+   $$`],
+  // A própria pessoa: p = { chave, id, fim }. cancelar apaga o que ainda não foi respondido; usou ou dispensou conclui o respondido.
+  [1132, `create or replace function treinos_pedido_fechar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     if p ->> 'fim' = 'cancelar' then
+       delete from treinos_pedidos where id = (p ->> 'id')::uuid and chave = p ->> 'chave' and situacao in ('novo', 'andamento');
+     else
+       update treinos_pedidos set situacao = 'concluido', fim = p ->> 'fim', dados = dados - 'dor' - 'obs', resposta = null, atualizado_em = now()
+        where id = (p ->> 'id')::uuid and chave = p ->> 'chave' and situacao = 'enviado';
+     end if;
+     return jsonb_build_object('pedido', treinos_pedido_meu(p));
+   end;
+   $$`],
+  // O root: p = { id, resposta } envia (ou corrige o que ainda não foi usado); sem resposta, marca que está atendendo.
+  // → { pedidos, avisar: aparelhos da pessoa }
+  [1133, `create or replace function treinos_pedido_atender(p jsonb)
+   returns jsonb language plpgsql as $$
+   declare
+     v_chave text;
+     v_avisar jsonb;
+   begin
+     if p ? 'resposta' then
+       update treinos_pedidos set situacao = 'enviado', resposta = p -> 'resposta', atualizado_em = now()
+        where id = (p ->> 'id')::uuid and situacao <> 'concluido' returning chave into v_chave;
+       if v_chave is null then raise exception 'Este pedido foi cancelado ou já foi concluído. Abra a sub-aba de novo.'; end if;
+       with m as (update treinos_push set pendente = true where not adm and chave = v_chave returning endpoint) select jsonb_agg(endpoint) into v_avisar from m;
+     else
+       update treinos_pedidos set situacao = 'andamento', atualizado_em = now() where id = (p ->> 'id')::uuid and situacao = 'novo';
+     end if;
+     return jsonb_build_object('pedidos', treinos_pedidos('{"adm":true}'::jsonb), 'avisar', coalesce(v_avisar, '[]'::jsonb));
+   end;
+   $$`],
+  // Cadastro apagado de vez: o pedido e os aparelhos dele vão junto com o diário.
+  [1134, `create or replace function diario_apagar_trg()
+   returns trigger language plpgsql as $$
+   begin
+     delete from diario where chave = tg_argv[0] || old.id::text;
+     delete from diario_fotos where chave = tg_argv[0] || old.id::text;
+     delete from diario_curtidas where chave = tg_argv[0] || old.id::text;
+     delete from treinos_pedidos where chave = tg_argv[0] || old.id::text;
+     delete from treinos_push where chave = tg_argv[0] || old.id::text;
+     return old;
+   end;
+   $$`],
 ];

@@ -159,3 +159,76 @@ caso(99, 'Galeria de fotos da aba Geral (até 2 por pessoa, curtidas, exclusão)
   assert.equal((await op(ADMIN, { op: 'fotoExcluir', id: nova.id })).status, 200, 'o root apaga qualquer uma');
   assert.equal((await op(ADMIN, { op: 'outra' })).status, 400);
 });
+
+caso(152, 'v275: pedido de treino, do pedido ao uso, com aviso; o root só lê o pedido', async () => {
+  const { generateKeyPairSync } = await import('node:crypto');
+  const jwk = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ format: 'jwk' });
+  const nomes = ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY'], env = Object.fromEntries(nomes.map((k) => [k, process.env[k]])), fetchReal = globalThis.fetch;
+  const pushes = [];
+  globalThis.fetch = async (url, o) => { if (!String(url).startsWith('https://push.teste/')) return fetchReal(url, o); pushes.push(String(url)); return new Response(null, { status: 201 }); };
+  const op = (tok, o, b = {}) => api('POST', '/api/pessoas', tok, { acao: 'diario', op: o, ...b });
+  const ler = async (tok) => (await api('GET', '/api/pessoas?lista=diario', tok)).json;
+  const tipo = async (endpoint) => (await api('POST', '/api/auth/avisoTipo', null, { endpoint })).json.tipo;
+  const ana = await tokenCorrente('Ana'), bruno = await tokenCorrente('Bruno');
+  const dados = { obj: 'forca', nivel: 'basico', dias: 3, onde: 'academia', dor: 'Joelho', obs: 'Só 40 min' };
+  const ficha = { nome: 'Da Ana', treinos: [{ nome: 'A', ex: [{ n: 'Supino', s: 3, r: '12' }] }] };
+  try {
+    Object.assign(process.env, { VAPID_PUBLIC_KEY: Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url')]).toString('base64url'), VAPID_PRIVATE_KEY: jwk.d });
+    await op(ADMIN, 'publicar', { publicada: true });
+    assert.equal((await op(ana, 'pedirTreino', { dados })).status, 403, 'Treinos desligados');
+    assert.equal('pedido' in (await ler(ana)), false);
+    await op(ADMIN, 'treinos', { publicada: true });
+    assert.equal((await op(ana, 'avisoTreino', { endpoint: 'https://push.teste/root', adm: true })).status, 403);
+    assert.equal((await op(ADMIN, 'avisoTreino', { endpoint: 'https://push.teste/root', adm: true })).status, 200);
+    assert.equal((await op(ana, 'avisoTreino', { endpoint: 'https://push.teste/ana' })).status, 200);
+    assert.equal((await op(ana, 'pedirTreino', { dados: { ...dados, dias: 9 } })).status, 400);
+
+    const r = await op(ana, 'pedirTreino', { dados: { ...dados, lixo: 1 } });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.deepEqual([r.json.pedido.situacao, r.json.pedido.dados], ['novo', dados]);
+    assert.equal('avisar' in r.json, false, 'os aparelhos do root não vão para a pessoa');
+    assert.deepEqual(pushes, ['https://push.teste/root']);
+    assert.deepEqual([await tipo('https://push.teste/root'), await tipo('https://push.teste/root'), await tipo('https://push.teste/ana')], ['treinoPedido', 'pagamento', 'pagamento']);
+    assert.equal((await op(ana, 'pedirTreino', { dados })).status, 400, 'um aberto por vez');
+    const { id } = r.json.pedido;
+
+    // Só o root vê a lista e atende; cada um só o seu.
+    const doBruno = await ler(bruno);
+    assert.deepEqual([doBruno.pedido, 'pedidos' in doBruno], [null, false]);
+    const [P] = (await ler(ADMIN)).pedidos;
+    assert.deepEqual([P.id, P.nome, P.dados], [id, 'Ana', dados]);
+    assert.deepEqual(Object.keys(P).sort(), ['criadoEm', 'dados', 'id', 'nome', 'resposta', 'situacao'], 'nada do diário da pessoa');
+    assert.equal((await op(bruno, 'atenderPedido', { id, resposta: { recado: 'x' } })).status, 403);
+    await op(bruno, 'fecharPedido', { id, fim: 'cancelar' });
+    assert.equal((await op(ADMIN, 'atenderPedido', { id })).json.pedidos[0].situacao, 'andamento');
+    assert.equal((await op(ADMIN, 'atenderPedido', { id, resposta: { recado: ' ' } })).status, 400);
+    pushes.length = 0;
+    const e = await op(ADMIN, 'atenderPedido', { id, resposta: { recado: 'Vá devagar', ficha } });
+    assert.equal(e.status, 200, JSON.stringify(e.json));
+    assert.deepEqual([pushes, await tipo('https://push.teste/ana')], [['https://push.teste/ana'], 'treinoPronto']);
+    assert.deepEqual((await ler(ana)).pedido.resposta, { recado: 'Vá devagar', ficha });
+
+    // Respondido não se cancela; usar conclui e apaga a dor, a observação e a resposta.
+    assert.equal((await op(ana, 'fecharPedido', { id, fim: 'cancelar' })).json.pedido.situacao, 'enviado');
+    assert.equal((await op(ana, 'fecharPedido', { id, fim: 'x' })).status, 400);
+    assert.equal((await op(ana, 'fecharPedido', { id, fim: 'usou' })).json.pedido, null);
+    const { dor, obs, ...resto } = dados, [C] = (await ler(ADMIN)).pedidos;
+    assert.deepEqual([C.situacao, C.fim, C.dados], ['concluido', 'usou', resto]);
+    assert.equal(sql(`select resposta is null from treinos_pedidos where id = '${id}'`), 't');
+    assert.equal((await op(ADMIN, 'atenderPedido', { id, resposta: { recado: 'x' } })).status, 400, 'já concluído');
+
+    // Pode pedir de novo; cancelar apaga.
+    const novo = (await op(ana, 'pedirTreino', { dados })).json.pedido;
+    assert.equal((await op(ana, 'fecharPedido', { id: novo.id, fim: 'cancelar' })).json.pedido, null);
+    assert.equal(sql('select count(*) from treinos_pedidos'), '1');
+    // No Ver como, o pedido da pessoa não aparece.
+    const vc = await fetchReal(base + '/api/pessoas?lista=diario', { headers: { Authorization: 'Bearer ' + ADMIN, 'X-Ver-Como': 'p:' + cadastroPorNome('pessoas', 'Ana')[0] } }).then((x) => x.json());
+    assert.deepEqual([vc.pedido, 'pedidos' in vc], [null, false]);
+  } finally {
+    globalThis.fetch = fetchReal;
+    for (const k of nomes) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k]; }
+    sql('delete from treinos_pedidos; delete from treinos_push');
+    await op(ADMIN, 'treinos', { publicada: false });
+    await op(ADMIN, 'publicar', { publicada: false });
+  }
+});

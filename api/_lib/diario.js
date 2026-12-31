@@ -3,7 +3,7 @@
 // sem os dias, para a tela mostrar o quadro desfocado). Só o root vê a aba
 // até ligar "Visível para todos". Acesso da curimba (login do grupo, sem pessoa) não tem diário.
 //
-//   GET  /api/pessoas?lista=diario  → { publicada, orientador, gratidao, cartas, sino, treinos, catalogo, testadores, root, dias: [{ data, dados }] }
+//   GET  /api/pessoas?lista=diario  → { publicada, orientador, gratidao, cartas, sino, treinos, catalogo, testadores, pedido, pedidos, push, root, dias: [{ data, dados }] }
 //   POST /api/pessoas { acao: 'diario', op: 'salvar', data, dados }  → { data, dados }  (dados limpos; {} apaga o dia)
 //                     { acao: 'diario', op: 'publicar', publicada }    (só o root) → o mesmo do GET
 //                     { acao: 'diario', op: 'orientador', visivel }    (só o root) → o mesmo do GET
@@ -13,6 +13,10 @@
 //                     { acao: 'diario', op: 'treinos', publicada }     (só o root) → o mesmo do GET
 //                     { acao: 'diario', op: 'testador', chave, incluir } (só o root) → o mesmo do GET
 //                     { acao: 'diario', op: 'catalogo', rev, dados }   (só o root) → { catalogo }
+//                     { acao: 'diario', op: 'pedirTreino', dados }     (quem vê os Treinos) → { pedido }
+//                     { acao: 'diario', op: 'fecharPedido', id, fim }  (a própria pessoa; fim: cancelar, usou ou dispensou) → { pedido }
+//                     { acao: 'diario', op: 'atenderPedido', id, resposta? } (só o root; sem resposta: em andamento) → { pedidos }
+//                     { acao: 'diario', op: 'avisoTreino', endpoint, adm?, remover? }  aviso no aparelho (adm: só o root)
 // orientador: o Orientador (sugestão de banho no card Banho) aparece para todos; desligado, só o root vê.
 // gratidao: a sub-aba Gratidão 21 dias está no ar; desligada, só o root vê, e o salvar de quem não é root mantém as
 // gratidões que já estavam gravadas no dia (não dá para escrever nem apagar por fora da tela).
@@ -22,12 +26,16 @@
 // (chaves que o root escolheu; a lista só vai para ele), e o salvar dos outros mantém os treinos já gravados, como na Gratidão.
 // Para quem não é root, treinos no GET já diz se a pessoa vê.
 // catalogo: os exercícios e treinos prontos que o root cadastra (shared/treino.js); vai para quem vê os Treinos.
+// pedido: o pedido de treino aberto da própria pessoa; pedidos: os de todos, só para o root (shared/treinoPedido.js). Ficam fora do
+// diário: o root lê o que a pessoa escreveu no pedido e mais nada dela.
 import { HttpError, validarData, validarId, hojeBR } from './http.js';
 import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
 import { chavePessoa } from '../../shared/ervas.js';
 import { normalizarDia } from '../../shared/diario.js';
 import { catalogoTreinos } from '../../shared/treino.js';
+import { faltaNoPedido, pedidoTreino, respostaTreino } from '../../shared/treinoPedido.js';
+import { enviarPush, chavePublicaPush, endpointValido } from './push.js';
 
 const CAMPOS_GRATIDAO = ['gratidao', 'gratidaoInicio'];
 const CAMPOS_TREINOS = ['fichaTreino', 'treinos', 'medidas', 'corridas', 'saida'];
@@ -37,19 +45,32 @@ const ehRoot = (eu) => pode(eu, 'usuarios:gerenciar');
 // Quem não é root vê os Treinos se estão no ar ou se foi escolhido para testar.
 const veTreinos = (eu, publicada, testadores) => !!publicada || (testadores || []).includes(chavePessoa(eu));
 
-async function exigirDiario(eu) {
+function conferirDiario(eu, publicada) {
   if (eu.grupo && eu.grupo !== 'alunos') throw new HttpError(403, 'Este acesso não tem diário.');
-  const publicada = !!(await db.rpc('diario_publicada'));
   if (!publicada && !ehRoot(eu)) throw new HttpError(403, 'A aba Diário não está disponível no momento.');
-  return publicada;
+}
+const exigirDiario = async (eu) => conferirDiario(eu, await db.rpc('diario_publicada'));
+async function exigirTreinos(eu) {
+  const [publicada, treinos, testadores] = await db.lote([{ funcao: 'diario_publicada' }, { funcao: 'treinos_publicada' }, { funcao: 'treinos_testadores' }]);
+  conferirDiario(eu, publicada);
+  if (!ehRoot(eu) && !veTreinos(eu, treinos, testadores)) throw new HttpError(403, 'A sub-aba Treinos não está disponível no momento.');
 }
 
+// Tudo numa ida só ao banco.
+const LEITURAS = ['diario_publicada', 'diario_orientador', 'gratidao_publicada', 'cartas_publicada', 'sino_publicada', 'treinos_publicada', 'treinos_catalogo', 'treinos_testadores'];
 export async function diario(eu) {
-  const [publicada, orientador, gratidao, cartas, sino, treinos, catalogo, testadores, dias] = await Promise.all([exigirDiario(eu), db.rpc('diario_orientador'), db.rpc('gratidao_publicada'),
-    db.rpc('cartas_publicada'), db.rpc('sino_publicada'), db.rpc('treinos_publicada'), db.rpc('treinos_catalogo'), db.rpc('treinos_testadores'), eu.verComo ? [] : db.rpc('diario_listar', { chave: chavePessoa(eu) })]);
-  const root = ehRoot(eu), vt = root ? !!treinos : veTreinos(eu, treinos, testadores);
-  return { publicada, orientador: orientador !== false, gratidao: !!gratidao, cartas: !!cartas, sino: !!sino, treinos: vt, ...(vt || root ? { catalogo } : {}), ...(root ? { testadores: testadores || [] } : {}), root, dias, ...(eu.verComo ? { privado: true } : {}) };
+  const root = ehRoot(eu), chave = chavePessoa(eu);
+  const [publicada, orientador, gratidao, cartas, sino, treinos, catalogo, testadores, pedidos, dias, pedido] = await db.lote([
+    ...LEITURAS.map((funcao) => ({ funcao })), { funcao: 'treinos_pedidos', p: { adm: root } },
+    ...(eu.verComo ? [] : [{ funcao: 'diario_listar', p: { chave } }, { funcao: 'treinos_pedido_meu', p: { chave } }])]);
+  conferirDiario(eu, publicada);
+  const vt = root ? !!treinos : veTreinos(eu, treinos, testadores);
+  return { publicada: !!publicada, orientador: orientador !== false, gratidao: !!gratidao, cartas: !!cartas, sino: !!sino, treinos: vt,
+    ...(vt || root ? { catalogo, pedido: pedido || null, push: chavePublicaPush() } : {}), ...(root ? { testadores: testadores || [], pedidos } : {}), root, dias: dias || [], ...(eu.verComo ? { privado: true } : {}) };
 }
+
+// O aviso no aparelho nunca derruba o que já foi gravado.
+const avisarAparelhos = (L) => enviarPush(L).catch((e) => console.error('[treinos] avisar', e?.message || e));
 
 export async function acaoDiario(eu, b) {
   if (b.op === 'publicar') {
@@ -100,6 +121,33 @@ export async function acaoDiario(eu, b) {
     const dados = catalogoTreinos(b.dados);
     if (!dados || !Number.isInteger(b.rev)) throw new HttpError(400, 'Cadastro inválido: confira nomes repetidos, links e treinos sem exercícios.');
     return { catalogo: await db.rpc('treinos_catalogo_salvar', { rev: b.rev, dados }) };
+  }
+  if (b.op === 'pedirTreino') {
+    const dados = pedidoTreino(b.dados);
+    if (!dados) throw new HttpError(400, faltaNoPedido(b.dados));
+    await exigirTreinos(eu);
+    const { pedido, avisar } = await db.rpc('treinos_pedido_criar', { chave: chavePessoa(eu), nome: eu.nome, dados });
+    await avisarAparelhos(avisar);
+    return { pedido };
+  }
+  if (b.op === 'fecharPedido') {
+    if (!['cancelar', 'usou', 'dispensou'].includes(b.fim)) throw new HttpError(400, 'Ação inválida.');
+    return db.rpc('treinos_pedido_fechar', { chave: chavePessoa(eu), id: validarId(b.id, 'Pedido'), fim: b.fim });
+  }
+  if (b.op === 'atenderPedido') {
+    if (!ehRoot(eu)) throw new HttpError(403, 'Só o admin root atende os pedidos de treino.');
+    const resposta = b.resposta === undefined ? undefined : respostaTreino(b.resposta);
+    if (resposta === null) throw new HttpError(400, 'Escreva um recado ou monte o treino.');
+    const { pedidos, avisar } = await db.rpc('treinos_pedido_atender', { id: validarId(b.id, 'Pedido'), ...(resposta ? { resposta } : {}) });
+    await avisarAparelhos(avisar);
+    return { pedidos };
+  }
+  if (b.op === 'avisoTreino') {
+    const adm = b.adm === true, endpoint = endpointValido(b.endpoint), remover = b.remover === true;
+    if (adm && !ehRoot(eu)) throw new HttpError(403, 'Só o admin root recebe os pedidos de treino.');
+    if (!endpoint) throw new HttpError(400, 'Aparelho inválido.');
+    if (!remover) await exigirTreinos(eu);
+    return db.rpc('treinos_push_salvar', { endpoint, adm, remover, chave: chavePessoa(eu) });
   }
   if (b.op !== 'salvar') throw new HttpError(400, 'Ação inválida.');
   await exigirDiario(eu);
