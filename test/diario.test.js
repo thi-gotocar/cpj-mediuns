@@ -284,7 +284,7 @@ test('diabetes: exames de HbA1c, remédio na semana e peso (tendência e IMC com
 });
 
 // ---------- remédios e refeições (sub-aba Saúde) ----------
-import { medicacaoEm, dosesDoDia, resumoDoses, refeicoesComGlicemia, alimentosFrequentes, alimentosComGlicemia } from '../shared/diario.js';
+import { dosesParaLembrar, horasDoIntervalo, intervaloDasHoras, medicacaoEm, dosesDoDia, resumoDoses, refeicoesComGlicemia, alimentosFrequentes, alimentosComGlicemia } from '../shared/diario.js';
 
 test('saúde: lista de remédios, doses tomadas e refeições só com o que vale', () => {
   assert.deepEqual(normalizarDia({
@@ -416,4 +416,24 @@ test('saúde: detalhe da refeição (quantidade na ordem dos itens, proteína e 
   assert.deepEqual(totaisRefeicoes(dia), { n: 3, prot: { soma: 0.3, n: 2 }, kcal: { soma: 400, n: 1 } });
   const dias = [['2026-12-02', 900], ['2026-12-03', 100], ['2026-12-09', 300], ['2026-12-10', 5000]].map(([data, kcal]) => ({ data, dados: { refeicoes: [{ kcal }] } }));
   assert.deepEqual(mediaRefeicoes(dias, '2026-12-10'), { prot: { media: null, dias: 0 }, kcal: { media: 200, dias: 2 } });
+});
+
+test('remédio de N em N horas: horários a partir da primeira dose', () => {
+  assert.deepEqual(horasDoIntervalo('06:00', 8), ['06:00', '14:00', '22:00']);
+  assert.deepEqual(horasDoIntervalo('10:30', 8), ['02:30', '10:30', '18:30'], 'dá a volta na meia-noite');
+  assert.deepEqual(horasDoIntervalo('20:00', 12), ['08:00', '20:00']);
+  assert.equal(horasDoIntervalo('08:00', 4).length, 6);
+  assert.deepEqual([horasDoIntervalo('', 8), horasDoIntervalo('08:00', 5)], [[], []]);
+  assert.deepEqual([['02:30', '10:30', '18:30'], ['08:00', '20:00'], ['08:00', '12:00'], ['08:00'], [], undefined].map(intervaloDasHoras), [8, 12, null, null, null, null]);
+});
+
+test('lembrete do Diário: só a dose que já chegou e não foi marcada', () => {
+  const med = { id: 'a', nome: 'Antibiótico', horas: ['06:00', '14:00', '22:00'] };
+  const lembra = (dias, agora) => dosesParaLembrar(dias, '2026-12-10', agora).map((x) => `${x.p} ${x.estado}`);
+  const antigo = [{ data: '2026-12-01', dados: { medicacao: [med] } }];
+  assert.deepEqual(lembra(antigo, '05:59'), []);
+  assert.deepEqual(lembra(antigo, '14:00'), ['06:00 atrasado', '14:00 pendente']);
+  assert.deepEqual(lembra([...antigo, { data: '2026-12-10', dados: { tomados: [{ id: 'a', nome: 'Antibiótico', p: '06:00', h: '06:10' }] } }], '14:30'), ['14:00 pendente']);
+  assert.deepEqual(lembra([{ data: '2026-12-10', dados: { medicacao: [med] } }], '14:30'), ['14:00 pendente'], 'cadastrado hoje: a das 6h não cobra');
+  assert.deepEqual(lembra([...antigo, { data: '2026-12-05', dados: { medicacao: [] } }], '23:00'), []);
 });

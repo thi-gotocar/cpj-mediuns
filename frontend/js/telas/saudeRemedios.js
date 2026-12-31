@@ -4,37 +4,43 @@
 
 import { estado, avisar } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
-import { MAX_REMEDIOS, MAX_HORARIOS, MAX_NOME_REMEDIO, MAX_DOSE, medicacaoEm } from '/shared/diario.js';
+import { MAX_REMEDIOS, MAX_HORARIOS, MAX_NOME_REMEDIO, MAX_DOSE, INTERVALOS_DOSE, horasDoIntervalo, intervaloDasHoras, medicacaoEm } from '/shared/diario.js';
 
 const HORAS = ['06:00', '07:00', '08:00', '12:00', '14:00', '18:00', '20:00', '22:00'];
 const novoId = () => Math.random().toString(36).slice(2, 10) || 'r1';
 
 export function telaRemedios(ui, glic) {
-  // id: remédio aberto ('' = novo; null = nenhum); horas: horários marcados; tirar: pedindo a confirmação.
-  const rm = { id: null, horas: [], tirar: false };
+  // id: remédio aberto ('' = novo; null = nenhum); horas: horários marcados; prim: primeira dose do intervalo; tirar: pedindo a confirmação.
+  const PRIMEIRA = '08:00';
+  const rm = { id: null, horas: [], prim: PRIMEIRA, tirar: false };
   const lista = () => medicacaoEm(estado.diario?.dias, hoje());
   const rasc = (k) => ui.rasc[ui.dia]?.[k];
-  function limpar() { rm.id = null; rm.horas = []; rm.tirar = false; ['rmNome', 'rmDose'].forEach((k) => { if (ui.rasc[ui.dia]) delete ui.rasc[ui.dia][k]; }); }
+  function limpar() { rm.id = null; rm.horas = []; rm.prim = PRIMEIRA; rm.tirar = false; ['rmNome', 'rmDose'].forEach((k) => { if (ui.rasc[ui.dia]) delete ui.rasc[ui.dia][k]; }); }
 
   function form(r) {
+    const cada = intervaloDasHoras(rm.horas);
     const horas = [...new Set([...HORAS, ...rm.horas])].sort();
     return `<form id="f-sd-rem" class="card di-gl di-gl-form"><h3>${r ? 'Editar remédio' : 'Novo remédio'}</h3>
       <label class="field">Nome<input type="text" id="di-rmNome" data-diario="rmNome" maxlength="${MAX_NOME_REMEDIO}" value="${esc(rasc('rmNome') ?? r?.nome ?? '')}" autocomplete="off"></label>
       <label class="field"><span>Dose <span class="muted">(como está na receita; opcional)</span></span><input type="text" id="di-rmDose" data-diario="rmDose" maxlength="${MAX_DOSE}" value="${esc(rasc('rmDose') ?? r?.dose ?? '')}" placeholder="Ex.: 500 mg, 1 comprimido" autocomplete="off"></label>
-      <p class="di-rot">Horários <span class="muted">(toque nos que você usa)</span></p>
+      <p class="di-rot">De quantas em quantas horas? <span class="muted">(se for por intervalo)</span></p>
+      <div class="di-chips">${INTERVALOS_DOSE.map((n) => `<button type="button" class="di-chip" data-act="sdrmcada" data-v="${n}" aria-pressed="${cada === n}">${n} em ${n} h</button>`).join('')}</div>
+      <label class="field">Primeira dose<input type="time" id="di-rmPrim" data-act="sdrmprim" value="${rm.prim}"></label>
+      <p class="di-rot">Horários <span class="muted">(ou toque nos que você usa)</span></p>
       <div class="di-chips">${horas.map((h) => `<button type="button" class="di-chip" data-act="sdrmhora" data-v="${h}" aria-pressed="${rm.horas.includes(h)}">${h}</button>`).join('')}</div>
       <div class="di-add sd-outra"><input type="time" id="di-rmHora" aria-label="Outro horário"><button type="button" class="btn small" data-act="sdrmoutra">Incluir horário</button></div>
-      <p class="muted di-ac-nota">${rm.horas.length ? `Todos os dias às ${rm.horas.join(', ')}.` : 'Sem horário: fica para marcar só quando precisar.'}</p>
+      <p class="muted di-ac-nota">${rm.horas.length ? `${cada ? `De ${cada} em ${cada} horas, todos` : 'Todos'} os dias: ${rm.horas.join(', ')}.${cada && rm.horas[0] < '05:00' ? ' Tem dose de madrugada; para mudar, troque a primeira dose.' : ''}` : 'Sem horário: fica para marcar só quando precisar.'}</p>
       <div class="di-gl-bts"><button class="btn primary">Salvar</button><button type="button" class="btn" data-act="sdrmfechar">Cancelar</button></div>
       ${!r ? '' : rm.tirar ? `<p class="di-aviso">Tirar <b>${esc(r.nome)}</b> da lista? As doses já marcadas continuam nos dias.</p>
         <div class="di-gl-bts"><button type="button" class="btn danger" data-act="sdrmtirar" data-v="sim">Tirar da lista</button><button type="button" class="btn" data-act="sdrmtirar" data-v="nao">Voltar</button></div>`
     : '<button type="button" class="btn link small di-gl-parar" data-act="sdrmtirar" data-v="pedir">Não tomo mais este remédio</button>'}</form>`;
   }
 
+  const quando = (H) => { const n = intervaloDasHoras(H); return H ? `${n ? `${n} em ${n} h: ` : ''}${H.join(' · ')}` : 'só quando precisar'; };
   function render() {
     const L = lista();
     const corpo = L.length ? `<ul class="sd-l">${L.map((r) => `<li><button type="button" class="sd-lin" data-act="sdrmabrir" data-v="${r.id}" aria-expanded="${rm.id === r.id}">
-        <span class="sd-i" aria-hidden="true">💊</span><span class="sd-n">${esc(r.nome)}${r.dose ? ` <small class="muted">${esc(r.dose)}</small>` : ''}<small class="muted">${r.horas ? r.horas.join(' · ') : 'só quando precisar'}</small></span><span class="sd-ed">Editar</span></button></li>`).join('')}</ul>`
+        <span class="sd-i" aria-hidden="true">💊</span><span class="sd-n">${esc(r.nome)}${r.dose ? ` <small class="muted">${esc(r.dose)}</small>` : ''}<small class="muted">${quando(r.horas)}</small></span><span class="sd-ed">Editar</span></button></li>`).join('')}</ul>`
       : '<p class="muted di-ac-vazio">Nenhum remédio na lista.</p>';
     const aberto = rm.id === null ? null : L.find((r) => r.id === rm.id);
     return `<div class="card di-gl"><div class="grp-h"><h2>💊 Meus remédios</h2>${L.length ? `<span class="count">${L.length}</span>` : ''}</div>
@@ -70,12 +76,19 @@ export function telaRemedios(ui, glic) {
     sdrmabrir(el) {
       const id = el.dataset.v, fechou = rm.id === id;
       limpar();
-      if (!fechou) { rm.id = id; rm.horas = [...(lista().find((r) => r.id === id)?.horas || [])]; }
+      if (!fechou) { rm.id = id; rm.horas = [...(lista().find((r) => r.id === id)?.horas || [])]; rm.prim = rm.horas.find((h) => h >= '05:00') || rm.horas[0] || PRIMEIRA; }
       avisar();
       document.getElementById('f-sd-rem')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     },
     sdrmfechar() { limpar(); avisar(); },
     sdrmhora(el) { marcarHora(el.dataset.v); },
+    // Escolher o intervalo troca os horários; tocar de novo no mesmo limpa.
+    sdrmcada(el) {
+      const n = Number(el.dataset.v);
+      rm.prim = document.getElementById('di-rmPrim')?.value || rm.prim;
+      rm.horas = intervaloDasHoras(rm.horas) === n ? [] : horasDoIntervalo(rm.prim, n);
+      avisar();
+    },
     sdrmoutra() {
       const h = document.getElementById('di-rmHora')?.value;
       if (!h) { toast('Escolha a hora.'); return; }
@@ -87,5 +100,13 @@ export function telaRemedios(ui, glic) {
       avisar();
     },
   };
-  return { render, limpar, enviar: (f) => (f.id === 'f-sd-rem' ? salvar() : undefined), cliques, mudancas: {} };
+  const mudancas = {
+    sdrmprim(el) {
+      if (!el.value) return;
+      const n = intervaloDasHoras(rm.horas);
+      rm.prim = el.value;
+      if (n) { rm.horas = horasDoIntervalo(rm.prim, n); avisar(); }
+    },
+  };
+  return { render, limpar, enviar: (f) => (f.id === 'f-sd-rem' ? salvar() : undefined), cliques, mudancas };
 }

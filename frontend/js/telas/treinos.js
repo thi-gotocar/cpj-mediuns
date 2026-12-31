@@ -295,7 +295,7 @@ function conteudo() {
   if (tr.ed) return cardFicha(fichaEm(dias(), hoje()));
   const topo = `<div class="card di-cab"><div class="di-cab-l"><h2>${ui.dia === hoje() ? 'Hoje' : dLong(ui.dia)}</h2></div>
     ${ui.dia === hoje() ? `<p class="muted di-data">${dLong(ui.dia)}</p>` : ''}${faixaSemana(ui.dia, { marcas: (d) => (temExercicio(dadosDe(d)) || feitos(d).length ? '<i class="di-p sd-tr-p"></i>' : ''), pre: 'tn' })}</div>`;
-  const vazio = () => blocos.bloco('ficha', '🏋️ Treinos', 'Escolha um modelo ou cole a sua ficha', () => `<p class="muted di-ac-vazio">${estado.diario.catalogo?.treinos.length ? 'Escolha um treino pronto aqui embaixo ou cole a sua ficha.' : 'Cole a ficha do seu treino uma vez.'} Depois é só abrir o treino do dia, conferir a carga e tocar em Feito.</p>
+  const vazio = () => blocos.bloco('semFicha', '🏋️ Treinos', 'Escolha um modelo ou cole a sua ficha', () => `<p class="muted di-ac-vazio">${estado.diario.catalogo?.treinos.length ? 'Escolha um treino pronto aqui embaixo ou cole a sua ficha.' : 'Cole a ficha do seu treino uma vez.'} Depois é só abrir o treino do dia, conferir a carga e tocar em Feito.</p>
     <button type="button" class="btn primary di-mais" data-act="sdtred">Colar minha ficha</button>${cardFora(feitos())}`);
   // A musculação junta (o relatório é só dela), depois a corrida e, no fim, o corpo, que serve às duas.
   return `${avisoCorrendo()}${corrida.aviso()}${topo}${pedido.card()}${F ? cardTreinos(F) : vazio()}${disputa.card()}${cardProntos()}${cardEvolucao()}${relatorio.card()}${corrida.card()}${corpo.card()}

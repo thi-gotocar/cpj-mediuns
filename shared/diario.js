@@ -499,6 +499,17 @@ function refeicoes(v) {
   return L.length ? L : undefined;
 }
 
+// Remédio de N em N horas: os horários do dia a partir da primeira dose, dando a volta na meia-noite (8 em 8 h desde as
+// 10:00: 02:00, 10:00 e 18:00). Só intervalos que dividem as 24 h, para os horários serem os mesmos todo dia.
+export const INTERVALOS_DOSE = [4, 6, 8, 12];
+export function horasDoIntervalo(primeira, n) {
+  if (!hora(primeira) || !INTERVALOS_DOSE.includes(n)) return [];
+  const dois = (x) => String(x).padStart(2, '0');
+  return Array.from({ length: 24 / n }, (_, i) => (minutos(primeira) + i * n * 60) % 1440).sort((a, b) => a - b).map((m) => `${dois(Math.floor(m / 60))}:${dois(m % 60)}`);
+}
+// O intervalo que os horários (em ordem) formam, ou null.
+export const intervaloDasHoras = (horas) => (horas?.length ? INTERVALOS_DOSE.find((n) => horasDoIntervalo(horas[0], n).join() === horas.join()) ?? null : null);
+
 // Lista de remédios que vale numa data: a última gravada até ela ([] se nenhuma).
 export function medicacaoEm(dias, data) {
   let L = [], em = '';
@@ -520,6 +531,15 @@ export function dosesDoDia(dias, data, hoje, agora) {
   }));
   return [...previstas, ...T.filter((t) => !usados.has(t)).map((t) => ({ ...t, estado: 'tomado' }))]
     .sort((a, b) => (a.p || a.h).localeCompare(b.p || b.h) || a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
+// Doses de hoje cuja hora já chegou e ainda não foram marcadas (o lembrete do Diário). No dia em que o remédio entrou ou
+// trocou de horário, a dose com mais de 1 h não conta: podia já ter passado quando a pessoa cadastrou.
+export function dosesParaLembrar(dias, hoje, agora) {
+  const vespera = medicacaoEm(dias, somar(hoje, -1)), lista = medicacaoEm(dias, hoje);
+  const horas = (L, id) => (L.find((r) => r.id === id)?.horas || []).join();
+  return dosesDoDia(dias, hoje, hoje, agora).filter((x) => x.p && x.p <= agora
+    && (x.estado === 'pendente' || (x.estado === 'atrasado' && horas(vespera, x.id) === horas(lista, x.id))));
 }
 
 // Horário previsto que uma dose tomada às h cumpre: o mais perto, até 3 h, dos que ainda não foram marcados no dia

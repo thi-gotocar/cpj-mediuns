@@ -15,7 +15,7 @@
 import { estado, avisar, carregarDiario, salvarDiaDiario, publicarDiario, orientadorDiario } from '../estado.js';
 import { esc, toast, hoje, dLong, dDM, pd, quadroPrivado } from '../util.js';
 import { LINHA_LABEL } from '/shared/regras.js';
-import { EMOCOES, GRUPOS_EMOCOES, HUMOR, MAX_EMOCOES, GRUPOS_SENSACOES, SONO, LINHAS_DIARIO, TEMPERATURAS, AVISO_QUENTE, ERVAS_SUGESTOES, MAX_CONSELHO, MAX_REFLEXAO, ORIXAS_BANHO, ERVAS_APOSTILA, MAX_ERVAS_BANHO, litros, temperaturaDaErva, sugestaoOrientador, faseDaLua, deltaAxe, FLUXOS, resumoCiclo, analiseCiclo, banhosParaTomar, DIAS_BANHO_PENDENTE } from '/shared/diario.js';
+import { MAX_TOMADOS, medicacaoEm, dosesParaLembrar, EMOCOES, GRUPOS_EMOCOES, HUMOR, MAX_EMOCOES, GRUPOS_SENSACOES, SONO, LINHAS_DIARIO, TEMPERATURAS, AVISO_QUENTE, ERVAS_SUGESTOES, MAX_CONSELHO, MAX_REFLEXAO, ORIXAS_BANHO, ERVAS_APOSTILA, MAX_ERVAS_BANHO, litros, temperaturaDaErva, sugestaoOrientador, faseDaLua, deltaAxe, FLUXOS, resumoCiclo, analiseCiclo, banhosParaTomar, DIAS_BANHO_PENDENTE } from '/shared/diario.js';
 import { BANHO_ORIXA } from '/shared/banhos.js';
 import { calendarioMes, mesMais } from '../calendario.js';
 import { ui, copia, dadosDe, giraDaAgenda, amaciNaAgenda, agendaTemGira, ehGira, completo, linhaDoDia, salvar, corEnergia, maisDias, faixaSemana } from './diarioComum.js';
@@ -24,6 +24,7 @@ import { sinoExuPombaGira, cliquesSino, mudancasSino } from './diarioSino.js';
 import { sintomasCiclo, usaCiclo, painelCiclo, num, cardCiclo, cardAcompanhamento, cliquesAcompanhamento, mudancasAcompanhamento } from './diarioAcompanhamento.js';
 
 let reconhecimento = null;
+const agora = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 export function limpar() { ui.dia = hoje(); ui.mes = ui.dia.slice(0, 7); ui.mesAberto = false; ui.passo = {}; ui.emoEd.clear(); ui.txtAberto.clear(); ui.cuid = null; }
 
 const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
@@ -315,6 +316,15 @@ function dia() {
     ${lista.map(([n, t, r, ok, c], i) => passo(n, i + 1, t, r, ok, aberto === n, c)).join('')}</div>`;
 }
 
+// Lembrete no topo, em qualquer dia aberto: as doses de hoje que já deram a hora e não foram marcadas (cadastro em Saúde).
+function lembreteRemedios() {
+  const L = dosesParaLembrar(estado.diario.dias, hoje(), agora());
+  if (!L.length) return '';
+  return `<div class="card sd-doses" role="status"><h3>💊 Hora do remédio</h3><ul class="sd-l">${L.map((x) => `<li class="${x.estado}"><b class="sd-h">${x.p}</b><span class="sd-n">${esc(x.nome)}${x.dose ? ` <small class="muted">${esc(x.dose)}</small>` : ''}${x.estado === 'atrasado' ? '<small><span class="sd-atr">atrasado</span></small>' : ''}</span>
+      <span class="sd-bts"><button type="button" class="btn small primary" data-act="diremedio" data-id="${x.id}" data-p="${x.p}" aria-label="Tomei agora: ${esc(x.nome)} das ${x.p}">Tomei agora</button></span></li>`).join('')}</ul>
+    <button type="button" class="btn link small di-mais" data-sub="saude">Tomei em outra hora · ver na Saúde</button></div>`;
+}
+
 export function render() {
   const D = estado.diario;
   if (D === null) { carregarDiario(); return '<div class="loading">Carregando o diário…</div>'; }
@@ -322,7 +332,7 @@ export function render() {
   if (D.privado) return quadroPrivado(estado.me?.nome);
   if (ui.dia > hoje()) limpar();
   // O Registro vem logo depois do Como você está hoje? (é o que a pessoa veio fazer).
-  return `<section class="panel di-tela">${cabecalho(D)}${dia()}${cartaDoDia(D)}${sinoExuPombaGira(D)}${paraHoje(D)}${cardCiclo(D)}${cardAcompanhamento(D)}${cardRoot(D)}</section>`;
+  return `<section class="panel di-tela">${lembreteRemedios()}${cabecalho(D)}${dia()}${cartaDoDia(D)}${sinoExuPombaGira(D)}${paraHoje(D)}${cardCiclo(D)}${cardAcompanhamento(D)}${cardRoot(D)}</section>`;
 }
 
 // ---------- ações ----------
@@ -401,6 +411,14 @@ export const cliques = {
   ...cliquesCarta,
   ...cliquesSino,
   ...cliquesAcompanhamento,
+  diremedio(el) {
+    const { id, p } = el.dataset, r = medicacaoEm(estado.diario?.dias, hoje()).find((x) => x.id === id);
+    if (!r) return;
+    const d = copia(dadosDe(hoje()));
+    if ((d.tomados || []).length >= MAX_TOMADOS) { toast(`Máximo de ${MAX_TOMADOS} doses por dia.`); return; }
+    d.tomados = [...(d.tomados || []).filter((t) => !(t.id === id && t.p === p)), { id, nome: r.nome, ...(r.dose ? { dose: r.dose } : {}), p, h: agora() }];
+    salvarDiaDiario(hoje(), d).then((ok) => { if (ok) toast('Remédio marcado.'); });
+  },
   direcarregar() { estado.diario = null; avisar(); },
   didia(el) { if (reconhecimento) reconhecimento.stop(); ui.dia = el.dataset.d; ui.mes = ui.dia.slice(0, 7); ui.cuid = null; avisar(); },
   // Faixa da semana: anda 7 dias (nunca depois de hoje).
