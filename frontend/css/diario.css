@@ -289,6 +289,7 @@ button.sd-lin{cursor:pointer}
 .sd-qt input{min-width:0;max-width:100%!important}
 .sd-pr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .sd-pr input{min-width:0;max-width:100%!important}
+.sd-pr input[type=date]{width:100%;box-sizing:border-box;font:inherit;font-size:1rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}
 .sd-pr-b{stroke:var(--muted);stroke-width:2;opacity:.55}
 .sd-pr-m{stroke:var(--ok);stroke-dasharray:4 3}
 .sd-grave{border-color:var(--off)}

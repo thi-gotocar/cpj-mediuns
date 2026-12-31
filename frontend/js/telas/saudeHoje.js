@@ -8,7 +8,7 @@
 import { estado, avisar } from '../estado.js';
 import { esc, toast, hoje, dDM } from '../util.js';
 import { REFEICOES, INSULINAS, MAX_REFEICOES, MAX_TOMADOS, MAX_ALIMENTOS, MAX_ALIMENTO, MAX_PRESSOES, MAX_QTD, MAX_PROTEINA, MAX_CALORIAS, lerProteina,
-  lerCalorias, totaisRefeicoes, medicacaoEm, dosesDoDia, dosePrevistaPerto, refeicaoPelaHora,
+  lerCalorias, totaisRefeicoes, remediosDoDia, dosesDoDia, dosePrevistaPerto, refeicaoPelaHora,
   alimentosFrequentes, ultimaRefeicao, semRegistro } from '/shared/diario.js';
 import { dadosDe } from './diarioComum.js';
 
@@ -56,7 +56,7 @@ export function telaHoje(ui, glic, pres) {
     if (ui.ed) {
       return `<div class="card di-gl">${titulo('💊', esc(ui.ed.nome))}<form id="f-sd-tomei" class="di-gl-form">${campoHora(rasc('smH') ?? ui.ed.h)}${botoes()}</form></div>`;
     }
-    const L = medicacaoEm(dias(), ui.dia);
+    const L = remediosDoDia(dias(), ui.dia);
     const escolhido = ui.rem || (L.length === 1 ? L[0].id : null);
     const lista = L.length ? `<form id="f-sd-tomei" class="di-gl-form"><p class="di-rot">Qual remédio?</p>
         <div class="di-chips">${L.map((r) => `<button type="button" class="di-chip" data-act="sdrem" data-v="${r.id}" aria-pressed="${escolhido === r.id}">${esc(r.nome)}${r.dose ? ` <small>${esc(r.dose)}</small>` : ''}</button>`).join('')}</div>
@@ -193,7 +193,7 @@ export function telaHoje(ui, glic, pres) {
     if (!h) return;
     const ed = ui.ed;
     if (ed) { await gravar((d) => { d.tomados = trocar(d.tomados, { ...ed, h }); }, 'Corrigido.'); return; }
-    const L = medicacaoEm(dias(), ui.dia);
+    const L = remediosDoDia(dias(), ui.dia);
     const r = L.find((x) => x.id === (ui.rem || (L.length === 1 ? L[0].id : null)));
     if (!r) { toast('Escolha o remédio.'); return; }
     if ((dadosDe(ui.dia).tomados || []).length >= MAX_TOMADOS) { toast(`Máximo de ${MAX_TOMADOS} doses por dia.`); return; }
@@ -251,7 +251,7 @@ export function telaHoje(ui, glic, pres) {
       avisar();
     },
     sdtomar(el) {
-      const r = medicacaoEm(dias(), ui.dia).find((x) => x.id === el.dataset.id);
+      const r = remediosDoDia(dias(), ui.dia).find((x) => x.id === el.dataset.id);
       if (!r) return;
       const { p } = el.dataset, h = el.dataset.h || agora();
       if ((dadosDe(ui.dia).tomados || []).length >= MAX_TOMADOS) { toast(`Máximo de ${MAX_TOMADOS} doses por dia.`); return; }

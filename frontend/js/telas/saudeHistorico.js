@@ -5,7 +5,7 @@
 
 import { estado } from '../estado.js';
 import { esc, hoje, dDM } from '../util.js';
-import { REFEICOES, medicacaoEm, resumoDoses, refeicoesComGlicemia, alimentosComGlicemia, alimentosFrequentes, mediaRefeicoes } from '/shared/diario.js';
+import { REFEICOES, remediosDoDia, resumoDoses, refeicoesComGlicemia, alimentosComGlicemia, alimentosFrequentes, mediaRefeicoes } from '/shared/diario.js';
 import { maisDias } from './diarioComum.js';
 
 const DIAS = 30;
@@ -31,7 +31,7 @@ export function telaHistorico(glic, pres) {
         <span>${r.previstas ? `<b>${r.tomadas}</b> de ${r.previstas}` : ''}${r.previstas && r.avulsas ? ' · ' : ''}${r.avulsas ? `${vezes(r.avulsas)}${r.previstas ? ' a mais' : ''}` : ''}</span></div>
         ${r.previstas ? `<div class="sd-barra" aria-hidden="true"><i style="width:${Math.round((100 * r.tomadas) / r.previstas)}%"></i></div>` : ''}</li>`).join('');
     const corpo = linhas ? `<ul class="sd-hl">${linhas}</ul><p class="muted di-ac-nota">Doses marcadas nos últimos ${DIAS} dias; as previstas vão até ontem e não contam o dia em que o remédio ou os horários mudaram. ${SEM_MARCA}</p>`
-      : simples ? '' : `<p class="muted di-ac-vazio">${medicacaoEm(dias(), hoje()).length ? 'As doses começam a contar amanhã.' : 'Cadastre em Meus remédios para acompanhar as doses.'}</p>`;
+      : simples ? '' : `<p class="muted di-ac-vazio">${remediosDoDia(dias(), hoje()).length ? 'As doses começam a contar amanhã.' : 'Cadastre em Meus remédios para acompanhar as doses.'}</p>`;
     return `<div class="card di-acomp"><h2>💊 Seus remédios</h2>${corpo}${simples ? `<p class="di-gl-res">Marcou “tomei os remédios” em <b>${simples}</b> ${simples === 1 ? 'dia' : 'dias'} dos últimos ${DIAS}.</p>` : ''}</div>`;
   }
 
@@ -68,7 +68,7 @@ export function telaHistorico(glic, pres) {
   // ---------- relatório ----------
   function cartoes() {
     const COR = { azul: '#2c4ea3', verde: '#24785a', ouro: '#a8771c' };
-    const L = medicacaoEm(dias(), hoje());
+    const L = remediosDoDia(dias(), hoje());
     const R = resumoDoses(dias(), hoje(), DIAS);
     const out = pres.cartoes();
     if (L.length || R.remedios.length) {

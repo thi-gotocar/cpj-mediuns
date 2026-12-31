@@ -3,7 +3,7 @@
 //   telaRemedios(ui, glic) → { render, limpar, enviar, cliques, mudancas }; ui é o da sub-aba.
 
 import { estado, avisar } from '../estado.js';
-import { esc, toast, hoje } from '../util.js';
+import { esc, toast, hoje, dDM } from '../util.js';
 import { MAX_REMEDIOS, MAX_HORARIOS, MAX_NOME_REMEDIO, MAX_DOSE, INTERVALOS_DOSE, horasDoIntervalo, intervaloDasHoras, medicacaoEm } from '/shared/diario.js';
 
 const HORAS = ['06:00', '07:00', '08:00', '12:00', '14:00', '18:00', '20:00', '22:00'];
@@ -15,7 +15,7 @@ export function telaRemedios(ui, glic) {
   const rm = { id: null, horas: [], prim: PRIMEIRA, tirar: false };
   const lista = () => medicacaoEm(estado.diario?.dias, hoje());
   const rasc = (k) => ui.rasc[ui.dia]?.[k];
-  function limpar() { rm.id = null; rm.horas = []; rm.prim = PRIMEIRA; rm.tirar = false; ['rmNome', 'rmDose'].forEach((k) => { if (ui.rasc[ui.dia]) delete ui.rasc[ui.dia][k]; }); }
+  function limpar() { rm.id = null; rm.horas = []; rm.prim = PRIMEIRA; rm.tirar = false; ['rmNome', 'rmDose', 'rmIni', 'rmFim'].forEach((k) => { if (ui.rasc[ui.dia]) delete ui.rasc[ui.dia][k]; }); }
 
   function form(r) {
     const cada = intervaloDasHoras(rm.horas);
@@ -30,17 +30,21 @@ export function telaRemedios(ui, glic) {
       <div class="di-chips">${horas.map((h) => `<button type="button" class="di-chip" data-act="sdrmhora" data-v="${h}" aria-pressed="${rm.horas.includes(h)}">${h}</button>`).join('')}</div>
       <div class="di-add sd-outra"><input type="time" id="di-rmHora" aria-label="Outro horário"><button type="button" class="btn small" data-act="sdrmoutra">Incluir horário</button></div>
       <p class="muted di-ac-nota">${rm.horas.length ? `${cada ? `De ${cada} em ${cada} horas, todos` : 'Todos'} os dias: ${rm.horas.join(', ')}.${cada && rm.horas[0] < '05:00' ? ' Tem dose de madrugada; para mudar, troque a primeira dose.' : ''}` : 'Sem horário: fica para marcar só quando precisar.'}</p>
+      <p class="di-rot">Tem prazo? <span class="muted">(opcional; ex.: antibiótico por 7 dias)</span></p>
+      <div class="sd-pr">${[['rmIni', 'ini', 'Início'], ['rmFim', 'fim', 'Último dia']].map(([k, c, t]) => `<label class="field">${t}<input type="date" id="di-${k}" data-diario="${k}" value="${esc(rasc(k) ?? r?.[c] ?? '')}"></label>`).join('')}</div>
       <div class="di-gl-bts"><button class="btn primary">Salvar</button><button type="button" class="btn" data-act="sdrmfechar">Cancelar</button></div>
       ${!r ? '' : rm.tirar ? `<p class="di-aviso">Tirar <b>${esc(r.nome)}</b> da lista? As doses já marcadas continuam nos dias.</p>
         <div class="di-gl-bts"><button type="button" class="btn danger" data-act="sdrmtirar" data-v="sim">Tirar da lista</button><button type="button" class="btn" data-act="sdrmtirar" data-v="nao">Voltar</button></div>`
     : '<button type="button" class="btn link small di-gl-parar" data-act="sdrmtirar" data-v="pedir">Não tomo mais este remédio</button>'}</form>`;
   }
 
+  // "de 02/01 a 08/01", "até 08/01", "terminou em 08/01"…
+  const prazo = ({ ini, fim }) => (fim && fim < hoje() ? `terminou em ${dDM(fim)}` : ini > hoje() ? `começa em ${dDM(ini)}${fim ? `, até ${dDM(fim)}` : ''}` : fim ? `${ini ? `de ${dDM(ini)} a` : 'até'} ${dDM(fim)}` : ini ? `desde ${dDM(ini)}` : '');
   const quando = (H) => { const n = intervaloDasHoras(H); return H ? `${n ? `${n} em ${n} h: ` : ''}${H.join(' · ')}` : 'só quando precisar'; };
   function render() {
     const L = lista();
     const corpo = L.length ? `<ul class="sd-l">${L.map((r) => `<li><button type="button" class="sd-lin" data-act="sdrmabrir" data-v="${r.id}" aria-expanded="${rm.id === r.id}">
-        <span class="sd-i" aria-hidden="true">💊</span><span class="sd-n">${esc(r.nome)}${r.dose ? ` <small class="muted">${esc(r.dose)}</small>` : ''}<small class="muted">${quando(r.horas)}</small></span><span class="sd-ed">Editar</span></button></li>`).join('')}</ul>`
+        <span class="sd-i" aria-hidden="true">💊</span><span class="sd-n">${esc(r.nome)}${r.dose ? ` <small class="muted">${esc(r.dose)}</small>` : ''}<small class="muted">${quando(r.horas)}${prazo(r) ? `<br>${prazo(r)}` : ''}</small></span><span class="sd-ed">Editar</span></button></li>`).join('')}</ul>`
       : '<p class="muted di-ac-vazio">Nenhum remédio na lista.</p>';
     const aberto = rm.id === null ? null : L.find((r) => r.id === rm.id);
     return `<div class="card di-gl"><div class="grp-h"><h2>💊 Meus remédios</h2>${L.length ? `<span class="count">${L.length}</span>` : ''}</div>
@@ -55,6 +59,8 @@ export function telaRemedios(ui, glic) {
     const nome = document.getElementById('di-rmNome')?.value.replace(/\s+/g, ' ').trim();
     const dose = document.getElementById('di-rmDose')?.value.replace(/\s+/g, ' ').trim();
     if (!nome) { toast('Escreva o nome do remédio.'); document.getElementById('di-rmNome')?.focus(); return; }
+    const ini = document.getElementById('di-rmIni')?.value, fim = document.getElementById('di-rmFim')?.value;
+    if (ini && fim && fim < ini) { toast('O último dia não pode ser antes do início.'); document.getElementById('di-rmFim').focus(); return; }
     // Horário escolhido em "outro" sem tocar em Incluir: entra também.
     const outra = document.getElementById('di-rmHora')?.value;
     if (outra && !rm.horas.includes(outra)) {
@@ -63,7 +69,7 @@ export function telaRemedios(ui, glic) {
     }
     document.activeElement?.blur();
     const L = lista();
-    const r = { id: rm.id || novoId(), nome, ...(dose ? { dose } : {}), ...(rm.horas.length ? { horas: rm.horas } : {}) };
+    const r = { id: rm.id || novoId(), nome, ...(dose ? { dose } : {}), ...(rm.horas.length ? { horas: rm.horas } : {}), ...(ini ? { ini } : {}), ...(fim ? { fim } : {}) };
     await gravar(rm.id ? L.map((x) => (x.id === rm.id ? r : x)) : [...L, r], 'Remédio salvo.');
   }
   function marcarHora(h) {

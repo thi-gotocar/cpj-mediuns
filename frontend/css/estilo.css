@@ -832,6 +832,22 @@ body.deslogado .rodape{display:none}
 .evs-tipo.amaci{background:var(--ok-soft);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 35%,var(--line))}
 .evs-tipo.aviso{background:var(--warn-soft);color:var(--warn);border-color:color-mix(in srgb,var(--warn) 35%,var(--line))}
 .evs-tipo.niver{background:color-mix(in srgb,#f472b6 14%,transparent);color:#f472b6;border-color:color-mix(in srgb,#f472b6 35%,var(--line))}
+.evs-l-niver .evs-data,.geral .evs-l-niver .evs-data{background:color-mix(in srgb,#f472b6 16%,transparent);color:#f472b6}
+.evs-festa{flex:none;position:relative;overflow:hidden;display:flex;align-items:center;gap:12px;margin:6px 0;padding:14px 12px;border:1px solid color-mix(in srgb,#f472b6 55%,var(--line));border-radius:14px;
+  background:
+    radial-gradient(circle at 11% 13%,var(--gold) 0 2.5px,transparent 3px),radial-gradient(circle at 47% 7%,#2dd4bf 0 2px,transparent 2.5px),
+    radial-gradient(circle at 70% 11%,#f472b6 0 2.5px,transparent 3px),radial-gradient(circle at 96% 62%,var(--gold) 0 2.5px,transparent 3px),
+    radial-gradient(circle at 4% 88%,#2dd4bf 0 2.5px,transparent 3px),radial-gradient(circle at 60% 94%,#a78bfa 0 2.5px,transparent 3px),radial-gradient(circle at 84% 90%,#f472b6 0 2px,transparent 2.5px),
+    linear-gradient(120deg,color-mix(in srgb,#f472b6 24%,var(--surface)),color-mix(in srgb,var(--gold) 16%,var(--surface)))}
+.evs-festa-bolo{flex:none;display:grid;place-items:center;width:54px;height:54px;border-radius:50%;font-size:1.75rem;line-height:1;background:color-mix(in srgb,#f472b6 22%,var(--bg));border:2px solid #f472b6}
+.evs-festa-c{flex:1;min-width:0}
+.evs-festa-rot{display:block;font-size:.74rem;font-weight:700;color:#f472b6}
+.evs-festa-c b{display:block;font:700 1.25rem/1.2 var(--f-display);overflow-wrap:anywhere}
+.evs-festa-c p{margin:4px 0 0;font-size:.85rem;line-height:1.35;color:var(--muted)}
+.evs-festa-balao{flex:none;align-self:flex-start;font-size:1.5rem;line-height:1;transform-origin:50% 100%;animation:evs-balao 3s ease-in-out infinite alternate}
+@keyframes evs-balao{from{transform:rotate(-7deg)}to{transform:translateY(-3px) rotate(7deg)}}
+@media (prefers-reduced-motion:reduce){.evs-festa-balao{animation:none}}
+.evs-lista:has(.evs-festa){max-height:none;overflow:visible}
 .evs-tipo.orixa{background:color-mix(in srgb,var(--gold) 14%,transparent);color:var(--gold);border-color:color-mix(in srgb,var(--gold) 35%,var(--line))}
 /* aba Perfil: informações */
 .pf-info{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}

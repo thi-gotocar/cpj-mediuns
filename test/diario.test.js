@@ -437,3 +437,17 @@ test('lembrete do Diário: só a dose que já chegou e não foi marcada', () => 
   assert.deepEqual(lembra([{ data: '2026-12-10', dados: { medicacao: [med] } }], '14:30'), ['14:00 pendente'], 'cadastrado hoje: a das 6h não cobra');
   assert.deepEqual(lembra([...antigo, { data: '2026-12-05', dados: { medicacao: [] } }], '23:00'), []);
 });
+
+test('remédio com prazo: só tem dose do início ao último dia', () => {
+  const med = { id: 'a', nome: 'Amoxicilina', horas: ['08:00'], ini: '2026-12-05', fim: '2026-12-07' };
+  const dias = [{ data: '2026-12-01', dados: normalizarDia({ medicacao: [med] }) }];
+  assert.deepEqual(dias[0].dados.medicacao, [med]);
+  assert.deepEqual(['04', '05', '07', '08'].map((d) => dosesDoDia(dias, `2026-12-${d}`, '2026-12-20', '10:00').length), [0, 1, 1, 0]);
+  assert.equal(medicacaoEm(dias, '2026-12-08').length, 1, 'continua na lista');
+  assert.deepEqual([dosesParaLembrar(dias, '2026-12-07', '09:00').length, dosesParaLembrar(dias, '2026-12-08', '09:00').length], [1, 0]);
+  assert.equal(resumoDoses(dias, '2026-12-20', 30).previstas, 3);
+  const limpa = (x) => normalizarDia({ medicacao: [{ id: 'a', nome: 'X', ...x }] }).medicacao[0];
+  assert.deepEqual(limpa({ ini: '2026-12-05', fim: '2026-12-01' }), { id: 'a', nome: 'X', ini: '2026-12-05' });
+  assert.deepEqual(limpa({ ini: '2026-99-99', fim: 'x' }), { id: 'a', nome: 'X' });
+  assert.deepEqual(limpa({ fim: '2026-12-01' }), { id: 'a', nome: 'X', fim: '2026-12-01' });
+});
