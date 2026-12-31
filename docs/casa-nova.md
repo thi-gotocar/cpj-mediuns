@@ -63,6 +63,7 @@ Depois: **Deployments → ⋯ → Redeploy**. Variável nova só vale num deploy
 
 ## Bom saber
 
+- Os vídeos dos exercícios (Treinos) vêm do site da CPJ, para não ocupar espaço na Vercel em cada casa: se o projeto da CPJ sair do ar, eles param nas outras.
 - **Um push na `main` publica em todas as casas**, e cada banco migra sozinho no primeiro acesso. Só mergear com o CI verde.
 - As linhas, os orixás e as funções são os mesmos para todas as casas (estão no código). Conferir com a casa nova se servem **antes** de começar.
 - A casa que ligar Eventos precisa acertar o período e os links da Festa de Iemanjá antes de ligar a consulta. A que ligar o Amaci recebe a apostila da CPJ.

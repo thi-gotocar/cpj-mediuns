@@ -52,6 +52,12 @@ await rm(DIST, { recursive: true, force: true });
 await cp(path.join(RAIZ, 'frontend'), DIST, { recursive: true });
 await cp(path.join(RAIZ, 'shared'), path.join(DIST, 'shared'), { recursive: true });
 
+// Os vídeos dos exercícios pesam muito no Deployment Storage da Vercel: só o projeto da CPJ publica;
+// nas outras casas o vercel.json redireciona /exercicios/ para lá.
+const PROJETO_CPJ = 'prj_w0Uv5orUUgrBYO3Lod32NusQGkDi';
+const projeto = process.env.VERCEL_PROJECT_ID;
+if (projeto && projeto !== PROJETO_CPJ) await rm(path.join(DIST, 'exercicios'), { recursive: true, force: true });
+
 // Arquivo que não puder ser limpo com segurança (ou que o Node não aceite depois) vai como está no fonte: nunca derruba o build.
 async function limpar(url) {
   const original = await readFile(arquivo(url), 'utf8');

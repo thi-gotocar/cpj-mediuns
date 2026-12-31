@@ -12,6 +12,7 @@ Processo, ambiente e convenções. O que o projeto **é** está em [visao.md](vi
 - **Nunca testar em produção.** Nada de commits de debug ou tentativa e erro para ver no ar: cada push vira deploy e gasta a cota da Vercel. Testa local e entrega a correção pronta. Vale para qualquer assistente (Claude, Copilot — ver `.github/copilot-instructions.md`).
 - Vercel: projeto `prj_w0Uv5orUUgrBYO3Lod32NusQGkDi`, time `team_zDUClDMlwzMyd5Xsw0oJ962a`. Variáveis: `DATABASE_URL` (Neon), `CODIGO_INSTALACAO`, `SENHA_ROOT` (Módulos), as `R2_*` das fotos, as `ASAAS_COMPRAS_*` do Pix (conta A), as `ASAAS_MENSALIDADE_*` dos pagamentos em atraso (conta B) a `CPF_CHAVE` do CPF do Perfil e as `VAPID_*` da notificação do Oráculo (ver `.env.example`).
 - Logs de runtime da Vercel guardam só ~1 hora (Hobby).
+- **Deployment Storage (10 GB no Hobby, somando todos os projetos do time):** cada push na `main` gera um deploy por casa, e os vídeos dos treinos (`frontend/exercicios`) são quase todo o peso. Por isso só a `main` gera deploy (branch e PR não têm prévia na Vercel; o CI do GitHub continua) e só o projeto da CPJ publica os vídeos: nas outras casas, `/exercicios/` redireciona para `cpj-mediuns.vercel.app`. Se esse domínio mudar, acertar o `vercel.json` (redirect e CSP). Juntar mudanças num push só também economiza.
 
 ### Fluxo de entrega
 
