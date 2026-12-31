@@ -19,4 +19,15 @@ export const EXERCICIOS_BASICOS = [
   { n: 'Desenvolvimento com Halteres', s: 3, r: '12', i: 60 },
   { n: 'Abdominal Supra', s: 3, r: '15 a 20', i: 45 },
   { n: 'Afundo com Halteres', s: 3, r: '10', i: 60 },
+  // Complementares
+  { n: 'Desenvolvimento com Barra', s: 3, r: '8 a 10', i: 90 },
+  { n: 'Supino Reto no Smith', s: 3, r: '10', i: 90 },
+  { n: 'Supino Fechado com Barra', s: 3, r: '8 a 10', i: 90 },
+  { n: 'Encolhimento de Ombros com Halteres', s: 3, r: '12', i: 60 },
+  { n: 'Agachamento Frontal com Barra', s: 3, r: '8', i: 120 },
+  { n: 'Agachamento Goblet', s: 3, r: '12', i: 60 },
+  { n: 'Afundo Búlgaro com Halteres', s: 3, r: '10', i: 60 },
+  { n: 'Stiff com Halteres', s: 3, r: '10', i: 90 },
+  { n: 'Panturrilha em Pé Máquina', s: 3, r: '15', i: 45 },
+  { n: 'Glúteo na Polia', s: 3, r: '12', i: 45 },
 ];
