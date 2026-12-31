@@ -2447,6 +2447,7 @@ button.am-vou-tg{text-decoration:underline dotted;text-underline-offset:3px}
 .geral .evs-l.or-l.or-aluno{border-color:var(--line);border-left-color:#4f8ef7}
 .geral .evs-l.or-l.or-corrente{border-color:var(--line);border-left-color:#a066e8}
 .geral .evs-l.or-l:last-child{border-bottom-color:transparent}
+.geral .evs-l.evs-l-niver{margin:6px 0;padding:10px;border:1px solid color-mix(in srgb,#f472b6 40%,var(--line));border-radius:12px;background:color-mix(in srgb,#f472b6 12%,var(--surface))}   /* caixa como a do amaci e a da gira */
 
 /* Compras → Pedidos: o quadrado Falta matéria-prima abre a lista de compras */
 .pd-mt-bt{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;margin-top:10px}
