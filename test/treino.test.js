@@ -67,8 +67,9 @@ test('treino: ficha que vale, última carga e evolução em kg', () => {
   assert.equal(textoCarga({ c: [4.5] }), '4,5 kg');
 });
 
-import { catalogoTreinos, treinoPronto, comTreino, mesmoTreino, fichaNoCatalogo, CATALOGO_VAZIO, prontosPorBloco, blocosDe, comBloco, videoDe } from '../shared/treino.js';
+import { catalogoTreinos, treinoPronto, comTreino, mesmoTreino, fichaNoCatalogo, CATALOGO_VAZIO, prontosPorBloco, gruposProntos, blocosDe, comBloco, videoDe } from '../shared/treino.js';
 import { VIDEOS_EXERCICIOS } from '../shared/videosExercicios.js';
+import { TREINOS_CALISTENIA } from '../shared/treinosCalistenia.js';
 import { TREINOS_MINIBAND } from '../shared/treinosMiniband.js';
 import { TREINOS_BASICO2, TREINOS_INTERMEDIARIO2 } from '../shared/treinosNivel2.js';
 import { TREINOS_AVANCADO2 } from '../shared/treinosAvancado2.js';
@@ -81,6 +82,17 @@ for (const [bloco, texto, n] of [['Básico 2', TREINOS_BASICO2, 3], ['Intermedi�
   assert.ok(catalogoTreinos(C));
   assert.deepEqual(prontosPorBloco(C).map((b) => [b.n, b.treinos.length]), [[bloco, n]]);
   assert.deepEqual(C.exercicios.filter((x) => !VIDEOS_EXERCICIOS[x.n.toLowerCase()]).map((x) => x.n), []);
+});
+
+test('treino: calistenia entra no cadastro, no grupo dela', () => {
+  const { ficha, erros } = lerFicha(TREINOS_CALISTENIA);
+  assert.deepEqual(erros, []);
+  let i = 0;
+  const C = fichaNoCatalogo(CATALOGO_VAZIO, ficha, () => 'n' + ++i);
+  assert.ok(catalogoTreinos(C));
+  assert.deepEqual(gruposProntos(C).map((g) => [g.n, g.blocos[0].treinos.length]), [['Calistenia', 3]]);
+  assert.deepEqual(catalogoTreinos(C).treinos.map((t) => t.obs), ficha.treinos.map((t) => t.obs), 'orientação não é cortada');
+  assert.ok(ficha.treinos.every((t) => TREINOS_CALISTENIA.includes(t.obs.split('\n').at(-1) + '\n')), 'orientação inteira');
 });
 
 test('treino: vídeo na ficha em texto', () => {
@@ -116,6 +128,13 @@ test('treino: cadastro do root, do cadastro para a ficha e da ficha para o cadas
   assert.deepEqual([D.exercicios.length, D.treinos.length, JSON.stringify(D).includes('"c"')], [5, 2, false]);
   assert.ok(catalogoTreinos(D));
   assert.deepEqual(fichaNoCatalogo(D, lerFicha(TEXTO).ficha, () => 'x'), D, 'trazer de novo não repete');
+});
+
+test('treino: modelos em grupos, pelo começo do nome do bloco', () => {
+  const nomes = ['Hipertrofia', 'Avançado 2', 'Básico 2', 'miniband', 'BASICO', 'Intermediário', 'Calistenia em casa', 'Basicão', 'Vazio'];
+  const C = { exercicios: [{ id: 'a', n: 'Supino' }], blocos: nomes.map((n, i) => ({ id: 'b' + i, n })), treinos: [...nomes.slice(0, -1).map((n, i) => ({ id: 't' + i, nome: n, b: 'b' + i, ex: [{ e: 'a' }] })), { id: 'z', nome: 'Z', ex: [{ e: 'a' }] }] };
+  assert.deepEqual(gruposProntos(C).map((g) => [g.n, g.blocos.map((b) => b.n)]), [['Básico', ['Básico 2', 'BASICO']], ['Intermediário', ['Intermediário']], ['Avançado', ['Avançado 2']], ['Miniband', ['miniband']],
+    ['Calistenia', ['Calistenia em casa']], ['Hipertrofia', ['Hipertrofia']], ['Basicão', ['Basicão']], ['', ['']]]);
 });
 
 test('treino: blocos de treinos prontos', () => {

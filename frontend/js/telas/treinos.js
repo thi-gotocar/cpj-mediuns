@@ -6,7 +6,7 @@
 import { estado, avisar, carregarDiario, salvarDiaDiario, publicarTreinos, testadorTreinos, carregarAlunos, pessoasOrd } from '../estado.js';
 import { esc, toast, hoje, dDM, dLong, quadroPrivado } from '../util.js';
 import { abrirVideo } from './treinosVideo.js';
-import { MAX_TREINOS, MAX_SERIES, MAX_DURACAO, emAndamento, duracaoMedia, textoDuracao, MAX_TREINOS_DIA, videoDe, treinoPronto, prontosPorBloco, comBloco, mesmoTreino, comTreino, MAX_TEXTO_FICHA, mesmoNome, lerCarga, cargas, lerReps, reps, textoCarga, textoFeito, textoMudanca, mudancaEvolucao, unidadeEvolucao, pontosGrafico, fichaEm, fichaTexto, lerFicha, ultimaCarga, ultimoTreino, evolucaoCargas } from '/shared/treino.js';
+import { MAX_TREINOS, MAX_SERIES, MAX_DURACAO, emAndamento, duracaoMedia, textoDuracao, MAX_TREINOS_DIA, videoDe, treinoPronto, prontosPorBloco, gruposProntos, comBloco, mesmoTreino, comTreino, MAX_TEXTO_FICHA, mesmoNome, lerCarga, cargas, lerReps, reps, textoCarga, textoFeito, textoMudanca, mudancaEvolucao, unidadeEvolucao, pontosGrafico, fichaEm, fichaTexto, lerFicha, ultimaCarga, ultimoTreino, evolucaoCargas } from '/shared/treino.js';
 import { copia, dadosDe, maisDias, faixaSemana } from './diarioComum.js';
 import { telaRelatorio } from './treinosRelatorio.js';
 import { telaCorpo } from './treinosCorpo.js';
@@ -22,8 +22,8 @@ const num = (n) => String(n).replace('.', ',');
 const agora = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 
 // aberto: nome do treino aberto; serie e uni: quantas séries separadas na tela e a unidade trocada, por exercício (chave 'treino-exercício'); exp: exercícios feitos abertos de novo (os outros feitos ficam numa linha só);
-// ed: editando a ficha; erros: linhas que não deu para ler; tirar: pedindo a confirmação; dur: digitando a duração do treino aberto; sair: treino da ficha a confirmar a saída; pronto: treino pronto aberto; prontos e bloco: o cartão dos prontos (null: aberto só para quem não tem ficha) e o bloco abertos; levar: escolhendo entre juntar e trocar a ficha pelo bloco; troca: pedindo a confirmação de trocar; evo: exercício com o gráfico aberto; todos: a lista inteira da evolução.
-const tr = { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, prontos: null, bloco: null, levar: false, pronto: null, troca: false, evo: null, todos: false };
+// ed: editando a ficha; erros: linhas que não deu para ler; tirar: pedindo a confirmação; dur: digitando a duração do treino aberto; sair: treino da ficha a confirmar a saída; pronto: treino pronto aberto; prontos, grupo e bloco: o cartão dos prontos (null: aberto só para quem não tem ficha), o grupo e o bloco abertos; levar: escolhendo entre juntar e trocar a ficha pelo bloco; troca: pedindo a confirmação de trocar; evo: exercício com o gráfico aberto; todos: a lista inteira da evolução.
+const tr = { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, prontos: null, grupo: null, bloco: null, levar: false, pronto: null, troca: false, evo: null, todos: false };
 // dia: data aberta; rasc: campos ainda não salvos, por data.
 const ui = { dia: hoje(), rasc: {} };
 const relatorio = telaRelatorio();
@@ -38,7 +38,7 @@ const feito = (t, n) => registro(t)?.ex.find((e) => mesmoNome(e.n, n));
 function tirarRasc(prefixo) { const R = ui.rasc[ui.dia]; if (R) for (const k of Object.keys(R)) if (k.startsWith(prefixo)) delete R[k]; }
 const corpo = telaCorpo({ dia: () => ui.dia, rasc: (k) => ui.rasc[ui.dia]?.[k], dadosDe, gravar, limpar: () => tirarRasc('tr-co-') });
 const corrida = telaCorrida({ dia: () => ui.dia, rasc: (k) => ui.rasc[ui.dia]?.[k], dadosDe, gravar, limpar: () => tirarRasc('tr-cr-'), relogio: (s) => relogio(s), mostrador: (desde) => mostrador(desde), irPara: (data) => irPara(data) });
-function fechar() { corpo.fechar(); corrida.fechar(); Object.assign(tr, { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, prontos: null, bloco: null, levar: false, pronto: null, troca: false }); tirarRasc('tr-'); }
+function fechar() { corpo.fechar(); corrida.fechar(); Object.assign(tr, { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, prontos: null, grupo: null, bloco: null, levar: false, pronto: null, troca: false }); tirarRasc('tr-'); }
 
 const planoDe = (x) => [x.s ? `${x.s} × ${x.r || '1'}` : x.r, x.i ? `descanso ${x.i} s` : ''].filter(Boolean).join(' · ');
 function botaoVideo(x) {
@@ -172,20 +172,20 @@ function cardTreinos(F) {
 const cardFora = (L) => (L.length ? `<p class="di-rot">Também feito neste dia <span class="muted">(fora da ficha atual)</span></p><ul class="sd-l">${L.map((x) => `<li><span class="sd-lin"><span class="sd-n">${esc(x.t)}<small class="muted">${x.ex.map((e) => esc(e.n) + (textoFeito(e) ? ` ${textoFeito(e)}` : '')).join(' · ')}</small></span></span>
     <button type="button" class="di-gl-x" data-act="sdtrfora" data-v="${esc(x.t)}" aria-label="Tirar ${esc(x.t)}">×</button></li>`).join('')}</ul>` : '');
 
-// Treinos prontos do cadastro, por bloco: usar o bloco inteiro ou só um treino, que é copiado para a ficha. Para quem já tem ficha,
+// Treinos prontos do cadastro, por grupo (Básico, Intermediário…) e bloco; grupo de um bloco só mostra os treinos direto: usar o bloco inteiro ou só um treino, que é copiado para a ficha. Para quem já tem ficha,
 // vem minimizado. Abrir o bloco mostra os treinos, e o treino, os exercícios.
 const prontosAbertos = () => tr.prontos ?? !fichaEm(dias(), hoje());
 function cardProntos() {
   const C = estado.diario.catalogo;
   if (!C?.treinos.length) return '';
-  const B = prontosPorBloco(C), soltos = B.length === 1 && !B[0].id, abre = prontosAbertos();
-  const cab = `<button type="button" class="sd-lin tn-pr" data-act="tnprontos" aria-expanded="${abre}"><span class="sd-n"><b>📋 Treinos prontos</b><small class="muted">${soltos ? `${C.treinos.length} para escolher` : B.map((b) => esc(b.n || 'Outros')).join(' · ')}</small></span><span class="sd-ed" aria-hidden="true">${abre ? '▴' : '▾'}</span></button>`;
+  const G = gruposProntos(C), soltos = G.length === 1 && !G[0].n, abre = prontosAbertos();
+  const cab = `<button type="button" class="sd-lin tn-pr" data-act="tnprontos" aria-expanded="${abre}"><span class="sd-n"><b>📋 Modelos de treino</b><small class="muted">${soltos ? `${C.treinos.length} para escolher` : G.map((g) => esc(g.n || 'Outros')).join(' · ')}</small></span><span class="sd-ed" aria-hidden="true">${abre ? '▴' : '▾'}</span></button>`;
   if (!abre) return `<div class="card di-gl">${cab}</div>`;
-  const blocos = soltos ? listaProntos(C, B[0].treinos) : B.map((b) => {
-    const aberto = tr.bloco === b.id;
-    return `<div class="sd-tr${aberto ? ' aberto' : ''}"><button type="button" class="sd-lin" data-act="tnbloco" data-v="${b.id}" aria-expanded="${aberto}"><span class="sd-n">${esc(b.n || 'Outros')}<small class="muted">${b.treinos.length} ${b.treinos.length === 1 ? 'treino' : 'treinos'}</small></span><span class="sd-ed" aria-hidden="true">${aberto ? '▴' : '▾'}</span></button>${aberto ? `<div class="sd-tr-corpo">${usarBloco(C, b)}${listaProntos(C, b.treinos)}</div>` : ''}</div>`;
-  }).join('');
-  return `<div class="card di-gl">${cab}<p class="muted di-ac-nota">${soltos ? 'Toque em <b>Usar</b> e o treino vai para a sua ficha.' : 'Abra um bloco e use ele inteiro ou só os treinos que quiser.'}</p>${blocos}</div>`;
+  const dobra = (act, v, nome, sub, aberto, dentro) => `<div class="sd-tr${aberto ? ' aberto' : ''}"><button type="button" class="sd-lin" data-act="${act}" data-v="${esc(v)}" aria-expanded="${aberto}"><span class="sd-n">${esc(nome)}<small class="muted">${sub}</small></span><span class="sd-ed" aria-hidden="true">${aberto ? '▴' : '▾'}</span></button>${aberto ? `<div class="sd-tr-corpo">${dentro()}</div>` : ''}</div>`;
+  const treinos = (n) => `${n} ${n === 1 ? 'treino' : 'treinos'}`, doBloco = (b) => usarBloco(C, b) + listaProntos(C, b.treinos);
+  const grupos = soltos ? listaProntos(C, G[0].blocos[0].treinos) : G.map((g) => dobra('tngrupo', g.k, g.n || 'Outros', treinos(g.blocos.reduce((s, b) => s + b.treinos.length, 0)), tr.grupo === g.k,
+    () => (g.blocos.length === 1 ? doBloco(g.blocos[0]) : g.blocos.map((b) => dobra('tnbloco', b.id, b.n, treinos(b.treinos.length), tr.bloco === b.id, () => doBloco(b))).join('')))).join('');
+  return `<div class="card di-gl">${cab}<p class="muted di-ac-nota">${soltos ? 'Toque em <b>Usar</b> e o treino vai para a sua ficha.' : 'Abra um grupo e use o bloco inteiro ou só os treinos que quiser.'}</p>${grupos}</div>`;
 }
 // Levar o bloco inteiro; quem já tem ficha escolhe entre juntar e trocar.
 function usarBloco(C, b) {
@@ -285,7 +285,8 @@ function conteudo() {
     ${ui.dia === hoje() ? `<p class="muted di-data">${dLong(ui.dia)}</p>` : ''}${faixaSemana(ui.dia, { marcas: (d) => (temExercicio(dadosDe(d)) || feitos(d).length ? '<i class="di-p sd-tr-p"></i>' : ''), pre: 'tn' })}</div>`;
   const vazio = `<div class="card di-gl"><h2>🏋️ Treinos</h2><p class="muted di-ac-vazio">${estado.diario.catalogo?.treinos.length ? 'Escolha um treino pronto aqui embaixo ou cole a sua ficha.' : 'Cole a ficha do seu treino uma vez.'} Depois é só abrir o treino do dia, conferir a carga e tocar em Feito.</p>
     <button type="button" class="btn primary di-mais" data-act="sdtred">Colar minha ficha</button>${cardFora(feitos())}</div>`;
-  return `${avisoCorrendo()}${corrida.aviso()}${topo}${F ? cardTreinos(F) : vazio}${corrida.card()}${cardProntos()}${cardEvolucao()}${corpo.card()}${relatorio.card()}
+  // A musculação junta (o relatório é só dela), depois a corrida e, no fim, o corpo, que serve às duas.
+  return `${avisoCorrendo()}${corrida.aviso()}${topo}${F ? cardTreinos(F) : vazio}${cardProntos()}${cardEvolucao()}${relatorio.card()}${corrida.card()}${corpo.card()}
     <p class="muted di-ac-nota sd-pe">Siga o treino do seu profissional de educação física. O app só registra.</p>`;
 }
 
@@ -436,7 +437,11 @@ export const cliques = {
   },
   async tntesttira(el) { if (await testadorTreinos(el.dataset.v, false)) toast('Pessoa tirada do teste.'); },
   tnvideo(el) { abrirVideo(el.dataset.v, el.dataset.n); },
-  tnprontos() { tr.prontos = !prontosAbertos(); tr.bloco = tr.pronto = null; tr.troca = tr.levar = false; avisar(); },
+  tnprontos() { tr.prontos = !prontosAbertos(); tr.grupo = tr.bloco = tr.pronto = null; tr.troca = tr.levar = false; avisar(); },
+  tngrupo(el) {
+    const g = tr.grupo === el.dataset.v ? null : gruposProntos(estado.diario.catalogo).find((x) => x.k === el.dataset.v);
+    tr.grupo = g?.k ?? null; tr.bloco = g?.blocos.length === 1 ? g.blocos[0].id : null; tr.pronto = null; tr.troca = tr.levar = false; avisar();
+  },
   tnbloco(el) { tr.bloco = tr.bloco === el.dataset.v ? null : el.dataset.v; tr.pronto = null; tr.troca = tr.levar = false; avisar(); },
   tnpronto(el) { tr.pronto = tr.pronto === el.dataset.v ? null : el.dataset.v; tr.troca = false; avisar(); },
   tntroca(el) { tr.troca = el.dataset.v === 'sim'; avisar(); },

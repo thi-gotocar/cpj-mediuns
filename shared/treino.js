@@ -300,6 +300,15 @@ export const blocosDe = (C) => C.blocos || BLOCOS_INICIAIS;
 export function prontosPorBloco(C) {
   return [...blocosDe(C), { id: '', n: '' }].map((b) => ({ ...b, treinos: C.treinos.filter((t) => (t.b || '') === b.id) })).filter((b) => b.treinos.length);
 }
+// Na tela da pessoa, os blocos vêm em grupos, pelo começo do nome (Básico e Básico 2 → Básico), nesta ordem; bloco de outro nome é um
+// grupo só dele, depois. → [{ k, n, blocos }]; k: a chave do grupo; n vazio: os treinos sem bloco.
+export const GRUPOS_MODELOS = ['Básico', 'Intermediário', 'Avançado', 'Miniband', 'Calistenia'];
+const simples = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export function gruposProntos(C) {
+  const B = prontosPorBloco(C), grupoDe = (b) => GRUPOS_MODELOS.find((g) => simples(b.n).split(/[^a-z]+/)[0] === simples(g));
+  return [...GRUPOS_MODELOS.map((n) => ({ k: `g:${n}`, n, blocos: B.filter((b) => grupoDe(b) === n) })),
+    ...B.filter((b) => !grupoDe(b)).map((b) => ({ k: `b:${b.id}`, n: b.n, blocos: [b] }))].filter((g) => g.blocos.length);
+}
 export const CATALOGO_VAZIO = { rev: 0, exercicios: [], treinos: [] };
 const idCurto = (v) => (typeof v === 'string' && /^[a-z0-9]{1,12}$/.test(v) ? v : undefined);
 const plano = (x) => ({ s: inteiro(x.s, 1, MAX_SERIES), r: nome(x.r, MAX_REPS), i: inteiro(x.i, 1, 3600) });
