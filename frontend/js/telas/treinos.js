@@ -332,12 +332,13 @@ function conteudo() {
   const vazio = () => blocos.cartao('🏋️ Musculação', `<p class="muted di-ac-vazio">${modelos()?.treinos.length ? 'Escolha um treino pronto aqui embaixo ou cole a sua ficha.' : 'Cole a ficha do seu treino uma vez.'} Depois é só abrir o treino do dia, conferir a carga e tocar em Feito.</p>
     <button type="button" class="btn primary di-mais" data-act="sdtred">Colar minha ficha</button>${cardFora(feitos())}`);
   blocos.comecar(secaoInicial);
-  const desafios = disputa.card(), sec = blocos.secao(), chegou = estado.diario.pedido?.situacao === 'enviado';
+  const desafios = disputa.card(), sec = blocos.secao();
   const dentro = {
-    musc: () => `${chegou ? pedido.card() : ''}${F ? cardTreinos(F) : vazio()}${cardProntos()}${chegou ? '' : pedido.card()}`,
+    musc: () => `${F ? cardTreinos(F) : vazio()}${cardProntos()}`,
     corrida: corrida.card, caminhada: corrida.card, progresso: cardProgresso, desafios: () => desafios,
   }[sec];
-  return `${avisoCorrendo()}${corrida.aviso()}${cardTopo(F, !!desafios)}${dentro ? dentro() : ''}
+  // Pedir um treino: logo abaixo do topo, na Musculação ou com tudo fechado (as outras seções mostram só o que é delas).
+  return `${avisoCorrendo()}${corrida.aviso()}${cardTopo(F, !!desafios)}${!sec || sec === 'musc' ? pedido.card() : ''}${dentro ? dentro() : ''}
     <p class="muted di-ac-nota sd-pe">Siga o treino do seu profissional de educação física. O app só registra.</p>`;
 }
 
