@@ -2,14 +2,14 @@
 //   GET  ?lista=assinaturas                → { ambiente, configurada, mensalidade, modelo, turmas: [{ id, nome, total }] }  (mensalidade: a conta B tem chave)
 //   GET  ?lista=assinaturas&turma=<id>     → { alunos: [{ id, nome }] } (só o banco)
 //   POST { acao: 'assinaturas', op: 'conferir', turma, ids } → { itens } (ver situar)
-//   POST { acao: 'assinaturas', op: 'gerar', turma, itens: [{ id, vistas? }], valor, vencimento, descricao, parcelas | semFim, juros?, multa? }  (ASAAS → Editar)
-//   POST { acao: 'assinaturas', op: 'modelo', valor, descricao, parcelas | semFim, juros?, multa? } → { modelo }  (ASAAS → Editar): o que o formulário já traz preenchido
-//   POST { acao: 'assinaturas', op: 'juros', turma, juros, pendentes, itens: [{ id, assinaturas: [{ id, conta, antes }] }] } → { itens, resultados: { sub: { ok, texto, parar? } } }
-//        (ASAAS → Editar): muda só os juros (% ao mês) das assinaturas ativas, nas duas contas; pendentes: também as cobranças já geradas
+//   POST { acao: 'assinaturas', op: 'gerar', turma, itens: [{ id, vistas? }], valor, vencimento, descricao, parcelas | semFim, juros?, multaFixa? }  (ASAAS → Editar)
+//   POST { acao: 'assinaturas', op: 'modelo', valor, descricao, parcelas | semFim, juros?, multaFixa? } → { modelo }  (ASAAS → Editar): o que o formulário já traz preenchido
+//   POST { acao: 'assinaturas', op: 'juros', turma, juros?, multaFixa?, pendentes, itens: [{ id, assinaturas: [{ id, conta, antes, antesMulta }] }] } → { itens, resultados: { sub: { ok, texto, parar? } } }
+//        (ASAAS → Editar): muda só os juros (% ao mês) e a multa (valor fixo, em R$) das assinaturas ativas, nas duas contas (o que não vier fica como está); pendentes: também as cobranças já geradas
 // A tela pede poucos alunos por vez (a função tem 15 s).
 //
 // O ASAAS não recusa assinatura repetida: quem impede é o app. Antes de criar, confere no ASAAS todos os clientes com o CPF
-// da pessoa, nas duas contas (na Mensalidade, só lê, fora os juros); reserva a linha no banco (uma em aberto por aluno e por CPF) e manda a referência 'assin:<id da reserva>'.
+// da pessoa, nas duas contas (na Mensalidade, só lê, fora os juros e a multa); reserva a linha no banco (uma em aberto por aluno e por CPF) e manda a referência 'assin:<id da reserva>'.
 // Sem resposta do ASAAS, a reserva continua presa até uma conferência achar (ou não) a assinatura por essa referência.
 import { HttpError, validarId, validarData, hojeBR } from './http.js';
 import { db } from './db.js';
@@ -23,7 +23,7 @@ import { decifrar, hashCpf } from './cpf.js';
 const CONTA = PREFIXO.A;
 const MAX_CONFERIR = 5;
 const MAX_GERAR = 3;
-const MAX_JUROS = 10;   // juros (% ao mês) e multa (%): o ASAAS não diz o máximo; segura um 100 digitado no lugar de 1,00
+const MAX_JUROS = 10;   // % ao mês: o ASAAS não diz o máximo; segura um 100 digitado no lugar de 1,00
 const MAX_SUBS = 5;
 const MAX_CLIENTES = 10;
 const MAX_PARCELAS = 120;
@@ -38,7 +38,9 @@ const ESPERA_LISTA_S = 600;
 const ESPERANDO = 'O ASAAS não confirmou. Confira de novo em 1 minuto; se ele não criou, libera em 10 minutos (não vai sair repetida).';
 
 export const refAssinatura = (id) => 'assin:' + id;
-const enxuta = (s) => ({ id: s.id, valor: Number(s.value) || 0, descricao: String(s.description || ''), proximo: s.nextDueDate || '', status: s.status || '', ciclo: s.cycle || '', juros: Number(s.interest?.value) || 0, multa: Number(s.fine?.value) || 0 });
+const enxuta = (s) => ({ id: s.id, valor: Number(s.value) || 0, descricao: String(s.description || ''), proximo: s.nextDueDate || '', status: s.status || '', ciclo: s.cycle || '', juros: Number(s.interest?.value) || 0, multa: Number(s.fine?.value) || 0, multaTipo: s.fine?.type || '' });
+// A documentação não diz que a resposta traz o tipo da multa: logo depois de mandar em R$, vale o que foi mandado.
+const comMulta = (s, multa) => (multa === undefined || s.fine?.type ? s : { ...s, fine: { ...s.fine, type: 'FIXED' } });
 // Resposta 200 sem a lista não pode passar por "não tem nada".
 async function lista(caminho, conta = 'A') {
   try {
@@ -178,7 +180,7 @@ async function gerarUma(aluno, vistas, d, eu, valorMensalidade) {
     criada = await chamarAsaas(CONTA, 'POST', '/subscriptions', {
       customer: cliente.id, billingType: 'PIX', cycle: 'MONTHLY', value: d.valor, nextDueDate: d.vencimento, description: d.descricao,
       ...(d.parcelas ? { maxPayments: d.parcelas } : {}),
-      ...(d.juros === undefined ? {} : { interest: { value: d.juros } }), ...(d.multa === undefined ? {} : { fine: { value: d.multa, type: 'PERCENTAGE' } }), externalReference: refAssinatura(reserva.id),
+      ...(d.juros === undefined ? {} : { interest: { value: d.juros } }), ...(d.multaFixa === undefined ? {} : { fine: { value: d.multaFixa, type: 'FIXED' } }), externalReference: refAssinatura(reserva.id),
     }, ESPERA_CRIAR_MS);
   } catch (e) {
     // 400: o ASAAS recusou, nada foi criado. Qualquer outra falha (e o 408, tempo esgotado) é dúvida: a reserva fica presa.
@@ -189,60 +191,74 @@ async function gerarUma(aluno, vistas, d, eu, valorMensalidade) {
   }
   if (!criada?.id) return { ...s, pode: false, situacao: 'conferindo', detalhe: ESPERANDO };
   await db.rpc('assinatura_resultado', { id: reserva.id, status: 'criada', asaasId: criada.id });
-  return { ...s, pode: false, situacao: 'criada', detalhe: '', assinaturas: [enxuta(criada)] };
+  return { ...s, pode: false, situacao: 'criada', detalhe: '', assinaturas: [enxuta(comMulta(criada, d.multaFixa))] };
 }
 
 function porcento(n, nome) {
   if (typeof n !== 'number' || !(n >= 0 && n <= MAX_JUROS) || Math.round(n * 100) / 100 !== n) throw new HttpError(400, `${nome} de 0 a ${MAX_JUROS}%, com até 2 casas.`);
   return n;
 }
-// O que não pode mudar junto com os juros (a documentação não garante que o campo não enviado fica como estava).
-const restoDa = (s) => JSON.stringify([Number(s.value), s.nextDueDate, s.description || '', s.cycle, s.billingType, s.status, s.endDate || '', s.maxPayments ?? null, Number(s.fine?.value) || 0, Number(s.discount?.value) || 0]);
-async function mudarJuros(conta, id, antes, juros, pendentes) {
+// Multa em R$. 'multa' era a da versão em %, de uma tela aberta antes da troca.
+function multaFixa(b) {
+  if (b.multa != null) throw new HttpError(400, 'A multa agora é em reais. Feche e abra o app.');
+  const n = b.multaFixa;
+  if (n == null) return undefined;
+  if (typeof n !== 'number' || !(n >= 0 && n <= 1000) || Math.round(n * 100) / 100 !== n) throw new HttpError(400, 'Multa inválida. Ex.: 5 ou 5,50.');
+  return n;
+}
+// O que não pode mudar junto com os juros e a multa; o que não foi pedido deles também conta (a documentação não garante que o campo não enviado fica como estava).
+const restoDa = (s, { juros, multa }) => JSON.stringify([Number(s.value), s.nextDueDate, s.description || '', s.cycle, s.billingType, s.status, s.endDate || '', s.maxPayments ?? null, juros === undefined && enxuta(s).juros, multa === undefined && [enxuta(s).multa, enxuta(s).multaTipo], Number(s.discount?.value) || 0]);
+async function mudarJuros({ conta, id, antes, antesMulta }, d) {
+  const { juros, multa, pendentes } = d;
+  const vale = (s, j, m) => (juros === undefined || enxuta(s).juros === j) && (multa === undefined || enxuta(s).multa === m);
+  const oQue = juros === undefined ? 'Multa mudada' : multa === undefined ? 'Juros mudados' : 'Juros e multa mudados';
   const caminho = `/subscriptions/${encodeURIComponent(id)}`;
   try {
     const atual = await chamarAsaas(PREFIXO[conta], 'GET', caminho, null, ESPERA_LEITURA_MS);
     if (atual?.id !== id || atual.deleted || atual.status !== 'ACTIVE') return { ok: false, texto: 'Não está mais ativa no ASAAS. Não mudei.' };
-    if (enxuta(atual).juros !== antes) return { ok: false, texto: 'Os juros mudaram depois que a tela foi aberta. Confira de novo.' };
+    if (!vale(atual, antes, antesMulta)) return { ok: false, texto: 'Os juros ou a multa mudaram depois que a tela foi aberta. Confira de novo.' };
+    if (multa > enxuta(atual).valor) return { ok: false, texto: 'A multa é maior que o valor da assinatura. Não mudei.' };
     let r;
     try {
-      r = await chamarAsaas(PREFIXO[conta], 'PUT', caminho, { interest: { value: juros }, ...(pendentes ? { updatePendingPayments: true } : {}) }, ESPERA_MUDAR_MS);
+      r = await chamarAsaas(PREFIXO[conta], 'PUT', caminho, { ...(juros === undefined ? {} : { interest: { value: juros } }), ...(multa === undefined ? {} : { fine: { value: multa, type: 'FIXED' } }), ...(pendentes ? { updatePendingPayments: true } : {}) }, ESPERA_MUDAR_MS);
     } catch (e) {
       if (e instanceof HttpError && e.status === 400 && e.asaas !== 408) throw e;
       return { ok: false, texto: 'O ASAAS não confirmou. Confira de novo para ver como ficou.' };
     }
-    if (r?.id !== id || enxuta(r).juros !== juros) return { ok: false, texto: 'O ASAAS não confirmou. Confira de novo para ver como ficou.' };
-    if (restoDa(r) !== restoDa(atual)) return { ok: false, parar: true, texto: 'Os juros mudaram, mas outra parte da assinatura também. Confira no painel do ASAAS.', nova: enxuta(r) };
-    return { ok: true, texto: pendentes ? 'Juros mudados, também nas cobranças já geradas.' : 'Juros mudados.', nova: enxuta(r) };
+    if (r?.id !== id || !vale(r, juros, multa) || (multa && r.fine?.type === 'PERCENTAGE')) return { ok: false, texto: 'O ASAAS não confirmou. Confira de novo para ver como ficou.' };
+    if (restoDa(r, d) !== restoDa(atual, d)) return { ok: false, parar: true, texto: 'Mudou, mas outra parte da assinatura também. Confira no painel do ASAAS.', nova: enxuta(comMulta(r, multa)) };
+    return { ok: true, texto: oQue + (pendentes ? ', também nas cobranças já geradas.' : '.'), nova: enxuta(comMulta(r, multa)) };
   } catch (e) {
     if (!(e instanceof HttpError)) console.error('[assinaturas] juros', e?.message || e);
     return { ok: false, texto: e instanceof HttpError ? e.message : 'Não deu para mudar. Tente de novo.' };
   }
 }
 // A assinatura tem de ser do aluno: vale a que a conferência acha pelo CPF, nunca só o id que a tela mandou.
-async function jurosDoAluno(aluno, pedidas, { juros, pendentes }) {
+async function jurosDoAluno(aluno, pedidas, d) {
   const s = await situar(aluno);
   const resultados = {};
-  await Promise.all(pedidas.map(async ({ id, conta, antes }) => {
+  await Promise.all(pedidas.map(async (pedida) => {
+    const { id, conta } = pedida;
     const L = conta === 'B' ? s.mensalidade : s.assinaturas, i = L.findIndex((x) => x.id === id);
     if (i < 0) { resultados[id] = { ok: false, texto: s.situacao === 'falha' ? s.detalhe : 'Não achei esta assinatura no ASAAS. Não mudei.' }; return; }
-    const { nova, ...r } = await mudarJuros(conta, id, antes, juros, pendentes);
+    const { nova, ...r } = await mudarJuros(pedida, d);
     if (nova) L[i] = nova;
     resultados[id] = r;
   }));
   return { item: s, resultados };
 }
 async function acaoJuros(b, turmaId) {
-  const juros = porcento(b.juros, 'Juros');
+  const d = { juros: b.juros == null ? undefined : porcento(b.juros, 'Juros'), multa: multaFixa(b), pendentes: b.pendentes === true };
+  if (d.juros === undefined && d.multa === undefined) throw new HttpError(400, 'Informe os juros ou a multa.');
   const itens = Array.isArray(b.itens) ? b.itens : [];
   if (!itens.length || itens.length > MAX_GERAR) throw new HttpError(400, `Envie de 1 a ${MAX_GERAR} alunos por vez.`);
   const pedidas = new Map(itens.map((x) => {
     const L = Array.isArray(x?.assinaturas) ? x.assinaturas : [];
-    if (!L.length || L.length > MAX_SUBS || L.some((s) => typeof s?.id !== 'string' || !['A', 'B'].includes(s.conta) || typeof s.antes !== 'number')) throw new HttpError(400, 'Assinatura inválida.');
+    if (!L.length || L.length > MAX_SUBS || L.some((s) => typeof s?.id !== 'string' || !['A', 'B'].includes(s.conta) || (d.juros !== undefined && typeof s.antes !== 'number') || (d.multa !== undefined && typeof s.antesMulta !== 'number'))) throw new HttpError(400, 'Assinatura inválida.');
     return [validarId(x.id, 'Aluno'), L];
   }));
   const alunos = await db.rpc('assinaturas_alunos', { turmaId, ids: [...pedidas.keys()] });
-  const feitos = await Promise.all(alunos.map((a) => jurosDoAluno(a, pedidas.get(a.id), { juros, pendentes: b.pendentes === true })));
+  const feitos = await Promise.all(alunos.map((a) => jurosDoAluno(a, pedidas.get(a.id), d)));
   return { itens: feitos.map((x) => x.item), resultados: Object.assign({}, ...feitos.map((x) => x.resultados)) };
 }
 
@@ -255,7 +271,9 @@ function dadosModelo(b) {
   // Em branco, não vai para o ASAAS.
   const taxas = {};
   if (b.juros != null) taxas.juros = porcento(b.juros, 'Juros');
-  if (b.multa != null) taxas.multa = porcento(b.multa, 'Multa');
+  const multa = multaFixa(b);
+  if (multa > valor) throw new HttpError(400, 'A multa é maior que o valor da assinatura.');
+  if (multa !== undefined) taxas.multaFixa = multa;
   if (b.semFim === true) return { valor, descricao, parcelas: null, ...taxas };
   const parcelas = Number(b.parcelas);
   if (!Number.isInteger(parcelas) || parcelas < 1 || parcelas > MAX_PARCELAS) throw new HttpError(400, `Informe quantas parcelas (1 a ${MAX_PARCELAS}) ou marque Sem fim.`);

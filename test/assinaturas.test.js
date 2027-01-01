@@ -68,7 +68,7 @@ beforeEach(() => {
       if (modo === 'recusa') return Response.json({ errors: [{ description: 'Sem permissão.' }] }, { status: 403 });
       if (modo === 'sumiu') throw new Error('timeout');
       if (modo === 'ignora') return Response.json(s);
-      Object.assign(s, { interest: b.interest }, modo === 'apaga multa' ? { fine: { value: 0 } } : {});
+      Object.assign(s, b.interest && { interest: b.interest }, b.fine && { fine: modo === 'com tipo' ? b.fine : modo === 'ficou em %' ? { ...b.fine, type: 'PERCENTAGE' } : { value: b.fine.value } }, modo === 'apaga multa' ? { fine: { value: 0 } } : {});
       return Response.json(s);
     }
     if (q.has('name')) return modo === 'nome fora' ? Response.json({}, { status: 503 }) : Response.json({ data: conta.clientes });
@@ -378,14 +378,36 @@ test('juros: só quem edita, valor de 0 a 10 com 2 casas e pedido bem formado', 
   assert.deepEqual(posts, []);
 });
 
-test('gerar com juros e multa: vão para o ASAAS em %, e o modelo guarda; em branco não vão', async () => {
+test('gerar com juros e multa: juros em %, multa em R$, e o modelo guarda; em branco não vão', async () => {
   const [a, b] = [aluno(1, CPF[0]), aluno(2, CPF[1])];
   cliente('cus_1', CPF[0]); cliente('cus_2', CPF[1]);
-  const [x] = await gerar([{ id: a }], { juros: 1, multa: 2 });
-  assert.deepEqual([posts[0].interest, posts[0].fine], [{ value: 1 }, { value: 2, type: 'PERCENTAGE' }]);
-  assert.deepEqual([x.situacao, x.assinaturas[0].juros, x.assinaturas[0].multa], ['criada', 1, 2]);
+  const [x] = await gerar([{ id: a }], { juros: 1, multaFixa: 2 });
+  assert.deepEqual([posts[0].interest, posts[0].fine], [{ value: 1 }, { value: 2, type: 'FIXED' }]);
+  assert.deepEqual([x.situacao, x.assinaturas[0].juros, x.assinaturas[0].multa, x.assinaturas[0].multaTipo], ['criada', 1, 2, 'FIXED']);
   await gerar([{ id: b }]);
   assert.ok(!('interest' in posts[1]) && !('fine' in posts[1]));
-  assert.deepEqual((await acaoAssinaturas(ROOT, { op: 'modelo', ...DADOS, juros: 0.5, multa: 0 })).modelo, { valor: 19.9, descricao: 'Turma 12', parcelas: 12, juros: 0.5, multa: 0 });
-  for (const ruim of [{ juros: 11 }, { multa: -1 }, { multa: '2' }]) await assert.rejects(gerar([{ id: b }], ruim), { status: 400 });
+  assert.deepEqual((await acaoAssinaturas(ROOT, { op: 'modelo', ...DADOS, juros: 0.5, multaFixa: 0 })).modelo, { valor: 19.9, descricao: 'Turma 12', parcelas: 12, juros: 0.5, multaFixa: 0 });
+  for (const ruim of [{ juros: 11 }, { multaFixa: -1 }, { multaFixa: '2' }, { multaFixa: 20 }, { multa: 2 }]) await assert.rejects(gerar([{ id: b }], ruim), { status: 400 });
+});
+
+test('mudar a multa: sozinha ou com os juros; o que não veio fica como está', async () => {
+  const a = aluno(1, CPF[0]);
+  cliente('cus_1', CPF[0]);
+  comJuros(asaas, 'sub_1', 'cus_1', 1);
+  const p = (antes, antesMulta) => [{ id: a, assinaturas: [{ id: 'sub_1', conta: 'A', antes, antesMulta }] }];
+  const so = await mudar(p(1, 2), { juros: null, multaFixa: 1 });
+  assert.deepEqual(posts.at(-1), { sub: 'sub_1', conta: 'A', fine: { value: 1, type: 'FIXED' } });
+  assert.deepEqual([so.resultados.sub_1.texto, so.itens[0].assinaturas[0].juros, so.itens[0].assinaturas[0].multa, so.itens[0].assinaturas[0].multaTipo], ['Multa mudada.', 1, 1, 'FIXED']);
+  assert.equal((await mudar(p(1, 1), { juros: 0.5, multaFixa: 0 })).resultados.sub_1.ok, true);
+  assert.deepEqual([asaas.assinaturas[0].interest.value, asaas.assinaturas[0].fine.value], [0.5, 0]);
+  modo = 'com tipo';
+  assert.equal((await mudar(p(0.5, 0), { juros: null, multaFixa: 5 })).resultados.sub_1.ok, true);
+  modo = 'ficou em %';
+  assert.equal((await mudar(p(0.5, 5), { juros: null, multaFixa: 4 })).resultados.sub_1.ok, false);
+  const n = posts.length;
+  assert.equal((await mudar(p(0.5, 2), { juros: null, multaFixa: 1 })).resultados.sub_1.ok, false);   // a tela mostrava outra multa
+  assert.equal((await mudar(p(0.5, 4), { juros: null, multaFixa: 111 })).resultados.sub_1.ok, false);   // maior que a assinatura
+  for (const ruim of [{ juros: null }, { multaFixa: -1 }, { multaFixa: '2' }, { multa: 1 }]) await assert.rejects(mudar(p(0.5, 0), ruim), { status: 400 });
+  await assert.rejects(mudar(p(0.5), { multaFixa: 1 }), { status: 400 });
+  assert.equal(posts.length, n);
 });

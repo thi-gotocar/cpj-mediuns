@@ -4,13 +4,11 @@
 
 import { pode, lerAssinaturas, acaoAssinaturas, avisar } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
-import { centavos, reais } from '/shared/ervas.js';
 import { NOME_CONTA } from '/shared/formato.js';
-import { telaJuros, jurosVazio, textoJuros, lerPct, pct } from './assinaturasJuros.js';
+import { telaJuros, jurosVazio, textoJuros, lerPct, lerReais, pct, R } from './assinaturasJuros.js';
 
 const LOTE_CONFERIR = 3;
 const LOTE_GERAR = 3;
-const R = (v) => reais(centavos(v));
 const dia = (d) => String(d).slice(0, 10).split('-').reverse().join('/');
 const editar = () => pode('asaas:editar');
 const pessoas = (n) => `${n} ${n === 1 ? 'pessoa' : 'pessoas'}`;
@@ -29,7 +27,7 @@ const REFAZER = [undefined, 'falha', 'conferindo', 'sem_cpf'];
 // abertos: pessoas com os detalhes à mostra (id na lista, 'd'/'p' + id nos duplicados); filtro: situação à mostra; form: o que foi digitado; confirmar: os dados à espera do Confirmar.
 const formVazio = () => ({ valor: '', vencimento: '', parcelas: '', semFim: false, descricao: '', juros: '', multa: '' });
 const noCampo = (n) => (n == null ? '' : String(n).replace('.', ','));
-const doModelo = (m) => (m ? { valor: Number(m.valor).toFixed(2).replace('.', ','), parcelas: m.parcelas ? String(m.parcelas) : '', semFim: !m.parcelas, descricao: m.descricao, juros: noCampo(m.juros), multa: noCampo(m.multa) } : {});
+const doModelo = (m) => (m ? { valor: Number(m.valor).toFixed(2).replace('.', ','), parcelas: m.parcelas ? String(m.parcelas) : '', semFim: !m.parcelas, descricao: m.descricao, juros: noCampo(m.juros), multa: m.multaFixa == null ? '' : m.multaFixa.toFixed(2).replace('.', ',') } : {});
 const vazio = () => ({ base: null, lendoBase: false, erro: '', turma: '', alunos: null, itens: new Map(), lidos: new Map(), marcados: new Set(), abertos: new Set(), filtro: '', lendo: false, gerando: '', ajustando: '', juros: jurosVazio(), salvando: false, form: formVazio(), confirmar: null });
 let ui = vazio();
 // Gerando, a tela fica como está: a lista continua dizendo quem já foi.
@@ -221,7 +219,7 @@ function cardGerar() {
       <ul class="as-cfg"><li><b>${R(v)}</b> por mês cada · total de <b>${R(v * ids.length)}</b> por mês</li>
         <li>Primeiro vencimento: <b>${dia(dados.vencimento)}</b></li>
         <li>${dados.semFim ? '<b>Sem fim</b>: cobra todo mês até alguém remover no ASAAS' : `<b>${dados.parcelas}</b> ${dados.parcelas === 1 ? 'parcela' : 'parcelas'}`}</li>
-        <li>Juros por atraso: <b>${dados.juros == null ? 'não informado' : `${pct(dados.juros)} ao mês`}</b> · Multa: <b>${dados.multa == null ? 'não informada' : pct(dados.multa)}</b></li>
+        <li>Juros por atraso: <b>${dados.juros == null ? 'não informado' : `${pct(dados.juros)} ao mês`}</b> · Multa: <b>${dados.multaFixa == null ? 'não informada' : R(dados.multaFixa)}</b></li>
         <li>Descrição: <b>${esc(dados.descricao)}</b></li></ul>
       <p class="as-dica">Confira se o aluno e o cliente do ASAAS são a mesma pessoa:</p>
       <ul class="as-lista">${ui.alunos.filter((a) => ids.includes(a.id)).map((a) => { const x = ui.itens.get(a.id); return `<li><b>${esc(a.nome)}</b><span class="as-l2 muted">No ASAAS: ${esc(x.clientes[0]?.nome || 'Sem nome')}</span>${x.cobrancas.map((c) => `<span class="as-l2">⚠️ ${descreveCobranca(c)}</span>`).join('')}</li>`; }).join('')}</ul>
@@ -235,7 +233,7 @@ function cardGerar() {
       <label class="of-sw"><input type="checkbox" role="switch" data-act="assinsemfim" ${F.semFim ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Sem fim</b> <span class="muted">cobra até alguém remover no ASAAS</span></label>
       <label class="field">Descrição<input type="text" id="assin-desc" data-act="assincampo" data-k="descricao" maxlength="200" placeholder="Mensalidade Turma 12" value="${esc(F.descricao)}"></label>
       <label class="field">Juros por atraso (% ao mês)<input type="text" id="assin-gjuros" data-act="assincampo" data-k="juros" inputmode="decimal" maxlength="5" placeholder="Ex.: 1" value="${esc(F.juros)}"></label>
-      <label class="field">Multa por atraso (%)<input type="text" id="assin-gmulta" data-act="assincampo" data-k="multa" inputmode="decimal" maxlength="5" placeholder="Ex.: 2" value="${esc(F.multa)}"></label>
+      <label class="field">Multa por atraso (R$, valor fixo)<input type="text" id="assin-gmulta" data-act="assincampo" data-k="multa" inputmode="decimal" maxlength="10" placeholder="Ex.: 5,00" value="${esc(F.multa)}"></label>
       <div class="cp-bts"><button type="button" class="btn" data-act="assinmodelo" ${ui.salvando ? 'disabled' : ''}>${ui.salvando ? 'Salvando…' : 'Salvar como modelo'}</button>${ui.base.modelo ? '<button type="button" class="btn" data-act="assinusar">Usar o modelo</button>' : ''}</div>
       <p class="muted as-dica">O modelo guarda valor, parcelas, descrição, juros e multa, e já vem preenchido. O vencimento você escolhe a cada vez.</p>
       <button class="btn primary" ${ui.marcados.size && !ocupado() ? '' : 'disabled'}>Revisar</button>
@@ -255,16 +253,16 @@ export function render() {
 function lerForm(comVencimento) {
   const F = ui.form;
   document.querySelectorAll('#f-assin [data-k]').forEach((el) => { F[el.dataset.k] = el.value.trim(); });
-  const limpo = F.valor.replace(/^r\$\s*/i, '');
-  const valor = /^(\d+|\d{1,3}(\.\d{3})+)(,\d{1,2})?$/.test(limpo) ? Number(limpo.replace(/\./g, '').replace(',', '.')) : 0;
-  const parcelas = Number(F.parcelas), juros = lerPct(F.juros), multa = lerPct(F.multa);
+  const valor = lerReais(F.valor);
+  const parcelas = Number(F.parcelas), juros = lerPct(F.juros), multa = lerReais(F.multa);
   const falta = !valor ? 'Valor inválido. Ex.: 110 ou 110,50.'
     : comVencimento && (!F.vencimento || F.vencimento < hoje()) ? 'Escolha o primeiro vencimento, de hoje em diante.'
       : !F.semFim && !(Number.isInteger(parcelas) && parcelas >= 1 && parcelas <= 120) ? 'Informe quantas parcelas (1 a 120) ou marque Sem fim.'
         : !F.descricao ? 'Escreva a descrição.'
-          : Number.isNaN(juros) || Number.isNaN(multa) ? 'Juros e multa vão de 0 a 10%. Ex.: 1 ou 0,5.' : '';
+          : Number.isNaN(juros) ? 'Juros de 0 a 10% ao mês. Ex.: 1 ou 0,5.'
+            : Number.isNaN(multa) ? 'Multa inválida. Ex.: 5 ou 5,50.' : multa > valor ? 'A multa é maior que o valor da assinatura.' : '';
   if (falta) return { falta };
-  return { dados: { valor: valor.toFixed(2), ...(comVencimento ? { vencimento: F.vencimento } : {}), descricao: F.descricao, ...(juros === null ? {} : { juros }), ...(multa === null ? {} : { multa }), ...(F.semFim ? { semFim: true } : { parcelas }) } };
+  return { dados: { valor: valor.toFixed(2), ...(comVencimento ? { vencimento: F.vencimento } : {}), descricao: F.descricao, ...(juros === null ? {} : { juros }), ...(multa === null ? {} : { multaFixa: multa }), ...(F.semFim ? { semFim: true } : { parcelas }) } };
 }
 
 // Revisar: mostra o resumo antes de gerar.
