@@ -1,8 +1,8 @@
-// Peças da sub-aba Saúde (saude.js; só para quem liga o acompanhamento): a ativação e a configuração, os registros
+// Diário, glicemia (montada por saude.js; só para quem liga o acompanhamento): a ativação e a configuração, os registros
 // do dia (medições, remédios, insulina e hipoglicemia), o card 📈 Sua glicemia e o relatório em imagem para a consulta.
 // As regras e as contas ficam em shared/diario.js. O app só registra: nunca calcula nem sugere dose.
 //   telaGlicemia(ui, cartoesExtras) → as peças e ações usadas por saude.js, saudeHoje.js, saudeRemedios.js e saudeHistorico.js (gravar grava um dia);
-//   ui é o da sub-aba (dia, rasc e, na correção de uma medição, ed); cartoesExtras() são os
+//   ui vem de saude.js (dia, rasc e, na correção de uma medição, ed); cartoesExtras() são os
 //   cartões do relatório que vêm depois dos da glicemia (remédios e refeições: saudeHistorico.js).
 
 import { estado, avisar, salvarDiaDiario } from '../estado.js';

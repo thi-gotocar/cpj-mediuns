@@ -1,6 +1,6 @@
-// Sub-aba Saúde → Meus remédios: a lista (nome, dose como está na receita e horários). Vale de hoje em diante: mudar
+// Diário → Meus remédios: a lista (nome, dose como está na receita e horários). Vale de hoje em diante: mudar
 // não mexe nos dias que já passaram. O app só registra: não sugere remédio, dose nem horário.
-//   telaRemedios(ui, glic) → { render, limpar, enviar, cliques, mudancas }; ui é o da sub-aba.
+//   telaRemedios(ui, glic) → { render, limpar, enviar, cliques, mudancas }; ui vem de saude.js.
 
 import { estado, avisar } from '../estado.js';
 import { esc, toast, hoje, dDM } from '../util.js';

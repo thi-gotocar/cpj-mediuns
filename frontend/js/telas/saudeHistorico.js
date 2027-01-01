@@ -1,4 +1,4 @@
-// Sub-aba Saúde → Histórico: as doses marcadas por remédio, as refeições (glicemia antes e depois, alimentos), o card Sua
+// Diário → Histórico: as doses marcadas por remédio, as refeições (glicemia antes e depois, alimentos), o card Sua
 // glicemia (diarioGlicemia.js) e o relatório em imagem para a consulta. As contas ficam em shared/diario.js.
 //   telaHistorico(glic, pres) → { render, cartoes }; cartoes() são os do relatório depois dos da glicemia (pressão, remédios e
 //   refeições). O card Sua pressão vem de saudePressao.js.
@@ -40,7 +40,7 @@ export function telaHistorico(glic, pres) {
     const F = alimentosFrequentes(dias(), hoje());
     const tem = doMes().some((x) => x.dados.refeicoes?.length);
     let h = '';
-    if (!tem) h = '<p class="muted di-ac-vazio">Anote o que comeu no Hoje e o resumo aparece aqui.</p>';
+    if (!tem) h = '<p class="muted di-ac-vazio">Anote o que comeu em Comida, no seu dia, e o resumo aparece aqui.</p>';
     else {
       const n = contarExtras();
       const Md = mediaRefeicoes(dias(), hoje());

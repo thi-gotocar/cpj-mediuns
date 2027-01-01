@@ -37,7 +37,6 @@ const SOB_DEMANDA = {
   avisosAsaas: () => import('./telas/avisosAsaas.js'),
   pedidos: () => import('./telas/pedidos.js'),
   diario: () => import('./telas/diario.js'),
-  saude: () => import('./telas/saude.js'),
   treinos: () => import('./telas/treinos.js'),
   gratidao: () => import('./telas/gratidao.js'),
   oraculo: () => import('./telas/oraculo.js'),
@@ -53,7 +52,7 @@ const SOB_DEMANDA = {
 };
 // O visual das abas mais pesadas fica num CSS próprio (o estilo.css vai para todo mundo na abertura). A tela só é
 // desenhada depois que o CSS chega, para não piscar sem estilo; sem rede, não trava a aba: segue depois de 4 s.
-const CSS_ABA = { oferendas: 'oferendas', diario: 'diario', saude: 'diario', treinos: 'diario', amaci: 'amaci', ervas: 'ervas', fila: 'giraFila' };
+const CSS_ABA = { oferendas: 'oferendas', diario: 'diario', treinos: 'diario', amaci: 'amaci', ervas: 'ervas', fila: 'giraFila' };
 function cssDaAba(tab) {
   const nome = CSS_ABA[tab];
   if (!nome || document.querySelector(`link[data-aba="${nome}"]`)) return null;
@@ -131,7 +130,7 @@ const GRUPOS_ABAS = [
   { topo: 'guias', subs: [['guias', 'Compras'], ['guiasCad', 'Cadastro'], ['pedidos', 'Pedidos'], ['asaas', 'ASAAS']] },
   { topo: 'financeiro', subs: [['financeiro', 'Financeiro'], ['assinaturas', 'Assinaturas'], ['avisosAsaas', 'Avisos do ASAAS']] },
   { topo: 'oraculo', subs: [['oraculo', 'Oráculo'], ['oraculoAdm', 'Admin'], ['oraculoWa', 'WhatsApp']] },
-  { topo: 'diario', subs: [['diario', 'Diário'], ['saude', 'Saúde'], ['treinos', 'Treinos'], ['gratidao', 'Gratidão 21 dias']] },
+  { topo: 'diario', subs: [['diario', 'Diário'], ['treinos', 'Treinos'], ['gratidao', 'Gratidão 21 dias']] },
 ];
 const grupoDa = (tab) => GRUPOS_ABAS.find((g) => g.subs.some(([k]) => k === tab));
 function barraSubabas(grupo, VE) {
@@ -208,7 +207,6 @@ function render() {
   // Aluno sem turma (cadastro novo pelo login): a Geral, Compras e Reformas (se estão visíveis para os alunos), até a administração colocá-lo numa turma.
   if (visao === 'alunos' && estado.me.aguardando) VE = { usuarios: false, asaas: false, financeiro: false, guiasCad: false, pedidos: false, transparencia: false, reformas: veReformas(), ervas: false, oferendas: false, guias: veGuias(), amaci: false, hist: false, perfil: false, curimba: false, videos: false, fotos: false, diario: false, oraculo: veOraculo(), gira: true, agenda: false };
   VE.assinaturas = VE.avisosAsaas = VE.financeiro;   // sub-abas do Financeiro
-  VE.saude = VE.diario;   // sub-aba Saúde: todos que veem o Diário
   // Sub-abas Treinos e Gratidão 21 dias: quem vê o Diário, se o root pôs no ar (o aviso vem com o diário; enquanto ele
   // carrega, quem já estava nela continua nela).
   VE.treinos = VE.diario && (pode('usuarios:gerenciar') || !!estado.diario?.treinos || (prefs.tab === 'treinos' && !estado.diario?.dias));
@@ -217,6 +215,7 @@ function render() {
   const grupoAberto = grupoDa(prefs.tab);
   if (grupoAberto && prefs.tab === grupoAberto.topo && !VE[prefs.tab]) prefs.tab = grupoAberto.subs.find(([k]) => VE[k])?.[0] || prefs.tab;
   if (prefs.tab === 'pessoas') prefs.tab = 'perfil';   // a aba Pessoas virou o bloco Pessoas do Perfil
+  if (prefs.tab === 'saude') prefs.tab = 'diario';   // a sub-aba Saúde entrou no Diário
   if (!VE[prefs.tab]) prefs.tab = 'gira';
   tabs.hidden = false;
   Object.entries(VE).forEach(([k, v]) => { tabs.querySelector(`[data-tab="${k}"]`).hidden = !v; });
@@ -431,8 +430,7 @@ tabs.addEventListener('click', (e) => {
   if (b.dataset.tab === 'gira' && veGaleria()) atualizarAoAbrir('galeria', '/pessoas?lista=galeria');
   // Diário: volta ao dia de hoje.
   if (b.dataset.tab === 'diario') { atualizarAoAbrir('diario', '/pessoas?lista=diario'); TELAS.diario?.limpar(); }
-  // Saúde, Treinos e Gratidão 21 dias: mesmo registro do Diário; volta ao dia de hoje.
-  if (b.dataset.tab === 'saude') { atualizarAoAbrir('diario', '/pessoas?lista=diario'); TELAS.saude?.limpar(); }
+  // Treinos e Gratidão 21 dias: mesmo registro do Diário; volta ao dia de hoje.
   if (b.dataset.tab === 'treinos') { atualizarAoAbrir('diario', '/pessoas?lista=diario'); TELAS.treinos?.limpar(); }
   if (b.dataset.tab === 'gratidao') { atualizarAoAbrir('diario', '/pessoas?lista=diario'); TELAS.gratidao?.limpar(); }
   // Oráculo: horários mudam a cada reserva; a tela volta ao calendário.
@@ -663,7 +661,6 @@ main.addEventListener('input', (e) => {
   if (prefs.tab === 'amaci' && e.target.id === 'am-ori') TELAS.amaci.digitando(e.target);
   // Diário: conselho e reflexão guardados enquanto digita (salvam ao sair do campo).
   if (prefs.tab === 'diario' && e.target.dataset.diario) TELAS.diario.digitando(e.target);
-  if (prefs.tab === 'saude' && e.target.dataset.diario) TELAS.saude.digitando(e.target);
   if (prefs.tab === 'treinos' && e.target.dataset.diario) TELAS.treinos.digitando(e.target);
   if (prefs.tab === 'gratidao' && e.target.dataset.grat) TELAS.gratidao.digitando(e.target);
   if (prefs.tab === 'gira' && e.target.dataset.galeria) gira.digitarGaleria(e.target);
@@ -871,7 +868,7 @@ main.addEventListener('submit', async (e) => {
   } else if (id === 'f-di-erva') {
     await (await telaDe('diario')).addErva(e.target);
   } else if (id.startsWith('f-di-glic') || id.startsWith('f-sd-')) {
-    await (await telaDe('saude')).enviar(e.target);
+    await (await telaDe('diario')).enviar(e.target);
   } else if (id.startsWith('f-tn-') || id.startsWith('f-ta-')) {
     await (await telaDe('treinos')).enviar(e.target);
   } else if (id.startsWith('f-rf-')) {

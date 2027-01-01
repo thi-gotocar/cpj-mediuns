@@ -30,10 +30,11 @@ function guardarCarta(carta) {
 // Baralho de hoje: na gira, o da linha; fora dela, todas as linhas misturadas.
 const baralhoDeHoje = () => (ehGira(hoje()) ? baralhoDe(linhaDoDia(hoje())) : TODAS_AS_CARTAS);
 
-// Carta do dia: só em hoje (os outros dias do calendário não mostram), com a Carta no ar (ou para o root). Sem carta, 3
-// viradas para a pessoa escolher; com carta, a mensagem.
-export function cartaDoDia(D) {
-  if (ui.dia !== hoje() || !(D.cartas || D.root)) return '';
+// Carta do dia, uma linha das Mensagens do dia (diario.js): com a Carta no ar (ou para o root). Sem carta, 3 viradas para
+// a pessoa escolher; com carta, a mensagem.
+export const veCarta = (D) => !!(D.cartas || D.root);
+export const resumoCarta = () => (cartaDe(cartaDeHoje()) ? 'Sua mensagem de hoje' : 'Escolha uma carta');
+export function corpoCarta(D) {
   const chave = D.root ? `<label class="of-sw"><input type="checkbox" role="switch" data-act="dicartas" ${D.cartas ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Carta do dia visível para todos</b></label>
     ${D.cartas ? '' : '<p class="muted" style="margin:0;font-size:.85rem">Desligado: só o root vê a Carta do dia.</p>'}` : '';
   const C = cartaDe(cartaDeHoje());
@@ -52,7 +53,7 @@ export function cartaDoDia(D) {
     corpo = `<p class="muted di-carta-p">Concentre-se, faça uma prece e escolha uma carta${de}.</p>
       <div class="di-cartas">${Array.from({ length: CARTAS_POR_TIRAGEM }, (_, i) => `<button type="button" class="di-carta" data-act="dicarta" aria-label="Escolher a carta ${i + 1}">${versoDaCarta()}</button>`).join('')}</div>`;
   }
-  return `<div class="card di-carta-card"><p class="eyebrow">🃏 Carta do dia</p>${corpo}${chave}</div>`;
+  return `<div class="di-carta-card">${corpo}${chave}</div>`;
 }
 
 export const cliquesCarta = {

@@ -11,8 +11,9 @@ import { LINHAS_DIARIO } from '/shared/diario.js';
 // txtAberto: textos opcionais abertos ('data|campo'; vazios, ficam recolhidos num botão).
 // acomp: card Seu acompanhamento aberto; periodo: dias olhados para trás (PERIODOS).
 // cartaVirou: a carta acabou de ser tirada (a animação de virar só roda nessa hora).
+// sec: parte aberta no lugar do dia ('remedios' | 'historico' | 'ciclo' | null); msg: mensagem do dia aberta ('carta' | 'sino' | 'pilula').
 // sinoTocou: o sino acabou de tocar (a animação da carta só roda nessa hora).
-export const ui = { dia: hoje(), mes: hoje().slice(0, 7), rasc: {}, ouvindo: null, mesAberto: false, passo: {}, emoEd: new Set(), txtAberto: new Set(), cuid: null, acomp: false, periodo: 90, cartaVirou: false, sinoTocou: false };
+export const ui = { dia: hoje(), mes: hoje().slice(0, 7), rasc: {}, ouvindo: null, mesAberto: false, passo: {}, emoEd: new Set(), txtAberto: new Set(), cuid: null, sec: null, msg: null, acomp: false, periodo: 90, cartaVirou: false, sinoTocou: false };
 
 const LINHAS_OK = new Set(LINHAS_DIARIO.map(([k]) => k));
 
@@ -51,7 +52,7 @@ export const corEnergia = (n) => `var(--di-en-${n})`;
 export const maisDias = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
 const diaSemana = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); };
 
-// Faixa da semana (Diário e Saúde): os 7 dias em volta do escolhido (até 3 depois dele), sem passar de hoje.
+// Faixa da semana (Diário e Treinos): os 7 dias em volta do escolhido (até 3 depois dele), sem passar de hoje.
 // marcas(data) → HTML das marcas; classe(data) → classe extra do dia; prefixo das ações: <pre>dia e <pre>semana.
 export function faixaSemana(dia, { marcas, classe = () => '', pre = 'di' }) {
   const hj = hoje();

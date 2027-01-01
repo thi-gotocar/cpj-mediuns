@@ -1,7 +1,7 @@
-// Pressão arterial na sub-aba Saúde: o formulário (saudeHoje.js), o aviso de pressão muito alta, o card Sua pressão
+// Pressão arterial no Diário: o formulário (saudeHoje.js), o aviso de pressão muito alta, o card Sua pressão
 // do Histórico e o cartão do relatório (saudeHistorico.js). Para todos, sem ligar nada. As regras e as contas ficam em
 // shared/diario.js. O app só registra: não diz se a pessoa tem hipertensão nem sugere remédio.
-//   telaPressao(ui, glic) → { campos, ler, aviso, resumo, card, cartoes, limpar, enviar, cliques }; ui é o da sub-aba.
+//   telaPressao(ui, glic) → { campos, ler, aviso, resumo, card, cartoes, limpar, enviar, cliques }; ui vem de saude.js.
 
 import { estado, avisar } from '../estado.js';
 import { esc, toast, hoje, dDM } from '../util.js';

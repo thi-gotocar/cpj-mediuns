@@ -100,20 +100,18 @@ function svgTridenteLinha(linha) {
   </svg>`;
 }
 
-// Sino de Exu e Pomba Gira: só no dia de hoje, abaixo da Carta do dia, com o Sino no ar (ou para o root).
-export function sinoExuPombaGira(D) {
-  if (ui.dia !== hoje() || !(D.sino || D.root)) {
-    pararSensor();
-    return '';
-  }
+// Recado sincero, uma linha das Mensagens do dia (diario.js): com o Sino no ar (ou para o root). O sensor de balançar só
+// liga com a linha aberta (fechada, aoMover não acha o sino na tela e desliga).
+export const veSino = (D) => !!(D.sino || D.root);
+export const resumoSino = () => (conselhoDeHoje() ? 'Seu recado de hoje' : 'Toque o sino');
+export function corpoSino(D) {
   const chave = D.root ? `<label class="of-sw"><input type="checkbox" role="switch" data-act="disinopub" ${D.sino ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Recado sincero visível para todos</b></label>
     ${D.sino ? '' : '<p class="muted" style="margin:0;font-size:.85rem">Desligado: só o root vê o Recado sincero.</p>'}` : '';
   const C = conselhoDeHoje();
   if (C) {
     pararSensor();
     const titulo = C.linha === 'pomba-gira' ? 'Conselho de Pomba Gira' : 'Conselho de Exu';
-    return `<div class="card di-sino-card">
-      <p class="eyebrow">🔔 Recado sincero</p>
+    return `<div class="di-sino-card">
       <div class="di-sino-carta${ui.sinoTocou ? ' badala' : ''}">
         ${svgTridenteLinha(C.linha)}
         <p class="di-sino-l">${titulo}</p>
@@ -138,8 +136,7 @@ export function sinoExuPombaGira(D) {
       ? 'Toque no sino abaixo para receber o recado sincero de hoje.'
       : 'Balance o celular ou toque no sino para receber o recado sincero de hoje.';
 
-  return `<div id="di-sino-fechado" class="card di-sino-card">
-    <p class="eyebrow">🔔 Recado sincero</p>
+  return `<div id="di-sino-fechado" class="di-sino-card">
     <p class="muted di-sino-p">${dica}</p>
     <button type="button" class="di-sino-bt" data-act="disino" aria-label="Tocar o sino do Recado sincero">
       ${svgSinoTridentes()}

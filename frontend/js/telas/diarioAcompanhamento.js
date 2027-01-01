@@ -6,9 +6,8 @@ import { LINHA_LABEL } from '/shared/regras.js';
 import { FLUXOS, GRUPOS_SINTOMAS, DORES_CICLO, resumoCiclo, ESCAPE, FATORES_CICLO, analiseCiclo, acompanhamento, MIN_COMPARAR } from '/shared/diario.js';
 import { ui, copia, dadosDe, ehGira, linhaDoDia, salvar, corEnergia } from './diarioComum.js';
 
-// Sintomas do ciclo (em grupos), a intensidade da dor e o remédio: no dia menstruada e, para quem usa o ciclo, em
-// qualquer dia (a TPM vem antes da menstruação).
-export function sintomasCiclo(C) {
+// Sintomas do ciclo (em grupos), a intensidade da dor e o remédio.
+function sintomasCiclo(C) {
   const sint = C.sintomas || [];
   return `<p class="di-rot">Sintomas <span class="muted">(opcional)</span></p>
     ${GRUPOS_SINTOMAS.map((g) => `<div class="di-sens"><span class="muted">${g.titulo}</span><div class="di-chips">${g.itens.map(([k, t]) => `<button type="button" class="di-chip" data-act="dicicloval" data-k="sintomas" data-v="${k}" aria-pressed="${sint.includes(k)}">${t}</button>`).join('')}</div></div>`).join('')}
@@ -16,11 +15,8 @@ export function sintomasCiclo(C) {
       <button type="button" class="di-chip" data-act="dicicloval" data-k="remedio" data-v="1" aria-pressed="${!!C.remedio}">💊 Tomei remédio</button></div>`;
 }
 
-// Usa o ciclo: já registrou algo do ciclo (menstruada, escape, sintomas) ou a situação.
-export const usaCiclo = () => (estado.diario?.dias || []).some((x) => x.dados?.ciclo || x.dados?.cicloFator);
-
 // Menstruada: fluxo (ou Escape, sangramento fora da menstruação), os sintomas e o resumo do ciclo.
-export function painelCiclo(C) {
+function painelCiclo(C) {
   const R = resumoCiclo(estado.diario?.dias, hoje());
   const info = [ui.dia === hoje() && R.diaAtual ? `Dia ${R.diaAtual} do ciclo` : '', R.proximo ? `próximo previsto por volta de ${dDM(R.proximo)} (média de ${R.media} dias)` : ''].filter(Boolean).join(' · ');
   return `<div class="di-hab-sub di-ciclo">
@@ -78,7 +74,7 @@ function painelCuidados(R) {
 function painelCicloHist(D) {
   const A = analiseCiclo(D.dias, hoje());
   const sel = `<label class="field di-cic-fator">Situação do ciclo<select data-act="dicicfator">${FATORES_CICLO.map(([k, t]) => `<option value="${k}" ${A.fator === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
-  if (!A.ciclos.length) return `${sel}<p class="muted di-ac-vazio">Marque <b>Menstruada</b> nos cuidados do dia para ver aqui seus ciclos, a variação e as próximas datas.</p>`;
+  if (!A.ciclos.length) return `${sel}<p class="muted di-ac-vazio">Marque <b>Menstruada</b> num dia, aqui em cima, para ver seus ciclos, a variação e as próximas datas.</p>`;
   const avisos = A.avisos.map((a) => `<p class="di-aviso">🔎 ${esc(a.texto)} Vale conversar com um profissional de saúde.</p>`).join('');
   const nota = A.fator !== 'nenhum' ? `<p class="muted di-ac-nota">Com a situação "${esc(FATORES_CICLO.find(([k]) => k === A.fator)[1])}", os avisos de padrão ficam desligados${A.previsoes.length ? '' : ' e não há previsão'}.</p>` : '';
   const atraso = A.atraso ? `<p class="di-aviso">⏳ A menstruação prevista está ${A.atraso === 1 ? '1 dia' : `${A.atraso} dias`} atrasada (ou não foi registrada).</p>` : '';
@@ -97,16 +93,23 @@ function painelEmocoes(R) {
   if (!E.total) return '<p class="muted di-ac-vazio">Marque o que você sente nos registros para ver aqui as emoções mais frequentes.</p>';
   const pLeve = Math.round(E.leve / E.total * 100);
   const maior = E.lista[0].n;
-  const aviso = E.seguidos >= 3 ? `<p class="di-aviso">🌧️ ${E.seguidos} dias seguidos em vibração densa. Um banho de manutenção (veja o Orientador no Banho do dia) e um momento de firmeza podem ajudar; se pesar, converse com alguém da Casa.</p>` : '';
+  const aviso = E.seguidos >= 3 ? `<p class="di-aviso">🌧️ ${E.seguidos} dias seguidos em vibração densa. Um banho de manutenção (veja o Orientador em Cuidados e saúde) e um momento de firmeza podem ajudar; se pesar, converse com alguém da Casa.</p>` : '';
   return `${aviso}<div class="di-ac-mix" role="img" aria-label="Vibração leve ${pLeve}%, densa ${100 - pLeve}%"><span class="leve" style="flex:${E.leve}"></span><span class="densa" style="flex:${E.densa}"></span></div>
     <p class="di-ac-mix-t"><span class="leve">☀️ Leve ${pLeve}%</span><span class="densa">🌧️ Densa ${100 - pLeve}%</span></p>
     ${E.lista.slice(0, 6).map((x) => `<div class="di-ac-l"><span class="di-ac-nome">${esc(x.nome.split(' / ')[0])}</span>${barra(x.n / maior * 100, x.grupo)}<b class="di-ac-v">${x.n}</b></div>`).join('')}
     <p class="muted di-ac-nota">Quantos dias cada emoção apareceu (manhã ou noite).</p>`;
 }
 
-// 🩸 Seu ciclo: card próprio, sempre aberto, só para quem já registrou algo do ciclo (menstruada, escape ou situação).
+// Ciclo, no dia aberto: marcar Menstruada abre o fluxo; os sintomas valem em qualquer dia (a TPM vem antes).
+export function cicloDoDia() {
+  const C = dadosDe(ui.dia).ciclo || {};
+  const on = !!(C.menstruada || C.escape);
+  return `<div class="di-ciclo"><button type="button" class="btn di-cic-bt" data-act="diciclo" aria-pressed="${on}">${on ? '✓ ' : '🩸 '}${C.escape ? 'Escape' : 'Menstruada'} ${ui.dia === hoje() ? 'hoje' : `em ${dDM(ui.dia)}`}</button>
+    ${on ? painelCiclo(C) : `<div class="di-hab-sub di-ciclo">${sintomasCiclo(C)}<p class="muted di-ciclo-i">Ajuda a ver depois o que aparece nos dias antes da menstruação (TPM).</p></div>`}</div>`;
+}
+
+// 🩸 Seu ciclo: a situação, as previsões e o histórico.
 export function cardCiclo(D) {
-  if (!D.dias.some((x) => x.dados?.ciclo || x.dados?.cicloFator)) return '';
   return `<div class="card di-acomp di-ciclo-card"><h2>🩸 Seu ciclo</h2>${painelCicloHist(D)}
     <p class="muted di-ac-nota">Só você vê. São observações dos seus registros, não um diagnóstico.</p></div>`;
 }
@@ -125,20 +128,16 @@ export function cardAcompanhamento(D) {
 }
 
 export const cliquesAcompanhamento = {
-  // Ciclo: Menstruada liga e desliga (desligar tira fluxo e sintomas); fluxo é um só, sintomas vários.
-  // Menstruada: desmarcado → marca e abre; marcado e fechado → só abre; marcado e aberto → desmarca.
+  // Ciclo: Menstruada liga e desliga; fluxo é um só, sintomas vários.
   diciclo() {
     const c = dadosDe(ui.dia).ciclo;
     const on = !!(c?.menstruada || c?.escape);
-    if (on && ui.cuid !== 'ciclo') { ui.cuid = 'ciclo'; avisar(); return; }
-    ui.cuid = on ? null : 'ciclo';
     // Desmarcar tira só a menstruação (os sintomas do dia ficam); marcar mantém os sintomas que já estavam.
     salvar((d) => {
       if (on) { const { menstruada, escape, fluxo, ...resto } = d.ciclo || {}; d.ciclo = resto; if (!Object.keys(resto).length) delete d.ciclo; }
       else d.ciclo = { ...(d.ciclo || {}), menstruada: true };
     });
   },
-  dicicsint() { ui.cuid = ui.cuid === 'sint' ? null : 'sint'; avisar(); },
   dicicloval(el) {
     const { k, v } = el.dataset;
     salvar((d) => {

@@ -1,31 +1,32 @@
-// Aba Diário: o registro pessoal de cada dia (regras em shared/diario.js; servidor em api/_lib/diario.js).
-// No topo, "Como você está hoje?" com a faixa da semana (o botão Mês abre o calendário inteiro; ponto dourado: gira
-// registrada; lilás: dia comum com manhã e noite; 🌿: banho tomado; 🏋️: atividade física), a lua do dia, o Dia de gira e
-// os cuidados do dia em blocos de toque (preceito, atividade física, água e banho de ervas). Depois o Registro em
-// passos, um aberto por vez, o card Para hoje (Pílula de sabedoria e banhos para tomar), o ciclo e o Seu acompanhamento
-// (a Galeria de fotos foi para a aba Geral: giraGaleria.js; a glicemia, para a sub-aba Saúde: saude.js). O dia muda conforme a agenda (ou o interruptor "Dia de gira"): na gira, Chegada, Saída,
-// Orientações do guia e Banho; no dia comum, Manhã, Fim do dia e Banho (com o Orientador, que sugere um banho quando o
-// estado é pesado). No fim, o bloco do root.
+// Aba Diário: o registro pessoal de cada dia (regras em shared/diario.js; servidor em api/_lib/diario.js). Uma tela só para
+// o diário e a saúde (peças em saude.js), com um dia aberto que vale para tudo:
+//   Hoje (a faixa da semana ou o mês, a lua e o Dia de gira) → Hora do remédio → o Registro em passos, um aberto por vez →
+//   Cuidados e saúde (oito blocos de toque; os detalhes abrem embaixo) → remédios e linha do tempo do dia → Mensagens do dia
+//   (carta, recado e pílula) → o bloco do root. Para quem mede glicemia, Cuidados e saúde vem antes do Registro.
+// Meus remédios, Histórico (com o Seu acompanhamento) e Ciclo abrem no lugar do dia (ui.sec).
+// O dia muda conforme a agenda (ou o interruptor "Dia de gira"): na gira, Chegada, Saída, Orientações do guia e Banho; no dia
+// comum, Manhã e Fim do dia, com o banho (e o Orientador, que sugere um quando o estado é pesado) em Cuidados e saúde.
 // Cada check-in tem a escala de rostos (1 a 5), a energia (barra de 1 a 5, do vermelho ao verde) e, opcionais e
 // recolhidas num botão, as emoções em dois grupos (leve e densa; até 3).
 // Toques salvam na hora; os textos salvam ao sair do campo. O root liga "Visível para todos"; desligado, só ele vê.
-// No card Banho, o root também liga e desliga o Orientador para todos (desligado, só ele vê).
-// Hoje: a Carta do dia (3 cartas viradas; a escolhida mostra uma mensagem, na gira a da linha). O root liga para todos.
 
 import { estado, avisar, carregarDiario, salvarDiaDiario, publicarDiario, orientadorDiario } from '../estado.js';
 import { esc, toast, hoje, dLong, dDM, pd, quadroPrivado } from '../util.js';
 import { LINHA_LABEL } from '/shared/regras.js';
-import { MAX_TOMADOS, medicacaoEm, dosesParaLembrar, EMOCOES, GRUPOS_EMOCOES, HUMOR, MAX_EMOCOES, GRUPOS_SENSACOES, SONO, LINHAS_DIARIO, TEMPERATURAS, AVISO_QUENTE, ERVAS_SUGESTOES, MAX_CONSELHO, MAX_REFLEXAO, ORIXAS_BANHO, ERVAS_APOSTILA, MAX_ERVAS_BANHO, litros, temperaturaDaErva, sugestaoOrientador, faseDaLua, deltaAxe, FLUXOS, resumoCiclo, analiseCiclo, banhosParaTomar, DIAS_BANHO_PENDENTE } from '/shared/diario.js';
+import { MAX_TOMADOS, medicacaoEm, dosesParaLembrar, EMOCOES, GRUPOS_EMOCOES, HUMOR, MAX_EMOCOES, GRUPOS_SENSACOES, SONO, LINHAS_DIARIO, TEMPERATURAS, AVISO_QUENTE, ERVAS_SUGESTOES, MAX_CONSELHO, MAX_REFLEXAO, ORIXAS_BANHO, ERVAS_APOSTILA, MAX_ERVAS_BANHO, litros, temperaturaDaErva, sugestaoOrientador, faseDaLua, deltaAxe, resumoCiclo, analiseCiclo, banhosParaTomar, DIAS_BANHO_PENDENTE, LIMITE_HIPO } from '/shared/diario.js';
 import { BANHO_ORIXA } from '/shared/banhos.js';
 import { calendarioMes, mesMais } from '../calendario.js';
 import { ui, copia, dadosDe, giraDaAgenda, amaciNaAgenda, agendaTemGira, ehGira, completo, linhaDoDia, salvar, corEnergia, maisDias, faixaSemana } from './diarioComum.js';
-import { cartaDoDia, cliquesCarta, mudancasCarta } from './diarioCarta.js';
-import { sinoExuPombaGira, cliquesSino, mudancasSino } from './diarioSino.js';
-import { sintomasCiclo, usaCiclo, painelCiclo, num, cardCiclo, cardAcompanhamento, cliquesAcompanhamento, mudancasAcompanhamento } from './diarioAcompanhamento.js';
+import { veCarta, resumoCarta, corpoCarta, cliquesCarta, mudancasCarta } from './diarioCarta.js';
+import { veSino, resumoSino, corpoSino, cliquesSino, mudancasSino } from './diarioSino.js';
+import { num, cicloDoDia, cardCiclo, cardAcompanhamento, cliquesAcompanhamento, mudancasAcompanhamento } from './diarioAcompanhamento.js';
+import * as saude from './saude.js';
 
 let reconhecimento = null;
 const agora = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
-export function limpar() { ui.dia = hoje(); ui.mes = ui.dia.slice(0, 7); ui.mesAberto = false; ui.passo = {}; ui.emoEd.clear(); ui.txtAberto.clear(); ui.cuid = null; }
+// Troca o dia aberto (nunca depois de hoje): fecha o que estava aberto no anterior.
+function irPara(data) { if (reconhecimento) reconhecimento.stop(); saude.fechar(); ui.dia = data > hoje() ? hoje() : data; ui.mes = ui.dia.slice(0, 7); ui.cuid = null; }
+export function limpar() { irPara(hoje()); saude.limpar(); ui.sec = null; ui.msg = null; ui.mesAberto = false; ui.passo = {}; ui.emoEd.clear(); ui.txtAberto.clear(); }
 
 const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
 // Olhinho dos sentimentos: esconde as descrições (o que é cada emoção e o subtítulo dos grupos); fica no aparelho.
@@ -98,34 +99,28 @@ const ICONE_CUIDADO = {
   atividade: '<circle cx="14" cy="4.5" r="1.8"/><path d="M7 21l3-6 3 2v4"/><path d="M9 11l3-3 3 3 3 1"/><path d="M10 15l2-7"/>',
   agua: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
   banho: '<path d="M5 19c8 0 13-5 14-14-9 1-14 6-14 14z"/><path d="M5 19l7-7"/>',
-  ciclo: '<path d="M12 3s5.5 6 5.5 10.5a5.5 5.5 0 0 1-11 0C6.5 9 12 3 12 3z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/>',
+  glicemia: '<rect x="6.5" y="3" width="11" height="18" rx="2.5"/><path d="M9.5 6.5h5v4h-5z"/><path d="M12 14v3.5M10.25 15.75h3.5"/>',
+  pressao: '<path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.4 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/><path d="M5.5 12.5H9l1.5-2.5 2.5 4.5 1.5-2h4"/>',
+  tomei: '<rect x="2.8" y="8" width="18.4" height="8" rx="4" transform="rotate(-45 12 12)"/><path d="M9.2 9.2l5.6 5.6"/>',
+  comi: '<path d="M7 3v18M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3"/><path d="M17 21v-7M17 14c-2 0-3-2-3-5s1.3-6 3-6v11z"/>',
 };
 
-function cuidados(d) {
+function cuidados(d, gira) {
   const H = d.habitos || {};
-  const feitos = ['preceito', 'atividade', 'agua', 'banho'].filter((k) => H[k]).length;
-  const bloco = (k, t) => {
-    const extra = !H[k] ? 'tocar' : k === 'agua' && H.litros ? `${String(H.litros).replace('.', ',')} L` : 'feito';
-    return `<button type="button" class="di-cuid di-cuid-${k}" data-act="dihabt" data-k="${k}" aria-pressed="${!!H[k]}">
+  const S = Object.fromEntries(saude.anotar.blocos().map(([k, ...x]) => [k, x]));
+  const bloco = (k, t, act, feito, extra, aberto) => `<button type="button" class="di-cuid di-cuid-${k}${aberto ? ' aberto' : ''}" data-act="${act}" data-k="${k}" data-v="${k}" aria-pressed="${feito}"${aberto === undefined ? '' : ` aria-expanded="${aberto}"`}>
       <span class="di-cuid-i"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONE_CUIDADO[k]}</svg></span>
-      <span class="di-cuid-t">${t}</span><small>${extra}</small></button>`;
-  };
-  const C = d.ciclo || {};
-  const blocoCiclo = `<button type="button" class="di-cuid di-cuid-ciclo" data-act="diciclo" aria-pressed="${!!(C.menstruada || C.escape)}">
-      <span class="di-cuid-i"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONE_CUIDADO.ciclo}</svg></span>
-      <span class="di-cuid-t">Menstruada</span><small>${C.escape ? 'Escape' : C.menstruada ? (FLUXOS.find(([k]) => k === C.fluxo)?.[1] || 'sim') : 'tocar'}</small></button>`;
-  let h = `<div class="di-hab"><p class="muted di-hab-n">Cuidados do dia · ${feitos} de 4</p>
-    <div class="di-cuids seis">${bloco('preceito', 'Preceito')}${bloco('atividade', 'Atividade física')}${bloco('agua', 'Água')}${bloco('banho', 'Banho de ervas')}${blocoCiclo}</div>`;
-  // Só os detalhes do último bloco tocado (e marcado): Água, Banho de ervas ou Menstruada.
-  if (ui.cuid === 'ciclo' && (C.menstruada || C.escape)) h += painelCiclo(C);
-  // Fora da menstruação, para quem usa o ciclo: os sintomas (TPM) em qualquer dia.
-  else if (!C.menstruada && !C.escape && usaCiclo()) {
-    const n = (C.sintomas || []).length + (C.dor ? 1 : 0) + (C.remedio ? 1 : 0);
-    h += `<button type="button" class="btn small di-cic-sint" data-act="dicicsint" aria-expanded="${ui.cuid === 'sint'}">🩸 Sintomas do ciclo${n ? ` · ${n}` : ''} <span class="seta" aria-hidden="true">${ui.cuid === 'sint' ? '▾' : '▸'}</span></button>`;
-    if (ui.cuid === 'sint') h += `<div class="di-hab-sub di-ciclo">${sintomasCiclo(C)}<p class="muted di-ciclo-i">Ajuda a ver depois o que aparece nos dias antes da menstruação (TPM).</p></div>`;
-  }
+      <span class="di-cuid-t">${t}</span><small>${esc(extra)}</small></button>`;
+  const habito = (k, t) => bloco(k, t, 'dihabt', !!H[k], !H[k] ? 'tocar' : k === 'agua' && H.litros ? `${num(H.litros)} L` : 'feito');
+  const medida = (k) => bloco(k, S[k][0], 'sdabrir', !!S[k][1], S[k][1] || 'anotar', S[k][2]);
+  let h = `<div class="card di-cs"><h3>🌿 Cuidados e saúde</h3>
+    <div class="di-cuids">${habito('agua', 'Água')}${habito('atividade', 'Atividade')}${habito('preceito', 'Preceito')}${habito('banho', 'Banho')}${['glicemia', 'pressao', 'tomei', 'comi'].map(medida).join('')}</div>`;
+  // Embaixo dos blocos, só os detalhes do último tocado: o formulário de saúde, os litros da Água ou o Banho.
+  const form = saude.anotar.formulario();
+  if (form) h += `<div class="sd-form">${form}</div>`;
+  h += saude.anotar.avisos();   // pressão muito alta e hipoglicemia: logo embaixo do que se acabou de anotar
   if (ui.cuid === 'agua' && H.agua) {
-    h += `<label class="field di-hab-sub">Quantos litros?<input type="text" inputmode="decimal" maxlength="5" data-act="dilitros" placeholder="Ex.: 1,5" value="${H.litros ? String(H.litros).replace('.', ',') : ''}"></label>`;
+    h += `<label class="field di-hab-sub">Quantos litros?<input type="text" inputmode="decimal" maxlength="5" data-act="dilitros" placeholder="Ex.: 1,5" value="${H.litros ? num(H.litros) : ''}"></label>`;
   }
   if (ui.cuid === 'banho' && H.banho) {
     h += `<div class="di-hab-sub"><label class="field">Banho de orixá<select data-act="dihaborixa"><option value="">—</option>
@@ -143,10 +138,34 @@ function cuidados(d) {
     }
     h += '</div>';
   }
-  return h + '</div>';
+  if (!gira) h += banhoDoDiaComum(d);
+  h += banhosPendentes(estado.diario);
+  const R = resumoCiclo(estado.diario.dias, hoje());
+  const nRem = medicacaoEm(estado.diario.dias, hoje()).length;
+  const parte = (k, ico, t, sub) => `<button type="button" class="btn di-parte" data-act="sdsec" data-v="${k}"><span aria-hidden="true">${ico}</span><b>${t}</b><small>${sub}</small></button>`;
+  return `${h}<div class="di-partes">${parte('remedios', '💊', 'Meus remédios', nRem ? `${nRem} na lista` : 'cadastrar')}${parte('historico', '📈', 'Histórico', 'seus números')}${parte('ciclo', '🩸', 'Ciclo', R.diaAtual && dadosDe(hoje()).ciclo?.menstruada ? `dia ${R.diaAtual}` : R.proximo ? `previsto ${dDM(R.proximo)}` : 'menstruação')}</div></div>`;
 }
 
-// Marcas do calendário (faixa da semana e mês): gira, manhã e noite, banho, atividade física, amaci e ciclo.
+// Dia comum: a sugestão do Orientador e o banho que a pessoa quer tomar (na gira, ele é o passo Banho do Registro).
+function banhoDoDiaComum(d) {
+  const B = d.banho || { ervas: [] };
+  const aberto = ui.cuid === 'plano';
+  // Ainda por tomar, ele já está em Banhos para tomar, logo abaixo: aqui fica só o atalho para mudar.
+  const resumo = banhosParaTomar(estado.diario.dias, hoje()).some((x) => x.data === ui.dia) ? 'Mudar o banho anotado' : B.ervas.length ? `Banho anotado: ${esc(B.ervas.join(', '))}${B.feito ? ' · tomado' : B.pulado ? ' · não vou tomar' : ''}` : 'Anotar banho para tomar';
+  return `${orientador(d)}<button type="button" class="btn link small di-mais di-plano" data-act="diplano" aria-expanded="${aberto}">${B.ervas.length ? '🌿' : '＋'} ${resumo} <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></button>
+    ${aberto ? `<div class="di-hab-sub">${banho(d)}</div>` : ''}`;
+}
+// Os banhos dos últimos dias ainda não tomados; Tomei ou Não vou tomar tiram da lista.
+function banhosPendentes(D) {
+  const B = banhosParaTomar(D.dias, hoje());
+  return B.length ? `<div class="di-pend"><p class="eyebrow">🌿 Banhos para tomar · ${B.length} <span class="muted">(últimos ${DIAS_BANHO_PENDENTE} dias)</span></p>
+    <div class="di-pend-l" data-rolar="4">${B.map((x) => `<div class="di-pend-i"><div><b>${esc(x.dados.banho.ervas.join(', '))}</b>
+      <span class="muted">${dDM(x.data)} · ${ORIGEM[x.dados.banho.origem] || ORIGEM.guia}</span></div>
+      <span class="di-pend-bt"><button class="btn small" data-act="ditomei" data-d="${x.data}">Tomei</button>
+        <button class="btn small link" data-act="dipular" data-d="${x.data}">Não vou tomar</button></span></div>`).join('')}</div></div>` : '';
+}
+
+// Marcas do calendário (faixa da semana e mês): gira, manhã e noite, banho, atividade física, amaci e ciclo e medição (glicemia ou pressão).
 function marcasDosDias(D) {
   const porData = Object.fromEntries(D.dias.map((x) => [x.data, x.dados]));
   // Dias previstos da próxima menstruação (só os de amanhã em diante; é estimativa).
@@ -163,6 +182,7 @@ function marcasDosDias(D) {
     if (x?.ciclo?.menstruada) M.push('<i class="di-p di-p-ciclo"></i>');
     else if (x?.ciclo?.escape) M.push('<i class="di-p di-p-escape"></i>');
     else if (prev.has(data)) M.push('<i class="di-p di-p-prev"></i>');
+    if (x?.glicemia?.length || x?.pressao?.length) M.push(`<i class="di-p ${(x.glicemia || []).some((g) => g.v < LIMITE_HIPO) ? 'di-p-hipo' : 'di-p-glic'}"></i>`);
     return M.join('');
   };
   return { porData, marcas };
@@ -174,61 +194,60 @@ function seletorDia(D) {
   const hj = hoje();
   if (ui.mesAberto) {
     return `<div class="di-cal">${calendarioMes({ mes: ui.mes, sel: ui.dia, acaoDia: 'didia', acaoMes: 'dimes', ate: hj, marcas, classe: (data) => (!porData[data] && agendaTemGira(data) ? 'agenda' : '') })}
-      <div class="di-leg muted"><span><i class="di-p di-p-gira"></i> gira</span><span><i class="di-p di-p-dia"></i> manhã e noite</span><span>🌿 banho tomado</span><span>🏋️ atividade física</span><span>🕊️ amaci</span><span><i class="di-p di-p-ciclo"></i> ciclo</span><span><i class="di-p di-p-escape"></i> escape</span><span><i class="di-p di-p-prev"></i> previsto</span></div></div>`;
+      <div class="di-leg muted"><span><i class="di-p di-p-gira"></i> gira</span><span><i class="di-p di-p-dia"></i> manhã e noite</span><span>🌿 banho tomado</span><span>🏋️ atividade física</span><span>🕊️ amaci</span><span><i class="di-p di-p-ciclo"></i> ciclo</span><span><i class="di-p di-p-escape"></i> escape</span><span><i class="di-p di-p-prev"></i> previsto</span><span><i class="di-p di-p-glic"></i> medição</span><span><i class="di-p di-p-hipo"></i> glicemia abaixo de ${LIMITE_HIPO}</span></div></div>`;
   }
   return faixaSemana(ui.dia, { marcas, classe: (d) => (!porData[d] && agendaTemGira(d) ? 'agenda' : '') });
 }
 
-function cabecalho(D) {
-  const d = dadosDe(ui.dia);
-  const gira = ehGira(ui.dia, d);
+const botaoMes = () => `<button type="button" class="btn small" data-act="dimesabrir" aria-expanded="${ui.mesAberto}">${ui.mesAberto ? 'Semana' : 'Mês'}</button>`;
+
+function cabecalho(D, d, gira) {
   const auto = agendaTemGira(ui.dia);
   const nome = String(estado.me?.nome || '').split(' ')[0];
   const ehHoje = ui.dia === hoje();
   const [, nomeLua, iconeLua, textoLua] = faseDaLua(ui.dia);
   return `<div class="card di-cab"><p class="di-ola">${ehHoje ? `Olá${nome ? ', ' + esc(nome) : ''} 🤍` : 'Seu registro de'}</p>
-    <h2>${ehHoje ? 'Como você está hoje?' : dLong(ui.dia)}</h2>
+    <h2>${ehHoje ? 'Hoje' : dLong(ui.dia)}</h2>
     <p class="muted di-data">${ehHoje ? `${dLong(ui.dia)} · ` : ''}<span title="${esc(textoLua)}"><span aria-hidden="true">${iconeLua}</span> ${nomeLua}</span></p>
-    <p class="di-priv"><span aria-hidden="true">🔒</span> <span><b>Seu diário é só seu.</b> Ninguém da Casa lê o que você registra aqui, nem a administração.${estado.diario?.disputas?.some((x) => x.participo) ? ' A exceção é o que você mostra nas competições dos Treinos em que entrou: o seu número e as fotos que mandar.' : ''}</span></p>
     ${seletorDia(D)}
+    <p class="di-priv"><span aria-hidden="true">🔒</span> <span><b>Só você vê.</b> Nem a administração lê.${estado.diario?.disputas?.some((x) => x.participo) ? ' A exceção é o que você mostra nas competições dos Treinos em que entrou: o seu número e as fotos que mandar.' : ''}</span></p>
     <div class="di-cab-l"><label class="of-sw"><input type="checkbox" role="switch" data-act="digira" ${gira ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>${ehHoje ? 'Hoje é dia de gira' : 'Dia de gira'}</b>
       <span class="muted">${auto ? (amaciNaAgenda(ui.dia) && !giraDaAgenda(ui.dia) ? '(amaci na agenda)' : '(pela agenda)') : ''}</span></label>
-      <button type="button" class="btn small" data-act="dimesabrir" aria-expanded="${ui.mesAberto}">${ui.mesAberto ? 'Semana' : 'Mês'}</button></div>
-    <p class="muted di-lua-t">${esc(textoLua)}</p>
-    ${cuidados(d)}</div>`;
+      ${botaoMes()}</div>
+    <p class="muted di-lua-t">${esc(textoLua)}</p></div>`;
 }
 
 function cardRoot(D) {
   if (!D.root) return '';
   return `<div class="card adm ervas-pub"><label class="of-sw"><input type="checkbox" role="switch" data-act="dipub" ${D.publicada ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Visível para todos</b></label>
-    <p class="muted" style="margin:0;font-size:.85rem">${D.publicada ? 'A corrente e os alunos veem a aba (cada um, só o próprio diário).' : 'Desligado: só o root vê esta aba.'}</p></div>`;
+    <p class="muted" style="margin:0;font-size:.85rem">${D.publicada ? 'A corrente e os alunos veem a aba (cada um, só o próprio diário).' : 'Desligado: só o root vê esta aba.'}</p>
+    <label class="of-sw"><input type="checkbox" role="switch" data-act="diori" ${D.orientador !== false ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Orientador visível para todos</b></label>
+    <p class="muted" style="margin:0;font-size:.85rem">${D.orientador !== false ? 'Sugere um banho quando o estado do dia é pesado.' : 'Desligado: só o root vê a sugestão de banho.'}</p></div>`;
 }
 
-// Para hoje: a Pílula de sabedoria (um conselho do guia de um dia anterior; troca a cada dia) e os banhos para tomar
-// (os da última semana; Tomei ou Não vou tomar tiram da lista).
-function paraHoje(D) {
-  let pil = '';
+// Mensagens do dia (só em hoje): Carta do dia, Recado sincero e Pílula de sabedoria, uma linha cada; tocar abre uma por vez.
+// A Pílula é um conselho do guia de um dia anterior e troca a cada dia.
+function pilula(D) {
   const L = D.dias.filter((x) => x.dados.conselho && x.data < hoje());
-  if (L.length) {
-    const n = Math.floor(pd(hoje()).getTime() / 864e5);
-    const c = L[((n % L.length) + L.length) % L.length];
-    const quem = c.dados.linha && LINHA_LABEL[c.dados.linha] ? `seu ${LINHA_LABEL[c.dados.linha]}` : 'seu guia';
-    const t = c.dados.conselho.length > 280 ? c.dados.conselho.slice(0, 280).trimEnd() + '…' : c.dados.conselho;
-    pil = `<div class="di-pilula"><p class="eyebrow">💊 Pílula de sabedoria</p><p class="di-pilula-t">Em ${dDM(c.data)}, ${esc(quem)} aconselhou: <q>${esc(t)}</q></p></div>`;
-  }
-  const B = banhosParaTomar(D.dias, hoje());
-  const ban = B.length ? `<div class="di-pend"><p class="eyebrow">🌿 Banhos para tomar · ${B.length} <span class="muted">(últimos ${DIAS_BANHO_PENDENTE} dias)</span></p>
-    <div class="di-pend-l" data-rolar="4">${B.map((x) => `<div class="di-pend-i"><div><b>${esc(x.dados.banho.ervas.join(', '))}</b>
-      <span class="muted">${dDM(x.data)} · ${ORIGEM[x.dados.banho.origem] || ORIGEM.guia}</span></div>
-      <span class="di-pend-bt"><button class="btn small" data-act="ditomei" data-d="${x.data}">Tomei</button>
-        <button class="btn small link" data-act="dipular" data-d="${x.data}">Não vou tomar</button></span></div>`).join('')}</div></div>` : '';
-  let cic = '';
-  if (!dadosDe(hoje()).ciclo?.menstruada) {
-    const R = resumoCiclo(D.dias, hoje());
-    if (R.proximo) cic = `<div class="di-pend"><p class="eyebrow">Ciclo</p><p class="di-ciclo-p">Próximo previsto por volta de <b>${dDM(R.proximo)}</b> <span class="muted">(média de ${R.media} dias; é uma estimativa)</span></p></div>`;
-  }
-  if (!pil && !ban && !cic) return '';
-  return `<div class="card di-hoje">${pil}${ban}${cic}</div>`;
+  if (!L.length) return null;
+  const n = Math.floor(pd(hoje()).getTime() / 864e5);
+  const c = L[((n % L.length) + L.length) % L.length];
+  const quem = c.dados.linha && LINHA_LABEL[c.dados.linha] ? `seu ${LINHA_LABEL[c.dados.linha]}` : 'seu guia';
+  const t = c.dados.conselho.length > 280 ? c.dados.conselho.slice(0, 280).trimEnd() + '…' : c.dados.conselho;
+  return { resumo: `De ${quem}, em ${dDM(c.data)}`, corpo: () => `<div class="di-pilula"><p class="di-pilula-t">Em ${dDM(c.data)}, ${esc(quem)} aconselhou: <q>${esc(t)}</q></p></div>` };
+}
+function mensagens(D) {
+  if (ui.dia !== hoje()) return '';
+  const P = pilula(D);
+  const L = [veCarta(D) && ['carta', '🃏', 'Carta do dia', resumoCarta(), () => corpoCarta(D)],
+    veSino(D) && ['sino', '🔔', 'Recado sincero', resumoSino(), () => corpoSino(D)],
+    P && ['pilula', '✨', 'Pílula de sabedoria', P.resumo, P.corpo]].filter(Boolean);
+  if (!L.length) return '';
+  return `<div class="card di-reg di-msgs"><h3>💌 Mensagens do dia</h3>${L.map(([k, ico, t, r, corpo]) => {
+    const on = ui.msg === k;
+    return `<div class="di-passo"><button type="button" class="di-passo-h" data-act="dimsg" data-v="${k}" aria-expanded="${on}"><span class="di-msg-i" aria-hidden="true">${ico}</span>
+      <span class="di-passo-t"><b>${t}</b><small>${esc(r)}</small></span><span class="seta" aria-hidden="true">${on ? '▾' : '▸'}</span></button>${on ? `<div class="di-passo-c">${corpo()}</div>` : ''}</div>`;
+  }).join('')}</div>`;
 }
 
 function termometro(d, gira) {
@@ -246,7 +265,19 @@ function termometro(d, gira) {
     <p class="di-termo-t"><b>Delta de Axé ${delta > 0 ? '+' : ''}${delta}</b> · ${msg}</p></div>`;
 }
 
-function banho(d, gira) {
+// O Orientador (dia comum): a sugestão de banho de manutenção, até a pessoa anotar.
+function orientador(d) {
+  const D = estado.diario;
+  const sug = (D.orientador !== false || D.root) && sugestaoOrientador(d);
+  if (!sug || (d.banho?.ervas || []).some((e) => e.toLowerCase() === sug.nome.toLowerCase())) return '';
+  return `<div class="di-ori"><p class="eyebrow">🧭 Orientador</p>
+      <p>Você registrou <b>${esc(EMOCOES.find(([k]) => k === sug.emo)[1])}</b>. Sugestão de banho de manutenção: <b>${sug.nome}</b>.</p>
+      <p class="muted">${sug.fundamento}</p>
+      <button class="btn small" data-act="disugestao">Quero esse banho</button></div>`;
+}
+
+// As ervas do banho, com a temperatura, e Banho tomado.
+function banho(d) {
   const B = d.banho || { ervas: [] };
   const temps = B.ervas.map(temperaturaDaErva);
   const lista = B.ervas.map((e, i) => {
@@ -254,16 +285,7 @@ function banho(d, gira) {
     return `<span class="di-erva di-t-${t || 'x'}">${esc(e)}${t ? ` <small>${TEMPERATURAS[t][0]}</small>` : ''}<button type="button" data-act="dirmerva" data-i="${i}" aria-label="Tirar ${esc(e)}">×</button></span>`;
   }).join('');
   const quente = temps.includes('quente') ? `<p class="di-aviso">⚠️ ${AVISO_QUENTE}</p>` : '';
-  const D = estado.diario || {};
-  const oriOn = D.orientador !== false;
-  const sug = !gira && (oriOn || D.root) && sugestaoOrientador(d);
-  const chave = D.root && !gira ? `<label class="of-sw"><input type="checkbox" role="switch" data-act="diori" ${oriOn ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Orientador visível para todos</b></label>
-    ${oriOn ? '' : '<p class="muted" style="margin:0;font-size:.85rem">Desligado: só o root vê a sugestão de banho.</p>'}` : '';
-  const orientador = sug ? `<div class="di-ori"><p class="eyebrow">🧭 Orientador</p>
-      <p>Você registrou <b>${esc(EMOCOES.find(([k]) => k === sug.emo)[1])}</b>. Sugestão de banho de manutenção: <b>${sug.nome}</b>.</p>
-      <p class="muted">${sug.fundamento}</p>
-      ${B.ervas.some((e) => e.toLowerCase() === sug.nome.toLowerCase()) ? '' : `<button class="btn small" data-act="disugestao">Quero esse banho</button>`}</div>` : '';
-  return `<div class="di-banho">${chave}${orientador}
+  return `<div class="di-banho">
     ${lista ? `<div class="di-ervas">${lista}</div>` : '<p class="muted" style="margin:0">Nenhuma erva anotada.</p>'}${quente}
     <form id="f-di-erva" class="di-add"><input type="text" id="di-erva" list="di-ervas-lista" placeholder="Erva (ex.: alecrim)" maxlength="60" autocomplete="off">
       <button class="btn small">Adicionar</button></form>
@@ -285,9 +307,7 @@ function passo(n, num, titulo, resumo, feito, aberto, corpo) {
     ${aberto ? `<div class="di-passo-c">${corpo}</div>` : ''}</div>`;
 }
 
-function dia() {
-  const d = dadosDe(ui.dia);
-  const gira = ehGira(ui.dia, d);
+function dia(d, gira) {
   const linha = gira ? linhaDoDia(ui.dia, d) : '';
   const A = d.antes || {}, P = d.depois || {};
   const B = d.banho || { ervas: [] };
@@ -303,36 +323,52 @@ function dia() {
     ${termometro(d, gira)}`;
   const c3 = `<label class="field">Linha / falange<select data-act="dilinha"><option value="">—</option>${LINHAS_DIARIO.map(([k, t]) => `<option value="${k}" ${k === linha ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       ${campoTexto('conselho', 'Conselho do guia', d.conselho, MAX_CONSELHO, true, true)}`;
-  const c4 = banho(d, gira);
   const rBanho = B.ervas.length ? `${B.ervas.join(', ')}${B.feito ? ' · tomado' : B.pulado ? ' · não vou tomar' : ''}` : 'Nenhuma erva anotada';
   const lista = [[1, gira ? 'Antes · Chegada' : 'Manhã', resumoCheck(A, gira ? 'Emoção e energia' : 'Emoção, energia e sono'), completo(A), c1],
     [2, gira ? 'Depois · Saída' : 'Fim do dia', resumoCheck(P, gira ? 'Emoção, energia, sensação e Termômetro de Axé' : 'Emoção e energia'), completo(P), c2]];
   if (gira) lista.push([3, 'Orientações do guia', d.conselho ? `${linha && LINHA_LABEL[linha] ? LINHA_LABEL[linha] + ' · ' : ''}conselho anotado` : (linha && LINHA_LABEL[linha]) || 'Linha e conselho do guia', !!d.conselho, c3]);
-  lista.push([4, gira ? 'Banho recomendado pelo guia' : 'Banho', rBanho, !!B.feito, c4]);
+  if (gira) lista.push([4, 'Banho recomendado pelo guia', rBanho, !!B.feito, banho(d)]);
   // Passo aberto: o que a pessoa escolheu ou, sem escolha, o primeiro que falta.
   if (!(ui.dia in ui.passo)) ui.passo[ui.dia] = (lista.find(([, , , ok]) => !ok) || lista.at(-1))[0];
   const aberto = ui.passo[ui.dia];
-  return `<div class="card di-reg"><h3>${gira ? 'Registro da gira' : 'Registro do dia'}</h3>
+  return `<div class="card di-reg"><h3>${gira ? 'Registro da gira' : ui.dia === hoje() ? 'Como você está?' : 'Registro do dia'}</h3>
     ${lista.map(([n, t, r, ok, c], i) => passo(n, i + 1, t, r, ok, aberto === n, c)).join('')}</div>`;
 }
 
-// Lembrete no topo, em qualquer dia aberto: as doses de hoje que já deram a hora e não foram marcadas (cadastro em Saúde).
-function lembreteRemedios() {
-  const L = dosesParaLembrar(estado.diario.dias, hoje(), agora());
+// Hora do remédio, em qualquer dia aberto: as doses de hoje que já deram a hora e não foram marcadas.
+function lembreteRemedios(L) {
   if (!L.length) return '';
+  const bt = (x, h, t, cls) => `<button type="button" class="btn small ${cls}" data-act="diremedio" data-id="${x.id}" data-p="${x.p}" data-h="${h}" aria-label="${t}: ${esc(x.nome)} das ${x.p}">${t}</button>`;
   return `<div class="card sd-doses" role="status"><h3>💊 Hora do remédio</h3><ul class="sd-l">${L.map((x) => `<li class="${x.estado}"><b class="sd-h">${x.p}</b><span class="sd-n">${esc(x.nome)}${x.dose ? ` <small class="muted">${esc(x.dose)}</small>` : ''}${x.estado === 'atrasado' ? '<small><span class="sd-atr">atrasado</span></small>' : ''}</span>
-      <span class="sd-bts"><button type="button" class="btn small primary" data-act="diremedio" data-id="${x.id}" data-p="${x.p}" aria-label="Tomei agora: ${esc(x.nome)} das ${x.p}">Tomei agora</button></span></li>`).join('')}</ul>
-    <button type="button" class="btn link small di-mais" data-sub="saude">Tomei em outra hora · ver na Saúde</button></div>`;
+      <span class="sd-bts">${bt(x, '', 'Tomei agora', 'primary')}${x.estado === 'atrasado' ? bt(x, x.p, `Tomei às ${x.p}`, '') : ''}</span></li>`).join('')}</ul></div>`;
 }
 
+// Meus remédios, Histórico e Ciclo abrem no lugar do dia, com o Voltar no topo.
+function parte(D) {
+  const corpo = ui.sec === 'remedios' ? saude.rem.render()
+    : ui.sec === 'historico' ? `${cardAcompanhamento(D)}${saude.hist.render()}`
+      : `<div class="card di-cab"><div class="di-cab-l"><h2>${ui.dia === hoje() ? 'Hoje' : dLong(ui.dia)}</h2>${botaoMes()}</div>${seletorDia(D)}${cicloDoDia()}</div>${cardCiclo(D)}`;
+  return `<section class="panel di-tela"><button type="button" class="btn di-voltar" data-act="sdsec" data-v="">‹ Voltar ao dia</button>${corpo}</section>`;
+}
+
+// Outra conta no mesmo aparelho: nada da anterior (rascunhos, relatório pronto) pode aparecer.
+let dono = null;
 export function render() {
+  if (dono !== estado.me?.id) { limpar(); ui.rasc = {}; dono = estado.me?.id; }
   const D = estado.diario;
   if (D === null) { carregarDiario(); return '<div class="loading">Carregando o diário…</div>'; }
   if (D.erro) return `<section class="panel"><div class="card"><p class="erro">${esc(D.erro)}</p><button class="btn" data-act="direcarregar">Tentar de novo</button></div></section>`;
   if (D.privado) return quadroPrivado(estado.me?.nome);
   if (ui.dia > hoje()) limpar();
-  // O Registro vem logo depois do Como você está hoje? (é o que a pessoa veio fazer).
-  return `<section class="panel di-tela">${lembreteRemedios()}${cabecalho(D)}${dia()}${cartaDoDia(D)}${sinoExuPombaGira(D)}${paraHoje(D)}${cardCiclo(D)}${cardAcompanhamento(D)}${cardRoot(D)}</section>`;
+  if (ui.sec) return parte(D);
+  const d = dadosDe(ui.dia);
+  const gira = ehGira(ui.dia, d);
+  const lembrar = dosesParaLembrar(D.dias, hoje(), agora());
+  const noTopo = new Set(ui.dia === hoje() ? lembrar.map((x) => `${x.id}|${x.p}`) : []);
+  const cuid = cuidados(d, gira);
+  // Quem mede glicemia anota várias vezes ao dia: Cuidados e saúde vem antes do Registro.
+  const meio = saude.glic.ativo() ? cuid + dia(d, gira) : dia(d, gira) + cuid;
+  return `<section class="panel di-tela">${cabecalho(D, d, gira)}${lembreteRemedios(lembrar)}${meio}${saude.anotar.doses(noTopo)}${saude.anotar.linhaDoTempo()}${mensagens(D)}${cardRoot(D)}</section>`;
 }
 
 // ---------- ações ----------
@@ -407,28 +443,41 @@ function ouvir(campo) {
   avisar();
 }
 
+export const enviar = saude.enviar;
 export const cliques = {
+  ...saude.cliquesSaude,
   ...cliquesCarta,
   ...cliquesSino,
   ...cliquesAcompanhamento,
   diremedio(el) {
-    const { id, p } = el.dataset, r = medicacaoEm(estado.diario?.dias, hoje()).find((x) => x.id === id);
+    const { id, p } = el.dataset, h = el.dataset.h || agora(), r = medicacaoEm(estado.diario?.dias, hoje()).find((x) => x.id === id);
     if (!r) return;
     const d = copia(dadosDe(hoje()));
     if ((d.tomados || []).length >= MAX_TOMADOS) { toast(`Máximo de ${MAX_TOMADOS} doses por dia.`); return; }
-    d.tomados = [...(d.tomados || []).filter((t) => !(t.id === id && t.p === p)), { id, nome: r.nome, ...(r.dose ? { dose: r.dose } : {}), p, h: agora() }];
+    d.tomados = [...(d.tomados || []).filter((t) => !(t.id === id && t.p === p)), { id, nome: r.nome, ...(r.dose ? { dose: r.dose } : {}), p, h }].sort((a, b) => a.h.localeCompare(b.h));
     salvarDiaDiario(hoje(), d).then((ok) => { if (ok) toast('Remédio marcado.'); });
   },
   direcarregar() { estado.diario = null; avisar(); },
-  didia(el) { if (reconhecimento) reconhecimento.stop(); ui.dia = el.dataset.d; ui.mes = ui.dia.slice(0, 7); ui.cuid = null; avisar(); },
+  didia(el) { irPara(el.dataset.d); avisar(); },
   // Faixa da semana: anda 7 dias (nunca depois de hoje).
-  disemana(el) {
-    if (reconhecimento) reconhecimento.stop();
-    const d = maisDias(ui.dia, Number(el.dataset.v));
-    ui.dia = d > hoje() ? hoje() : d;
-    ui.mes = ui.dia.slice(0, 7);
+  disemana(el) { irPara(maisDias(ui.dia, Number(el.dataset.v))); avisar(); },
+  // Meus remédios, Histórico ou Ciclo; vazio volta ao dia, em Cuidados e saúde (de onde se saiu).
+  sdsec(el) {
+    saude.fechar();
+    ui.cuid = null;
+    ui.sec = el.dataset.v || null;
     avisar();
+    if (ui.sec) window.scrollTo(0, 0); else document.querySelector('.di-partes')?.scrollIntoView({ block: 'center' });
   },
+  // Blocos de saúde: o formulário abre embaixo dos blocos, no lugar do detalhe de outro cuidado.
+  sdabrir(el, e) {
+    ui.cuid = null;
+    saude.cliquesSaude.sdabrir(el, e);
+    document.querySelector('.sd-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  },
+  sdcorrigir(el, e) { ui.cuid = null; saude.cliquesSaude.sdcorrigir(el, e); },
+  diplano() { saude.anotar.fechar(); ui.cuid = ui.cuid === 'plano' ? null : 'plano'; avisar(); },
+  dimsg(el) { ui.msg = ui.msg === el.dataset.v ? null : el.dataset.v; avisar(); },
   dimesabrir() { ui.mesAberto = !ui.mesAberto; ui.mes = ui.dia.slice(0, 7); avisar(); },
   dipasso(el) { const n = Number(el.dataset.n); ui.passo[ui.dia] = ui.passo[ui.dia] === n ? 0 : n; avisar(); },
   diolho() { descOcultaMem = !descOculta(); try { localStorage.setItem(PREF_DESC, descOcultaMem ? '1' : '0'); } catch { /* fica na memória */ } avisar(); },
@@ -440,9 +489,10 @@ export const cliques = {
     const k = el.dataset.k;
     const marcado = !!(dadosDe(ui.dia).habitos || {})[k];
     const comDetalhe = k === 'agua' || k === 'banho';
+    if (comDetalhe) saude.anotar.fechar();
     if (comDetalhe && marcado && ui.cuid !== k) { ui.cuid = k; avisar(); return; }
     const on = !marcado;
-    ui.cuid = comDetalhe && on ? k : null;
+    if (comDetalhe) ui.cuid = on ? k : null;
     mudarHabitos((h) => {
       if (on) { h[k] = true; return; }
       delete h[k];
@@ -513,6 +563,7 @@ export const cliques = {
 };
 
 export const mudancas = {
+  ...saude.mudancasSaude,
   ...mudancasCarta,
   ...mudancasSino,
   ...mudancasAcompanhamento,
