@@ -85,7 +85,7 @@ beforeEach(() => {
       if (modo === 'recusa') return Response.json({ errors: [{ description: 'Sem permissão.' }] }, { status: 403 });
       if (modo === 'sumiu') throw new Error('timeout');
       if (modo === 'ignora') return Response.json(s);
-      Object.assign(s, b.interest && { interest: b.interest }, b.fine && { fine: modo === 'com tipo' ? b.fine : modo === 'ficou em %' ? { ...b.fine, type: 'PERCENTAGE' } : { value: b.fine.value } }, modo === 'apaga multa' ? { fine: { value: 0 } } : {});
+      Object.assign(s, b.value && modo !== 'valor ignorado' && { value: b.value }, b.nextDueDate && { nextDueDate: b.nextDueDate }, b.description && { description: b.description }, b.interest && { interest: b.interest }, b.fine && { fine: modo === 'com tipo' ? b.fine : modo === 'ficou em %' ? { ...b.fine, type: 'PERCENTAGE' } : { value: b.fine.value } }, modo === 'apaga multa' ? { fine: { value: 0 } } : {});
       return Response.json(s);
     }
     if (q.has('name')) return modo === 'nome fora' ? Response.json({}, { status: 503 }) : Response.json({ data: conta.clientes });
@@ -454,6 +454,36 @@ test('juros: só quem edita, valor de 0 a 10 com 2 casas e pedido bem formado', 
   for (const juros of [-1, 10.01, 100, 0.123, '1', null]) await assert.rejects(mudar(p, { juros }), { status: 400 });
   for (const itens of [[], [{ id: a }], [{ id: a, assinaturas: [{ id: 'x', conta: 'C', antes: 0 }] }], Array(4).fill(p[0])]) await assert.rejects(mudar(itens), { status: 400 });
   assert.deepEqual(posts, []);
+});
+
+const editar = (id, sub, antes, novo, extra = {}, eu = ROOT) => acaoAssinaturas(eu, { op: 'editar', turma: TURMA, id, assinatura: { id: sub, conta: 'A' }, antes, novo, pendentes: false, ...extra });
+test('editar: muda só o que foi pedido e a conferência mostra os dados', async () => {
+  const a = aluno(1, CPF[0]);
+  cliente('cus_1', CPF[0]);
+  comJuros(asaas, 'sub_1', 'cus_1', 1, { maxPayments: 12, dateCreated: '2026-01-02' });
+  const s = (await conferir(a))[a].assinaturas[0];
+  assert.deepEqual([s.valor, s.proximo, s.forma, s.parcelas, s.criada], [110, '2099-01-10', 'PIX', 12, '2026-01-02']);
+  const r = await editar(a, 'sub_1', { valor: 110, proximo: '2099-01-10', descricao: 'Turma' }, { valor: 120.5, proximo: '2099-02-10', descricao: 'Turma 13' }, { pendentes: true });
+  assert.deepEqual(posts, [{ sub: 'sub_1', conta: 'A', value: 120.5, nextDueDate: '2099-02-10', description: 'Turma 13', updatePendingPayments: true }]);
+  assert.equal(r.resultados.sub_1.ok, true);
+  assert.deepEqual([r.itens[0].assinaturas[0].valor, r.itens[0].assinaturas[0].juros], [120.5, 1]);
+});
+
+test('editar: tela velha, assinatura de outro, valor ignorado pelo ASAAS e dados ruins não passam', async () => {
+  const [a, b] = [aluno(1, CPF[0]), aluno(2, CPF[1])];
+  cliente('cus_1', CPF[0]); cliente('cus_2', CPF[1]);
+  comJuros(asaas, 'sub_1', 'cus_1', 1);
+  assert.equal((await editar(a, 'sub_1', { valor: 100 }, { valor: 120 })).resultados.sub_1.ok, false);
+  assert.equal((await editar(b, 'sub_1', { valor: 110 }, { valor: 120 })).resultados.sub_1.ok, false);
+  assert.equal((await editar(a, 'sub_1', { multa: 2 }, { multa: 111 })).resultados.sub_1.ok, false);
+  await assert.rejects(editar(a, 'sub_1', { valor: 110 }, { valor: 120 }, {}, SO_VE), { status: 403 });
+  for (const novo of [{}, { valor: 0 }, { valor: '120' }, { valor: 1.234 }, { proximo: '2020-01-01' }, { proximo: 'x' }, { descricao: ' ' }, { juros: 11 }, { multa: -1 }]) {
+    await assert.rejects(editar(a, 'sub_1', { valor: 110, proximo: '2099-01-10', descricao: 'Turma', juros: 1, multa: 2 }, novo), { status: 400 }, JSON.stringify(novo));
+  }
+  assert.deepEqual(posts, []);
+  modo = 'valor ignorado';
+  const { sub_1: r } = (await editar(a, 'sub_1', { valor: 110 }, { valor: 120 })).resultados;
+  assert.equal(r.ok, false); assert.match(r.texto, /não confirmou/);
 });
 
 test('gerar com juros e multa: juros em %, multa em R$, e o modelo guarda; em branco não vão', async () => {

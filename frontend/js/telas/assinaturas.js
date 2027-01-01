@@ -5,7 +5,8 @@
 import { pode, lerAssinaturas, acaoAssinaturas, avisar } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
 import { NOME_CONTA } from '/shared/formato.js';
-import { telaJuros, jurosVazio, textoJuros, lerPct, lerReais, pct, R } from './assinaturasJuros.js';
+import { telaEditar } from './assinaturasEditar.js';
+import { telaJuros, jurosVazio, lerPct, lerReais, pct, R } from './assinaturasJuros.js';
 
 const LOTE_CONFERIR = 3;
 const MIN_DE_UMA_VEZ = 6;   // daqui para cima, lê a turma num pedido só (bem menos consultas ao ASAAS)
@@ -31,12 +32,14 @@ const REFAZER = [undefined, 'falha', 'conferindo', 'sem_cpf'];
 const formVazio = () => ({ valor: '', vencimento: '', parcelas: '', semFim: false, descricao: '', juros: '', multa: '' });
 const noCampo = (n) => (n == null ? '' : String(n).replace('.', ','));
 const doModelo = (m) => (m ? { valor: Number(m.valor).toFixed(2).replace('.', ','), parcelas: m.parcelas ? String(m.parcelas) : '', semFim: !m.parcelas, descricao: m.descricao, juros: noCampo(m.juros), multa: m.multaFixa == null ? '' : m.multaFixa.toFixed(2).replace('.', ',') } : {});
-const vazio = () => ({ base: null, lendoBase: false, erro: '', turma: '', alunos: null, itens: new Map(), lidos: new Map(), marcados: new Set(), abertos: new Set(), filtro: '', lendo: false, gerando: '', ajustando: '', juros: jurosVazio(), salvando: false, form: formVazio(), confirmar: null, excluir: null, soUm: '', excluindo: '', naoSairam: [] });
+const vazio = () => ({ base: null, lendoBase: false, erro: '', turma: '', alunos: null, itens: new Map(), lidos: new Map(), marcados: new Set(), abertos: new Set(), filtro: '', lendo: false, gerando: '', ajustando: '', juros: jurosVazio(), salvando: false, form: formVazio(), confirmar: null, excluir: null, soUm: '', excluindo: '', naoSairam: [], ed: null, edRes: null, editando: false });
 let ui = vazio();
 // Gerando, a tela fica como está: a lista continua dizendo quem já foi.
-export function limpar() { if (!ui.gerando && !ui.ajustando && !ui.excluindo) ui = vazio(); }
+export function limpar() { if (!gravando()) ui = vazio(); }
 
-const ocupado = () => ui.lendo || !!ui.gerando || !!ui.ajustando || !!ui.excluindo;
+// Escrevendo no ASAAS: a tela e a turma não trocam até terminar.
+const gravando = () => !!(ui.gerando || ui.ajustando || ui.excluindo || ui.editando);
+const ocupado = () => ui.lendo || gravando();
 const lotes = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, (i + 1) * n));
 
 async function lerBase() {
@@ -69,6 +72,7 @@ async function conferir(ids) {
   u.confirmar = null;
   u.juros.confirmar = null;
   u.excluir = null;
+  u.ed = u.edRes = null;
   ids.forEach((id) => { u.itens.delete(id); u.marcados.delete(id); });
   avisar();
   await conferirLotes(u, ids);
@@ -166,9 +170,9 @@ async function excluir() {
 }
 
 const juros = telaJuros({ ui: () => ui, editar, ocupado, guardar, lotes });
+const edicao = telaEditar({ ui: () => ui, editar, ocupado, guardar });
 
 // ---------- desenho ----------
-const descreve = (s) => `${R(s.valor)}${s.ciclo === 'MONTHLY' ? ' por mês' : ''}${s.descricao ? ` · ${esc(s.descricao)}` : ''}${s.proximo && s.status === 'ACTIVE' ? ` · próximo vencimento ${dia(s.proximo)}` : ''}${textoJuros(s) ? ` · ${textoJuros(s)}` : ''}${s.status === 'INACTIVE' ? ' · suspensa' : ''}${s.status === 'EXPIRED' ? ' · terminou' : ''}`;
 const descreveCobranca = (c) => `${NOME_CONTA[c.conta]}: ${c.paga ? 'mensalidade paga' : c.vencimento < hoje() ? 'cobrança vencida' : 'cobrança em aberto'} · ${R(c.valor)}${c.descricao ? ` · ${esc(c.descricao)}` : ''} · ${c.paga || c.vencimento < hoje() ? 'venceu' : 'vence'} ${dia(c.vencimento)}`;
 const marcavel = (x) => editar() && x?.pode;
 
@@ -181,9 +185,9 @@ function linha(a) {
   const travado = ocupado() || ui.confirmar;
   const aberto = ui.abertos.has(a.id);
   const detalhes = !x ? '' : `${x.detalhe ? `<span class="as-l2 muted">${esc(x.detalhe)}</span>` : ''}
-      ${x.assinaturas.map((s) => `<span class="as-l2">${descreve(s)}</span><span class="as-l2 muted">${esc(s.id)}</span>`).join('')}
+      ${x.assinaturas.map((s) => edicao.ficha(a.id, 'A', s)).join('')}
       ${x.clientes.length === 1 ? `<span class="as-l2 muted">No ASAAS: <b>${esc(x.clientes[0].nome || 'Sem nome')}</b></span>` : ''}
-      ${(x.mensalidade || []).map((s) => `<span class="as-l2">Mensalidade: ${descreve(s)}</span>`).join('')}
+      ${(x.mensalidade || []).map((s) => edicao.ficha(a.id, 'B', s)).join('')}
       ${(x.cobrancas || []).map((c) => `<span class="as-l2">${descreveCobranca(c)}</span>`).join('')}`.trim();
   const topo = `<b>${esc(a.nome)}</b><span class="as-sub-x"><span class="badge ${cor}">${esc(rot)}</span>`;
   return `<li class="as-res as-min">
@@ -200,7 +204,7 @@ function cardTurma() {
     ${B.configurada ? '' : '<p class="erro">Falta a ASAAS_COMPRAS_API_KEY na Vercel.</p>'}
     ${B.mensalidade ? '' : '<p class="erro">A conta Mensalidade não está ligada: quem já paga por lá não aparece aqui.</p>'}
     <label class="field">Turma
-      <select id="assin-turma" data-act="assinturma" ${ui.gerando || ui.ajustando || ui.excluindo ? 'disabled' : ''}><option value="">Escolha a turma…</option>${B.turmas.map((t) => `<option value="${t.id}"${t.id === ui.turma ? ' selected' : ''}>${esc(t.nome)} · ${t.total} ${t.total === 1 ? 'aluno' : 'alunos'}</option>`).join('')}</select></label>
+      <select id="assin-turma" data-act="assinturma" ${gravando() ? 'disabled' : ''}><option value="">Escolha a turma…</option>${B.turmas.map((t) => `<option value="${t.id}"${t.id === ui.turma ? ' selected' : ''}>${esc(t.nome)} · ${t.total} ${t.total === 1 ? 'aluno' : 'alunos'}</option>`).join('')}</select></label>
     ${ui.erro ? `<p class="erro">${esc(ui.erro)}</p>` : ''}</div>`;
 }
 
@@ -329,6 +333,7 @@ function lerForm(comVencimento) {
 // Revisar: mostra o resumo antes de gerar.
 export function enviar(form) {
   if (form.id === 'f-assin-juros') { juros.enviar(); return; }
+  if (form.id === 'f-assin-editar') { edicao.enviar(); return; }
   if (ocupado() || !ui.marcados.size) return;
   const { dados, falta } = lerForm(true);
   if (falta) { toast(falta); return; }
@@ -349,6 +354,7 @@ async function salvarModelo() {
 
 export const cliques = {
   ...juros.cliques,
+  ...edicao.cliques,
   assintentar() { ui.erro = ''; avisar(); },
   assinabrir(el) { const { k } = el.dataset; if (!ui.abertos.delete(k)) ui.abertos.add(k); avisar(); },
   assinfiltro(el) { ui.filtro = el.dataset.k; avisar(); },
@@ -395,7 +401,8 @@ export const cliques = {
 
 export const mudancas = {
   ...juros.mudancas,
-  assinturma(t) { if (!ui.gerando && !ui.ajustando && !ui.excluindo) abrirTurma(t.value); },
+  ...edicao.mudancas,
+  assinturma(t) { if (!gravando()) abrirTurma(t.value); },
   // Marcar quem tem assinatura terminada ou cobrança abre os detalhes: gerar conta que isso foi visto (vistas).
   assinmarcar(t) {
     const { id } = t.dataset;

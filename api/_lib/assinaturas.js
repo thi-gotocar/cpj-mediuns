@@ -9,10 +9,12 @@
 //   POST { acao: 'assinaturas', op: 'modelo', valor, descricao, parcelas | semFim, juros?, multaFixa? } → { modelo }  (ASAAS → Editar): o que o formulário já traz preenchido
 //   POST { acao: 'assinaturas', op: 'juros', turma, juros?, multaFixa?, pendentes, itens: [{ id, assinaturas: [{ id, conta, antes, antesMulta }] }] } → { itens, resultados: { sub: { ok, texto, parar? } } }
 //        (ASAAS → Editar): muda só os juros (% ao mês) e a multa (valor fixo, em R$) das assinaturas ativas, nas duas contas (o que não vier fica como está); pendentes: também as cobranças já geradas
+//   POST { acao: 'assinaturas', op: 'editar', turma, id, assinatura: { id, conta }, antes: {…}, novo: { valor?, proximo?, descricao?, juros?, multa? }, pendentes } → { itens, resultados }  (ASAAS → Editar): uma assinatura ativa;
+//        antes traz o que a tela mostrava nos mesmos campos; a multa é em R$
 // A tela pede poucos alunos por vez (a função tem 15 s).
 //
 // O ASAAS não recusa assinatura repetida: quem impede é o app. Antes de criar, confere no ASAAS todos os clientes com o CPF
-// da pessoa, nas duas contas (na Mensalidade, só lê, fora os juros, a multa e a exclusão dos repetidos); reserva a linha no banco (uma em aberto por aluno e por CPF) e manda a referência 'assin:<id da reserva>'.
+// da pessoa, nas duas contas (na Mensalidade, só lê, fora editar a assinatura e a exclusão dos repetidos); reserva a linha no banco (uma em aberto por aluno e por CPF) e manda a referência 'assin:<id da reserva>'.
 // Sem resposta do ASAAS, a reserva continua presa até uma conferência achar (ou não) a assinatura por essa referência.
 import { HttpError, validarId, validarData, hojeBR } from './http.js';
 import { db } from './db.js';
@@ -48,7 +50,7 @@ const ESPERA_LISTA_S = 600;
 const ESPERANDO = 'O ASAAS não confirmou. Confira de novo em 1 minuto; se ele não criou, libera em 10 minutos (não vai sair repetida).';
 
 export const refAssinatura = (id) => 'assin:' + id;
-const enxuta = (s) => ({ id: s.id, valor: Number(s.value) || 0, descricao: String(s.description || ''), proximo: s.nextDueDate || '', status: s.status || '', ciclo: s.cycle || '', juros: Number(s.interest?.value) || 0, multa: Number(s.fine?.value) || 0, multaTipo: s.fine?.type || '' });
+const enxuta = (s) => ({ id: s.id, valor: Number(s.value) || 0, descricao: String(s.description || ''), proximo: s.nextDueDate || '', status: s.status || '', ciclo: s.cycle || '', juros: Number(s.interest?.value) || 0, multa: Number(s.fine?.value) || 0, multaTipo: s.fine?.type || '', forma: s.billingType || '', parcelas: Number(s.maxPayments) || 0, fim: s.endDate || '', criada: s.dateCreated || '' });
 // A documentação não diz que a resposta traz o tipo da multa: logo depois de mandar em R$, vale o que foi mandado.
 const comMulta = (s, multa) => (multa === undefined || s.fine?.type ? s : { ...s, fine: { ...s.fine, type: 'FIXED' } });
 // Resposta 200 sem a lista não pode passar por "não tem nada".
@@ -276,42 +278,51 @@ function multaFixa(b) {
   if (typeof n !== 'number' || !(n >= 0 && n <= 1000) || Math.round(n * 100) / 100 !== n) throw new HttpError(400, 'Multa inválida. Ex.: 5 ou 5,50.');
   return n;
 }
-// O que não pode mudar junto com os juros e a multa; o que não foi pedido deles também conta (a documentação não garante que o campo não enviado fica como estava).
-const restoDa = (s, { juros, multa }) => JSON.stringify([Number(s.value), s.nextDueDate, s.description || '', s.cycle, s.billingType, s.status, s.endDate || '', s.maxPayments ?? null, juros === undefined && enxuta(s).juros, multa === undefined && [enxuta(s).multa, enxuta(s).multaTipo], Number(s.discount?.value) || 0]);
-async function mudarJuros({ conta, id, antes, antesMulta }, d) {
-  const { juros, multa, pendentes } = d;
-  const vale = (s, j, m) => (juros === undefined || enxuta(s).juros === j) && (multa === undefined || enxuta(s).multa === m);
-  const oQue = juros === undefined ? 'Multa mudada' : multa === undefined ? 'Juros mudados' : 'Juros e multa mudados';
+// Muda numa assinatura só os campos de novo (com os nomes de enxuta: valor, proximo, descricao, juros, multa em R$).
+// antes: o que a tela mostrava nesses campos; se já não é isso no ASAAS, não mexe.
+const PARA_ASAAS = {
+  valor: (v) => ({ value: v }), proximo: (v) => ({ nextDueDate: v }), descricao: (v) => ({ description: v }),
+  juros: (v) => ({ interest: { value: v } }), multa: (v) => ({ fine: { value: v, type: 'FIXED' } }),
+};
+// O que não pode mudar junto: todo campo que não foi pedido (a documentação não garante que o campo não enviado fica como estava).
+const restoDa = (s, novo) => {
+  const e = enxuta(s);
+  return JSON.stringify([...Object.keys(PARA_ASAAS).map((k) => !(k in novo) && (k === 'multa' ? [e.multa, e.multaTipo] : e[k])), s.cycle, s.billingType, s.status, s.endDate || '', s.maxPayments ?? null, Number(s.discount?.value) || 0]);
+};
+async function mudarAssinatura({ conta, id, antes, novo, pendentes, feito }) {
+  const vale = (s, d) => { const e = enxuta(s); return Object.keys(novo).every((k) => e[k] === d[k]); };
   const caminho = `/subscriptions/${encodeURIComponent(id)}`;
   try {
     const atual = await chamarAsaas(PREFIXO[conta], 'GET', caminho, null, ESPERA_LEITURA_MS);
     if (atual?.id !== id || atual.deleted || atual.status !== 'ACTIVE') return { ok: false, texto: 'Não está mais ativa no ASAAS. Não mudei.' };
-    if (!vale(atual, antes, antesMulta)) return { ok: false, texto: 'Os juros ou a multa mudaram depois que a tela foi aberta. Confira de novo.' };
-    if (multa > enxuta(atual).valor) return { ok: false, texto: 'A multa é maior que o valor da assinatura. Não mudei.' };
+    if (!vale(atual, antes)) return { ok: false, texto: 'A assinatura mudou no ASAAS depois que a tela foi aberta. Confira de novo.' };
+    const e = enxuta(atual);
+    if ((novo.multa ?? (e.multaTipo === 'FIXED' ? e.multa : 0)) > (novo.valor ?? e.valor)) return { ok: false, texto: 'A multa é maior que o valor da assinatura. Não mudei.' };
     let r;
     try {
-      r = await chamarAsaas(PREFIXO[conta], 'PUT', caminho, { ...(juros === undefined ? {} : { interest: { value: juros } }), ...(multa === undefined ? {} : { fine: { value: multa, type: 'FIXED' } }), ...(pendentes ? { updatePendingPayments: true } : {}) }, ESPERA_MUDAR_MS);
-    } catch (e) {
-      if (e instanceof HttpError && e.status === 400 && e.asaas !== 408) throw e;
+      r = await chamarAsaas(PREFIXO[conta], 'PUT', caminho, { ...Object.assign({}, ...Object.entries(novo).map(([k, v]) => PARA_ASAAS[k](v))), ...(pendentes ? { updatePendingPayments: true } : {}) }, ESPERA_MUDAR_MS);
+    } catch (x) {
+      if (x instanceof HttpError && x.status === 400 && x.asaas !== 408) throw x;
       return { ok: false, texto: 'O ASAAS não confirmou. Confira de novo para ver como ficou.' };
     }
-    if (r?.id !== id || !vale(r, juros, multa) || (multa && r.fine?.type === 'PERCENTAGE')) return { ok: false, texto: 'O ASAAS não confirmou. Confira de novo para ver como ficou.' };
-    if (restoDa(r, d) !== restoDa(atual, d)) return { ok: false, parar: true, texto: 'Mudou, mas outra parte da assinatura também. Confira no painel do ASAAS.', nova: enxuta(comMulta(r, multa)) };
-    return { ok: true, texto: oQue + (pendentes ? ', também nas cobranças já geradas.' : '.'), nova: enxuta(comMulta(r, multa)) };
+    if (r?.id !== id || !vale(r, novo) || (novo.multa && r.fine?.type === 'PERCENTAGE')) return { ok: false, texto: 'O ASAAS não confirmou. Confira de novo para ver como ficou.' };
+    const nova = enxuta(comMulta(r, novo.multa));
+    if (restoDa(r, novo) !== restoDa(atual, novo)) return { ok: false, parar: true, texto: 'Mudou, mas outra parte da assinatura também. Confira no painel do ASAAS.', nova };
+    return { ok: true, texto: feito + (pendentes ? ', também nas cobranças já geradas.' : '.'), nova };
   } catch (e) {
-    if (!(e instanceof HttpError)) console.error('[assinaturas] juros', e?.message || e);
+    if (!(e instanceof HttpError)) console.error('[assinaturas] mudar', e?.message || e);
     return { ok: false, texto: e instanceof HttpError ? e.message : 'Não deu para mudar. Tente de novo.' };
   }
 }
 // A assinatura tem de ser do aluno: vale a que a conferência acha pelo CPF, nunca só o id que a tela mandou.
-async function jurosDoAluno(aluno, pedidas, d) {
+async function mudarDoAluno(aluno, pedidas) {
   const s = await situar(aluno);
   const resultados = {};
   await Promise.all(pedidas.map(async (pedida) => {
     const { id, conta } = pedida;
     const L = conta === 'B' ? s.mensalidade : s.assinaturas, i = L.findIndex((x) => x.id === id);
     if (i < 0) { resultados[id] = { ok: false, texto: s.situacao === 'falha' ? s.detalhe : 'Não achei esta assinatura no ASAAS. Não mudei.' }; return; }
-    const { nova, ...r } = await mudarJuros(pedida, d);
+    const { nova, ...r } = await mudarAssinatura(pedida);
     if (nova) L[i] = nova;
     resultados[id] = r;
   }));
@@ -320,16 +331,46 @@ async function jurosDoAluno(aluno, pedidas, d) {
 async function acaoJuros(b, turmaId) {
   const d = { juros: b.juros == null ? undefined : porcento(b.juros, 'Juros'), multa: multaFixa(b), pendentes: b.pendentes === true };
   if (d.juros === undefined && d.multa === undefined) throw new HttpError(400, 'Informe os juros ou a multa.');
+  const novo = { ...(d.juros === undefined ? {} : { juros: d.juros }), ...(d.multa === undefined ? {} : { multa: d.multa }) };
+  const feito = d.juros === undefined ? 'Multa mudada' : d.multa === undefined ? 'Juros mudados' : 'Juros e multa mudados';
   const itens = Array.isArray(b.itens) ? b.itens : [];
   if (!itens.length || itens.length > MAX_GERAR) throw new HttpError(400, `Envie de 1 a ${MAX_GERAR} alunos por vez.`);
   const pedidas = new Map(itens.map((x) => {
     const L = Array.isArray(x?.assinaturas) ? x.assinaturas : [];
     if (!L.length || L.length > MAX_SUBS || L.some((s) => typeof s?.id !== 'string' || !['A', 'B'].includes(s.conta) || (d.juros !== undefined && typeof s.antes !== 'number') || (d.multa !== undefined && typeof s.antesMulta !== 'number'))) throw new HttpError(400, 'Assinatura inválida.');
-    return [validarId(x.id, 'Aluno'), L];
+    return [validarId(x.id, 'Aluno'), L.map((s) => ({ id: s.id, conta: s.conta, antes: { juros: s.antes, multa: s.antesMulta }, novo, pendentes: d.pendentes, feito }))];
   }));
   const alunos = await db.rpc('assinaturas_alunos', { turmaId, ids: [...pedidas.keys()] });
-  const feitos = await Promise.all(alunos.map((a) => jurosDoAluno(a, pedidas.get(a.id), d)));
+  const feitos = await Promise.all(alunos.map((a) => mudarDoAluno(a, pedidas.get(a.id))));
   return { itens: feitos.map((x) => x.item), resultados: Object.assign({}, ...feitos.map((x) => x.resultados)) };
+}
+
+// Editar uma assinatura: só os campos que vieram em novo.
+async function acaoEditar(b, turmaId) {
+  const { assinatura: s, antes } = b, n = b.novo && typeof b.novo === 'object' ? b.novo : {};
+  const novo = {};
+  if (n.valor != null) {
+    if (typeof n.valor !== 'number' || !(n.valor > 0 && n.valor <= 100000) || Math.round(n.valor * 100) / 100 !== n.valor) throw new HttpError(400, 'Valor inválido. Ex.: 110 ou 110,50.');
+    novo.valor = n.valor;
+  }
+  if (n.proximo != null) {
+    novo.proximo = validarData(n.proximo);
+    if (novo.proximo < hojeBR()) throw new HttpError(400, 'O próximo vencimento já passou.');
+  }
+  if (n.descricao != null) {
+    novo.descricao = String(n.descricao).replace(/\s+/g, ' ').trim();
+    if (!novo.descricao || novo.descricao.length > 500) throw new HttpError(400, 'Escreva a descrição (até 500 letras).');
+  }
+  if (n.juros != null) novo.juros = porcento(n.juros, 'Juros');
+  const multa = multaFixa({ multaFixa: n.multa });
+  if (multa !== undefined) novo.multa = multa;
+  const campos = Object.keys(novo);
+  if (!campos.length) throw new HttpError(400, 'Nada para mudar.');
+  if (!/^sub_\w{1,60}$/.test(String(s?.id || '')) || !['A', 'B'].includes(s.conta) || !antes || campos.some((k) => typeof antes[k] !== typeof novo[k])) throw new HttpError(400, 'Assinatura inválida.');
+  const [aluno] = await db.rpc('assinaturas_alunos', { turmaId, ids: [validarId(b.id, 'Aluno')] });
+  if (!aluno) throw new HttpError(404, 'O aluno não está mais nesta turma.');
+  const { item, resultados } = await mudarDoAluno(aluno, [{ id: s.id, conta: s.conta, antes, novo, pendentes: b.pendentes === true, feito: 'Assinatura mudada' }]);
+  return { itens: [item], resultados };
 }
 
 // Exclui os repetidos pedidos de um aluno. Lê de novo antes: excluir um cliente no ASAAS leva junto as assinaturas e as cobranças pendentes ou
@@ -426,12 +467,13 @@ export async function respostaAssinaturas(eu, query) {
 
 export async function acaoAssinaturas(eu, b) {
   if (!pode(eu, 'asaas:ver')) throw new HttpError(403, 'Seu perfil não tem a aba Financeiro.');
-  if (!['conferir', 'gerar', 'modelo', 'juros', 'excluir'].includes(b.op)) throw new HttpError(400, 'Ação inválida.');
+  if (!['conferir', 'gerar', 'modelo', 'juros', 'editar', 'excluir'].includes(b.op)) throw new HttpError(400, 'Ação inválida.');
   if (b.op !== 'conferir' && !pode(eu, 'asaas:editar')) throw new HttpError(403, 'Seu perfil só pode olhar as assinaturas.');
   if (b.op === 'modelo') return { modelo: await db.rpc('assinaturas_modelo_salvar', { modelo: dadosModelo(b) }) };
   exigirChave();
   const turmaId = validarId(b.turma, 'Turma');
   if (b.op === 'juros') return acaoJuros(b, turmaId);
+  if (b.op === 'editar') return acaoEditar(b, turmaId);
   if (b.op === 'excluir') return acaoExcluir(b, turmaId);
   const pedidos = b.op === 'gerar' ? b.itens : Array.isArray(b.ids) ? b.ids.map((id) => ({ id })) : null;
   const deUmaVez = b.op === 'conferir' && b.deUmaVez === true;

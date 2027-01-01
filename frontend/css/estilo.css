@@ -1943,6 +1943,8 @@ span.as-sub-h{cursor:default}
 .as-l1,.as-l3{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
 .as-l1{flex-wrap:wrap}
 .as-l1 b{min-width:0;overflow-wrap:anywhere}
+.as-ficha{display:grid;gap:2px;margin:4px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.as-ficha .as-cfg{margin:4px 0}
 .as-l2{font-size:.88rem;overflow-wrap:anywhere}
 /* Aba Compras: ação no servidor — sem clique em nada até responder (evita duplo clique) */
 .gi-ocupado{cursor:progress}

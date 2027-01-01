@@ -26,7 +26,7 @@ export function lerReais(t) {
 }
 export const R = (v) => reais(centavos(v));
 // A multa pode ter sido feita em % no painel; sem o tipo na resposta do ASAAS, mostra só o número.
-const textoMulta = (s) => (!s.multa ? 'zero' : s.multaTipo === 'FIXED' ? R(s.multa) : s.multaTipo === 'PERCENTAGE' ? pct(s.multa) : `${String(s.multa).replace('.', ',')} (o ASAAS não diz se é % ou R$)`);
+export const textoMulta = (s) => (!s.multa ? 'zero' : s.multaTipo === 'FIXED' ? R(s.multa) : s.multaTipo === 'PERCENTAGE' ? pct(s.multa) : `${String(s.multa).replace('.', ',')} (o ASAAS não diz se é % ou R$)`);
 const quantas = (n) => `${n} ${n === 1 ? 'assinatura' : 'assinaturas'}`;
 const dia = (d) => String(d).slice(0, 10).split('-').reverse().join('/');
 // aberto: o bloco começa minimizado (nem sempre é usado) e só monta a lista quando abre; conta: à mostra quando a turma tem assinatura nas duas; fora: ids desmarcados; res: id → { ok, texto }; confirmar: { alvos, juros, multa, pendentes } (null: não muda).
