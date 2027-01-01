@@ -3,9 +3,10 @@
 //   Hoje (a faixa da semana ou o mês, a lua e o Dia de gira) → Hora do remédio → o Registro em passos, um aberto por vez →
 //   Cuidados e saúde (oito blocos de toque; os detalhes abrem embaixo) → remédios e linha do tempo do dia → Mensagens do dia
 //   (carta, recado e pílula) → o bloco do root. Para quem mede glicemia, Cuidados e saúde vem antes do Registro.
-// Meus remédios, Histórico (com o Seu acompanhamento) e Ciclo abrem no lugar do dia (ui.sec).
+// Meus remédios, Histórico (com o Seu acompanhamento), Ciclo e Meus banhos abrem no lugar do dia (ui.sec).
 // O dia muda conforme a agenda (ou o interruptor "Dia de gira"): na gira, Chegada, Saída, Orientações do guia e Banho; no dia
-// comum, Manhã e Fim do dia, com o banho (e o Orientador, que sugere um quando o estado é pesado) em Cuidados e saúde.
+// comum, Manhã e Fim do dia, com o Orientador (sugere um banho quando o estado é pesado) em Cuidados e saúde e o banho para
+// tomar em Meus banhos (diarioBanhos.js).
 // Cada check-in tem a escala de rostos (1 a 5), a energia (barra de 1 a 5, do vermelho ao verde) e, opcionais e
 // recolhidas num botão, as emoções em dois grupos (leve e densa; até 3).
 // Toques salvam na hora; os textos salvam ao sair do campo. O root liga "Visível para todos"; desligado, só ele vê.
@@ -20,12 +21,13 @@ import { ui, copia, dadosDe, giraDaAgenda, amaciNaAgenda, agendaTemGira, ehGira,
 import { veCarta, resumoCarta, corpoCarta, cliquesCarta, mudancasCarta } from './diarioCarta.js';
 import { veSino, resumoSino, corpoSino, cliquesSino, mudancasSino } from './diarioSino.js';
 import { num, cicloDoDia, cardCiclo, cardAcompanhamento, cliquesAcompanhamento, mudancasAcompanhamento } from './diarioAcompanhamento.js';
+import * as banhos from './diarioBanhos.js';
 import * as saude from './saude.js';
 
 let reconhecimento = null;
 const agora = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 // Troca o dia aberto (nunca depois de hoje): fecha o que estava aberto no anterior.
-function irPara(data) { if (reconhecimento) reconhecimento.stop(); saude.fechar(); ui.dia = data > hoje() ? hoje() : data; ui.mes = ui.dia.slice(0, 7); ui.cuid = null; }
+function irPara(data) { if (reconhecimento) reconhecimento.stop(); saude.fechar(); banhos.limpar(); ui.dia = data > hoje() ? hoje() : data; ui.mes = ui.dia.slice(0, 7); ui.cuid = null; }
 export function limpar() { irPara(hoje()); saude.limpar(); ui.sec = null; ui.msg = null; ui.mesAberto = false; ui.passo = {}; ui.emoEd.clear(); ui.txtAberto.clear(); }
 
 const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
@@ -123,11 +125,11 @@ function cuidados(d, gira) {
     h += `<label class="field di-hab-sub">Quantos litros?<input type="text" inputmode="decimal" maxlength="5" data-act="dilitros" placeholder="Ex.: 1,5" value="${H.litros ? num(H.litros) : ''}"></label>`;
   }
   if (ui.cuid === 'banho' && H.banho) {
-    h += `<div class="di-hab-sub"><label class="field">Banho de orixá<select data-act="dihaborixa"><option value="">—</option>
+    h += `<div class="di-hab-sub">${banhos.escolha(H)}<label class="field">${H.meu || banhos.lista().length ? 'ou banho de orixá' : 'Banho de orixá'}<select data-act="dihaborixa"><option value="">—</option>
       ${ORIXAS_BANHO.map((o) => `<option value="${esc(o)}" ${o === H.orixa ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
     if (H.orixa) {
       h += `<p class="muted di-hab-ervas">Ervas de ${esc(H.orixa)}: ${esc(BANHO_ORIXA[H.orixa].ervas.join(', '))}</p>`;
-    } else {
+    } else if (!H.meu) {
       const E = H.ervas || [];
       h += `<p class="di-rot">ou as ervas <span class="muted">(até ${MAX_ERVAS_BANHO})</span></p>`;
       if (E.length) h += `<div class="di-ervas">${E.map((e, i) => `<span class="di-erva">${esc(e)}<button type="button" data-act="dirmhaberva" data-i="${i}" aria-label="Tirar ${esc(e)}">×</button></span>`).join('')}</div>`;
@@ -138,28 +140,20 @@ function cuidados(d, gira) {
     }
     h += '</div>';
   }
-  if (!gira) h += banhoDoDiaComum(d);
+  if (!gira) h += orientador(d);
   h += banhosPendentes(estado.diario);
   const R = resumoCiclo(estado.diario.dias, hoje());
   const nRem = medicacaoEm(estado.diario.dias, hoje()).length;
+  const nBan = banhos.lista().length;
   const parte = (k, ico, t, sub) => `<button type="button" class="btn di-parte" data-act="sdsec" data-v="${k}"><span aria-hidden="true">${ico}</span><b>${t}</b><small>${sub}</small></button>`;
-  return `${h}<div class="di-partes">${parte('remedios', '💊', 'Meus remédios', nRem ? `${nRem} na lista` : 'cadastrar')}${parte('historico', '📈', 'Histórico', 'seus números')}${parte('ciclo', '🩸', 'Ciclo', R.diaAtual && dadosDe(hoje()).ciclo?.menstruada ? `dia ${R.diaAtual}` : R.proximo ? `previsto ${dDM(R.proximo)}` : 'menstruação')}</div></div>`;
+  return `${h}<div class="di-partes">${parte('remedios', '💊', 'Meus remédios', nRem ? `${nRem} na lista` : 'cadastrar')}${parte('historico', '📈', 'Histórico', 'seus números')}${parte('ciclo', '🩸', 'Ciclo', R.diaAtual && dadosDe(hoje()).ciclo?.menstruada ? `dia ${R.diaAtual}` : R.proximo ? `previsto ${dDM(R.proximo)}` : 'menstruação')}${parte('banhos', '🛁', 'Meus banhos', nBan ? `${nBan} na lista` : 'cadastrar')}</div></div>`;
 }
 
-// Dia comum: a sugestão do Orientador e o banho que a pessoa quer tomar (na gira, ele é o passo Banho do Registro).
-function banhoDoDiaComum(d) {
-  const B = d.banho || { ervas: [] };
-  const aberto = ui.cuid === 'plano';
-  // Ainda por tomar, ele já está em Banhos para tomar, logo abaixo: aqui fica só o atalho para mudar.
-  const resumo = banhosParaTomar(estado.diario.dias, hoje()).some((x) => x.data === ui.dia) ? 'Mudar o banho anotado' : B.ervas.length ? `Banho anotado: ${esc(B.ervas.join(', '))}${B.feito ? ' · tomado' : B.pulado ? ' · não vou tomar' : ''}` : 'Anotar banho para tomar';
-  return `${orientador(d)}<button type="button" class="btn link small di-mais di-plano" data-act="diplano" aria-expanded="${aberto}">${B.ervas.length ? '🌿' : '＋'} ${resumo} <span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></button>
-    ${aberto ? `<div class="di-hab-sub">${banho(d)}</div>` : ''}`;
-}
 // Os banhos dos últimos dias ainda não tomados; Tomei ou Não vou tomar tiram da lista.
 function banhosPendentes(D) {
   const B = banhosParaTomar(D.dias, hoje());
   return B.length ? `<div class="di-pend"><p class="eyebrow">🌿 Banhos para tomar · ${B.length} <span class="muted">(últimos ${DIAS_BANHO_PENDENTE} dias)</span></p>
-    <div class="di-pend-l" data-rolar="4">${B.map((x) => `<div class="di-pend-i"><div><b>${esc(x.dados.banho.ervas.join(', '))}</b>
+    <div class="di-pend-l" data-rolar="4">${B.map((x) => `<div class="di-pend-i"><div><b>${esc(x.dados.banho.nome || x.dados.banho.ervas.join(', '))}</b>${x.dados.banho.nome ? `<span>${esc(x.dados.banho.ervas.join(', '))}</span>` : ''}
       <span class="muted">${dDM(x.data)} · ${ORIGEM[x.dados.banho.origem] || ORIGEM.guia}</span></div>
       <span class="di-pend-bt"><button class="btn small" data-act="ditomei" data-d="${x.data}">Tomei</button>
         <button class="btn small link" data-act="dipular" data-d="${x.data}">Não vou tomar</button></span></div>`).join('')}</div></div>` : '';
@@ -286,7 +280,7 @@ function banho(d) {
   }).join('');
   const quente = temps.includes('quente') ? `<p class="di-aviso">⚠️ ${AVISO_QUENTE}</p>` : '';
   return `<div class="di-banho">
-    ${lista ? `<div class="di-ervas">${lista}</div>` : '<p class="muted" style="margin:0">Nenhuma erva anotada.</p>'}${quente}
+    ${B.nome ? `<b>${esc(B.nome)}</b>` : ''}${lista ? `<div class="di-ervas">${lista}</div>` : '<p class="muted" style="margin:0">Nenhuma erva anotada.</p>'}${quente}
     <form id="f-di-erva" class="di-add"><input type="text" id="di-erva" list="di-ervas-lista" placeholder="Erva (ex.: alecrim)" maxlength="60" autocomplete="off">
       <button class="btn small">Adicionar</button></form>
     <datalist id="di-ervas-lista">${ERVAS_SUGESTOES.map((e) => `<option value="${esc(e)}">`).join('')}</datalist>
@@ -343,9 +337,11 @@ function lembreteRemedios(L) {
       <span class="sd-bts">${bt(x, '', 'Tomei agora', 'primary')}${x.estado === 'atrasado' ? bt(x, x.p, `Tomei às ${x.p}`, '') : ''}</span></li>`).join('')}</ul></div>`;
 }
 
-// Meus remédios, Histórico e Ciclo abrem no lugar do dia, com o Voltar no topo.
+// Meus remédios, Histórico, Ciclo e Meus banhos abrem no lugar do dia, com o Voltar no topo.
 function parte(D) {
+  const d = dadosDe(ui.dia);
   const corpo = ui.sec === 'remedios' ? saude.rem.render()
+    : ui.sec === 'banhos' ? banhos.render(ehGira(ui.dia, d), banho(d))
     : ui.sec === 'historico' ? `${cardAcompanhamento(D)}${saude.hist.render()}`
       : `<div class="card di-cab"><div class="di-cab-l"><h2>${ui.dia === hoje() ? 'Hoje' : dLong(ui.dia)}</h2>${botaoMes()}</div>${seletorDia(D)}${cicloDoDia()}</div>${cardCiclo(D)}`;
   return `<section class="panel di-tela"><button type="button" class="btn di-voltar" data-act="sdsec" data-v="">‹ Voltar ao dia</button>${corpo}</section>`;
@@ -443,12 +439,13 @@ function ouvir(campo) {
   avisar();
 }
 
-export const enviar = saude.enviar;
+export const enviar = (form) => (form.id === 'f-sd-banho' ? banhos.enviar() : saude.enviar(form));
 export const cliques = {
   ...saude.cliquesSaude,
   ...cliquesCarta,
   ...cliquesSino,
   ...cliquesAcompanhamento,
+  ...banhos.cliques,
   diremedio(el) {
     const { id, p } = el.dataset, h = el.dataset.h || agora(), r = medicacaoEm(estado.diario?.dias, hoje()).find((x) => x.id === id);
     if (!r) return;
@@ -461,9 +458,10 @@ export const cliques = {
   didia(el) { irPara(el.dataset.d); avisar(); },
   // Faixa da semana: anda 7 dias (nunca depois de hoje).
   disemana(el) { irPara(maisDias(ui.dia, Number(el.dataset.v))); avisar(); },
-  // Meus remédios, Histórico ou Ciclo; vazio volta ao dia, em Cuidados e saúde (de onde se saiu).
+  // Meus remédios, Histórico, Ciclo ou Meus banhos; vazio volta ao dia, em Cuidados e saúde (de onde se saiu).
   sdsec(el) {
     saude.fechar();
+    banhos.limpar();
     ui.cuid = null;
     ui.sec = el.dataset.v || null;
     avisar();
@@ -476,7 +474,6 @@ export const cliques = {
     document.querySelector('.sd-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   },
   sdcorrigir(el, e) { ui.cuid = null; saude.cliquesSaude.sdcorrigir(el, e); },
-  diplano() { saude.anotar.fechar(); ui.cuid = ui.cuid === 'plano' ? null : 'plano'; avisar(); },
   dimsg(el) { ui.msg = ui.msg === el.dataset.v ? null : el.dataset.v; avisar(); },
   dimesabrir() { ui.mesAberto = !ui.mesAberto; ui.mes = ui.dia.slice(0, 7); avisar(); },
   dipasso(el) { const n = Number(el.dataset.n); ui.passo[ui.dia] = ui.passo[ui.dia] === n ? 0 : n; avisar(); },
@@ -497,7 +494,7 @@ export const cliques = {
       if (on) { h[k] = true; return; }
       delete h[k];
       if (k === 'agua') delete h.litros;
-      if (k === 'banho') { delete h.orixa; delete h.ervas; }
+      if (k === 'banho') { delete h.meu; delete h.orixa; delete h.ervas; }
     });
   },
   dimes(el) {
@@ -532,7 +529,8 @@ export const cliques = {
     const i = Number(el.dataset.i);
     salvar((d) => {
       const ervas = (d.banho?.ervas || []).filter((_, j) => j !== i);
-      if (ervas.length) d.banho.ervas = ervas; else delete d.banho;
+      // Mudou as ervas: deixa de ser o banho com aquele título.
+      if (ervas.length) { d.banho.ervas = ervas; delete d.banho.nome; } else delete d.banho;
     });
   },
   disugestao() {
@@ -567,6 +565,7 @@ export const mudancas = {
   ...mudancasCarta,
   ...mudancasSino,
   ...mudancasAcompanhamento,
+  ...banhos.mudancas,
   async dipub(t) {
     if (await publicarDiario(t.checked)) toast(t.checked ? 'Diário visível para todos.' : 'Diário: só o root vê.');
     else t.checked = !t.checked;
@@ -594,7 +593,7 @@ export const mudancas = {
     if (v && n === undefined) { toast('Litros: um número até 20 (ex.: 1,5).'); return; }
     mudarHabitos((h) => { if (n) h.litros = n; else delete h.litros; });
   },
-  dihaborixa(t) { mudarHabitos((h) => { if (t.value) { h.orixa = t.value; delete h.ervas; } else delete h.orixa; }); },
+  dihaborixa(t) { mudarHabitos((h) => { if (t.value) { h.orixa = t.value; delete h.ervas; delete h.meu; } else delete h.orixa; }); },
   dihaberva(t) {
     const e = t.value;
     if (!e) return;

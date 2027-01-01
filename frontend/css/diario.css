@@ -246,8 +246,8 @@
 .di-cs .sd-form>.card,.di-cs>.card{box-shadow:none;background:var(--bg);padding:14px;border-radius:14px}
 .di-cs .di-pend{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
 .di-cs .di-pend .eyebrow{margin:0}
-.di-plano{text-align:left;white-space:normal}
-.di-partes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-top:12px;border-top:1px solid var(--line)}
+.di-bn-vou{flex:none;min-height:44px;margin-right:6px}
+.di-partes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-top:12px;border-top:1px solid var(--line)}
 .di-parte{display:grid;justify-items:center;gap:2px;padding:10px 4px;min-height:72px;text-align:center;line-height:1.2}
 .di-parte b{font-size:.84rem}
 .di-parte small{font-size:.72rem;font-weight:400;color:var(--muted)}

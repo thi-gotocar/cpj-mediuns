@@ -762,16 +762,43 @@ export function litros(v) {
   return Number.isFinite(n) && n > 0 && n <= MAX_LITROS ? Math.round(n * 100) / 100 : undefined;
 }
 const sim = (v) => (v === true ? true : undefined);
+// Meus banhos: a lista inteira fica no dia em que muda e vale dali em diante (meusBanhos; lista vazia: nenhum), como os remédios.
+// O dia guarda a cópia do banho escolhido (habitos.meu), para editar ou excluir não mudar o que passou.
+export const MAX_BANHOS = 30;
+export const MAX_NOME_BANHO = 40;
+export const MAX_NOME_ERVA = 60;
+function umBanho(b) {
+  const nome = nomeLimpo(b?.nome, MAX_NOME_BANHO), vistas = new Set();
+  const ervas = (Array.isArray(b?.ervas) ? b.ervas : []).map((e) => nomeLimpo(e, MAX_NOME_ERVA)).filter((e) => e && !vistas.has(e.toLowerCase()) && vistas.add(e.toLowerCase())).slice(0, MAX_ERVAS_BANHO);
+  return nome && ervas.length ? { nome, ervas } : undefined;
+}
+function meusBanhos(v) {
+  if (!Array.isArray(v)) return undefined;
+  const ids = new Set();
+  const L = v.map((b) => {
+    const id = idRemedio(b?.id), B = umBanho(b);
+    if (!id || !B || ids.has(id)) return null;
+    ids.add(id);
+    return { id, ...B };
+  }).filter(Boolean).slice(0, MAX_BANHOS);
+  return L.length || !v.length ? L : undefined;   // só itens inválidos não apaga a lista que valia
+}
+export function banhosEm(dias, data) {
+  let L = [], em = '';
+  for (const x of dias || []) if (x.dados?.meusBanhos && x.data <= data && x.data >= em) { L = x.dados.meusBanhos; em = x.data; }
+  return L;
+}
 function habitos(h) {
   if (!h || typeof h !== 'object') return undefined;
   const banho = h.banho === true;
-  const orixa = banho && ORIXAS_BANHO.includes(h.orixa) ? h.orixa : undefined;
-  const ervas = banho && !orixa && Array.isArray(h.ervas)
+  const meu = banho ? umBanho(h.meu) : undefined;
+  const orixa = banho && !meu && ORIXAS_BANHO.includes(h.orixa) ? h.orixa : undefined;
+  const ervas = banho && !meu && !orixa && Array.isArray(h.ervas)
     ? [...new Set(h.ervas.map((e) => ERVAS_APOSTILA.find((x) => x.toLowerCase() === String(e).toLowerCase())).filter(Boolean))].slice(0, MAX_ERVAS_BANHO) : [];
   return limpo({
     preceito: sim(h.preceito), atividade: sim(h.atividade),
     agua: sim(h.agua), litros: h.agua === true ? litros(h.litros) : undefined,
-    banho: sim(banho), orixa, ervas: ervas.length ? ervas : undefined,
+    banho: sim(banho), meu, orixa, ervas: ervas.length ? ervas : undefined,
   });
 }
 function ciclo(c) {
@@ -842,7 +869,8 @@ export function jornadaGratidao(dias, hoje) {
 //   antes: { humor (1 a 5, rostos), emo: [até 3], energia, sono }  · depois: { humor, emo, energia, sensacao }
 //   linha, conselho (dia de gira) · reflexao (dia comum)
 //   habitos: { preceito, atividade, agua, litros, banho, orixa | ervas: [até 7] } (só os marcados)
-//   banho: { ervas: [..], feito, origem: 'guia' | 'orientador' | 'proprio' (anotado pela pessoa num dia comum) }
+//   meusBanhos: a lista de banhos a partir deste dia: [{ id, nome, ervas }] · habitos.meu: { nome, ervas }, o banho dela que foi tomado
+//   banho: { nome (se veio de Meus banhos), ervas: [..], feito, origem: 'guia' | 'orientador' | 'proprio' (anotado pela pessoa num dia comum) }
 //   ciclo: { menstruada: true, fluxo } | { escape: true } | {} — e, em qualquer dia, sintomas: [..], dor, remedio
 //   cicloFator: a situação do ciclo a partir deste dia (FATORES_CICLO)
 //   gratidao: [até 3 textos, na posição de cada campo] · gratidaoInicio: true (dia 1 de uma jornada da Gratidão 21 dias)
@@ -867,6 +895,7 @@ export function normalizarDia(d) {
     hba1c: hba1c(d.hba1c),
     diabetes: configDiabetes(d.diabetes),
     medicacao: medicacao(d.medicacao),
+    meusBanhos: meusBanhos(d.meusBanhos),
     tomados: tomados(d.tomados),
     refeicoes: refeicoes(d.refeicoes),
     pressao: pressoes(d.pressao),
@@ -887,7 +916,7 @@ export function normalizarDia(d) {
     reflexao: texto(d.reflexao, MAX_REFLEXAO),
     gratidao: gratidoes(d.gratidao),
     gratidaoInicio: d.gratidaoInicio === true ? true : undefined,
-    banho: ervas.length ? { ervas, feito: d.banho.feito === true, origem: ['orientador', 'proprio'].includes(d.banho.origem) ? d.banho.origem : 'guia',
+    banho: ervas.length ? { ...limpo({ nome: nomeLimpo(d.banho.nome, MAX_NOME_BANHO) }), ervas, feito: d.banho.feito === true, origem: ['orientador', 'proprio'].includes(d.banho.origem) ? d.banho.origem : 'guia',
       ...(d.banho.feito !== true && d.banho.pulado === true ? { pulado: true } : {}) } : undefined,
   }) || {};
 }

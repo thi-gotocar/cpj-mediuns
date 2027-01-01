@@ -169,7 +169,7 @@ export function telaHoje(ui, glic, pres) {
 
   // Os cuidados não têm hora gravada: entram juntos, numa linha no fim, e só se desmarcam no bloco.
   function cuidadosFeitos(H = {}) {
-    return [H.agua && `água${H.litros ? ` (${numero(H.litros)} L)` : ''}`, H.atividade && 'atividade física', H.preceito && 'preceito', H.banho && 'banho de ervas'].filter(Boolean).join(', ');
+    return [H.agua && `água${H.litros ? ` (${numero(H.litros)} L)` : ''}`, H.atividade && 'atividade física', H.preceito && 'preceito', H.banho && (H.meu ? `banho (${H.meu.nome})` : 'banho de ervas')].filter(Boolean).join(', ');
   }
   function linhaDoTempo() {
     const d = dadosDe(ui.dia);

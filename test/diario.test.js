@@ -451,3 +451,23 @@ test('remédio com prazo: só tem dose do início ao último dia', () => {
   assert.deepEqual(limpa({ ini: '2026-99-99', fim: 'x' }), { id: 'a', nome: 'X' });
   assert.deepEqual(limpa({ fim: '2026-12-01' }), { id: 'a', nome: 'X', fim: '2026-12-01' });
 });
+
+// ---------- meus banhos ----------
+import { banhosEm } from '../shared/diario.js';
+
+test('meus banhos: título e até 7 ervas, sem repetir; lista vazia vale e a inválida não apaga', () => {
+  const b = (id, mais) => ({ id, nome: 'Limpeza', ervas: ['Arruda'], ...mais });
+  const { meusBanhos: L } = normalizarDia({ meusBanhos: [b('a', { nome: ' Banho  de paz ', ervas: ['Alecrim', 'alecrim', '', '1', '2', '3', '4', '5', '6', '7'] }), b('a'), b('b', { nome: ' ' }), b('c', { ervas: [] })] });
+  assert.deepEqual(L, [{ id: 'a', nome: 'Banho de paz', ervas: ['Alecrim', '1', '2', '3', '4', '5', '6'] }]);
+  assert.deepEqual(normalizarDia({ meusBanhos: [] }), { meusBanhos: [] });
+  assert.deepEqual(normalizarDia({ meusBanhos: [{ id: 'x' }] }), {});
+  const dias = [{ data: '2026-12-10', dados: { meusBanhos: [] } }, { data: '2026-12-01', dados: { meusBanhos: L } }];
+  assert.deepEqual([banhosEm(dias, '2026-11-30'), banhosEm(dias, '2026-12-05'), banhosEm(dias, '2026-12-10')], [[], L, []]);
+});
+
+test('meus banhos: o tomado guarda título e ervas, e vale um só entre o meu, o orixá e as avulsas', () => {
+  const meu = { nome: 'Limpeza', ervas: ['Arruda', 'Guiné do quintal'] };
+  assert.deepEqual(normalizarDia({ habitos: { banho: true, meu, orixa: 'Oxalá', ervas: ['arruda'] } }), { habitos: { banho: true, meu } });
+  assert.deepEqual(normalizarDia({ habitos: { agua: true, meu } }), { habitos: { agua: true } }, 'sem banho marcado');
+  assert.deepEqual(normalizarDia({ banho: { ...meu, origem: 'proprio' } }), { banho: { ...meu, feito: false, origem: 'proprio' } });
+});
