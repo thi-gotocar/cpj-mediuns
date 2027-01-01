@@ -767,6 +767,19 @@ const sim = (v) => (v === true ? true : undefined);
 export const MAX_BANHOS = 30;
 export const MAX_NOME_BANHO = 40;
 export const MAX_NOME_ERVA = 60;
+export const MAX_NOTA_ERVA = 300;
+// Texto digitado ou colado → [{ nome, nota }]. Várias por vírgula ou uma por linha; o que vem depois de ":" ou " - " é a
+// explicação da erva ("Boldo-branco (Tapete de Oxalá): acalma, limpa").
+export function lerErvas(t) {
+  const vistas = new Set();
+  return String(t || '').split(/\n/).flatMap((l) => {
+    const linha = l.replace(/\*/g, '').replace(/^\s*(?:[-–—•·]|\d+[.)])\s*/, '').replace(/^\s*ervas?\s*:/i, '');
+    const corte = /:|\s[-–—]\s/.exec(linha);
+    const nomes = (corte ? linha.slice(0, corte.index) : linha).split(/[,;](?![^(]*\))/).map((e) => e.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const nota = corte && nomes.length === 1 ? linha.slice(corte.index + corte[0].length).replace(/\s+/g, ' ').trim() : '';
+    return nomes.map((nome) => ({ nome, nota }));
+  }).filter(({ nome: e }) => !vistas.has(e.toLowerCase()) && vistas.add(e.toLowerCase()));
+}
 function umBanho(b) {
   const nome = nomeLimpo(b?.nome, MAX_NOME_BANHO), vistas = new Set();
   const ervas = (Array.isArray(b?.ervas) ? b.ervas : []).map((e) => nomeLimpo(e, MAX_NOME_ERVA)).filter((e) => e && !vistas.has(e.toLowerCase()) && vistas.add(e.toLowerCase())).slice(0, MAX_ERVAS_BANHO);
@@ -787,6 +800,30 @@ export function banhosEm(dias, data) {
   let L = [], em = '';
   for (const x of dias || []) if (x.dados?.meusBanhos && x.data <= data && x.data >= em) { L = x.dados.meusBanhos; em = x.data; }
   return L;
+}
+// Minhas ervas: o catálogo da pessoa, guardado do mesmo jeito (minhasErvas).
+export const MAX_MINHAS_ERVAS = 100;
+function minhasErvas(v) {
+  if (!Array.isArray(v)) return undefined;
+  const vistas = new Set();
+  const L = v.map((e) => limpo({ nome: nomeLimpo(e?.nome, MAX_NOME_ERVA), nota: nomeLimpo(e?.nota, MAX_NOTA_ERVA) }))
+    .filter((e) => e?.nome && !vistas.has(e.nome.toLowerCase()) && vistas.add(e.nome.toLowerCase())).slice(0, MAX_MINHAS_ERVAS);
+  return L.length || !v.length ? L : undefined;
+}
+// Junta ervas ao catálogo: as novas entram; a que já existe só ganha as características se não tinha.
+export function juntarErvas(L, novas) {
+  const M = new Map(L.map((e) => [e.nome.toLowerCase(), e]));
+  for (const { nome, nota } of novas) {
+    const k = nome.toLowerCase(), e = M.get(k);
+    if (!e) M.set(k, nota ? { nome, nota } : { nome }); else if (!e.nota && nota) M.set(k, { ...e, nota });
+  }
+  return [...M.values()];
+}
+// O catálogo que vale no dia, em ordem alfabética, com as ervas dos banhos da lista (mesmo as que ninguém cadastrou à parte).
+export function ervasEm(dias, data) {
+  let L = [], em = '';
+  for (const x of dias || []) if (x.dados?.minhasErvas && x.data <= data && x.data >= em) { L = x.dados.minhasErvas; em = x.data; }
+  return juntarErvas(L, banhosEm(dias, data).flatMap((b) => b.ervas.map((nome) => ({ nome })))).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }
 function habitos(h) {
   if (!h || typeof h !== 'object') return undefined;
@@ -869,7 +906,7 @@ export function jornadaGratidao(dias, hoje) {
 //   antes: { humor (1 a 5, rostos), emo: [até 3], energia, sono }  · depois: { humor, emo, energia, sensacao }
 //   linha, conselho (dia de gira) · reflexao (dia comum)
 //   habitos: { preceito, atividade, agua, litros, banho, orixa | ervas: [até 7] } (só os marcados)
-//   meusBanhos: a lista de banhos a partir deste dia: [{ id, nome, ervas }] · habitos.meu: { nome, ervas }, o banho dela que foi tomado
+//   meusBanhos: a lista de banhos a partir deste dia: [{ id, nome, ervas }] · minhasErvas: o catálogo dela: [{ nome, nota }] · habitos.meu: { nome, ervas }, o banho dela que foi tomado
 //   banho: { nome (se veio de Meus banhos), ervas: [..], feito, origem: 'guia' | 'orientador' | 'proprio' (anotado pela pessoa num dia comum) }
 //   ciclo: { menstruada: true, fluxo } | { escape: true } | {} — e, em qualquer dia, sintomas: [..], dor, remedio
 //   cicloFator: a situação do ciclo a partir deste dia (FATORES_CICLO)
@@ -896,6 +933,7 @@ export function normalizarDia(d) {
     diabetes: configDiabetes(d.diabetes),
     medicacao: medicacao(d.medicacao),
     meusBanhos: meusBanhos(d.meusBanhos),
+    minhasErvas: minhasErvas(d.minhasErvas),
     tomados: tomados(d.tomados),
     refeicoes: refeicoes(d.refeicoes),
     pressao: pressoes(d.pressao),

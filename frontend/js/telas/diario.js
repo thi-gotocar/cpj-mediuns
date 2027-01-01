@@ -14,7 +14,7 @@
 import { estado, avisar, carregarDiario, salvarDiaDiario, publicarDiario, orientadorDiario } from '../estado.js';
 import { esc, toast, hoje, dLong, dDM, pd, quadroPrivado } from '../util.js';
 import { LINHA_LABEL } from '/shared/regras.js';
-import { MAX_TOMADOS, medicacaoEm, dosesParaLembrar, EMOCOES, GRUPOS_EMOCOES, HUMOR, MAX_EMOCOES, GRUPOS_SENSACOES, SONO, LINHAS_DIARIO, TEMPERATURAS, AVISO_QUENTE, ERVAS_SUGESTOES, MAX_CONSELHO, MAX_REFLEXAO, ERVAS_APOSTILA, MAX_ERVAS_BANHO, litros, temperaturaDaErva, sugestaoOrientador, faseDaLua, deltaAxe, resumoCiclo, analiseCiclo, banhosParaTomar, tomarBanho, desmarcarBanho, naoTomei, LIMITE_HIPO } from '/shared/diario.js';
+import { MAX_TOMADOS, medicacaoEm, dosesParaLembrar, EMOCOES, GRUPOS_EMOCOES, HUMOR, MAX_EMOCOES, GRUPOS_SENSACOES, SONO, LINHAS_DIARIO, TEMPERATURAS, AVISO_QUENTE, ERVAS_SUGESTOES, MAX_CONSELHO, MAX_REFLEXAO, ERVAS_APOSTILA, MAX_ERVAS_BANHO, MAX_NOME_ERVA, lerErvas, litros, temperaturaDaErva, sugestaoOrientador, faseDaLua, deltaAxe, resumoCiclo, analiseCiclo, banhosParaTomar, tomarBanho, desmarcarBanho, naoTomei, LIMITE_HIPO } from '/shared/diario.js';
 import { BANHO_ORIXA } from '/shared/banhos.js';
 import { calendarioMes, mesMais } from '../calendario.js';
 import { ui, copia, dadosDe, giraDaAgenda, amaciNaAgenda, agendaTemGira, ehGira, completo, linhaDoDia, salvar, corEnergia, maisDias, faixaSemana } from './diarioComum.js';
@@ -22,6 +22,7 @@ import { veCarta, resumoCarta, corpoCarta, cliquesCarta, mudancasCarta } from '.
 import { veSino, resumoSino, corpoSino, cliquesSino, mudancasSino } from './diarioSino.js';
 import { num, cicloDoDia, cardCiclo, cardAcompanhamento, cliquesAcompanhamento, mudancasAcompanhamento } from './diarioAcompanhamento.js';
 import * as banhos from './diarioBanhos.js';
+import * as ervas from './diarioErvas.js';
 import * as saude from './saude.js';
 
 let reconhecimento = null;
@@ -276,7 +277,7 @@ function banho(d) {
   const quente = temps.includes('quente') ? `<p class="di-aviso">⚠️ ${AVISO_QUENTE}</p>` : '';
   return `<div class="di-banho">
     ${B.nome ? `<b>${esc(B.nome)}</b>` : ''}${lista ? `<div class="di-ervas">${lista}</div>` : '<p class="muted" style="margin:0">Nenhuma erva anotada.</p>'}${quente}
-    <form id="f-di-erva" class="di-add"><input type="text" id="di-erva" list="di-ervas-lista" placeholder="Erva (ex.: alecrim)" maxlength="60" autocomplete="off">
+    <form id="f-di-erva" class="di-add"><input type="text" id="di-erva" list="di-ervas-lista" placeholder="Ex.: alecrim, arruda" aria-label="Erva" maxlength="600" autocomplete="off">
       <button class="btn small">Adicionar</button></form>
     <datalist id="di-ervas-lista">${ERVAS_SUGESTOES.map((e) => `<option value="${esc(e)}">`).join('')}</datalist>
     ${B.ervas.length ? `<label class="of-sw"><input type="checkbox" role="switch" data-act="difeito" ${B.feito ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Banho tomado</b></label>` : ''}</div>`;
@@ -396,13 +397,12 @@ function mudarHabitos(muda) {
 
 export async function addErva(form) {
   const el = form.querySelector('#di-erva');
-  const nome = el.value.replace(/\s+/g, ' ').trim();
-  if (!nome) return;
-  const d = dadosDe(ui.dia);
-  if ((d.banho?.ervas || []).some((e) => e.toLowerCase() === nome.toLowerCase())) { el.value = ''; return; }
-  if ((d.banho?.ervas || []).length >= 15) { toast('Máximo de 15 ervas no banho.'); return; }
+  const d = dadosDe(ui.dia), tem = d.banho?.ervas || [], novas = lerErvas(el.value).map((x) => x.nome).filter((n) => !tem.some((e) => e.toLowerCase() === n.toLowerCase()));
+  if (!novas.length) { el.value = ''; return; }
+  if (novas.some((n) => n.length > MAX_NOME_ERVA)) { toast(ervas.ERVA_LONGA); return; }
+  if (tem.length + novas.length > 15) { toast('Máximo de 15 ervas no banho.'); return; }
   const gira = ehGira(ui.dia, d);
-  if (await salvar((x) => { x.banho = { ervas: [...(x.banho?.ervas || []), nome], feito: !!x.banho?.feito, origem: x.banho?.origem || (gira ? 'guia' : 'proprio'), ...(x.banho?.pulado ? { pulado: true } : {}) }; })) {
+  if (await salvar((x) => { x.banho = { ervas: [...(x.banho?.ervas || []), ...novas], feito: !!x.banho?.feito, origem: x.banho?.origem || (gira ? 'guia' : 'proprio'), ...(x.banho?.pulado ? { pulado: true } : {}) }; })) {
     document.getElementById('di-erva')?.focus();
   }
 }
@@ -434,7 +434,7 @@ function ouvir(campo) {
   avisar();
 }
 
-export const enviar = (form) => (form.id === 'f-sd-banho' ? banhos.enviar() : saude.enviar(form));
+export const enviar = (form) => (form.id === 'f-sd-banho' ? banhos.enviar() : form.id === 'f-sd-erva' ? ervas.enviar() : saude.enviar(form));
 export const cliques = {
   ...saude.cliquesSaude,
   ...cliquesCarta,

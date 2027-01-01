@@ -248,6 +248,20 @@
 .di-cs .sd-form>.card,.di-cs>.card{box-shadow:none;background:var(--bg);padding:14px;border-radius:14px}
 .di-cs .di-pend{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
 .di-cs .di-pend .eyebrow{margin:0}
+.di-bn-es{display:grid;gap:12px}
+.di-bn-e{display:grid;gap:6px;justify-items:start}
+.di-bn-e textarea,.di-gl-form textarea{width:100%;min-height:40px;font-family:inherit;font-size:.9rem;resize:vertical}
+.di-bn-n{margin:0;font-size:.86rem;line-height:1.4;overflow-wrap:anywhere}
+.di-bn-t{font-weight:700!important;font-size:.72rem!important;border:0;background:none}
+.di-ce-l{overflow-y:auto}
+.sd-n>.di-ce-n{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.sd-l>li:has(>.di-bn-pq){flex-wrap:wrap}
+.di-bn-pq{font-size:.86rem}
+.sd-l .di-bn-pq{flex:1 0 100%;padding:0 10px 4px}
+.di-bn-pq summary{min-height:40px;display:flex;align-items:center;color:var(--accent);font-weight:700;cursor:pointer}
+.di-bn-pq summary::after{content:'▸';margin-left:6px}
+.di-bn-pq[open] summary::after{content:'▾'}
+.di-bn-pq ul{margin:0 0 8px;padding:0;list-style:none;display:grid;gap:8px;line-height:1.4;overflow-wrap:anywhere}
 .di-bn-vou{flex:none;min-height:44px;margin-right:6px}
 .di-bn-vou[aria-pressed="true"]{border-color:var(--ok);color:var(--ok)}
 .di-partes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-top:12px;border-top:1px solid var(--line)}

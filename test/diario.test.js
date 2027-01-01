@@ -493,3 +493,29 @@ test('banho tomado e o bloco Banho são um fato só', () => {
   naoTomei(guia);
   assert.deepEqual([guia.banho.feito, guia.habitos], [false, {}]);
 });
+
+import { lerErvas } from '../shared/diario.js';
+
+test('ervas digitadas ou coladas: o nome e, depois de ":" ou " - ", por que usar', () => {
+  const nomes = (t) => lerErvas(t).map((x) => x.nome), porque = 'A erva por excelência de Oxalá. Pacifica os pensamentos, limpa excessos emocionais e conecta diretamente ao Trono da Fé.';
+  assert.deepEqual(lerErvas(`Boldo-branco (Tapete de Oxalá): ${porque}`), [{ nome: 'Boldo-branco (Tapete de Oxalá)', nota: porque }]);
+  assert.deepEqual(nomes('Arruda, guiné; alecrim,, arruda'), ['Arruda', 'guiné', 'alecrim']);
+  assert.deepEqual(nomes('Ervas: arruda, guiné'), ['arruda', 'guiné']);
+  assert.deepEqual(lerErvas('1. **Boldo**: acalma, limpa\r\n- Espada-de-são-jorge – corta\n\n• Levante (hortelã, elevante)'),
+    [{ nome: 'Boldo', nota: 'acalma, limpa' }, { nome: 'Espada-de-são-jorge', nota: 'corta' }, { nome: 'Levante (hortelã, elevante)', nota: '' }]);
+  assert.deepEqual(lerErvas(undefined), []);
+});
+
+import { juntarErvas, ervasEm } from '../shared/diario.js';
+
+test('minhas ervas: nome e características uma vez só, valendo em todos os banhos', () => {
+  const { minhasErvas: L } = normalizarDia({ minhasErvas: [{ nome: ' Boldo ', nota: ' acalma ' }, { nome: 'boldo', nota: 'x' }, { nota: 'sem nome' }, { nome: 'Arruda', nota: 'z'.repeat(400) }] });
+  assert.deepEqual(L, [{ nome: 'Boldo', nota: 'acalma' }, { nome: 'Arruda', nota: 'z'.repeat(300) }]);
+  assert.deepEqual(normalizarDia({ minhasErvas: [] }), { minhasErvas: [] });
+  assert.deepEqual(normalizarDia({ minhasErvas: [{}] }), {});
+  assert.deepEqual(juntarErvas([{ nome: 'Boldo', nota: 'acalma' }, { nome: 'Sálvia' }], [{ nome: 'boldo', nota: 'outra' }, { nome: 'sálvia', nota: 'limpa' }, { nome: 'Alecrim', nota: '' }]),
+    [{ nome: 'Boldo', nota: 'acalma' }, { nome: 'Sálvia', nota: 'limpa' }, { nome: 'Alecrim' }]);
+  const dias = [{ data: '2026-12-01', dados: { minhasErvas: [{ nome: 'Boldo', nota: 'acalma' }] } }, { data: '2026-12-05', dados: { meusBanhos: [{ id: 'a', nome: 'Paz', ervas: ['boldo', 'Alecrim'] }] } }];
+  assert.deepEqual(ervasEm(dias, '2026-12-10'), [{ nome: 'Alecrim' }, { nome: 'Boldo', nota: 'acalma' }]);
+  assert.deepEqual(ervasEm(dias, '2026-11-01'), []);
+});
