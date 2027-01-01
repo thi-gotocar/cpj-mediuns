@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 280;  // v280: histórico do WhatsApp por tipo de aviso
+export const VERSAO = 281;  // v281: cliente repetido do ASAAS excluído passa o cadastro para o que fica

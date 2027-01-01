@@ -1,6 +1,6 @@
 // Sub-aba "Assinaturas" do Financeiro: escolhe a turma, confere no ASAAS (conta Compras) o cliente de cada aluno pelo CPF e
 // mostra quem tem cadastro duplicado e gera a assinatura mensal por Pix dos marcados (api/_lib/assinaturas.js). Quem só vê a aba ASAAS confere, mas não gera.
-// Vai ao ASAAS em lotes pequenos, um depois do outro; cada resposta já aparece na lista.
+// A turma é conferida num pedido só; se a conta do ASAAS for grande demais, e para gerar, vai em lotes pequenos, um depois do outro.
 
 import { pode, lerAssinaturas, acaoAssinaturas, avisar } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
@@ -8,7 +8,9 @@ import { NOME_CONTA } from '/shared/formato.js';
 import { telaJuros, jurosVazio, textoJuros, lerPct, lerReais, pct, R } from './assinaturasJuros.js';
 
 const LOTE_CONFERIR = 3;
+const MIN_DE_UMA_VEZ = 6;   // daqui para cima, lê a turma num pedido só (bem menos consultas ao ASAAS)
 const LOTE_GERAR = 3;
+const LOTE_EXCLUIR = 2;
 const dia = (d) => String(d).slice(0, 10).split('-').reverse().join('/');
 const editar = () => pode('asaas:editar');
 const pessoas = (n) => `${n} ${n === 1 ? 'pessoa' : 'pessoas'}`;
@@ -24,16 +26,17 @@ const REFAZER = [undefined, 'falha', 'conferindo', 'sem_cpf'];
 
 // base: { ambiente, configurada, mensalidade, modelo, turmas }; itens: id → situação (sem ela, ainda lendo); lidos: turma → itens já
 // conferidos com a tela aberta (voltar à turma não vai ao ASAAS de novo; gerar confere sempre, no servidor); marcados: ids;
-// abertos: pessoas com os detalhes à mostra (id na lista, 'd'/'p' + id nos duplicados); filtro: situação à mostra; form: o que foi digitado; confirmar: os dados à espera do Confirmar.
+// abertos: pessoas com os detalhes à mostra (id na lista, 'd'/'p' + id nos duplicados); filtro: situação à mostra; form: o que foi digitado; confirmar: os dados à espera do Confirmar;
+// excluir: os repetidos à espera do Confirmar ([{ id, clientes }]); excluindo: o andamento; naoSairam: os que o servidor não excluiu, com o motivo.
 const formVazio = () => ({ valor: '', vencimento: '', parcelas: '', semFim: false, descricao: '', juros: '', multa: '' });
 const noCampo = (n) => (n == null ? '' : String(n).replace('.', ','));
 const doModelo = (m) => (m ? { valor: Number(m.valor).toFixed(2).replace('.', ','), parcelas: m.parcelas ? String(m.parcelas) : '', semFim: !m.parcelas, descricao: m.descricao, juros: noCampo(m.juros), multa: m.multaFixa == null ? '' : m.multaFixa.toFixed(2).replace('.', ',') } : {});
-const vazio = () => ({ base: null, lendoBase: false, erro: '', turma: '', alunos: null, itens: new Map(), lidos: new Map(), marcados: new Set(), abertos: new Set(), filtro: '', lendo: false, gerando: '', ajustando: '', juros: jurosVazio(), salvando: false, form: formVazio(), confirmar: null });
+const vazio = () => ({ base: null, lendoBase: false, erro: '', turma: '', alunos: null, itens: new Map(), lidos: new Map(), marcados: new Set(), abertos: new Set(), filtro: '', lendo: false, gerando: '', ajustando: '', juros: jurosVazio(), salvando: false, form: formVazio(), confirmar: null, excluir: null, excluindo: '', naoSairam: [] });
 let ui = vazio();
 // Gerando, a tela fica como está: a lista continua dizendo quem já foi.
-export function limpar() { if (!ui.gerando && !ui.ajustando) ui = vazio(); }
+export function limpar() { if (!ui.gerando && !ui.ajustando && !ui.excluindo) ui = vazio(); }
 
-const ocupado = () => ui.lendo || !!ui.gerando || !!ui.ajustando;
+const ocupado = () => ui.lendo || !!ui.gerando || !!ui.ajustando || !!ui.excluindo;
 const lotes = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, (i + 1) * n));
 
 async function lerBase() {
@@ -65,6 +68,7 @@ async function conferir(ids) {
   u.lendo = true;
   u.confirmar = null;
   u.juros.confirmar = null;
+  u.excluir = null;
   ids.forEach((id) => { u.itens.delete(id); u.marcados.delete(id); });
   avisar();
   await conferirLotes(u, ids);
@@ -74,12 +78,22 @@ async function conferir(ids) {
 
 // Turma trocada no meio: para (só leitura, nada se perde).
 async function conferirLotes(u, ids) {
+  if (ids.length >= MIN_DE_UMA_VEZ) {
+    try {
+      const r = await acaoAssinaturas('conferir', { turma: u.turma, ids, deUmaVez: true });
+      if (!r.grande) { guardar(u, ids, r.itens, 'falha', 'Não está mais nesta turma.'); return; }
+    } catch (e) { guardar(u, ids, [], 'falha', e.message); return; }
+  }
+  let bloqueio = '';
   for (const lote of lotes(ids, LOTE_CONFERIR)) {
     if (u !== ui) return;
+    // O ASAAS bloqueou por excesso de consultas: insistir só piora.
+    if (bloqueio) { guardar(u, lote, [], 'falha', bloqueio); continue; }
     let itens = [];
     let motivo = 'Não deu para conferir. Tente de novo.';
     try { itens = (await acaoAssinaturas('conferir', { turma: u.turma, ids: lote })).itens; } catch (e) { motivo = e.message; }
     guardar(u, lote, itens, 'falha', motivo);
+    bloqueio = itens.find((x) => x.bloqueado)?.detalhe || '';
     if (u === ui) avisar();
   }
 }
@@ -120,6 +134,37 @@ async function gerar() {
   avisar();
 }
 
+// Exclui no ASAAS os repetidos confirmados e confere de novo essas pessoas.
+async function excluir() {
+  const u = ui;
+  const pedidos = u.excluir;
+  u.excluir = null;
+  u.naoSairam = [];
+  const total = pedidos.reduce((n, x) => n + x.clientes.length, 0);
+  let feitos = 0, sairam = 0, parou = '';
+  for (const lote of lotes(pedidos, LOTE_EXCLUIR)) {
+    u.excluindo = `Excluindo… ${feitos} de ${total}`;
+    avisar();
+    const clientes = lote.flatMap((x) => x.clientes);
+    let res = {}, motivo = 'Não está mais nesta turma.';
+    if (!parou) {
+      try { res = (await acaoAssinaturas('excluir', { turma: u.turma, itens: lote.map((x) => ({ id: x.id, clientes: x.clientes.map(({ id, conta }) => ({ id, conta })) })) })).resultados; } catch (e) { motivo = parou = e.message; }
+    } else motivo = 'Não tentei: parou antes.';
+    clientes.forEach((c) => {
+      const r = res[c.id] || { texto: motivo };
+      if (r.ok) {
+        sairam++;
+        u.itens.forEach((x) => { x.clientes = x.clientes.filter((k) => k.id !== c.id); x.clientesB = x.clientesB.filter((k) => k.id !== c.id); });
+      } else u.naoSairam.push({ ...c, motivo: r.texto });
+      if (r.bloqueado) parou = r.texto;
+    });
+    feitos += clientes.length;
+  }
+  u.excluindo = '';
+  toast(sairam === total ? `Cadastros excluídos: ${sairam}.` : `Excluídos ${sairam} de ${total}. Veja o motivo dos outros.`);
+  if (parou) avisar(); else await conferir(pedidos.map((x) => x.id));
+}
+
 const juros = telaJuros({ ui: () => ui, editar, ocupado, guardar, lotes });
 
 // ---------- desenho ----------
@@ -155,7 +200,7 @@ function cardTurma() {
     ${B.configurada ? '' : '<p class="erro">Falta a ASAAS_COMPRAS_API_KEY na Vercel.</p>'}
     ${B.mensalidade ? '' : '<p class="erro">A conta Mensalidade não está ligada: quem já paga por lá não aparece aqui.</p>'}
     <label class="field">Turma
-      <select id="assin-turma" data-act="assinturma" ${ui.gerando || ui.ajustando ? 'disabled' : ''}><option value="">Escolha a turma…</option>${B.turmas.map((t) => `<option value="${t.id}"${t.id === ui.turma ? ' selected' : ''}>${esc(t.nome)} · ${t.total} ${t.total === 1 ? 'aluno' : 'alunos'}</option>`).join('')}</select></label>
+      <select id="assin-turma" data-act="assinturma" ${ui.gerando || ui.ajustando || ui.excluindo ? 'disabled' : ''}><option value="">Escolha a turma…</option>${B.turmas.map((t) => `<option value="${t.id}"${t.id === ui.turma ? ' selected' : ''}>${esc(t.nome)} · ${t.total} ${t.total === 1 ? 'aluno' : 'alunos'}</option>`).join('')}</select></label>
     ${ui.erro ? `<p class="erro">${esc(ui.erro)}</p>` : ''}</div>`;
 }
 
@@ -164,7 +209,7 @@ const fichaCliente = (c, extra) => `<li><b>${esc(c.nome || 'Sem nome')}</b><span
     <span class="as-l2">${c.criado ? `Criado em ${dia(c.criado)} · ` : ''}${extra}</span></li>`;
 
 // Quem tem mais de um cliente com o mesmo CPF numa conta (na Compras, não gera até arrumar) e os possíveis: mesmo nome, sem
-// o CPF do cadastro. O app só mostra; arrumar é no painel do ASAAS.
+// o CPF do cadastro. O app exclui só os repetidos sem uso (sobra, que vem do servidor); o resto é no painel do ASAAS.
 function cardDuplicados() {
   if (!ui.alunos || !ui.itens.size) return '';
   const itens = ui.alunos.map((a) => ui.itens.get(a.id)).filter(Boolean);
@@ -172,7 +217,17 @@ function cardDuplicados() {
   const certos = itens.map((x) => ({ x, L: [x.clientes, x.clientesB].filter((l) => l.length > 1).flat() })).filter((d) => d.L.length);
   const talvez = itens.filter((x) => x.parecidos?.length);
   const semBusca = itens.filter((x) => x.parecidos === null).length;
-  if (!certos.length && !talvez.length && !semBusca) return '';
+  if (!certos.length && !talvez.length && !semBusca && !ui.naoSairam.length && !ui.excluindo) return '';
+  const sobras = certos.map(({ x, L }) => ({ id: x.id, clientes: L.filter((c) => c.sobra) })).filter((s) => s.clientes.length);
+  const nSobras = (L) => L.reduce((n, s) => n + s.clientes.length, 0);
+  const travado = ocupado() || ui.confirmar || ui.excluir ? 'disabled' : '';
+  const cadastros = (n) => plural(n, 'cadastro', 'cadastros');
+  const limpeza = ui.excluindo ? `<p class="as-dica" role="status">${esc(ui.excluindo)} Não feche o app.</p>`
+    : ui.excluir ? `<p class="as-dica">Excluir do ASAAS <b>${cadastros(nSobras(ui.excluir))}</b> sem assinatura e sem cobrança pendente? O app confere cada um de novo antes. Pelo app não dá para desfazer.</p>
+      <ul class="as-lista">${ui.excluir.map((s) => s.clientes.map((c) => fichaCliente(c, `Aluno: ${esc(nomeDe.get(s.id))}`)).join('')).join('')}</ul>
+      <div class="cp-bts"><button class="btn" data-act="assinexcluirnao">Voltar</button><button class="btn danger" data-act="assinexcluirsim">Excluir ${cadastros(nSobras(ui.excluir))}</button></div>`
+      : editar() && sobras.length ? `<div class="cp-bts"><button class="btn danger" data-act="assinexcluir" ${travado}>Excluir os sem uso (${nSobras(sobras)})</button></div>` : '';
+  const ficaram = ui.naoSairam.length ? `<h3>Não excluídos · ${ui.naoSairam.length}</h3><ul class="as-lista">${ui.naoSairam.map((c) => fichaCliente(c, esc(c.motivo))).join('')}</ul>` : '';
   const grupo = (x, tipo, aviso, l) => {
     const k = tipo + x.id, aberto = ui.abertos.has(k);
     return `<div class="as-sub"><button type="button" class="as-sub-h" data-act="assinabrir" data-k="${k}" aria-expanded="${aberto}"><b>${esc(nomeDe.get(x.id))}</b><span class="as-sub-x">${aviso} ${seta(aberto)}</span></button>
@@ -180,12 +235,13 @@ function cardDuplicados() {
   };
   const ids = [...new Set([...certos.map((d) => d.x.id), ...itens.filter((x) => x.parecidos === null || x.parecidos?.length).map((x) => x.id)])];
   return `<div class="card adm adm-financeiro"><div class="grp-h"><h2>Cadastros duplicados</h2><span class="count">${pessoas(certos.length)}</span></div>
-    ${certos.length ? `<p class="muted as-dica">Mais de um cliente com o mesmo CPF. Arrume no painel do ASAAS e confira de novo. Duplicado na conta Compras não gera assinatura.</p>
-    <div class="as-subs">${certos.map(({ x, L }) => grupo(x, 'd', x.clientes.length > 1 ? 'Não gera' : 'Só na Mensalidade', L.map((c) => fichaCliente(c, `${plural(c.assinaturas, 'assinatura', 'assinaturas')} · ${plural(c.cobrancas, 'cobrança em aberto', 'cobranças em aberto')}`)).join(''))).join('')}</div>` : ''}
+    ${certos.length ? `<p class="muted as-dica">Mais de um cliente com o mesmo CPF. Sem uso é o que não tem assinatura nem cobrança pendente; sempre fica pelo menos um. Se sobrar mais de um em uso, arrume no painel do ASAAS. Duplicado na conta Compras não gera assinatura.</p>
+    <div class="as-subs">${certos.map(({ x, L }) => grupo(x, 'd', x.clientes.length > 1 ? 'Não gera' : 'Só na Mensalidade', L.map((c) => fichaCliente(c, `${plural(c.assinaturas, 'assinatura', 'assinaturas')} · ${plural(c.cobrancas, 'cobrança em aberto', 'cobranças em aberto')}${c.sobra ? ' · <b>sem uso</b>' : ''}`)).join(''))).join('')}</div>` : ''}
+    ${limpeza}${ficaram}
     ${talvez.length ? `<h3>Possíveis duplicados · ${talvez.length}</h3><p class="muted as-dica">Mesmo nome, mas sem o CPF do cadastro. Pode ser outra pessoa: confira no ASAAS se há assinatura nele. Não impede de gerar.</p>
     <div class="as-subs">${talvez.map((x) => grupo(x, 'p', '', x.parecidos.map((c) => fichaCliente(c, c.semCpf ? 'Sem CPF no ASAAS' : 'CPF diferente no ASAAS')).join(''))).join('')}</div>` : ''}
     ${semBusca ? `<p class="muted as-dica">Não deu para procurar pelo nome de ${pessoas(semBusca)}.</p>` : ''}
-    <div class="cp-bts"><button class="btn" data-act="assinconferirdup" data-ids="${ids.join(',')}" ${ocupado() || ui.confirmar ? 'disabled' : ''}><span aria-hidden="true">↻</span> Conferir estes de novo</button></div></div>`;
+    ${ids.length ? `<div class="cp-bts"><button class="btn" data-act="assinconferirdup" data-ids="${ids.join(',')}" ${travado}><span aria-hidden="true">↻</span> Conferir estes de novo</button></div>` : ''}</div>`;
 }
 
 function cardAlunos() {
@@ -293,6 +349,17 @@ export const cliques = {
   assinfiltro(el) { ui.filtro = el.dataset.k; avisar(); },
   assinconferir() { if (!ocupado()) conferir(ui.alunos.map((a) => a.id)); },
   assinconferirdup(el) { if (!ocupado()) conferir(el.dataset.ids.split(',')); },
+  assinexcluir() {
+    if (ocupado()) return;
+    ui.naoSairam = [];
+    // Dois alunos com o mesmo CPF trazem os mesmos clientes: cada um entra uma vez.
+    const ja = new Set();
+    ui.excluir = ui.alunos.map((a) => ui.itens.get(a.id)).filter(Boolean)
+      .map((x) => ({ id: x.id, clientes: [...x.clientes, ...x.clientesB].filter((c) => c.sobra && !ja.has(c.id) && ja.add(c.id)) })).filter((s) => s.clientes.length);
+    avisar();
+  },
+  assinexcluirnao() { ui.excluir = null; avisar(); },
+  assinexcluirsim() { if (ui.excluir && !ocupado()) excluir(); },
   assinmodelo() { if (!ui.salvando) salvarModelo(); },
   assinusar() {
     Object.assign(ui.form, doModelo(ui.base.modelo));
@@ -312,7 +379,7 @@ export const cliques = {
 
 export const mudancas = {
   ...juros.mudancas,
-  assinturma(t) { if (!ui.gerando && !ui.ajustando) abrirTurma(t.value); },
+  assinturma(t) { if (!ui.gerando && !ui.ajustando && !ui.excluindo) abrirTurma(t.value); },
   // Marcar quem tem assinatura terminada ou cobrança abre os detalhes: gerar conta que isso foi visto (vistas).
   assinmarcar(t) {
     const { id } = t.dataset;
