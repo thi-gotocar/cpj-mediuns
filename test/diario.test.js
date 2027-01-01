@@ -471,3 +471,25 @@ test('meus banhos: o tomado guarda título e ervas, e vale um só entre o meu, o
   assert.deepEqual(normalizarDia({ habitos: { agua: true, meu } }), { habitos: { agua: true } }, 'sem banho marcado');
   assert.deepEqual(normalizarDia({ banho: { ...meu, origem: 'proprio' } }), { banho: { ...meu, feito: false, origem: 'proprio' } });
 });
+
+import { tomarBanho, desmarcarBanho, naoTomei, escolherBanho } from '../shared/diario.js';
+
+test('banho tomado e o bloco Banho são um fato só', () => {
+  const plano = { nome: 'Limpeza', ervas: ['Arruda'], feito: false, origem: 'proprio' }, meu = { nome: 'Limpeza', ervas: ['Arruda'] };
+  const d = { banho: { ...plano, pulado: true }, habitos: { agua: true } };
+  tomarBanho(d);
+  assert.deepEqual(d, { banho: { ...plano, feito: true }, habitos: { agua: true, banho: true, meu } });
+  desmarcarBanho(d);
+  assert.deepEqual(d, { banho: plano, habitos: { agua: true } }, 'desmarcar o bloco devolve o banho para a lista');
+  escolherBanho(d, { meu });
+  assert.equal(d.banho.feito, true, 'escolher na lista o que estava anotado marca como tomado');
+  escolherBanho(d, { orixa: 'Oxalá' });
+  assert.deepEqual(d, { banho: plano, habitos: { agua: true, banho: true, orixa: 'Oxalá' } }, 'trocar de banho devolve o anotado');
+  tomarBanho(d); naoTomei(d);
+  assert.deepEqual(d.habitos, { agua: true, banho: true, orixa: 'Oxalá' }, 'o outro banho escolhido no bloco fica');
+  const guia = { banho: { ervas: Array.from({ length: 9 }, (_, i) => `e${i}`), feito: false, origem: 'guia' } };
+  tomarBanho(guia);
+  assert.deepEqual(guia.habitos, { banho: true }, 'o do guia não tem título');
+  naoTomei(guia);
+  assert.deepEqual([guia.banho.feito, guia.habitos], [false, {}]);
+});

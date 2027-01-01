@@ -3,17 +3,18 @@
 
 import { estado, avisar, salvarDiaDiario } from '../estado.js';
 import { esc, toast, hoje, dDM } from '../util.js';
-import { MAX_ERVAS_BANHO, MAX_BANHOS, MAX_NOME_BANHO, MAX_NOME_ERVA, AVISO_QUENTE, TEMPERATURAS, ERVAS_SUGESTOES, temperaturaDaErva, banhosEm } from '/shared/diario.js';
+import { MAX_ERVAS_BANHO, MAX_BANHOS, MAX_NOME_BANHO, MAX_NOME_ERVA, ORIXAS_BANHO, AVISO_QUENTE, TEMPERATURAS, ERVAS_SUGESTOES, temperaturaDaErva, banhosEm, escolherBanho } from '/shared/diario.js';
 import { ui, copia, dadosDe, salvar } from './diarioComum.js';
 
 // id: banho aberto ('' = novo; null = nenhum); ervas: as do formulário; tirar: pedindo a confirmação.
 const bn = { id: null, ervas: [], tirar: false };
+let ervasEm = null;   // dia em que se escolheu "Escolher as ervas", ainda sem nenhuma
 const CAMPOS = ['bnNome', 'bnErva'];
 export const lista = () => banhosEm(estado.diario?.dias, hoje());
 const rasc = (k) => ui.rasc[ui.dia]?.[k] ?? '';
 const tirarRasc = (...L) => L.forEach((k) => { if (ui.rasc[ui.dia]) delete ui.rasc[ui.dia][k]; });
 const igual = (a, b) => a.toLowerCase() === b.toLowerCase();
-export function limpar() { Object.assign(bn, { id: null, ervas: [], tirar: false }); tirarRasc(...CAMPOS); }
+export function limpar() { Object.assign(bn, { id: null, ervas: [], tirar: false }); ervasEm = null; tirarRasc(...CAMPOS); }
 
 export const avisoQuente = (ervas) => (ervas.some((e) => temperaturaDaErva(e) === 'quente') ? `<p class="di-aviso">⚠️ ${AVISO_QUENTE}</p>` : '');
 
@@ -31,26 +32,34 @@ function form(b) {
     : '<button type="button" class="btn link small di-gl-parar" data-act="dibnexcluir" data-v="pedir">Excluir banho</button>'}</form>`;
 }
 
-// painel: o banho anotado para o dia (as ervas avulsas e Banho tomado), só em dia comum; na gira, ele é o passo do Registro.
-export function render(gira, painel) {
-  const L = lista(), aberto = bn.id ? L.find((b) => b.id === bn.id) : null, quando = ui.dia === hoje() ? 'hoje' : `em ${dDM(ui.dia)}`;
-  const itens = L.map((b) => `<li><button type="button" class="sd-lin" data-act="dibnabrir" data-v="${b.id}" aria-expanded="${bn.id === b.id}"><span class="sd-n">${esc(b.nome)}<small class="muted">${esc(b.ervas.join(', '))}</small></span><span class="sd-ed">Editar</span></button>
-    ${gira ? '' : `<button type="button" class="btn small di-bn-vou" data-act="dibnvou" data-v="${b.id}" aria-label="Anotar ${esc(b.nome)} para tomar">Vou tomar</button>`}</li>`).join('');
+// O banho da lista que já está anotado para tomar no dia aberto.
+const vaiTomar = (b, B) => !!B?.nome && !B.feito && !B.pulado && igual(B.nome, b.nome) && B.ervas.join() === b.ervas.join();
+
+// B: o banho anotado no dia aberto. Na gira não há Vou tomar: o banho do dia é o do guia, no Registro.
+export function render(gira, B) {
+  const L = lista(), aberto = bn.id ? L.find((b) => b.id === bn.id) : null;
+  const vou = (b) => { const on = vaiTomar(b, B); return `<button type="button" class="btn small di-bn-vou" data-act="dibnvou" data-v="${b.id}" aria-pressed="${on}" aria-label="${esc(b.nome)}: vou tomar">${on ? '✓ Anotado' : 'Vou tomar'}</button>`; };
+  const itens = L.map((b) => `<li><button type="button" class="sd-lin" data-act="dibnabrir" data-v="${b.id}" aria-expanded="${bn.id === b.id}"><span class="sd-n">${esc(b.nome)}<small class="muted">${esc(b.ervas.join(', '))}</small></span><span class="sd-ed">Editar</span></button>${gira ? '' : vou(b)}</li>`).join('');
+  const nota = gira || !L.length ? 'Cadastre uma vez e escolha na lista ao tocar em Banho.' : `<b>Vou tomar</b> deixa o banho anotado ${ui.dia === hoje() ? 'no seu dia' : `em ${dDM(ui.dia)}`}, até você marcar <b>Tomei</b>.`;
   return `<div class="card di-gl"><div class="grp-h"><h2>🛁 Meus banhos</h2>${L.length ? `<span class="count">${L.length}</span>` : ''}</div>
-    <p class="muted di-ac-nota">Cadastre os seus banhos e escolha na lista quando tocar em Banho, no seu dia.${gira || !L.length ? '' : ' <b>Vou tomar</b> deixa anotado até você tomar.'}</p>
-    ${L.length ? `<ul class="sd-l">${itens}</ul>` : '<p class="muted di-ac-vazio">Nenhum banho cadastrado.</p>'}
+    <p class="muted di-ac-nota">${nota}</p>
+    ${L.length ? `<ul class="sd-l">${itens}</ul>` : ''}
     ${bn.id !== '' && !aberto && L.length < MAX_BANHOS ? '<button type="button" class="btn primary di-mais" data-act="dibnabrir" data-v="">＋ Cadastrar banho</button>' : ''}</div>
-    ${bn.id === '' || aberto ? form(aberto) : ''}
-    ${gira ? '' : `<div class="card di-gl"><h3>🌿 Banho para tomar ${quando}</h3>${painel}</div>`}`;
+    ${bn.id === '' || aberto ? form(aberto) : ''}`;
 }
 
-// No bloco Banho: a lista para escolher. O banho do dia que foi editado ou excluído depois continua aparecendo.
+export const comErvas = (H) => !H.meu && !H.orixa && (!!H.ervas?.length || ervasEm === ui.dia);
+// No bloco Banho, uma lista só: os meus banhos, os de orixá ou as ervas avulsas. O banho do dia que foi editado ou
+// excluído depois continua aparecendo.
 export function escolha(H) {
   const L = lista(), M = H.meu, atual = M && L.find((b) => igual(b.nome, M.nome) && b.ervas.join() === M.ervas.join());
-  if (!L.length && !M) return '<button type="button" class="btn link small di-mais" data-act="sdsec" data-v="banhos">＋ Cadastrar em Meus banhos</button>';
-  return `<label class="field">Meus banhos<select data-act="dihabmeu"><option value="">—</option>${M && !atual ? `<option value="dia" selected>${esc(M.nome)} (como foi anotado)</option>` : ''}
-    ${L.map((b) => `<option value="${b.id}" ${b === atual ? 'selected' : ''}>${esc(b.nome)}</option>`).join('')}</select></label>
-    ${M ? `<p class="muted di-hab-ervas">Ervas: ${esc(M.ervas.join(', '))}</p>${avisoQuente(M.ervas)}` : ''}`;
+  const op = (v, t, on) => `<option value="${esc(v)}" ${on ? 'selected' : ''}>${esc(t)}</option>`;
+  const meus = `${M && !atual ? op('dia', `${M.nome} (como foi anotado)`, true) : ''}${L.map((b) => op(`m:${b.id}`, b.nome, b === atual)).join('')}`;
+  return `<label class="field">Qual banho?<select data-act="dihabqual"><option value="">Escolher (opcional)</option>${meus ? `<optgroup label="Meus banhos">${meus}</optgroup>` : ''}
+    <optgroup label="Banho de orixá">${ORIXAS_BANHO.map((o) => op(`o:${o}`, o, o === H.orixa)).join('')}</optgroup>
+    <optgroup label="Outro">${op('e', 'Escolher as ervas', comErvas(H))}</optgroup></select></label>
+    ${M ? `<p class="muted di-hab-ervas">Ervas: ${esc(M.ervas.join(', '))}</p>${avisoQuente(M.ervas)}` : ''}
+    ${meus ? '' : '<button type="button" class="btn link small di-mais" data-act="sdsec" data-v="banhos">＋ Cadastrar em Meus banhos</button>'}`;
 }
 
 // Põe o que está no campo (dá para escrever várias, separadas por vírgula) → false se não couber.
@@ -100,24 +109,21 @@ export const cliques = {
     bn.tirar = el.dataset.v === 'pedir';
     avisar();
   },
-  // Só troca o banho que a própria pessoa anotou e ainda não tomou: o do guia, o do Orientador e o já tomado ficam.
+  // Anota ou tira do dia. Só troca o banho que a própria pessoa anotou e ainda não tomou: o do guia, o do Orientador e o tomado ficam.
   dibnvou(el) {
     const b = lista().find((x) => x.id === el.dataset.v), B = dadosDe(ui.dia).banho;
     if (!b) return;
-    if (B && (B.feito || B.origem !== 'proprio')) { toast('Este dia já tem um banho anotado. Veja aqui embaixo.'); return; }
+    if (vaiTomar(b, B)) { salvar((d) => { delete d.banho; }).then((ok) => { if (ok) toast(`${b.nome}: tirado do dia.`); }); return; }
+    if (B?.feito) { toast('O banho deste dia já foi tomado.'); return; }
+    if (B && !B.pulado && B.origem !== 'proprio') { toast('Este dia já tem um banho para tomar. Marque Tomei ou Não vou tomar antes.'); return; }
     salvar((d) => { d.banho = { nome: b.nome, ervas: b.ervas, feito: false, origem: 'proprio' }; }).then((ok) => { if (ok) toast(`${b.nome}: anotado para tomar. 🌿`); });
   },
 };
 export const mudancas = {
-  // Meus banhos, orixá ou ervas avulsas: um só.
-  dihabmeu(t) {
-    if (t.value === 'dia') return;
-    const b = lista().find((x) => x.id === t.value);
-    salvar((d) => {
-      const h = d.habitos = { ...(d.habitos || {}) };
-      if (!b) { delete h.meu; return; }
-      h.meu = { nome: b.nome, ervas: b.ervas };
-      delete h.orixa; delete h.ervas;
-    });
+  dihabqual(t) {
+    const v = t.value, meu = v.startsWith('m:') ? lista().find((b) => b.id === v.slice(2)) : undefined;
+    if (v === 'dia') return;
+    ervasEm = v === 'e' ? ui.dia : null;
+    salvar((d) => escolherBanho(d, { meu, orixa: v.startsWith('o:') ? v.slice(2) : undefined })).then((ok) => { if (ok) avisar(); });
   },
 };

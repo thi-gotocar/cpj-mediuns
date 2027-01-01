@@ -5,8 +5,8 @@
 //   (carta, recado e pílula) → o bloco do root. Para quem mede glicemia, Cuidados e saúde vem antes do Registro.
 // Meus remédios, Histórico (com o Seu acompanhamento), Ciclo e Meus banhos abrem no lugar do dia (ui.sec).
 // O dia muda conforme a agenda (ou o interruptor "Dia de gira"): na gira, Chegada, Saída, Orientações do guia e Banho; no dia
-// comum, Manhã e Fim do dia, com o Orientador (sugere um banho quando o estado é pesado) em Cuidados e saúde e o banho para
-// tomar em Meus banhos (diarioBanhos.js).
+// comum, Manhã e Fim do dia, com o Orientador (sugere um banho quando o estado é pesado) em Cuidados e saúde e os
+// banhos para tomar, que vêm de Meus banhos (diarioBanhos.js).
 // Cada check-in tem a escala de rostos (1 a 5), a energia (barra de 1 a 5, do vermelho ao verde) e, opcionais e
 // recolhidas num botão, as emoções em dois grupos (leve e densa; até 3).
 // Toques salvam na hora; os textos salvam ao sair do campo. O root liga "Visível para todos"; desligado, só ele vê.
@@ -14,7 +14,7 @@
 import { estado, avisar, carregarDiario, salvarDiaDiario, publicarDiario, orientadorDiario } from '../estado.js';
 import { esc, toast, hoje, dLong, dDM, pd, quadroPrivado } from '../util.js';
 import { LINHA_LABEL } from '/shared/regras.js';
-import { MAX_TOMADOS, medicacaoEm, dosesParaLembrar, EMOCOES, GRUPOS_EMOCOES, HUMOR, MAX_EMOCOES, GRUPOS_SENSACOES, SONO, LINHAS_DIARIO, TEMPERATURAS, AVISO_QUENTE, ERVAS_SUGESTOES, MAX_CONSELHO, MAX_REFLEXAO, ORIXAS_BANHO, ERVAS_APOSTILA, MAX_ERVAS_BANHO, litros, temperaturaDaErva, sugestaoOrientador, faseDaLua, deltaAxe, resumoCiclo, analiseCiclo, banhosParaTomar, DIAS_BANHO_PENDENTE, LIMITE_HIPO } from '/shared/diario.js';
+import { MAX_TOMADOS, medicacaoEm, dosesParaLembrar, EMOCOES, GRUPOS_EMOCOES, HUMOR, MAX_EMOCOES, GRUPOS_SENSACOES, SONO, LINHAS_DIARIO, TEMPERATURAS, AVISO_QUENTE, ERVAS_SUGESTOES, MAX_CONSELHO, MAX_REFLEXAO, ERVAS_APOSTILA, MAX_ERVAS_BANHO, litros, temperaturaDaErva, sugestaoOrientador, faseDaLua, deltaAxe, resumoCiclo, analiseCiclo, banhosParaTomar, tomarBanho, desmarcarBanho, naoTomei, LIMITE_HIPO } from '/shared/diario.js';
 import { BANHO_ORIXA } from '/shared/banhos.js';
 import { calendarioMes, mesMais } from '../calendario.js';
 import { ui, copia, dadosDe, giraDaAgenda, amaciNaAgenda, agendaTemGira, ehGira, completo, linhaDoDia, salvar, corEnergia, maisDias, faixaSemana } from './diarioComum.js';
@@ -112,9 +112,9 @@ function cuidados(d, gira) {
   const S = Object.fromEntries(saude.anotar.blocos().map(([k, ...x]) => [k, x]));
   const bloco = (k, t, act, feito, extra, aberto) => `<button type="button" class="di-cuid di-cuid-${k}${aberto ? ' aberto' : ''}" data-act="${act}" data-k="${k}" data-v="${k}" aria-pressed="${feito}"${aberto === undefined ? '' : ` aria-expanded="${aberto}"`}>
       <span class="di-cuid-i"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONE_CUIDADO[k]}</svg></span>
-      <span class="di-cuid-t">${t}</span><small>${esc(extra)}</small></button>`;
-  const habito = (k, t) => bloco(k, t, 'dihabt', !!H[k], !H[k] ? 'tocar' : k === 'agua' && H.litros ? `${num(H.litros)} L` : 'feito');
-  const medida = (k) => bloco(k, S[k][0], 'sdabrir', !!S[k][1], S[k][1] || 'anotar', S[k][2]);
+      <span class="di-cuid-t">${t}</span>${extra ? `<small>${esc(extra)}</small>` : ''}</button>`;
+  const habito = (k, t) => bloco(k, t, 'dihabt', !!H[k], !H[k] ? '' : k === 'agua' && H.litros ? `${num(H.litros)} L` : 'feito');
+  const medida = (k) => bloco(k, S[k][0], 'sdabrir', !!S[k][1], S[k][1], S[k][2]);
   let h = `<div class="card di-cs"><h3>🌿 Cuidados e saúde</h3>
     <div class="di-cuids">${habito('agua', 'Água')}${habito('atividade', 'Atividade')}${habito('preceito', 'Preceito')}${habito('banho', 'Banho')}${['glicemia', 'pressao', 'tomei', 'comi'].map(medida).join('')}</div>`;
   // Embaixo dos blocos, só os detalhes do último tocado: o formulário de saúde, os litros da Água ou o Banho.
@@ -125,16 +125,14 @@ function cuidados(d, gira) {
     h += `<label class="field di-hab-sub">Quantos litros?<input type="text" inputmode="decimal" maxlength="5" data-act="dilitros" placeholder="Ex.: 1,5" value="${H.litros ? num(H.litros) : ''}"></label>`;
   }
   if (ui.cuid === 'banho' && H.banho) {
-    h += `<div class="di-hab-sub">${banhos.escolha(H)}<label class="field">${H.meu || banhos.lista().length ? 'ou banho de orixá' : 'Banho de orixá'}<select data-act="dihaborixa"><option value="">—</option>
-      ${ORIXAS_BANHO.map((o) => `<option value="${esc(o)}" ${o === H.orixa ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+    h += `<div class="di-hab-sub">${banhos.escolha(H)}`;
     if (H.orixa) {
-      h += `<p class="muted di-hab-ervas">Ervas de ${esc(H.orixa)}: ${esc(BANHO_ORIXA[H.orixa].ervas.join(', '))}</p>`;
-    } else if (!H.meu) {
+      h += `<p class="muted di-hab-ervas">Ervas: ${esc(BANHO_ORIXA[H.orixa].ervas.join(', '))}</p>`;
+    } else if (banhos.comErvas(H)) {
       const E = H.ervas || [];
-      h += `<p class="di-rot">ou as ervas <span class="muted">(até ${MAX_ERVAS_BANHO})</span></p>`;
       if (E.length) h += `<div class="di-ervas">${E.map((e, i) => `<span class="di-erva">${esc(e)}<button type="button" data-act="dirmhaberva" data-i="${i}" aria-label="Tirar ${esc(e)}">×</button></span>`).join('')}</div>`;
       if (E.length < MAX_ERVAS_BANHO) {
-        h += `<select data-act="dihaberva" aria-label="Escolher erva"><option value="">＋ Escolher erva…</option>
+        h += `<select data-act="dihaberva" aria-label="Escolher erva"><option value="">＋ Escolher erva (até ${MAX_ERVAS_BANHO})…</option>
           ${ERVAS_APOSTILA.filter((e) => !E.includes(e)).map((e) => `<option value="${esc(e)}">${esc(e)}</option>`).join('')}</select>`;
       }
     }
@@ -152,7 +150,7 @@ function cuidados(d, gira) {
 // Os banhos dos últimos dias ainda não tomados; Tomei ou Não vou tomar tiram da lista.
 function banhosPendentes(D) {
   const B = banhosParaTomar(D.dias, hoje());
-  return B.length ? `<div class="di-pend"><p class="eyebrow">🌿 Banhos para tomar · ${B.length} <span class="muted">(últimos ${DIAS_BANHO_PENDENTE} dias)</span></p>
+  return B.length ? `<div class="di-pend"><p class="eyebrow">🌿 Banhos para tomar · ${B.length}</p>
     <div class="di-pend-l" data-rolar="4">${B.map((x) => `<div class="di-pend-i"><div><b>${esc(x.dados.banho.nome || x.dados.banho.ervas.join(', '))}</b>${x.dados.banho.nome ? `<span>${esc(x.dados.banho.ervas.join(', '))}</span>` : ''}
       <span class="muted">${dDM(x.data)} · ${ORIGEM[x.dados.banho.origem] || ORIGEM.guia}</span></div>
       <span class="di-pend-bt"><button class="btn small" data-act="ditomei" data-d="${x.data}">Tomei</button>
@@ -197,18 +195,15 @@ const botaoMes = () => `<button type="button" class="btn small" data-act="dimesa
 
 function cabecalho(D, d, gira) {
   const auto = agendaTemGira(ui.dia);
-  const nome = String(estado.me?.nome || '').split(' ')[0];
   const ehHoje = ui.dia === hoje();
   const [, nomeLua, iconeLua, textoLua] = faseDaLua(ui.dia);
-  return `<div class="card di-cab"><p class="di-ola">${ehHoje ? `Olá${nome ? ', ' + esc(nome) : ''} 🤍` : 'Seu registro de'}</p>
-    <h2>${ehHoje ? 'Hoje' : dLong(ui.dia)}</h2>
-    <p class="muted di-data">${ehHoje ? `${dLong(ui.dia)} · ` : ''}<span title="${esc(textoLua)}"><span aria-hidden="true">${iconeLua}</span> ${nomeLua}</span></p>
+  return `<div class="card di-cab"><div class="di-cab-l"><h2>${ehHoje ? 'Hoje' : dLong(ui.dia)}</h2>${botaoMes()}</div>
+    ${ehHoje ? `<p class="muted di-data">${dLong(ui.dia)}</p>` : ''}
     ${seletorDia(D)}
-    <p class="di-priv"><span aria-hidden="true">🔒</span> <span><b>Só você vê.</b> Nem a administração lê.${estado.diario?.disputas?.some((x) => x.participo) ? ' A exceção é o que você mostra nas competições dos Treinos em que entrou: o seu número e as fotos que mandar.' : ''}</span></p>
-    <div class="di-cab-l"><label class="of-sw"><input type="checkbox" role="switch" data-act="digira" ${gira ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>${ehHoje ? 'Hoje é dia de gira' : 'Dia de gira'}</b>
+    <label class="of-sw"><input type="checkbox" role="switch" data-act="digira" ${gira ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>${ehHoje ? 'Hoje é dia de gira' : 'Dia de gira'}</b>
       <span class="muted">${auto ? (amaciNaAgenda(ui.dia) && !giraDaAgenda(ui.dia) ? '(amaci na agenda)' : '(pela agenda)') : ''}</span></label>
-      ${botaoMes()}</div>
-    <p class="muted di-lua-t">${esc(textoLua)}</p></div>`;
+    <p class="muted di-lua-t"><span aria-hidden="true">${iconeLua}</span> <b>${nomeLua}</b> · ${esc(textoLua)}</p>
+    <p class="di-priv"><span aria-hidden="true">🔒</span> <span><b>Só você vê.</b> Nem a administração lê.${estado.diario?.disputas?.some((x) => x.participo) ? ' A exceção é o que você mostra nas competições dos Treinos em que entrou: o seu número e as fotos que mandar.' : ''}</span></p></div>`;
 }
 
 function cardRoot(D) {
@@ -270,7 +265,7 @@ function orientador(d) {
       <button class="btn small" data-act="disugestao">Quero esse banho</button></div>`;
 }
 
-// As ervas do banho, com a temperatura, e Banho tomado.
+// Passo do banho, na gira: as ervas que o guia recomendou, com a temperatura, e Banho tomado.
 function banho(d) {
   const B = d.banho || { ervas: [] };
   const temps = B.ervas.map(temperaturaDaErva);
@@ -341,7 +336,7 @@ function lembreteRemedios(L) {
 function parte(D) {
   const d = dadosDe(ui.dia);
   const corpo = ui.sec === 'remedios' ? saude.rem.render()
-    : ui.sec === 'banhos' ? banhos.render(ehGira(ui.dia, d), banho(d))
+    : ui.sec === 'banhos' ? banhos.render(ehGira(ui.dia, d), d.banho)
     : ui.sec === 'historico' ? `${cardAcompanhamento(D)}${saude.hist.render()}`
       : `<div class="card di-cab"><div class="di-cab-l"><h2>${ui.dia === hoje() ? 'Hoje' : dLong(ui.dia)}</h2>${botaoMes()}</div>${seletorDia(D)}${cicloDoDia()}</div>${cardCiclo(D)}`;
   return `<section class="panel di-tela"><button type="button" class="btn di-voltar" data-act="sdsec" data-v="">‹ Voltar ao dia</button>${corpo}</section>`;
@@ -490,11 +485,11 @@ export const cliques = {
     if (comDetalhe && marcado && ui.cuid !== k) { ui.cuid = k; avisar(); return; }
     const on = !marcado;
     if (comDetalhe) ui.cuid = on ? k : null;
+    if (k === 'banho' && !on) { salvar(desmarcarBanho); return; }
     mudarHabitos((h) => {
       if (on) { h[k] = true; return; }
       delete h[k];
       if (k === 'agua') delete h.litros;
-      if (k === 'banho') { delete h.meu; delete h.orixa; delete h.ervas; }
     });
   },
   dimes(el) {
@@ -541,8 +536,7 @@ export const cliques = {
   ditomei(el) {
     const d = copia(dadosDe(el.dataset.d));
     if (!d.banho) return;
-    d.banho.feito = true;
-    delete d.banho.pulado;
+    if (el.dataset.d === ui.dia) tomarBanho(d); else { d.banho.feito = true; delete d.banho.pulado; }
     salvarDiaDiario(el.dataset.d, d).then((ok) => { if (ok) toast('Banho marcado como tomado. 🌿'); });
   },
   dipular(el) {
@@ -579,7 +573,7 @@ export const mudancas = {
     salvar((d) => { if (t.checked === auto) delete d.gira; else d.gira = t.checked; });
   },
   dilinha(t) { salvar((d) => { if (t.value) d.linha = t.value; else delete d.linha; }); },
-  difeito(t) { salvar((d) => { if (d.banho) { d.banho.feito = t.checked; if (t.checked) delete d.banho.pulado; } }); },
+  difeito(t) { salvar((d) => { if (d.banho) (t.checked ? tomarBanho : naoTomei)(d); }); },
   // Energia: salva o valor ao soltar (o toque sem arrastar também marca: ver main.js).
   dienslide(t) {
     const [g, k] = t.dataset.campo.split('.');
@@ -593,7 +587,6 @@ export const mudancas = {
     if (v && n === undefined) { toast('Litros: um número até 20 (ex.: 1,5).'); return; }
     mudarHabitos((h) => { if (n) h.litros = n; else delete h.litros; });
   },
-  dihaborixa(t) { mudarHabitos((h) => { if (t.value) { h.orixa = t.value; delete h.ervas; delete h.meu; } else delete h.orixa; }); },
   dihaberva(t) {
     const e = t.value;
     if (!e) return;

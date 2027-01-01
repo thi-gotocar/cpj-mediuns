@@ -931,6 +931,32 @@ export function banhosParaTomar(dias, hoje) {
     .sort((a, b) => b.data.localeCompare(a.data));
 }
 
+// Banho tomado e o bloco Banho são um fato só: marcar ou desmarcar num lugar vale no outro (mudam o dia recebido).
+const mesmoBanho = (a, b) => !!a?.nome && !!b?.nome && a.nome.toLowerCase() === b.nome.toLowerCase();
+function banhoFeito(d, feito) { d.banho.feito = feito; if (feito) delete d.banho.pulado; }
+export function tomarBanho(d) {
+  banhoFeito(d, true);
+  if (d.habitos?.banho) return;
+  const { nome, ervas } = d.banho;
+  d.habitos = { ...(d.habitos || {}), banho: true, ...(nome && ervas.length <= MAX_ERVAS_BANHO ? { meu: { nome, ervas } } : {}) };
+}
+export function desmarcarBanho(d) {
+  const { banho, meu, orixa, ervas, ...resto } = d.habitos || {};
+  d.habitos = resto;
+  if (d.banho?.feito) banhoFeito(d, false);
+}
+// Desfaz só o Banho tomado: outro banho escolhido no bloco (orixá, ervas ou outro da lista) fica.
+export function naoTomei(d) {
+  const h = d.habitos || {};
+  if (h.orixa || h.ervas || (h.meu && !mesmoBanho(h.meu, d.banho))) banhoFeito(d, false); else desmarcarBanho(d);
+}
+// Banho do bloco: { meu }, { orixa } ou {} (nenhum ou ervas avulsas). O que estava anotado para tomar acompanha.
+export function escolherBanho(d, { meu, orixa } = {}) {
+  const antes = d.habitos?.meu, { meu: _m, orixa: _o, ervas: _e, ...resto } = d.habitos || {};
+  d.habitos = { ...resto, banho: true, ...(meu ? { meu: { nome: meu.nome, ervas: meu.ervas } } : orixa ? { orixa } : {}) };
+  if (mesmoBanho(meu, d.banho)) banhoFeito(d, true); else if (d.banho?.feito && mesmoBanho(antes, d.banho)) banhoFeito(d, false);
+}
+
 // Delta de Axé: energia depois menos antes (null sem os dois).
 export const deltaAxe = (dia) => (dia?.antes?.energia && dia?.depois?.energia ? dia.depois.energia - dia.antes.energia : null);
 

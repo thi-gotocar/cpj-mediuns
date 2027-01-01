@@ -189,6 +189,7 @@ export function telaHoje(ui, glic, pres) {
         ${x.soVer ? '' : `<button type="button" class="di-gl-x" data-act="sdtirar" data-k="${x.k}" data-i="${x.i}" aria-label="Tirar ${x.nome}${x.h ? ` das ${x.h}` : ''}">×</button>`}</li>`;
     }).join('')}</ul>${itens.some((x) => !x.fixo) ? '<p class="muted di-ac-nota">Toque num registro para corrigir.</p>' : ''}`
       : '<p class="muted di-ac-vazio">Nada anotado ainda. Comece por Cuidados e saúde.</p>';
+    if (!itens.length) return '';
     return `<div class="card di-gl"><h3>🕐 ${ehHoje() ? 'Seu dia até agora' : `O dia ${dDM(ui.dia)}`}</h3>${corpo}${totalDoDia(d)}</div>`;
   }
 
