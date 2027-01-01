@@ -744,6 +744,12 @@ caso(148, 'v267: assinaturas por turma — confere pelo CPF, gera uma vez só e 
     assert.deepEqual([doCpf.situacao, doCpf.detalhe], ['criada', 'Feita no cadastro de Assina Teste, com o mesmo CPF.']);
     sql(`update asaas_assinaturas set aluno_id = '${id}' where aluno_id is null`);
 
+    // v281: cliente repetido excluído: quem comprava com ele passa para o que fica, só naquela conta.
+    sql(`insert into asaas_clientes (chave, conta, cliente_id) values ('a:${id}', 'A', 'cus_sai'), ('a:${id}', 'B', 'cus_sai') on conflict (chave, conta) do update set cliente_id = excluded.cliente_id`);
+    sql(`select asaas_cliente_trocar('{"conta":"A","de":"cus_sai","para":"cus_fica"}'::jsonb)`);
+    assert.equal(sql(`select string_agg(conta || ' ' || cliente_id, ',' order by conta) from asaas_clientes where chave = 'a:${id}'`), 'A cus_fica,B cus_sai');
+    sql(`delete from asaas_clientes where chave = 'a:${id}'`);
+
     // A cobrança que a assinatura gera chega no webhook com a referência dela.
     const w = await fetchReal(base + '/api/oferendas?webhook=asaas', { method: 'POST', headers: { 'Content-Type': 'application/json', 'asaas-access-token': 'token-assin' },
       body: JSON.stringify({ id: 'evt_assin', event: 'PAYMENT_CREATED', payment: { id: 'pay_assin', subscription: 'sub_1', externalReference: subs[0].externalReference, dueDate: '2099-01-15' } }) });

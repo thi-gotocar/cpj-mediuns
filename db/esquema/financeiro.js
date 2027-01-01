@@ -1119,4 +1119,13 @@ export default [
        returning asaas_id, conta)
      select coalesce(jsonb_agg(jsonb_build_object('asaasId', asaas_id, 'conta', conta)), '[]'::jsonb) from u
    $$`],
+  // ================================================== v281: assinaturas — excluir clientes repetidos do ASAAS
+  // Quem comprava com o cliente que vai ser excluído passa a usar o que fica (mesmo CPF).   p = { conta, de, para }
+  [1165, `create or replace function asaas_cliente_trocar(p jsonb)
+   returns jsonb language plpgsql as $$
+   begin
+     update asaas_clientes set cliente_id = p ->> 'para' where conta = p ->> 'conta' and cliente_id = p ->> 'de';
+     return '{}'::jsonb;
+   end;
+   $$`],
 ];

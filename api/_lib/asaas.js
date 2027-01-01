@@ -59,6 +59,12 @@ export async function chamarAsaas(prefixo, metodo, caminho, dados, ms = 8000) {
   }
   const json = await r.json().catch(() => null);
   if (!r.ok) {
+    // Excesso de consultas: 429, ou 403 com Retry-After (bloqueio temporário). Não adianta insistir logo.
+    const espera = Number(r.headers.get('retry-after') || (r.status === 429 && r.headers.get('ratelimit-reset'))) || 0;
+    if (r.status === 429 || (r.status === 403 && espera)) {
+      console.error('[' + prefixo.toLowerCase() + ']', metodo, caminho.replace(/\?.*/, ''), r.status, 'excesso de consultas', espera);
+      throw Object.assign(new HttpError(400, `O ASAAS bloqueou por excesso de consultas. Tente de novo ${espera ? `em ${Math.ceil(espera / 60)} min` : 'daqui a alguns minutos'}.`), { asaas: r.status, bloqueio: true });
+    }
     const msg = json?.errors?.map((e) => e.description).filter(Boolean).join(' ');
     console.error('[' + prefixo.toLowerCase() + ']', metodo, caminho.replace(/cpfCnpj=\d+/, 'cpfCnpj=***'), r.status, msg || '');
     // asaas: o status que ele deu (os 4xx viram 400 aqui).
@@ -107,7 +113,7 @@ export async function guardarClientes(conta, clientes) {
 }
 
 // Busca os clientes no ASAAS, de 10 em 10, e guarda os que vieram. → { lidos, falhas: [{ id, rede }] }
-// rede: o ASAAS não respondeu (502); senão, ele recusou (ex.: cliente excluído).
+// rede: o ASAAS não respondeu (502) ou bloqueou por excesso de consultas; senão, ele recusou (ex.: cliente excluído).
 // ms: espera máxima de cada chamada; ate: depois dessa hora (Date.now()), não começa outra rodada de 10 (os que
 // sobram não entram em lidos nem em falhas), para a função não passar do limite de 15 s da Vercel. Rodada em que o ASAAS
 // não respondeu nenhum encerra a busca.
@@ -121,7 +127,7 @@ async function buscarClientes(conta, ids, { ms = 8000, ate = Infinity } = {}) {
       try {
         const cli = await chamarAsaas(PREFIXO[conta], 'GET', `/customers/${encodeURIComponent(id)}`, null, ms);
         lidos.push({ ...fichaCliente(cli), id });
-      } catch (e) { falhas.push({ id, rede: e?.status === 502 }); }
+      } catch (e) { falhas.push({ id, rede: e?.status === 502 || !!e?.bloqueio }); }
     }));
     // Rodada inteira sem resposta do ASAAS: não insiste nas próximas (cada uma esperaria o tempo todo de novo).
     if (lidos.length === antes && falhas.slice(-rodada.length).every((f) => f.rede)) break;
@@ -593,7 +599,7 @@ function mesAtualBR() {
 }
 const MAX_RESULTADOS = 200;
 const CONECTIVOS = new Set(['da', 'de', 'do', 'das', 'dos', 'e']);
-const palavrasDoNome = (t) => normalizarNome(t).split(/\s+/).filter((w) => w && !CONECTIVOS.has(w));
+export const palavrasDoNome = (t) => normalizarNome(t).split(/\s+/).filter((w) => w && !CONECTIVOS.has(w));
 // Um nome contém o outro: todas as palavras do mais curto (sem da/de/do...) estão no mais longo; ignora acento e maiúscula.
 export function nomeContem(a, b) {
   const [x, y] = [palavrasDoNome(a), palavrasDoNome(b)].sort((p, q) => p.length - q.length);

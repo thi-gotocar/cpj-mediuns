@@ -13,10 +13,12 @@ const ROOT = { nome: 'Root', permissoes: ['asaas:ver', 'asaas:editar'] };
 const SO_VE = { nome: 'Fin', permissoes: ['asaas:ver'] };
 const DADOS = { valor: '19.90', vencimento: hojeBR(), descricao: 'Turma 12', parcelas: 12 };
 
+let gets, apagados, trocas;
 let antes, alunos, linhas, asaas, posts, modo, guardados, config;
 beforeEach(() => {
   antes = { rpc: db.rpc, fetch: globalThis.fetch, env: { ...process.env } };
   Object.assign(process.env, { ASAAS_COMPRAS_API_KEY: 'k', ASAAS_COMPRAS_API_URL: 'http://asaas.falso/v3', CPF_CHAVE: 'chave-de-teste-do-cpf-com-32-letras-ou-mais' });
+  gets = []; apagados = []; trocas = [];
   alunos = []; linhas = []; posts = []; guardados = []; modo = 'ok';
   asaas = { clientes: [], assinaturas: [], cobrancas: [], B: { clientes: [], assinaturas: [], cobrancas: [] } };
   config = { valorMensalidade: 110, modelo: null };
@@ -38,6 +40,7 @@ beforeEach(() => {
     }
     if (f === 'assinatura_resultado') { Object.assign(linhas.find((l) => l.id === p.id), p); return { ok: true }; }
     if (f === 'asaas_clientes_info_salvar') { if (modo === 'banco fora') throw new Error('caiu'); guardados.push(p); return { ok: true }; }
+    if (f === 'asaas_cliente_trocar') { trocas.push(p); return {}; }
     throw new Error('rpc inesperado: ' + f);
   };
   globalThis.fetch = async (url, op) => {
@@ -59,6 +62,20 @@ beforeEach(() => {
     const naB = u.host === 'asaas.b';
     if (naB && modo === 'B fora') return Response.json({}, { status: 403 });
     const conta = naB ? asaas.B : asaas;
+    gets.push(u.pathname);
+    if (modo === 'bloqueado') return Response.json({ errors: [{ description: 'Seu acesso foi temporariamente bloqueado.' }] }, { status: 429, headers: { 'RateLimit-Reset': '90' } });
+    if (op.method === 'DELETE') {
+      const id = u.pathname.split('/').pop();
+      apagados.push((naB ? 'B:' : 'A:') + id);
+      conta.clientes = conta.clientes.filter((c) => c.id !== id);
+      return Response.json({ deleted: true, id });
+    }
+    // Lista inteira (sem filtro de cliente), em páginas.
+    if (!['name', 'cpfCnpj', 'customer', 'externalReference'].some((k) => q.has(k)) && !/\/subscriptions\/./.test(u.pathname)) {
+      const L = u.pathname.endsWith('/customers') ? conta.clientes : u.pathname.endsWith('/payments') ? conta.cobrancas.filter((c) => c.dueDate >= q.get('dueDate[ge]')) : conta.assinaturas;
+      const de = Number(q.get('offset') || 0);
+      return Response.json({ data: L.slice(de, de + 100), hasMore: de + 100 < L.length, totalCount: L.length });
+    }
     const umaSo = /\/subscriptions\/(.+)$/.exec(u.pathname)?.[1];
     if (umaSo) {
       const s = conta.assinaturas.find((x) => x.id === umaSo);
@@ -72,7 +89,7 @@ beforeEach(() => {
       return Response.json(s);
     }
     if (q.has('name')) return modo === 'nome fora' ? Response.json({}, { status: 503 }) : Response.json({ data: conta.clientes });
-    if (u.pathname.endsWith('/payments')) return Response.json({ data: conta.cobrancas.filter((c) => c.customer === q.get('customer') && c.dueDate >= q.get('dueDate[ge]')) });
+    if (u.pathname.endsWith('/payments')) return Response.json({ data: conta.cobrancas.filter((c) => c.customer === q.get('customer') && c.dueDate >= (q.get('dueDate[ge]') || '')) });
     if (u.pathname.endsWith('/customers')) return Response.json({ data: modo === 'filtro ignorado' ? conta.clientes : conta.clientes.filter((c) => c.cpfCnpj === q.get('cpfCnpj')) });
     return Response.json({ data: conta.assinaturas.filter((s) => (q.has('customer') ? s.customer === q.get('customer') : s.externalReference === q.get('externalReference'))) });
   };
@@ -299,6 +316,67 @@ test('possíveis duplicados: mesmo nome sem o CPF do cadastro; é só aviso e n�
   modo = 'nome fora';
   const y = (await conferir(id))[id];
   assert.deepEqual([y.situacao, y.parecidos], ['pronto', null]);
+});
+
+test('de uma vez: o mesmo resultado que aluno a aluno, com poucas consultas; conta grande demais avisa', async () => {
+  ligarB();
+  const ids = [aluno(1, CPF[0]), aluno(2, CPF[1]), aluno(3, CPF[2]), aluno(4), ...Array.from({ length: 6 }, (_, i) => aluno(10 + i))];
+  alunos[0].nome = 'Maria da Silva';
+  for (let i = 0; i < 150; i++) cliente('cus_z' + i, '');
+  cliente('cus_1', CPF[0]); cliente('cus_2', CPF[1]); cliente('cus_2b', CPF[1]); naB('cus_b', CPF[2]); cliente('cus_3', CPF[2]);
+  asaas.clientes.push({ id: 'cus_n', name: 'MARIA SILVA SOUZA' });
+  asaas.assinaturas.push({ id: 's1', customer: 'cus_1', status: 'ACTIVE', value: 10 });
+  asaas.cobrancas.push({ id: 'p1', customer: 'cus_2b', status: 'PENDING', value: 10, dueDate: hojeBR() });
+  asaas.B.assinaturas.push({ id: 's2', customer: 'cus_b', status: 'ACTIVE', value: 110 });
+  const um = Object.assign({}, await conferir(...ids.slice(0, 5)), await conferir(...ids.slice(5)));
+  const pedir = () => acaoAssinaturas(ROOT, { op: 'conferir', turma: TURMA, ids, deUmaVez: true });
+  gets = [];
+  const r = await pedir();
+  assert.equal(gets.length, 7);
+  assert.deepEqual(Object.fromEntries(r.itens.map((x) => [x.id, x])), um);
+  assert.deepEqual(ids.slice(0, 4).map((id) => um[id].situacao), ['tem', 'varios', 'mensalidade', 'sem_cpf']);
+  for (let i = 0; i < 6000; i++) cliente('cus_y' + i, '');
+  assert.deepEqual(await pedir(), { grande: true });
+});
+
+test('bloqueio por excesso de consultas: diz quando tentar e marca para a tela parar', async () => {
+  const id = aluno(1, CPF[0]);
+  modo = 'bloqueado';
+  const x = (await conferir(id))[id];
+  assert.deepEqual([x.situacao, x.bloqueado], ['falha', true]);
+  assert.match(x.detalhe, /excesso de consultas.*em 2 min/);
+});
+
+const tirar = async (id, clientes, eu = ROOT) => (await acaoAssinaturas(eu, { op: 'excluir', turma: TURMA, itens: [{ id, clientes }] })).resultados;
+const daA = (...ids) => ids.map((id) => ({ id, conta: 'A' }));
+
+test('excluir repetidos: só os sem assinatura nem pendência (de qualquer data), e o app passa para o que fica', async () => {
+  ligarB();
+  const id = aluno(1, CPF[0]);
+  for (const c of ['cus_livre', 'cus_sub', 'cus_velha', 'cus_paga']) cliente(c, CPF[0]);
+  cliente('cus_outro', CPF[1]);
+  naB('cus_b1', CPF[0]); naB('cus_b2', CPF[0]);
+  asaas.assinaturas.push({ id: 's1', customer: 'cus_sub', status: 'INACTIVE', value: 10 });
+  asaas.cobrancas.push({ id: 'p1', customer: 'cus_velha', status: 'OVERDUE', value: 10, dueDate: '2020-01-01' }, { id: 'p2', customer: 'cus_paga', status: 'RECEIVED', value: 10, dueDate: hojeBR() });
+  const x = (await conferir(id))[id];
+  assert.deepEqual(x.clientes.filter((c) => c.sobra).map((c) => c.id).sort(), ['cus_livre', 'cus_paga', 'cus_velha']);
+  assert.deepEqual(x.clientesB.map((c) => c.sobra), [false, true], 'nenhum em uso: fica um');
+  const r = await tirar(id, [...daA('cus_livre', 'cus_sub', 'cus_velha', 'cus_paga', 'cus_outro'), { id: 'cus_b1', conta: 'B' }, { id: 'cus_b2', conta: 'B' }]);
+  assert.deepEqual(apagados.sort(), ['A:cus_livre', 'A:cus_paga', 'B:cus_b2']);
+  assert.deepEqual(Object.keys(r).filter((k) => !r[k].ok).sort(), ['cus_b1', 'cus_outro', 'cus_sub', 'cus_velha']);
+  assert.ok(trocas.every((t) => !apagados.includes(`${t.conta}:${t.para}`)) && trocas.length === 3);
+});
+
+test('excluir repetidos: nunca o único, nem com assinatura esperando o ASAAS, nem sem permissão', async () => {
+  const id = aluno(1, CPF[0]);
+  cliente('cus_1', CPF[0]);
+  assert.equal((await tirar(id, daA('cus_1'))).cus_1.ok, false);
+  cliente('cus_2', CPF[0]);
+  linhas.push({ id: uid(900), alunoId: id, nome: 'x', hash: hashCpf(CPF[0]), status: 'criando', idade: 0 });
+  assert.equal((await tirar(id, daA('cus_2'))).cus_2.ok, false);
+  await assert.rejects(tirar(id, daA('cus_2'), SO_VE), { status: 403 });
+  await assert.rejects(tirar(id, daA('../x')), { status: 400 });
+  assert.deepEqual(apagados, []);
 });
 
 test('modelo: guarda valor, parcelas e descrição, sem o vencimento; só quem edita', async () => {
