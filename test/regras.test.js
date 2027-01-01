@@ -351,6 +351,11 @@ test('aniversariantes do dia: sem quem saiu, por nome, e uma mensagem diferente 
   assert.equal(new Set(mensagensAniversario(MENSAGENS_ANIVERSARIO.length, 'x')).size, MENSAGENS_ANIVERSARIO.length);
   assert.equal(mensagensAniversario(MENSAGENS_ANIVERSARIO.length + 2, 'x').length, MENSAGENS_ANIVERSARIO.length + 2);
   assert.deepEqual(mensagensAniversario(0, 'x'), []);
+  // WhatsApp: a mesma mensagem curta do dia, com um trecho a mais; no texto, o nome em negrito.
+  const { mensagensParabens, textoParabens } = await import('../shared/eventos.js');
+  const longas = mensagensParabens(4, '2026-11-12');
+  assert.ok(longas.every((m, i) => m.startsWith(m4[i] + '\n') && m.length > 200));
+  assert.equal(textoParabens([{ nome: 'Ana', mensagem: 'Oi' }, { nome: 'Zé', mensagem: 'Olá' }]), '🎂 *Ana* 🎈\n\nOi\n\n🎂 *Zé* 🎈\n\nOlá');
 });
 
 test('eventos: data digitada 31/10 (ano automático) e a semana (hoje + 7 dias)', async () => {

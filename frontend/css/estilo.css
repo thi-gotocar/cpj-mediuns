@@ -352,7 +352,6 @@ body.deslogado header.top{min-height:0;padding-bottom:0}
 /* Cadastro de eventos dentro do card 📅 Eventos da Geral (＋ Evento, só o root) */
 .evs-cadastro{display:grid;margin-top:10px;padding:12px;border:2px solid var(--gold);border-radius:var(--r);background:color-mix(in srgb,var(--gold) 5%,var(--surface))}
 .evs-cadastro .ev-form{margin:0}
-.evs-cad{min-height:32px}
 .ev-grupo>.card{padding:12px;background:var(--bg);box-shadow:none}
 .ev-grupo>.card h2{font-size:1.05rem}
 /* Admin root → Eventos: cadastrar (sem título), eventos cadastrados e tipos, separados por uma linha. */
@@ -510,6 +509,13 @@ button.eu-avatar{cursor:zoom-in}
 .modal-fundo{position:fixed;inset:0;background:rgba(15,20,30,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:1000}
 .modal{background:var(--surface);color:var(--ink);border-radius:12px;padding:16px;max-width:360px;width:100%;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 .modal h3{margin:0;font-family:var(--f-display);font-size:1.2rem}
+/* × no canto de cima, no lugar do botão Fechar */
+.modal.com-x{position:relative}
+.modal.com-x h3{padding-right:40px}
+.modal-x{position:absolute;top:8px;right:8px;width:40px;height:40px;border:0;border-radius:50%;background:none;color:var(--muted);font-size:1.6rem;line-height:1;cursor:pointer}
+.niver-bts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.niver-bts a.btn{text-align:center;text-decoration:none}
+.niver-dica{margin:0;font-size:.82rem}
 .versao-linha{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:-10px;padding-bottom:6px}
 .versao-app{display:block;text-align:center;font-size:.72rem;color:var(--muted)}
 .versao-app[hidden]{display:none}
@@ -758,8 +764,12 @@ body.deslogado .rodape{display:none}
 .ev-semana{gap:10px;padding-block:14px}
 .evs-tit{font-size:1.1rem}
 .evs-cal{align-self:flex-start}
-.evs-mais{align-self:center}
-.evs-cal-ico{padding:4px 8px;font-size:1rem;line-height:1}.evs-cal-ico.ativo{border-color:var(--accent);background:var(--accent-soft)}
+.evs-mais{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;border-radius:20px;background:var(--accent-soft);color:var(--accent);border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
+/* Botões de Eventos (Parabéns, Evento, Agenda): mesmo desenho e, lado a lado, mesma largura */
+.evs-bts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.btn.evs-bt{display:inline-flex;align-items:center;justify-content:center;gap:5px;border-color:#25D366;font-size:.8rem;padding:4px 6px}
+.btn.evs-bt svg{flex:none;width:16px;height:16px}
+.btn.evs-bt.ativo{background:color-mix(in srgb,#25D366 16%,var(--surface))}
 .evs-cal-box{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .evs-cal-box .evs-cal{flex-basis:100%}.evs-cal-box a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .evs-cal-dica{flex-basis:100%;margin:0;font-size:.82rem}
@@ -2506,7 +2516,6 @@ button.am-vou-tg{text-decoration:underline dotted;text-underline-offset:3px}
    Botões pequenos e links da Geral com pelo menos 40 px de altura (bom de tocar no celular, sem mudar o desenho). */
 .geral .btn.small,.geral .btn.link,.geral .btn.or-bt,.geral .di-cur,.geral .or-dobra{min-height:40px}
 .geral .btn.link{display:inline-flex;align-items:center}
-.geral .evs-mais{justify-content:center}
 /* Barra de abas: degradê na direita enquanto há mais abas para rolar (classe .mais posta pelo main.js). */
 nav.tabs.mais{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent)}
 

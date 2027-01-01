@@ -3,10 +3,10 @@
 
 import { recadoDaGira } from '/shared/config.js';
 import { STATUS, nomeEntidadeGira, contaNaPresenca, orixaDaGira, temLimpeza, limpezaDaGira, status, daGira, licencaEm } from '/shared/regras.js';
-import { estado, prefs, pessoasComSaidas, nome, girasLista, giraAtual, mudarDataGira, avisar } from '../estado.js';
+import { estado, prefs, pessoasComSaidas, nome, girasLista, giraAtual, mudarDataGira, carregarFoto, avisar } from '../estado.js';
 import { esc, dLong, dDM, toast, hoje, podeCompartilharImagem } from '../util.js';
 import { textoWhats } from '../exportar.js';
-import { aniversariantesDoDia, mensagensAniversario } from '/shared/eventos.js';
+import { aniversariantesDoDia, mensagensParabens, textoParabens } from '/shared/eventos.js';
 import { banhosDaGira } from '/shared/banhos.js';
 import { ICONE_WHATS } from './giraComum.js';
 import { chaveImg, podeCompartilhar, cliques } from './giraAgenda.js';
@@ -30,21 +30,23 @@ export async function prepararOracoes() {
   atualizarJanela();
 }
 const podeCompartilharOracoes = () => imagemOracoesPronta() && podeCompartilharImagem(estado.oraImg.blob, estado.oraImg.nome);
-// ---------- janela do WhatsApp dos aniversariantes do dia (root): prévia da imagem, Compartilhar e Salvar ----------
+// ---------- janela do WhatsApp dos aniversariantes do dia (root): prévia da imagem; manda a imagem ou só o texto ----------
 // Cada pessoa com uma mensagem diferente; a escolha vem da data, então a prévia é a imagem que vai.
 function listaNiver() {
   const hj = hoje();
   const ps = aniversariantesDoDia(estado.pessoas, hj);
-  const msgs = mensagensAniversario(ps.length, hj);
-  return ps.map((p, i) => ({ nome: p.nome, mensagem: msgs[i] }));
+  const msgs = mensagensParabens(ps.length, hj);
+  return ps.map((p, i) => ({ id: p.id, nome: p.nome, mensagem: msgs[i], foto: estado.fotosPessoa[p.id] || '' }));
 }
 const chaveNiver = () => hoje() + JSON.stringify(listaNiver());
 export const imagemNiverPronta = () => !!(estado.niverImg && estado.niverImg.key === chaveNiver());
 export async function prepararNiver() {
   if (imagemNiverPronta() || estado.niverGerando) return;
   estado.niverGerando = true;
-  const key = chaveNiver();
   try {
+    // As fotos do perfil vêm antes: a imagem já sai com elas (quem não tem fica com o balão).
+    await Promise.all(listaNiver().filter((p) => estado.fotosPessoa[p.id] == null).map((p) => carregarFoto(p.id)));
+    const key = chaveNiver();
     const { gerarImagemAniversario } = await import('../imagemAniversario.js');
     const blob = await gerarImagemAniversario(listaNiver());
     if (estado.niverImg) URL.revokeObjectURL(estado.niverImg.url);
@@ -57,11 +59,13 @@ const podeCompartilharNiver = () => imagemNiverPronta() && podeCompartilharImage
 function janelaNiver() {
   if (!estado.niverJanela) return '';
   const pronta = imagemNiverPronta();
-  return `<div class="modal-fundo" role="dialog" aria-modal="true" aria-labelledby="niver-t"><div class="modal or-modal">
+  return `<div class="modal-fundo" role="dialog" aria-modal="true" aria-labelledby="niver-t"><div class="modal or-modal com-x">
+    <button class="modal-x" type="button" data-act="niverfechar" aria-label="Fechar">×</button>
     <h3 id="niver-t"><span class="wa-ico" aria-hidden="true">${ICONE_WHATS}</span> Aniversariantes de hoje</h3>
     ${pronta ? `<div class="or-previa"><img src="${estado.niverImg.url}" alt="Imagem dos aniversariantes de hoje"></div>` : '<div class="loading">Preparando a imagem…</div>'}
-    <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-act="niverfechar">Fechar</button>
-      ${pronta ? `<button class="btn" data-act="niversalvar">Salvar imagem</button>${podeCompartilharNiver() ? '<button class="btn primary" data-act="nivercompartilhar">Compartilhar</button>' : ''}` : ''}</div>
+    <div class="niver-bts"><a class="btn" href="${linkWhats(textoParabens(listaNiver()))}" target="_blank" rel="noopener">Só o texto</a>
+      ${podeCompartilharNiver() ? '<button class="btn primary" data-act="nivercompartilhar">Imagem</button>' : ''}</div>
+    ${pronta && !podeCompartilharNiver() ? '<p class="muted niver-dica">Para mandar a imagem, abra pelo celular: este aparelho não compartilha imagens.</p>' : ''}
   </div></div>`;
 }
 

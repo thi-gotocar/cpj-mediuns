@@ -85,7 +85,7 @@ export const cliques = {
     window.scrollTo(0, 0);
   },
   vitrinecomprar(el) { estado.guiaAbrir = el.dataset.id; prefs.tab = 'guias'; salvarPrefs(); avisar(); window.scrollTo(0, 0); },
-  // 📲 do card 📅 Eventos: abre e fecha, no fim do card, o link para assinar os eventos no calendário do celular.
+  // Agenda, no card 📅 Eventos: abre e fecha, no fim do card, o link para assinar os eventos no calendário do celular.
   async evscal() {
     estado.evsCal = !estado.evsCal; avisar();
     if (estado.evsCal && !estado.evsLink) {

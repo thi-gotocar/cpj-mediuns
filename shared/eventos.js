@@ -104,3 +104,15 @@ export function mensagensAniversario(n, semente = '') {
   }
   return Array.from({ length: n }, (_, i) => L[i % L.length]);
 }
+
+// Parabéns do WhatsApp (texto e imagem): a mensagem curta da pessoa e mais um trecho, para a homenagem ficar maior.
+export const COMPLEMENTOS_ANIVERSARIO = [
+  'Hoje a nossa corrente celebra a sua vida e agradece por cada gira, cada abraço e cada gesto de carinho que você divide com a gente. Que os Orixás e os seus guias te guardem, iluminem as suas escolhas e tragam saúde, prosperidade e paz para você e para quem você ama. Conte sempre com esta casa, que também é sua. Muito axé!',
+  'É uma alegria caminhar ao seu lado e ver a sua dedicação à espiritualidade e à caridade. Que este novo ano de vida chegue com saúde, trabalho, amor e muitos motivos para agradecer. Que nos dias difíceis nunca falte uma mão amiga e que nos dias bons não falte com quem comemorar. Um abraço apertado de toda a corrente. Axé!',
+  'Cada pessoa traz uma luz única para a corrente, e a sua faz diferença entre nós. Que os Pretos Velhos te deem sabedoria, os Caboclos te deem força e as Crianças mantenham viva a alegria no seu coração. Que os seus sonhos encontrem caminhos abertos e que você colha em dobro todo o bem que planta. Com carinho, toda a corrente. Saravá!',
+  'Receba o abraço e o carinho de toda a nossa família de fé. Que este dia seja de festa, de boas lembranças e de gratidão por tudo o que você já viveu, e que o ano que começa traga aprendizado, realizações e paz no seu lar. Que a espiritualidade siga firme ao seu lado, amparando cada passo. Felicidades hoje e sempre. Axé!',
+];
+export const mensagensParabens = (n, semente = '') => mensagensAniversario(n, semente)
+  .map((m, i) => `${m}\n${COMPLEMENTOS_ANIVERSARIO[i % COMPLEMENTOS_ANIVERSARIO.length]}`);
+// lista: [{ nome, mensagem }] → o texto para mandar no WhatsApp.
+export const textoParabens = (lista) => lista.map(({ nome, mensagem }) => `🎂 *${nome}* 🎈\n\n${mensagem}`).join('\n\n');

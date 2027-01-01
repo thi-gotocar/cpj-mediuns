@@ -410,18 +410,13 @@ export const cliques = {
     if (await compartilharImagem(estado.oraImg.blob, estado.oraImg.nome, 'Pedidos de oração')) cliques.orafechar();
     else toast('Não deu para compartilhar daqui. Use Salvar imagem.');
   },
-  // Aniversariantes do dia (root): janela com a prévia da imagem; "Compartilhar" abre a lista do aparelho; sem ela, salva.
+  // Aniversariantes do dia (root): janela com a prévia; "Imagem" abre a lista do aparelho e "Só o texto" é um link do WhatsApp.
   niverabrir() { estado.niverJanela = true; atualizarJanela(); prepararNiver(); },
   niverfechar() { estado.niverJanela = null; atualizarJanela(); },
-  niversalvar() {
-    if (!imagemNiverPronta()) return;
-    baixar(estado.niverImg.url, estado.niverImg.nome);
-    toast('Imagem salva. Abra o WhatsApp e anexe a imagem no grupo.');
-  },
   async nivercompartilhar() {
     if (!imagemNiverPronta()) return;
     if (await compartilharImagem(estado.niverImg.blob, estado.niverImg.nome, 'Aniversariantes de hoje')) cliques.niverfechar();
-    else toast('Não deu para compartilhar daqui. Use Salvar imagem.');
+    else toast('Não deu para compartilhar a imagem daqui. Use Só o texto.');
   },
   escimgfechar() { estado.escImgVer = null; atualizarJanela(); },
   // Janela do WhatsApp (texto ou imagem).

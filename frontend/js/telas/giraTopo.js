@@ -8,6 +8,12 @@ import { textoEntrega, dataBR, ROTULO_MEDIUM, compromissosDe, qtdTxt } from '/sh
 import { abertos, cabDobra, ICONE_WHATS } from './giraComum.js';
 import { amacisEmDestaque, caixaAmaci } from './giraAmaci.js';
 
+// Botões do cabeçalho de Eventos: o mesmo traço, na cor do texto.
+const icone = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICONE_EVENTO = icone('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18M12 13v5M9.5 15.5h5"/>');
+const ICONE_FECHAR = icone('<path d="M6 6l12 12M18 6L6 18"/>');
+const ICONE_CELULAR = icone('<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 7v7M9 11.5l3 3 3-3M11 18.5h2"/>');
+
 let evMod = null;
 function carregarEventosMod() {
   if (evMod) return evMod;
@@ -39,18 +45,21 @@ export function cardSemana({ ocultarAvisos = false, amaci = false, gira = null }
   const todos = !!estado.evsTodos;
   const primeiroAmaci = evs.find((e) => destaque.has(e.id));
   const lista = todos ? evs : evs.filter((e, i) => i < 3 || e === primeiroAmaci || e === itemGira || (e.niver && e.data === hj));
-  const mais = (todos ? evs.length > 3 : evs.length > lista.length) ? `<button class="btn link small evs-mais" data-act="evsmais" aria-expanded="${todos}">${todos ? 'Ver menos' : 'Ver mais'}</button>` : '';
+  const mais = (todos ? evs.length > 3 : evs.length > lista.length) ? `<button class="btn small evs-mais" data-act="evsmais" aria-expanded="${todos}">${todos ? 'Ver menos' : `Ver mais ${evs.length - lista.length}`} <span class="seta" aria-hidden="true">${todos ? '▴' : '▾'}</span></button>` : '';
   // Root: WhatsApp com a imagem dos aniversariantes de hoje (só aparece quando há algum).
   const niver = !ocultarAvisos && pode('usuarios:gerenciar') && aniversariantesDoDia(estado.pessoas, hj).length
-    ? `<button class="btn small or-wa" data-act="niverabrir" title="Mandar os aniversariantes de hoje no WhatsApp"><span class="wa-ico" aria-hidden="true">${ICONE_WHATS}</span> Parabéns</button>` : '';
+    ? `<button class="btn small evs-bt" data-act="niverabrir" title="Mandar os aniversariantes de hoje no WhatsApp"><span class="wa-ico" aria-hidden="true">${ICONE_WHATS}</span> Parabéns</button>` : '';
   // Root: ＋ Evento abre aqui mesmo o cadastro (os mesmos blocos que ficavam no Admin root): cadastrar, eventos
   // cadastrados e tipos de evento. O servidor só aceita o root.
   const cadastra = !ocultarAvisos && pode('usuarios:gerenciar') && !estado.verComo;
   const cadAberto = cadastra && !!estado.evCadastro;
-  const btCad = cadastra ? `<button class="btn small evs-cad" data-act="evcadastro" aria-expanded="${cadAberto}">${cadAberto ? 'Fechar' : '＋ Evento'}</button>` : '';
-  // 📲 no cabeçalho abre, no fim do card, o link para assinar os eventos no calendário do celular.
-  const btCal = `<button class="btn small evs-cal-ico${estado.evsCal ? ' ativo' : ''}" data-act="evscal" aria-expanded="${!!estado.evsCal}" title="Pôr os eventos no calendário do celular" aria-label="Pôr os eventos no calendário do celular">📲</button>`;
-  return `<div class="card ev-semana"><div class="grp-h"><h2 class="evs-tit"><span aria-hidden="true">📅</span> Eventos</h2><span class="or-cab-d">${niver}${btCad}${btCal}${evs.length ? `<span class="evs-qtd">${evs.length}</span>` : ''}</span></div>
+  const btCad = cadastra ? `<button class="btn small evs-bt${cadAberto ? ' ativo' : ''}" data-act="evcadastro" aria-expanded="${cadAberto}">${cadAberto ? `${ICONE_FECHAR} Fechar` : `${ICONE_EVENTO} Evento`}</button>` : '';
+  // Agenda abre, no fim do card, o link para assinar os eventos no calendário do celular.
+  const btCal = `<button class="btn small evs-bt${estado.evsCal ? ' ativo' : ''}" data-act="evscal" aria-expanded="${!!estado.evsCal}" title="Pôr os eventos no calendário do celular" aria-label="Agenda: pôr os eventos no calendário do celular">${ICONE_CELULAR} Agenda</button>`;
+  // Root: os botões ficam numa linha só deles, todos do mesmo tamanho; quem só tem o Agenda vê no próprio cabeçalho.
+  const linhaBts = !!(niver || btCad);
+  return `<div class="card ev-semana"><div class="grp-h"><h2 class="evs-tit"><span aria-hidden="true">📅</span> Eventos</h2><span class="or-cab-d">${linhaBts ? '' : btCal}${evs.length ? `<span class="evs-qtd">${evs.length}</span>` : ''}</span></div>
+    ${linhaBts ? `<div class="evs-bts">${niver}${btCad}${btCal}</div>` : ''}
     ${cadAberto ? `<div class="evs-cadastro ev-grupo" data-tela="eventos">${evMod ? evMod.blocosEventos(true) + evMod.blocoTipos() : (carregarEventosMod(), '<p class="muted">Carregando…</p>')}</div>` : ''}
     ${lista.length ? `<div class="evs-lista">${lista.map((e) => { if (e === itemGira) return gira.html; if (destaque.has(e.id)) return caixaAmaci(e, hj); if (e.niver && e.data === hj) return festaNiver(e); const [k, rot] = tipo(e); return `<div class="evs-l${e.data === hj ? ' hoje' : ''}${e.niver ? ' evs-l-niver' : ''}">
         <span class="evs-data"><span class="evs-sem">${semana(e.data, e.niver)}</span><b>${dataCurta(e.data)}</b></span>
@@ -69,7 +78,7 @@ function verConvite(e) {
   return c ? `<button type="button" class="btn link small evs-conv" data-act="cvgmais" data-id="${esc(c.id)}">Ver mais ›</button>` : '';
 }
 
-// No fim do card (aberto pelo 📲 do cabeçalho, com ou sem o Ver mais): os eventos no calendário do celular. Android: baixa o arquivo
+// No fim do card (aberto pelo botão Agenda, com ou sem o Ver mais): os eventos no calendário do celular. Android: baixa o arquivo
 // com todos (&baixar=1) ou, se ele não abrir na agenda, um toque por evento (linkGoogleEvento); iPhone: assina o link (o link é de quem está logado: alunos veem os da turma).
 export const linkEventosCal = (L, proto = location.protocol) => `${proto}//${location.host}/api/giras?lista=eventos-ics&p=${L.p}&chave=${L.chave}`;
 function calendarioCelular(futuros) {

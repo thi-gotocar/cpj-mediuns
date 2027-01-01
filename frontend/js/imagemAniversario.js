@@ -1,5 +1,5 @@
 // Imagem PNG dos aniversariantes do dia (aba Geral, bloco Eventos, só o root) para mandar no WhatsApp.
-// Sem cabeçalho: fundo claro com confetes e um cartão por pessoa — balão, o nome e uma mensagem curta, diferente para cada um.
+// Sem cabeçalho: fundo claro com confetes e um cartão por pessoa — a foto do perfil (sem foto, um balão), o nome e a mensagem, diferente para cada um.
 import { quebrar, retangulo, gerarPng } from './canvas.js';
 
 const C = {
@@ -44,39 +44,65 @@ function confetes(ctx, H) {
   }
 }
 
-// lista: [{ nome, mensagem }]
+// Foto do perfil recortada em círculo, com um anel da cor da pessoa.
+const FOTO = 96;
+function fotoRedonda(ctx, img, x, y, cor) {
+  const r = FOTO / 2, lado = Math.min(img.width, img.height);
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x + r, y + r, r, 0, Math.PI * 2); ctx.clip();
+  ctx.drawImage(img, (img.width - lado) / 2, (img.height - lado) / 2, lado, lado, x, y, FOTO, FOTO);
+  ctx.restore();
+  ctx.strokeStyle = cor; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(x + r, y + r, r, 0, Math.PI * 2); ctx.stroke();
+}
+async function abrirFoto(url) {
+  if (!url) return null;
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return img;
+  } catch { return null; }
+}
+
+// lista: [{ nome, mensagem, img }]. Em cima, a foto (ou o balão) com o nome ao lado; embaixo, a mensagem na largura toda.
 function desenhar(ctx, lista, pintar) {
   const fonte = (w, s, f, it = '') => { ctx.font = `${it}${w} ${s}px ${f || FB}`; };
   let y = P;
-  const TX = P + 58;
-  const TW = CW - 58 - 20;
-  lista.forEach(({ nome, mensagem }, k) => {
-    fonte(700, 28, FD);
-    const nomeL = quebrar(ctx, nome, TW);
+  const X = P + 22;
+  const TW = CW - 44;
+  lista.forEach(({ nome, mensagem, img }, k) => {
+    const cor = BALOES[k % BALOES.length];
+    const NX = X + (img ? FOTO + 18 : 44);
+    fonte(700, 32, FD);
+    const nomeL = quebrar(ctx, nome, P + CW - 20 - NX);
     fonte(400, 19, FB, 'italic ');
     const msgL = quebrar(ctx, mensagem, TW);
-    const h = Math.max(20 + nomeL.length * 32 + 4 + msgL.length * 25 + 18, 92);
+    const topoH = Math.max(img ? FOTO : 56, nomeL.length * 36);
+    const h = 20 + topoH + 14 + msgL.length * 26 + 18;
     if (pintar) {
       ctx.save();
       ctx.shadowColor = 'rgba(138,45,85,.13)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 5;
       ctx.fillStyle = C.card; retangulo(ctx, P, y, CW, h, 18); ctx.fill();
       ctx.restore();
       ctx.strokeStyle = C.borda; ctx.lineWidth = 1; retangulo(ctx, P, y, CW, h, 18); ctx.stroke();
-      balao(ctx, P + 30, y + h / 2 - 26, BALOES[k % BALOES.length]);
-      fonte(700, 28, FD); ctx.fillStyle = C.nome;
-      nomeL.forEach((l, i) => ctx.fillText(l, TX, y + 18 + i * 32));
+      if (img) fotoRedonda(ctx, img, X, y + 20, cor); else balao(ctx, X + 14, y + 22, cor);
+      fonte(700, 32, FD); ctx.fillStyle = C.nome;
+      nomeL.forEach((l, i) => ctx.fillText(l, NX, y + 20 + (topoH - nomeL.length * 36) / 2 + i * 36));
       fonte(400, 19, FB, 'italic '); ctx.fillStyle = C.ink;
-      msgL.forEach((l, i) => ctx.fillText(l, TX, y + 18 + nomeL.length * 32 + 4 + i * 25));
+      msgL.forEach((l, i) => ctx.fillText(l, X, y + 20 + topoH + 14 + i * 26));
     }
     y += h + 14;
   });
   return y - 14 + P;
 }
 
+// lista: [{ nome, mensagem, foto }] (foto: data URL ou vazio)
 export async function gerarImagemAniversario(lista) {
+  const comFoto = await Promise.all(lista.map(async (p) => ({ ...p, img: await abrirFoto(p.foto) })));
   return gerarPng({
     largura: W, escala: LARGURA_PNG / W,
-    fontes: ['700 28px Alegreya', 'italic 400 19px "Alegreya Sans"'],
+    fontes: ['700 32px Alegreya', 'italic 400 19px "Alegreya Sans"'],
     fundo: (ctx, H) => {
       const fundo = ctx.createLinearGradient(0, 0, 0, H);
       fundo.addColorStop(0, C.topo);
@@ -85,6 +111,6 @@ export async function gerarImagemAniversario(lista) {
       ctx.fillRect(0, 0, W, H + 2);   // +2: cobre a última linha de pixels (arredondamento da escala)
       confetes(ctx, H);
     },
-    desenho: (ctx, pintar) => desenhar(ctx, lista, pintar),
+    desenho: (ctx, pintar) => desenhar(ctx, comFoto, pintar),
   });
 }
