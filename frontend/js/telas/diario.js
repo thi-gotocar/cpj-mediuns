@@ -228,7 +228,7 @@ function cardRoot(D) {
 // Mensagens do dia (só em hoje): Carta do dia, Recado sincero e Pílula de sabedoria, uma linha cada; tocar abre uma por vez.
 // A Pílula é um conselho do guia de um dia anterior e troca a cada dia.
 function pilula(D) {
-  const L = D.dias.filter((x) => x.dados.conselho && x.data < hoje());
+  const hj = hoje(), L = D.dias.filter((x) => x.dados.conselho && x.data < hj);
   if (!L.length) return null;
   const n = Math.floor(pd(hoje()).getTime() / 864e5);
   const c = L[((n % L.length) + L.length) % L.length];

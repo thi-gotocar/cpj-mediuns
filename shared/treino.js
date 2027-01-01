@@ -287,7 +287,7 @@ export function lerFicha(txt) {
 }
 
 // ---------- o cadastro do root: exercícios e treinos prontos ----------
-//   { exercicios: [{ id, n, v, s, r, i }], blocos: [{ id, n }], treinos: [{ id, nome, obs, b: id do bloco, ex: [{ e: id do exercício, s, r, i, par }] }] }
+//   { exercicios: [{ id, n, v, s, r, i }], blocos: [{ id, n }], treinos: [{ id, nome, obs, b: id do bloco, off: escondido das pessoas, ex: [{ e: id do exercício, s, r, i, par }] }] }
 // Blocos juntam os treinos prontos (Básico, Intermediário…); treino sem bloco também aparece. Cadastro que nunca salvou blocos usa os iniciais.
 // No exercício, s, r e i são o ponto de partida ao montar um treino. Quem escolhe um treino pronto leva uma cópia para a
 // própria ficha: mudar o cadastro depois não mexe na ficha de ninguém.
@@ -330,10 +330,12 @@ export function catalogoTreinos(c) {
     if (!id || !n || !E.length || E.length > MAX_EXERCICIOS || E.some((x) => !ids.has(x?.e)) || new Set(E.map((x) => x.e)).size !== E.length) return null;
     if (t.b !== undefined && !blocos?.some((x) => x.id === t.b)) return null;
     const obs = typeof t.obs === 'string' ? t.obs.replace(/\r/g, '').trim().slice(0, MAX_OBS_TREINO).trim() || undefined : undefined;
-    return limpo({ id, nome: n, obs, b: t.b, ex: E.map((x, i) => limpo({ e: x.e, ...plano(x), par: i && x.par === true ? true : undefined })) });
+    return limpo({ id, nome: n, obs, b: t.b, off: t.off === true ? true : undefined, ex: E.map((x, i) => limpo({ e: x.e, ...plano(x), par: i && x.par === true ? true : undefined })) });
   });
   return unicos(treinos, 'nome') ? limpo({ exercicios, blocos, treinos }) : null;
 }
+// O cadastro como as pessoas veem: sem os treinos que o root escondeu. Os exercícios ficam, porque o vídeo da ficha vem deles.
+export const catalogoVisivel = (C) => C && { ...C, treinos: C.treinos.filter((t) => !t.off) };
 // Um treino pronto no formato da ficha, sem carga e sem o vídeo (videoDe busca no cadastro: corrigir o link vale para todos).
 export function treinoPronto(C, t) {
   const E = new Map(C.exercicios.map((x) => [x.id, x]));

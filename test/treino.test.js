@@ -67,7 +67,7 @@ test('treino: ficha que vale, última carga e evolução em kg', () => {
   assert.equal(textoCarga({ c: [4.5] }), '4,5 kg');
 });
 
-import { catalogoTreinos, treinoPronto, comTreino, mesmoTreino, fichaNoCatalogo, comFicha, CATALOGO_VAZIO, prontosPorBloco, gruposProntos, blocosDe, comBloco, videoDe } from '../shared/treino.js';
+import { catalogoTreinos, catalogoVisivel, treinoPronto, comTreino, mesmoTreino, fichaNoCatalogo, comFicha, CATALOGO_VAZIO, prontosPorBloco, gruposProntos, blocosDe, comBloco, videoDe } from '../shared/treino.js';
 import { VIDEOS_EXERCICIOS } from '../shared/videosExercicios.js';
 import { EXERCICIOS_BASICOS } from '../shared/exerciciosBasicos.js';
 import { TREINOS_CALISTENIA } from '../shared/treinosCalistenia.js';
@@ -117,6 +117,14 @@ test('treino: básicos de academia cabem no cadastro, todos com vídeo', () => {
   const C = { exercicios: EXERCICIOS_BASICOS.map((x, i) => ({ id: `b${i}`, ...x })), treinos: [] };
   assert.deepEqual(catalogoTreinos(C), C, 'nada é cortado');
   assert.deepEqual(EXERCICIOS_BASICOS.filter((x) => !VIDEOS_EXERCICIOS[x.n.toLowerCase()]), []);
+});
+
+test('treino: o root esconde um treino pronto', () => {
+  const t = (id, mais) => ({ id, nome: id, ...mais, ex: [{ e: 'a' }] });
+  const C = { exercicios: [{ id: 'a', n: 'Supino' }], treinos: [t('x', { off: true }), t('y')] };
+  assert.deepEqual(catalogoTreinos(C), C);
+  assert.deepEqual(catalogoVisivel(C), { ...C, treinos: [C.treinos[1]] });
+  assert.deepEqual(catalogoTreinos({ ...C, treinos: [t('x', { off: 'sim' })] }).treinos, [t('x')]);
 });
 
 test('treino: vídeo na ficha em texto', () => {

@@ -33,7 +33,8 @@
 // treinos: a sub-aba Treinos está no ar; desligada, só veem o root e os testadores
 // (chaves que o root escolheu; a lista só vai para ele), e o salvar dos outros mantém os treinos já gravados, como na Gratidão.
 // Para quem não é root, treinos no GET já diz se a pessoa vê.
-// catalogo: os exercícios e treinos prontos que o root cadastra (shared/treino.js); vai para quem vê os Treinos.
+// catalogo: os exercícios e treinos prontos que o root cadastra (shared/treino.js); vai para quem vê os Treinos, sem os
+// treinos que o root escondeu (off).
 // pedido: o pedido de treino aberto da própria pessoa; pedidos: os de todos, só para o root (shared/treinoPedido.js). Ficam fora do
 // diário: o root lê o que a pessoa escreveu no pedido e mais nada dela.
 // disputas: as competições (shared/treinoDisputa.js). O placar, com o nome e o número de quem entrou, só vai para quem participa e para o root.
@@ -43,7 +44,7 @@ import { db } from './db.js';
 import { pode } from '../../shared/permissoes.js';
 import { chavePessoa } from '../../shared/ervas.js';
 import { normalizarDia } from '../../shared/diario.js';
-import { catalogoTreinos } from '../../shared/treino.js';
+import { catalogoTreinos, catalogoVisivel } from '../../shared/treino.js';
 import { faltaNoPedido, pedidoTreino, respostaTreino } from '../../shared/treinoPedido.js';
 import { disputaNova, faltaNaDisputa, FOTO_MAX } from '../../shared/treinoDisputa.js';
 import { enviarPush, chavePublicaPush, endpointValido } from './push.js';
@@ -80,7 +81,7 @@ export async function diario(eu) {
   conferirDiario(eu, publicada);
   const vt = root ? !!treinos : veTreinos(eu, treinos, testadores);
   return { publicada: !!publicada, orientador: orientador !== false, gratidao: !!gratidao, cartas: !!cartas, sino: !!sino, treinos: vt,
-    ...(vt || root ? { catalogo, pedido: pedido || null, push: chavePublicaPush(), desafios: !!desafios, disputas: disputas || [] } : {}), ...(root ? { testadores: testadores || [], pedidos } : {}), root, dias: dias || [], ...(eu.verComo ? { privado: true } : {}) };
+    ...(vt || root ? { catalogo: root ? catalogo : catalogoVisivel(catalogo), pedido: pedido || null, push: chavePublicaPush(), desafios: !!desafios, disputas: disputas || [] } : {}), ...(root ? { testadores: testadores || [], pedidos } : {}), root, dias: dias || [], ...(eu.verComo ? { privado: true } : {}) };
 }
 
 // O aviso no aparelho nunca derruba o que já foi gravado.

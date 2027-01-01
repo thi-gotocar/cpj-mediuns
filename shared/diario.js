@@ -82,6 +82,9 @@ export function resumoCiclo(dias, hoje) {
 }
 // ---------- ciclo: histórico, avisos e previsões (pacote 1) ----------
 const somar = (d, n) => { const [y, m, dd] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1, dd + n)).toISOString().slice(0, 10); };
+// Datas e horas em texto (AAAA-MM-DD, HH:MM): a comparação direta dá a mesma ordem do localeCompare e é muito mais rápida no histórico inteiro.
+const ordem = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const porData = (a, b) => ordem(a.data, b.data);
 const diasEntre = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 export const JANELA_AVISOS = 182;   // 6 meses, como o app Saúde do iPhone
 
@@ -275,7 +278,7 @@ function configDiabetes(c) {
 // Configuração que vale numa data: os campos de cada dia com configuração até ela, do mais antigo ao mais novo.
 // null se a pessoa nunca configurou. → { ativo, tipo, insulina, alvo, jejum, altura, desde }
 export function configDiabetesEm(dias, data) {
-  const L = (dias || []).filter((x) => x.dados?.diabetes && x.data <= data).sort((a, b) => a.data.localeCompare(b.data));
+  const L = (dias || []).filter((x) => x.dados?.diabetes && x.data <= data).sort(porData);
   if (!L.length) return null;
   const c = Object.assign({}, ...L.map((x) => x.dados.diabetes));
   return { ativo: c.ativo !== false, tipo: c.tipo || null, insulina: c.insulina === true, alvo: c.alvo || FAIXA_PADRAO,
@@ -302,13 +305,14 @@ function episodiosHipo(med) {
 //   avisos: [{ k, texto }] (não é diagnóstico)
 // A faixa de cada medição é a da configuração que valia no dia dela.
 export function analiseGlicemia(dias, hoje) {
-  const L = (dias || []).filter((x) => x.data <= hoje).sort((a, b) => a.data.localeCompare(b.data));
+  const L = (dias || []).filter((x) => x.data <= hoje).sort(porData);
   const config = configDiabetesEm(L, hoje);
   const cfgDe = new Map();
   const cfgEm = (d) => { if (!cfgDe.has(d)) cfgDe.set(d, configDiabetesEm(L, d)); return cfgDe.get(d); };
   const med = L.flatMap((x) => (x.dados?.glicemia || []).map((g) => ({ data: x.data, ...g })))
-    .sort((a, b) => a.data.localeCompare(b.data) || a.h.localeCompare(b.h));
-  const desde = (n) => somar(hoje, -(n - 1));
+    .sort((a, b) => porData(a, b) || ordem(a.h, b.h));
+  const inicio = Object.fromEntries([7, 14, 30, 90].map((n) => [n, somar(hoje, -(n - 1))]));
+  const desde = (n) => inicio[n];   // chamada a cada medição: a data já vem pronta
   const pct = (k, n) => (n ? Math.round((100 * k) / n) : null);
   const resumo = (M) => {
     const cl = M.map((g) => classificarGlicemia(g.v, g.m, cfgEm(g.data)));
@@ -419,14 +423,14 @@ export function classificarPressao(p, meta) {
 // Tudo é comparado com a meta de hoje: é ela que aparece ao lado dos números, na tela e no relatório.
 export function analisePressao(dias, hoje) {
   const meta = metaPressaoEm(dias, hoje);
-  const todas = [...(dias || [])].filter((x) => x.data <= hoje).sort((a, b) => a.data.localeCompare(b.data))
+  const todas = [...(dias || [])].filter((x) => x.data <= hoje).sort(porData)
     .flatMap((x) => (x.dados?.pressao || []).map((p) => ({ data: x.data, ...p })));
   const conta = (M) => {
     const media = (k) => { const L = M.filter((p) => p[k]); return L.length ? Math.round(L.reduce((t, p) => t + p[k], 0) / L.length) : null; };
     return { n: M.length, diasCom: new Set(M.map((p) => p.data)).size, s: media('s'), d: media('d'), b: media('b'),
       noAlvo: M.length ? Math.round((100 * M.filter((p) => classificarPressao(p, meta) === 'alvo').length) / M.length) : null };
   };
-  const desde = (n) => todas.filter((p) => p.data > somar(hoje, -n));
+  const desde = (n) => { const de = somar(hoje, -n); return todas.filter((p) => p.data > de); };
   const medicoes = desde(30);
   const noTurno = (p, de, ate) => { const h = Number(p.h.slice(0, 2)); return (h >= de && h < ate) || h + 24 < ate; };
   return { meta, total: todas.length, periodos: [7, 30].map((n) => ({ dias: n, ...conta(desde(n)) })),
@@ -634,15 +638,16 @@ export function totaisRefeicoes(refeicoesDoDia) {
 }
 // Média por dia nos 7 dias até ontem (hoje ainda não acabou), só dos dias com o valor. → { prot: { media, dias }, kcal: { media, dias } }
 export function mediaRefeicoes(dias, hoje) {
-  const T = (dias || []).filter((x) => x.data < hoje && x.data >= somar(hoje, -7)).map((x) => totaisRefeicoes(x.dados?.refeicoes));
+  const de = somar(hoje, -7);
+  const T = (dias || []).filter((x) => x.data < hoje && x.data >= de).map((x) => totaisRefeicoes(x.dados?.refeicoes));
   const conta = (k) => { const L = T.filter((t) => t[k].n); return { media: L.length ? Math.round(L.reduce((s, t) => s + t[k].soma, 0) / L.length) : null, dias: L.length }; };
   return { prot: conta('prot'), kcal: conta('kcal') };
 }
 
 // Os alimentos que a pessoa mais anota: dos últimos 30 dias, do mais frequente. → [{ nome, n }]
 export function alimentosFrequentes(dias, hoje, max = 8) {
-  const M = new Map();
-  for (const x of [...(dias || [])].filter((d) => d.data > somar(hoje, -30) && d.data <= hoje).sort((a, b) => a.data.localeCompare(b.data))) {
+  const M = new Map(), de = somar(hoje, -30);
+  for (const x of [...(dias || [])].filter((d) => d.data > de && d.data <= hoje).sort(porData)) {
     for (const nome of (x.dados?.refeicoes || []).flatMap((r) => r.itens || [])) {
       const k = nome.toLowerCase();
       M.set(k, { nome, n: (M.get(k)?.n || 0) + 1 });
@@ -654,8 +659,8 @@ export function alimentosFrequentes(dias, hoje, max = 8) {
 // Alimentos e a glicemia de depois da refeição, nos últimos 90 dias: só com MIN_COMPARAR medições ou mais. Mostra o que
 // aparece junto, não a causa. → [{ nome, n, media, acima (% acima da faixa que valia no dia) }] da maior média à menor.
 export function alimentosComGlicemia(dias, hoje) {
-  const M = new Map();
-  for (const x of (dias || []).filter((d) => d.data > somar(hoje, -90) && d.data <= hoje)) {
+  const M = new Map(), de = somar(hoje, -90);
+  for (const x of (dias || []).filter((d) => d.data > de && d.data <= hoje)) {
     const max = configDiabetesEm(dias, x.data)?.alvo.max ?? FAIXA_PADRAO.max;
     for (const r of refeicoesComGlicemia(x.dados)) if (r.depois) for (const nome of r.itens || []) {
       const a = M.get(nome.toLowerCase()) || { nome, n: 0, soma: 0, altas: 0 };
@@ -925,7 +930,7 @@ const diaAnterior = (data) => { const [y, m, dd] = data.split('-').map(Number); 
 //   cuidados: [{ k, nome, com, sem, nCom, nSem, ok }] · emocoes: { total, leve, densa, lista: [{ k, nome, grupo, n }], seguidos }
 //   seguidos: dias seguidos em vibração densa até o último registro, se ele for de hoje ou de ontem (0 se não).
 export function acompanhamento(dias, { desde, ate, ehGira, linhaDe }) {
-  const L = (dias || []).filter((x) => x.data >= desde && x.data <= ate).sort((a, b) => a.data.localeCompare(b.data));
+  const L = (dias || []).filter((x) => x.data >= desde && x.data <= ate).sort(porData);
   const giras = L.filter((x) => ehGira(x.data, x.dados) && deltaAxe(x.dados) !== null)
     .map((x) => ({ data: x.data, linha: linhaDe(x.data, x.dados) || '', antes: x.dados.antes.energia, depois: x.dados.depois.energia, delta: deltaAxe(x.dados) }))
     .reverse();

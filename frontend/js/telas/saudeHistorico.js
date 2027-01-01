@@ -18,7 +18,7 @@ const comDose = (r) => `${r.nome}${r.dose ? ` ${r.dose}` : ''}`;
 
 export function telaHistorico(glic, pres) {
   const dias = () => estado.diario?.dias || [];
-  const doMes = () => { const de = maisDias(hoje(), 1 - DIAS); return dias().filter((x) => x.data >= de && x.data <= hoje()); };
+  const doMes = () => { const hj = hoje(), de = maisDias(hj, 1 - DIAS); return dias().filter((x) => x.data >= de && x.data <= hj); };
   // Refeições dos últimos 30 dias com medição de depois, da mais recente.
   const medidas = () => doMes().flatMap((x) => refeicoesComGlicemia(x.dados).filter((r) => r.depois).map((r) => ({ data: x.data, ...r }))).reverse();
   const contarExtras = () => doMes().reduce((s, x) => s + (x.dados.refeicoes || []).filter((r) => r.t === 'extra').length, 0);

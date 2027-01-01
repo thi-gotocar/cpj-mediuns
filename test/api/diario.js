@@ -84,6 +84,10 @@ caso(98, 'diário: diabetes (glicemia, remédio, insulina, hipo, peso, HbA1c e c
   assert.equal((await op(ADMIN, { op: 'catalogo', rev: 1, dados: { ...cat, exercicios: [] } })).status, 400, 'treino com exercício que não existe');
   const lerDiario = async (tok) => (await api('GET', '/api/pessoas?lista=diario', tok)).json;
   assert.deepEqual((await lerDiario(ana)).catalogo, { ...cat, rev: 1 });
+  // Treino escondido: o root continua vendo no cadastro; para os outros, nem chega.
+  const escondido = { ...cat, treinos: [{ ...cat.treinos[0], off: true }] };
+  assert.equal((await op(ADMIN, { op: 'catalogo', rev: 1, dados: escondido })).status, 200);
+  assert.deepEqual([(await lerDiario(ADMIN)).catalogo, (await lerDiario(ana)).catalogo], [{ ...escondido, rev: 2 }, { ...cat, treinos: [], rev: 2 }]);
   assert.equal((await op(ADMIN, { op: 'treinos', publicada: false })).json.treinos, false);
   assert.deepEqual(await salvarSaude(semTreinos), saude);
   assert.equal('catalogo' in (await lerDiario(ana)), false);
@@ -97,7 +101,7 @@ caso(98, 'diário: diabetes (glicemia, remédio, insulina, hipo, peso, HbA1c e c
   const posta = (await testador(ADMIN, chaveAna, true)).json;
   assert.deepEqual([posta.treinos, posta.testadores], [false, [chaveAna]], 'pôr de novo não repete');
   const vista = await lerDiario(ana);
-  assert.deepEqual([vista.treinos, vista.catalogo.rev, 'testadores' in vista], [true, 1, false]);
+  assert.deepEqual([vista.treinos, vista.catalogo.rev, 'testadores' in vista], [true, 2, false]);
   assert.deepEqual(await salvarSaude(semTreinos), semTreinos, 'quem testa grava (aqui, apaga) os treinos');
   assert.deepEqual(await salvarSaude(saude), saude);
   assert.equal((await lerDiario(await tokenCorrente('Bruno'))).treinos, false, 'os outros não veem');

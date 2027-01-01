@@ -18,6 +18,8 @@ export function telaRelatorio() {
   const dias = () => estado.diario?.dias || [];
   const desde = (n = re.n) => maisDias(hoje(), 1 - n);
   const conta = (n) => relatorioTreinos(dias(), desde(n), hoje());
+  // Só se há treino no período, sem as contas do relatório: o bloco fechado passa por aqui a cada toque na aba.
+  const tem = (n) => { const de = desde(n), hj = hoje(); return dias().some((x) => x.data >= de && x.data <= hj && x.dados.treinos?.some((t) => t.ex.length)); };
 
   function soltar() {
     re.versao++;
@@ -61,8 +63,8 @@ export function telaRelatorio() {
   }
 
   function card() {
-    if (!conta(PERIODOS.at(-1)).dias) return '';
-    const vazio = !conta(re.n).dias;
+    if (!tem(PERIODOS.at(-1))) return '';
+    const vazio = !tem(re.n);
     const corpo = re.rel ? `<img class="di-gl-rel" src="${re.rel.url}" alt="Relatório dos treinos dos últimos ${re.n} dias">
       <div class="di-gl-bts">${podeCompartilharImagem(re.rel.blob, re.rel.nome) ? '<button type="button" class="btn primary small" data-act="tnrelenviar">Compartilhar</button>' : ''}
         <button type="button" class="btn small" data-act="tnrelbaixar">Salvar imagem</button></div>`

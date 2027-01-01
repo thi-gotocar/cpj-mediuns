@@ -5,7 +5,7 @@
 import { estado, avisar, salvarCatalogoTreinos } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
 import { idDoYoutube } from '/shared/videos.js';
-import { MAX_SERIES, MAX_REPS, MAX_NOME_TREINO, MAX_OBS_TREINO, MAX_EXERCICIOS, MAX_CATALOGO, MAX_PRONTOS, MAX_BLOCOS, CATALOGO_VAZIO, blocosDe, mesmoNome, linkVideo, videoSugerido, catalogoTreinos, fichaEm, fichaNoCatalogo, lerFicha, MAX_TEXTO_FICHA } from '/shared/treino.js';
+import { MAX_SERIES, MAX_REPS, MAX_NOME_TREINO, MAX_OBS_TREINO, MAX_EXERCICIOS, MAX_CATALOGO, MAX_PRONTOS, MAX_BLOCOS, CATALOGO_VAZIO, blocosDe, prontosPorBloco, mesmoNome, linkVideo, videoSugerido, catalogoTreinos, fichaEm, fichaNoCatalogo, lerFicha, MAX_TEXTO_FICHA } from '/shared/treino.js';
 import { EXERCICIOS_BASICOS } from '/shared/exerciciosBasicos.js';
 import { TREINOS_MINIBAND } from '/shared/treinosMiniband.js';
 import { TREINOS_CALISTENIA } from '/shared/treinosCalistenia.js';
@@ -16,8 +16,8 @@ import * as pedidos from './treinosPedidosAdm.js';
 import * as disputas from './treinosDisputasAdm.js';
 
 // sec: parte aberta; ex: exercício em edição ({ id, n, v, s, r, i } como digitado); tr: treino em edição ({ id, nome, obs, ex });
-// col: ficha sendo colada ({ b: bloco, txt, erros }); bl: bloco em edição ({ id, n, ts: ids dos treinos }); tirar: pedindo a confirmação de excluir; busca: filtro dos exercícios.
-const ad = { sec: 'treinos', ex: null, tr: null, bl: null, col: null, tirar: false, busca: '' };
+// col: ficha sendo colada ({ b: bloco, txt, erros }); bl: bloco em edição ({ id, n, ts: ids dos treinos }); tirar: pedindo a confirmação de excluir; busca: filtro dos exercícios; ab: bloco aberto na lista dos prontos (null: nenhum).
+const ad = { sec: 'treinos', ex: null, tr: null, bl: null, col: null, tirar: false, busca: '', ab: null };
 const cat = () => estado.diario?.catalogo || CATALOGO_VAZIO;
 // Conjuntos de treinos que vêm com o app; o nome da ficha é o do bloco.
 const CONJUNTOS = [TREINOS_BASICO2, TREINOS_INTERMEDIARIO2, TREINOS_AVANCADO2, ...TREINOS_NIVEIS, TREINOS_MINIBAND, TREINOS_CALISTENIA].map((x) => lerFicha(x).ficha);
@@ -98,6 +98,15 @@ function botoesConjuntos() {
     <p class="muted di-ac-nota">Cada um põe os treinos dele no bloco de mesmo nome. Depois dá para mudar.</p>
     ${L.length > 1 ? `<button type="button" class="btn small di-mais" data-act="taconjunto" data-v="todos">＋ Pôr todos (${nTreinos(total)})</button>` : ''}`;
 }
+// Chave Disponível: do bloco inteiro (k 'b') ou de um treino (k 't'). Escondido, só some dos modelos: quem já usa continua com ele.
+const chave = (k, id, sim, nome) => `<label class="of-sw ta-sw"><input type="checkbox" role="switch" data-act="tadisp" data-k="${k}" data-v="${id}" ${sim ? 'checked' : ''} aria-label="${esc(nome)} disponível para as pessoas"><span class="of-sw-t" aria-hidden="true"></span></label>`;
+function listaProntos(C) {
+  return prontosPorBloco(C).map((b) => {
+    const n = b.treinos.filter((t) => !t.off).length, ab = ad.ab === b.id, nome = b.n || 'Sem bloco';
+    return `<div class="sd-tr${ab ? ' aberto' : ''}"><div class="tn-lin"><button type="button" class="sd-lin" data-act="tabloab" data-v="${b.id}" aria-expanded="${ab}"><span class="sd-n">${esc(nome)}<small class="muted">${n ? `${n} de ${b.treinos.length} ${n === 1 ? 'disponível' : 'disponíveis'}` : `${nTreinos(b.treinos.length)} · escondido`}</small></span><span class="sd-ed" aria-hidden="true">${ab ? '▴' : '▾'}</span></button>${chave('b', b.id, n > 0, nome)}</div>
+      ${ab ? `<div class="sd-tr-corpo"><ul class="sd-l">${b.treinos.map((t) => `<li><button type="button" class="sd-lin" data-act="tatrabrir" data-v="${t.id}"><span class="sd-n">${esc(t.nome)}<small class="muted">${nExercicios(t.ex.length)}${t.off ? ' · escondido' : ''}</small></span><span class="sd-ed">Editar</span></button>${chave('t', t.id, !t.off, t.nome)}</li>`).join('')}</ul></div>` : ''}</div>`;
+  }).join('');
+}
 function telaProntos() {
   if (ad.tr) return formTreino();
   if (ad.col) return formColar();
@@ -107,7 +116,7 @@ function telaProntos() {
     <button type="button" class="btn primary di-mais" data-act="tatrabrir" data-v="">＋ Novo treino</button>
     <button type="button" class="btn small di-mais" data-act="tacolar">Colar uma ficha</button>
     ${botoesConjuntos()}
-    ${C.treinos.length ? `<ul class="sd-l">${C.treinos.map((t) => `<li><button type="button" class="sd-lin" data-act="tatrabrir" data-v="${t.id}"><span class="sd-n">${esc(t.nome)}<small class="muted">${esc(blocosDe(C).find((b) => b.id === t.b)?.n || 'Sem bloco')} · ${t.ex.length} ${t.ex.length === 1 ? 'exercício' : 'exercícios'}</small></span><span class="sd-ed">Editar</span></button></li>`).join('')}</ul>` : '<p class="muted di-ac-vazio">Nenhum treino pronto.</p>'}
+    ${C.treinos.length ? `<p class="di-rot">Disponíveis para as pessoas</p><p class="muted di-ac-nota">Ligue os que elas podem escolher: o bloco inteiro ou, abrindo o bloco, treino por treino. Esconder não tira da ficha de quem já usa.</p>${listaProntos(C)}` : '<p class="muted di-ac-vazio">Nenhum treino pronto.</p>'}
     ${F ? `<button type="button" class="btn small di-mais" data-act="taimportar">Trazer da minha ficha</button><p class="muted di-ac-nota">Traz os exercícios e os treinos da sua ficha que ainda não estão no cadastro, sem as suas cargas. ${F.nome ? `Eles ficam no bloco <b>${esc(F.nome)}</b>, menos os que já têm bloco.` : ''}</p>` : ''}</div>`;
 }
 
@@ -176,7 +185,7 @@ async function salvarTreino() {
     if (!P) return;
     ex.push({ e: x.e, ...P, ...(i && x.par ? { par: true } : {}) });
   }
-  await gravar((C) => trocar(C.treinos, { id: t.id || novoId(), nome, ...(obs ? { obs } : {}), ...(t.b ? { b: t.b } : {}), ex }), 'Treino salvo.');
+  await gravar((C) => trocar(C.treinos, { id: t.id || novoId(), nome, ...(obs ? { obs } : {}), ...(t.b ? { b: t.b } : {}), ...(t.off ? { off: true } : {}), ex }), 'Treino salvo.');
 }
 async function salvarBloco() {
   const n = limpaNome(ad.bl.n), id = ad.bl.id || novoId(), { ts } = ad.bl, B = blocosDe(cat());
@@ -219,6 +228,7 @@ export const cliques = {
   ...pedidos.cliques,
   ...disputas.cliques,
   tasec(el) { ad.sec = el.dataset.v; ad.tirar = false; avisar(); },
+  tabloab(el) { ad.ab = ad.ab === el.dataset.v ? null : el.dataset.v; avisar(); },
   tacolar() { ad.col = { b: blocosDe(cat())[0]?.id || '', txt: '', erros: [] }; avisar(); topo(); },
   tafechar() { limpar(); avisar(); },
   taexabrir(el) {
@@ -288,6 +298,15 @@ export const cliques = {
 export const mudancas = {
   ...pedidos.mudancas,
   ...disputas.mudancas,
+  // Um envio de cada vez; se não gravar, a chave volta.
+  async tadisp(el) {
+    const { k, v } = el.dataset, sim = el.checked;
+    if (!enviando) {
+      enviando = true;
+      try { await gravar((C) => C.treinos.forEach((t) => { if (k === 'b' ? (t.b || '') === v : t.id === v) { if (sim) delete t.off; else t.off = true; } }), sim ? 'Disponível para as pessoas.' : 'Escondido das pessoas.'); } finally { enviando = false; }
+    }
+    avisar();
+  },
   tacolb(el) { ad.col.b = el.value; },
   tabloco(el) { ad.tr.b = el.value || undefined; },
   taincluir(el) {

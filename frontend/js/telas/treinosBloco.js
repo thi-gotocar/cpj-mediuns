@@ -10,7 +10,7 @@ export const abrir = (k) => { abertos.add(k); };
 export const fecharTodos = () => { abertos.clear(); abertos.add('ficha'); };
 export const cabecalho = (act, k, tit, sub, ab) => `<button type="button" class="sd-lin tn-pr" data-act="${act}" data-v="${k}" aria-expanded="${ab}"><span class="sd-n"><b>${tit}</b><small class="muted">${sub}</small></span><span class="sd-ed" aria-hidden="true">${ab ? '▴' : '▾'}</span></button>`;
 // dentro: função que monta o conteúdo.
-export const bloco = (k, tit, sub, dentro, classe = '') => `<div class="card di-gl ${classe}">${cabecalho('tnbloquinho', k, tit, sub, aberto(k))}${aberto(k) ? dentro() : ''}</div>`;
+export const bloco = (k, tit, sub, dentro, classe = '') => `<div class="card di-gl ${classe}" id="tn-b-${k}">${cabecalho('tnbloquinho', k, tit, sub, aberto(k))}${aberto(k) ? dentro() : ''}</div>`;
 export const cliques = {
   tnbloquinho(el) { const { v } = el.dataset; if (!abertos.delete(v)) abertos.add(v); avisar(); },
 };

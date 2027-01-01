@@ -1,7 +1,7 @@
 // Corrida e caminhada (sub-aba Treinos): registra distância e tempo no dia aberto e mostra os totais por período, o gráfico, o histórico e os recordes.
 // As contas ficam em shared/corrida.js. Só a própria pessoa vê; sem meta e sem comparar com os outros.
 // Cronômetro: Iniciar, Pausar, Continuar e Finalizar; o tempo vai para o formulário e a pessoa só digita os km.
-//   telaCorrida({ dia, rasc, dadosDe, gravar, limpar, relogio, mostrador, irPara }) → { card, aviso, contando, fechar, salvar, digitando, cliques }
+//   telaCorrida({ dia, rasc, dadosDe, gravar, limpar, relogio, mostrador, irPara }) → { card, aviso, contando, escolher, fechar, salvar, digitando, cliques }
 //   relogio(s) e mostrador(desde em ms): o tempo parado e o que anda sozinho (treinos.js)
 
 import { estado, avisar } from '../estado.js';
@@ -174,17 +174,24 @@ export function telaCorrida({ dia, rasc, dadosDe, gravar, limpar, relogio, mostr
     if (dia() !== hoje()) return novo(' primary', `＋ Registrar ${NOMES[tp][0]} em ${dDM(dia())}`);
     return `<div class="tn-cr-ir"><button type="button" class="btn primary" data-act="tncrini">▶ Iniciar ${NOMES[tp][0]}</button>${novo('', '＋ Registrar')}</div>`;
   }
-  // O total, o botão e o que foi feito vêm antes: registrar é o que se faz toda vez.
+  // O botão e o que foi feito vêm antes: registrar é o que se faz toda vez.
   function numeros(tp) {
     const R = resumoCorridas(dias(), tp, hoje());
     if (!R.total) return `<p class="muted di-ac-vazio">Anote a primeira ${NOMES[tp][0]}: a distância e o tempo. O app soma a semana, o mês e o ano para você.</p>${registrar(tp)}${diaAberto()}`;
     if (cr.hist) return historico(R, tp);
-    return `${botoes('tncrper', PERIODOS, cr.per, 'Período')}${destaque(R, tp)}${registrar(tp)}${diaAberto()}${grafico(R, tp)}${ultimas(R)}${evolucao(tp)}${recordes(R)}${energia(tp)}`;
+    return `${registrar(tp)}${diaAberto()}${botoes('tncrper', PERIODOS, cr.per, 'Período')}${destaque(R, tp)}${grafico(R, tp)}${ultimas(R)}${evolucao(tp)}${recordes(R)}${energia(tp)}`;
   }
   function card() {
     const tp = tipo(), A = aberta();
     return bloco('corrida', '🏃 Corrida e caminhada', 'Distância, tempo e ritmo', () => `${cr.form ? form() : `${A ? cronometro(A) : ''}${chips('tncrtipo', tp)}
       ${numeros(tp)}`}`, 'di-gl-card');
+  }
+
+  // Veio do Marcar treino: o bloco abre no tipo escolhido. Registro novo que já estava sendo digitado continua.
+  function escolher(tp) {
+    if (cr.form?.i < 0) { if (!cr.form.saida) cr.form.tp = tp; } else soltar();
+    Object.assign(cr, { tp, hist: false, barra: null, mes: null, fx: null });
+    abrir('corrida');
   }
 
   async function salvar() {
@@ -226,7 +233,7 @@ export function telaCorrida({ dia, rasc, dadosDe, gravar, limpar, relogio, mostr
     tncrkm(el) { const c = document.getElementById('di-tr-cr-km'); c.value = el.dataset.v; c.dispatchEvent(new Event('input', { bubbles: true })); },
     tncresf(el) { cr.form.e = cr.form.e === el.dataset.v ? undefined : el.dataset.v; avisar(); },
     tncrnovo() { limpar(); cr.form = { data: dia(), i: -1, tp: tipo() }; avisar(); document.getElementById('di-tr-cr-km')?.focus(); },
-    tncreditar(el) { const i = Number(el.dataset.i), data = el.dataset.d, x = doDia(data)[i]; limpar(); cr.tirar = false; cr.form = { data, i, tp: x.tp, e: x.e }; avisar(); document.getElementById('f-tn-corrida')?.scrollIntoView({ block: 'nearest' }); },
+    tncreditar(el) { const i = Number(el.dataset.i), data = el.dataset.d, x = doDia(data)[i]; limpar(); abrir('corrida'); cr.tirar = false; cr.form = { data, i, tp: x.tp, e: x.e }; avisar(); document.getElementById('f-tn-corrida')?.scrollIntoView({ block: 'nearest' }); },
     tncrini() {
       if (aberta()) return;
       gravar(hoje(), (d) => { d.saida = { tp: tipo(), ini: Date.now() }; });
@@ -268,5 +275,5 @@ export function telaCorrida({ dia, rasc, dadosDe, gravar, limpar, relogio, mostr
       })) toast('Registro excluído.');
     },
   };
-  return { card, aviso, contando, fechar, salvar, digitando, cliques };
+  return { card, aviso, contando, escolher, fechar, salvar, digitando, cliques };
 }

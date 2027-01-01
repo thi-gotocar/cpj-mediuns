@@ -6,7 +6,7 @@
 import { estado, avisar, carregarDiario, salvarDiaDiario, publicarTreinos, testadorTreinos, carregarAlunos, pessoasOrd } from '../estado.js';
 import { esc, toast, hoje, dDM, dLong, quadroPrivado } from '../util.js';
 import { abrirVideo } from './treinosVideo.js';
-import { MAX_TREINOS, MAX_SERIES, MAX_DURACAO, emAndamento, duracaoMedia, textoDuracao, MAX_TREINOS_DIA, videoDe, treinoPronto, prontosPorBloco, gruposProntos, comBloco, mesmoTreino, comTreino, comFicha, MAX_TEXTO_FICHA, mesmoNome, lerCarga, cargas, lerReps, reps, textoCarga, textoFeito, textoMudanca, mudancaEvolucao, unidadeEvolucao, pontosGrafico, fichaEm, fichaTexto, lerFicha, ultimaCarga, ultimoTreino, evolucaoCargas } from '/shared/treino.js';
+import { catalogoVisivel, MAX_TREINOS, MAX_SERIES, MAX_DURACAO, emAndamento, duracaoMedia, textoDuracao, MAX_TREINOS_DIA, videoDe, treinoPronto, prontosPorBloco, gruposProntos, comBloco, mesmoTreino, comTreino, comFicha, MAX_TEXTO_FICHA, mesmoNome, lerCarga, cargas, lerReps, reps, textoCarga, textoFeito, textoMudanca, mudancaEvolucao, unidadeEvolucao, pontosGrafico, fichaEm, fichaTexto, lerFicha, ultimaCarga, ultimoTreino, evolucaoCargas } from '/shared/treino.js';
 import { copia, dadosDe, maisDias, faixaSemana } from './diarioComum.js';
 import { telaRelatorio } from './treinosRelatorio.js';
 import { telaCorpo } from './treinosCorpo.js';
@@ -14,7 +14,7 @@ import { telaCorrida } from './treinosCorrida.js';
 import * as blocos from './treinosBloco.js';
 import { telaPedido } from './treinosPedido.js';
 import { telaDisputa } from './treinosDisputa.js';
-import { atividadeAuto, passarAuto, temExercicio } from '/shared/corrida.js';
+import { TIPOS_CORRIDA, textoKm, textoTempo, atividadeAuto, passarAuto, temExercicio } from '/shared/corrida.js';
 import { graficoLinha, dataCurta } from './treinosGrafico.js';
 
 const EXEMPLO = `# Treino A
@@ -159,7 +159,31 @@ function listaExercicios(ti) {
     : `<button type="button" class="btn link small di-gl-parar" data-act="tnsair" data-v="pedir" data-t="${ti}">Tirar da minha ficha</button>`}</div>`;
 }
 
+// ---------- marcar treino ----------
+const MUSC = ['musc', 'Musculação', '🏋️'];
+const TIPOS = [MUSC, ...TIPOS_CORRIDA];
+// Os tipos feitos (ou em andamento) no dia, para o calendário.
+const tiposDe = (d) => TIPOS.filter(([k]) => (k === 'musc' ? d.treinos?.length : d.corridas?.some((x) => x.tp === k)));
+// Os três tipos, cada um com o que já tem no dia, e a lista do que foi feito: tocar num tipo abre o bloco dele.
+function cardMarcar(F) {
+  const d = dadosDe(ui.dia), C = d.corridas || [], T = feitos(), S = d.saida;
+  const sub = (k) => {
+    if (k === 'musc') return T.some(emAndamento) ? 'em andamento' : T.length ? '✓ feito' : F ? 'abrir a ficha' : 'escolher treino';
+    const m = C.filter((x) => x.tp === k).reduce((s, x) => s + x.m, 0);
+    return S?.tp === k ? (S.ini ? 'em andamento' : 'em pausa') : m ? `✓ ${textoKm(m)}` : 'km e tempo';
+  };
+  const tem = tiposDe(d).map(([k]) => k);
+  const linha = (ic, t, s, at) => `<li><button type="button" class="sd-lin" ${at}><span class="sd-i" aria-hidden="true">${ic}</span><span class="sd-n">${t}<small class="muted">${s}</small></span><span class="sd-ed">Abrir</span></button></li>`;
+  const L = [...T.filter((x) => x.ex.length).map((x) => linha(MUSC[2], esc(x.t), `Musculação · ${x.ex.length} ${x.ex.length === 1 ? 'exercício' : 'exercícios'}${x.min ? ` · ${textoDuracao(x.min)}` : ''}`, `data-act="tntipo" data-v="musc" data-t="${esc(x.t)}"`)),
+    ...C.map((x, i) => { const [, n, ic] = TIPOS_CORRIDA.find(([k]) => k === x.tp); return linha(ic, n, `${textoKm(x.m)} em ${textoTempo(x.s)}`, `data-act="tncreditar" data-d="${ui.dia}" data-i="${i}"`); })];
+  return `<div class="card di-gl"><h2>Marcar treino ${ui.dia === hoje() ? 'de hoje' : `de ${dDM(ui.dia)}`}</h2>
+    <div class="tn-tipos">${TIPOS.map(([k, n, ic]) => `<button type="button" class="tn-tipo${tem.includes(k) ? ' feito' : ''}" data-act="tntipo" data-v="${k}"><span aria-hidden="true">${ic}</span><b>${n}</b><small>${sub(k)}</small></button>`).join('')}</div>
+    ${L.length ? `<p class="di-rot">Feito ${ui.dia === hoje() ? 'hoje' : 'neste dia'}</p><ul class="sd-l">${L.join('')}</ul>` : ''}</div>`;
+}
+
 // ---------- cards ----------
+// Os modelos como as pessoas veem: o root também não vê aqui os que escondeu.
+const modelos = () => catalogoVisivel(estado.diario.catalogo);
 function cardTreinos(F) {
   const lista = F.treinos.map((t, ti) => {
     const n = t.ex.filter((x) => feito(t.nome, x.n)).length, aberto = tr.aberto === t.nome;
@@ -182,7 +206,7 @@ const cardFora = (L) => (L.length ? `<p class="di-rot">Também feito neste dia <
 // vem minimizado. Abrir o bloco mostra os treinos, e o treino, os exercícios.
 const prontosAbertos = () => !!tr.prontos;
 function cardProntos() {
-  const C = estado.diario.catalogo;
+  const C = modelos();
   if (!C?.treinos.length) return '';
   const G = gruposProntos(C), soltos = G.length === 1 && !G[0].n, abre = prontosAbertos();
   const cab = `<button type="button" class="sd-lin tn-pr" data-act="tnprontos" aria-expanded="${abre}"><span class="sd-n"><b>📋 Modelos de treino</b><small class="muted">${soltos ? `${C.treinos.length} para escolher` : G.map((g) => esc(g.n || 'Outros')).join(' · ')}</small></span><span class="sd-ed" aria-hidden="true">${abre ? '▴' : '▾'}</span></button>`;
@@ -241,19 +265,22 @@ function grafico(E) {
     <p class="muted di-ac-nota">${nota}. Recorde: ${num(Math.max(...P.map((p) => p.v)))} ${u}. Últimas: ${P.slice(-4).reverse().map((p) => `${data(p.data)} ${p.texto}`).join(' · ')}.</p>`;
 }
 function cardEvolucao() {
-  const doPeriodo = (n) => dias().filter((d) => d.data > maisDias(hoje(), -n) && d.data <= hoje() && d.dados.treinos?.some((x) => x.ex.length)).length;
-  const E = evolucaoCargas(dias(), hoje());
   if (!dias().some((d) => d.dados.treinos?.some((x) => x.ex.length))) return '';
-  const T = duracaoMedia(dias(), maisDias(hoje(), -29), hoje());
+  const d30 = diasDeTreino(30);
+  return blocos.bloco('evolucao', '📈 Evolução', `${d30} ${d30 === 1 ? 'dia' : 'dias'} de treino em 30 dias`, () => corpoEvolucao(d30), 'di-gl-card');
+}
+const diasDeTreino = (n) => { const hj = hoje(), de = maisDias(hj, -n); return dias().filter((d) => d.data > de && d.data <= hj && d.dados.treinos?.some((x) => x.ex.length)).length; };
+// As contas passam pelo histórico todo: só com o bloco aberto.
+function corpoEvolucao(d30) {
+  const E = evolucaoCargas(dias(), hoje()), T = duracaoMedia(dias(), maisDias(hoje(), -29), hoje());
   const quadro = (r, n) => `<div class="di-gl-q"><small>${r}</small><b>${n}</b><span>${n === 1 ? 'dia de treino' : 'dias de treino'}</span></div>`;
   const lista = (tr.todos ? E : E.slice(0, 5)).map((e) => {
     const { dif } = mudancaEvolucao(e), aberto = tr.evo === e.n.toLowerCase();
     return `<li><button type="button" class="sd-lin" data-act="sdtrevo" data-v="${esc(e.n.toLowerCase())}" aria-expanded="${aberto}"><span class="sd-n">${esc(e.n)}<small class="muted">${e.pontos.length} ${e.pontos.length === 1 ? 'dia' : 'dias'} com ${e.un === 'kg' ? 'carga' : 'repetições'}</small></span>
       <span class="sd-v"><b>${num(e.ultima)} ${unidadeEvolucao(e.un)}</b><br><small class="${dif > 0 ? 'alvo' : 'muted'}">${textoMudanca(e) || (e.pontos.length > 1 ? 'igual ao início' : 'primeiro registro')}</small></span><span class="sd-ed" aria-hidden="true">${aberto ? '▴' : '▾'}</span></button>${aberto ? `<div class="sd-tr-g">${grafico(e)}</div>` : ''}</li>`;
   }).join('');
-  const d30 = doPeriodo(30);
-  return blocos.bloco('evolucao', '📈 Evolução', `${d30} ${d30 === 1 ? 'dia' : 'dias'} de treino em 30 dias`, () => `<div class="di-gl-qs dois">${quadro('7 dias', doPeriodo(7))}${quadro('30 dias', d30)}</div>${T.n ? `<p class="muted di-ac-nota">Duração média em 30 dias: <b>${textoDuracao(T.media)}</b> (${T.n} ${T.n === 1 ? 'treino' : 'treinos'} com o tempo).</p>` : ''}
-    ${E.length ? `<p class="muted di-ac-nota">Cada exercício comparado com o seu primeiro registro. Com a mesma carga, contam as repetições.</p><ul class="sd-l sd-tr-evo">${lista}</ul>${E.length > 5 ? `<button type="button" class="btn small di-mais" data-act="sdtrmais">${tr.todos ? 'Ver menos' : `Ver todos (${E.length})`}</button>` : ''}` : '<p class="muted di-ac-vazio">Anote a carga ou as repetições e a evolução aparece aqui.</p>'}`, 'di-gl-card');
+  return `<div class="di-gl-qs dois">${quadro('7 dias', diasDeTreino(7))}${quadro('30 dias', d30)}</div>${T.n ? `<p class="muted di-ac-nota">Duração média em 30 dias: <b>${textoDuracao(T.media)}</b> (${T.n} ${T.n === 1 ? 'treino' : 'treinos'} com o tempo).</p>` : ''}
+    ${E.length ? `<p class="muted di-ac-nota">Cada exercício comparado com o seu primeiro registro. Com a mesma carga, contam as repetições.</p><ul class="sd-l sd-tr-evo">${lista}</ul>${E.length > 5 ? `<button type="button" class="btn small di-mais" data-act="sdtrmais">${tr.todos ? 'Ver menos' : `Ver todos (${E.length})`}</button>` : ''}` : '<p class="muted di-ac-vazio">Anote a carga ou as repetições e a evolução aparece aqui.</p>'}`;
 }
 
 function irPara(data) { fechar(); ui.dia = data > hoje() ? hoje() : data; }
@@ -294,11 +321,11 @@ function conteudo() {
   const F = ficha();
   if (tr.ed) return cardFicha(fichaEm(dias(), hoje()));
   const topo = `<div class="card di-cab"><div class="di-cab-l"><h2>${ui.dia === hoje() ? 'Hoje' : dLong(ui.dia)}</h2></div>
-    ${ui.dia === hoje() ? `<p class="muted di-data">${dLong(ui.dia)}</p>` : ''}${faixaSemana(ui.dia, { marcas: (d) => (temExercicio(dadosDe(d)) || feitos(d).length ? '<i class="di-p sd-tr-p"></i>' : ''), pre: 'tn' })}</div>`;
-  const vazio = () => blocos.bloco('semFicha', '🏋️ Treinos', 'Escolha um modelo ou cole a sua ficha', () => `<p class="muted di-ac-vazio">${estado.diario.catalogo?.treinos.length ? 'Escolha um treino pronto aqui embaixo ou cole a sua ficha.' : 'Cole a ficha do seu treino uma vez.'} Depois é só abrir o treino do dia, conferir a carga e tocar em Feito.</p>
+    ${ui.dia === hoje() ? `<p class="muted di-data">${dLong(ui.dia)}</p>` : ''}${faixaSemana(ui.dia, { marcas: (d) => tiposDe(dadosDe(d)).map(([, n, ic]) => `<span class="tn-mc" role="img" aria-label="${n}">${ic}</span>`).join(''), pre: 'tn' })}</div>`;
+  const vazio = () => blocos.bloco('semFicha', '🏋️ Treinos', 'Escolha um modelo ou cole a sua ficha', () => `<p class="muted di-ac-vazio">${modelos()?.treinos.length ? 'Escolha um treino pronto aqui embaixo ou cole a sua ficha.' : 'Cole a ficha do seu treino uma vez.'} Depois é só abrir o treino do dia, conferir a carga e tocar em Feito.</p>
     <button type="button" class="btn primary di-mais" data-act="sdtred">Colar minha ficha</button>${cardFora(feitos())}`);
   // A musculação junta (o relatório é só dela), depois a corrida e, no fim, o corpo, que serve às duas.
-  return `${avisoCorrendo()}${corrida.aviso()}${topo}${pedido.card()}${F ? cardTreinos(F) : vazio()}${disputa.card()}${cardProntos()}${cardEvolucao()}${relatorio.card()}${corrida.card()}${corpo.card()}
+  return `${avisoCorrendo()}${corrida.aviso()}${topo}${cardMarcar(F)}${pedido.card()}${F ? cardTreinos(F) : vazio()}${disputa.card()}${cardProntos()}${cardEvolucao()}${relatorio.card()}${corrida.card()}${corpo.card()}
     <p class="muted di-ac-nota sd-pe">Siga o treino do seu profissional de educação física. O app só registra.</p>`;
 }
 
@@ -383,6 +410,18 @@ export const cliques = {
   ...pedido.cliques,
   ...disputa.cliques,
   tncad(el) { if (el.dataset.v) abrirCadastro(); else { cad = false; adm?.limpar(); avisar(); } },
+  tntipo(el) {
+    const { v, t } = el.dataset, F = ficha(), k = v !== 'musc' ? 'corrida' : F ? 'ficha' : 'semFicha';
+    if (v !== 'musc') corrida.escolher(v);
+    else {
+      blocos.abrir(k);
+      if (!F) tr.prontos = true;
+      const x = t ? F?.treinos.find((y) => mesmoNome(y.nome, t)) : F?.treinos.length === 1 ? F.treinos[0] : null;
+      if (x && tr.aberto !== x.nome) { tr.dur = false; tr.exp.clear(); tirarRasc('tr-min'); tr.aberto = x.nome; }
+    }
+    avisar();
+    document.getElementById(`tn-b-${k}`)?.scrollIntoView({ block: 'start' });
+  },
   tnrecarregar() { estado.diario = null; avisar(); },
   tndia(el) { irPara(el.dataset.d); avisar(); },
   tnsemana(el) { irPara(maisDias(ui.dia, Number(el.dataset.v))); avisar(); },
@@ -454,14 +493,14 @@ export const cliques = {
   tnvideo(el) { abrirVideo(el.dataset.v, el.dataset.n); },
   tnprontos() { tr.prontos = !prontosAbertos(); tr.grupo = tr.bloco = tr.pronto = null; tr.troca = tr.levar = false; avisar(); },
   tngrupo(el) {
-    const g = tr.grupo === el.dataset.v ? null : gruposProntos(estado.diario.catalogo).find((x) => x.k === el.dataset.v);
+    const g = tr.grupo === el.dataset.v ? null : gruposProntos(modelos()).find((x) => x.k === el.dataset.v);
     tr.grupo = g?.k ?? null; tr.bloco = g?.blocos.length === 1 ? g.blocos[0].id : null; tr.pronto = null; tr.troca = tr.levar = false; avisar();
   },
   tnbloco(el) { tr.bloco = tr.bloco === el.dataset.v ? null : el.dataset.v; tr.pronto = null; tr.troca = tr.levar = false; avisar(); },
   tnpronto(el) { tr.pronto = tr.pronto === el.dataset.v ? null : el.dataset.v; tr.troca = false; avisar(); },
   tntroca(el) { tr.troca = el.dataset.v === 'sim'; avisar(); },
   async tnlevar(el) {
-    const { v } = el.dataset, C = estado.diario.catalogo, F = fichaEm(dias(), hoje()), b = prontosPorBloco(C).find((x) => x.id === tr.bloco);
+    const { v } = el.dataset, C = modelos(), F = fichaEm(dias(), hoje()), b = prontosPorBloco(C).find((x) => x.id === tr.bloco);
     if (v === 'pedir' || v === 'voltar') { tr.levar = v === 'pedir'; avisar(); return; }
     if (!b || enviando) return;
     const N = comBloco(F, C, b, v === 'trocar');
