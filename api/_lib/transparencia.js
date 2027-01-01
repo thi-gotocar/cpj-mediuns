@@ -6,7 +6,8 @@
 //   Da conta B do ASAAS (ASAAS_MENSALIDADE_*):
 //     mensalidades = cobranças com o valor da mensalidade e vencimento no mês; pagas = recebidas/confirmadas;
 //                    em aberto = pendentes ou vencidas;
-//     doações das giras = cobranças com a descrição das doações (a que o ASAAS põe no Pix recebido), pagas no mês.
+//     doações das giras = cobranças com a descrição das doações (a que o ASAAS põe no Pix recebido) e as doações feitas
+//                    pelo app (itens de doação), pagas no mês.
 //   A leitura do ASAAS fica guardada por mês (transparencia_asaas) e é refeita sozinha no máximo 1 vez por dia, só no mês atual
 //   e no anterior (os mais antigos ficam com a guardada), ou no "Puxar dados do ASAAS" (root e Admin financeiro).
 //   O saldo soma, desde o mês de início, créditos + aporte − débitos de cada mês.
@@ -35,7 +36,7 @@ const MAX_PAGINAS = 20;
 const MAX_MESES_POR_PEDIDO = 3;   // meses lidos num pedido só (o limite de tempo da Vercel é 15 s)
 // Formato da leitura guardada: mudou o que se guarda (ex.: a ligação por CPF, a lista de doações), sobe o número e a
 // leitura antiga é refeita na próxima abertura, sem esperar o dia.
-const FORMATO = 3;
+const FORMATO = 4;
 const MAX_CAMPOS = 30;
 // Casa nova: os campos comuns, sem valor. Os da CPJ estão na config dela (v226), com debitosPadrao (os valores de antes do 1º mês lançado).
 const PADRAO = {
@@ -59,6 +60,13 @@ const centavos = (v) => Math.round(Number(v || 0) * 100);
 const reais = (c) => c / 100;
 // Comparação da descrição sem acento, maiúscula, espaços repetidos nem pontuação no fim.
 const normalizar = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.!;,]+$/, '').trim();
+
+// Doação: tem a descrição configurada (Pix direto na conta) ou foi feita pelo app ("SIGLA · Doação · pedido nº 12",
+// montada em asaas.js). Nunca conta como mensalidade, mesmo com o valor dela.
+export function ehDoacao(descricao, descricaoDoacao) {
+  const d = normalizar(descricao), alvo = normalizar(descricaoDoacao);
+  return (!!alvo && d.includes(alvo)) || / · doacao · pedido nº \d+$/.test(d);
+}
 
 function configDe(E) {
   const c = { ...PADRAO, ...E.config };
@@ -90,11 +98,10 @@ async function lerMes(mes, cfg, porHash) {
     cobrancas({ 'dueDate[ge]': ini, 'dueDate[le]': fim }),
     cobrancas({ 'paymentDate[ge]': ini, 'paymentDate[le]': fim }),
   ]);
-  const desc = normalizar(cfg.descricaoDoacao);
-  const ehDoacao = (c) => !!desc && normalizar(c.description).includes(desc);
+  const doacao = (c) => ehDoacao(c.description, cfg.descricaoDoacao);
   const alvo = centavos(cfg.valorMensalidade);
-  const mens = porVencimento.filter((c) => !ehDoacao(c) && centavos(c.value) === alvo && (PAGO.includes(c.status) || ABERTO.includes(c.status)));
-  const recebidas = porPagamento.filter((c) => ehDoacao(c) && PAGO.includes(c.status));
+  const mens = porVencimento.filter((c) => !doacao(c) && centavos(c.value) === alvo && (PAGO.includes(c.status) || ABERTO.includes(c.status)));
+  const recebidas = porPagamento.filter((c) => doacao(c) && PAGO.includes(c.status));
   const clientes = await clientesAsaas('B', [...mens, ...recebidas].map((c) => c.customer));
   const nomes = new Map([...clientes].map(([id, c]) => [id, c.nome]));
   const pessoaDe = (c) => { const h = clientes.get(c.customer)?.cpfHash; return (h && porHash.get(h)) || null; };

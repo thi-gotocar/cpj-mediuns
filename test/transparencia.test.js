@@ -1,7 +1,7 @@
 // Transparência: a corrente só vê os meses que o root escolheu (sem escolha, o atual) (banco falso, ASAAS desligado).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { transparencia, acaoTransparencia, leituraVale } from '../api/_lib/transparencia.js';
+import { transparencia, acaoTransparencia, leituraVale, ehDoacao } from '../api/_lib/transparencia.js';
 import { db } from '../api/_lib/db.js';
 import { mesBR } from '../shared/formato.js';
 
@@ -63,6 +63,13 @@ test('só o root escolhe os meses da corrente; ao menos um fica marcado e o rest
   await assert.rejects(ver(['transparencia:editar'], atual, true, {}, escolha), { status: 403 });
   await assert.rejects(ver(root, atual, true, {}, { op: 'config', mesAtualCorrente: false, mesesCorrente: [] }), { status: 400 });
   await assert.rejects(ver(root, atual, true, {}, { op: 'config', mesesCorrente: ['2999-01'] }), { status: 400 });
+});
+
+test('doação: a descrição configurada (Pix direto) ou a feita pelo app; Compras e mensalidade não', () => {
+  const pix = 'Cobrança gerada automaticamente a partir de Pix recebido.';
+  assert.ok(ehDoacao(pix.toUpperCase(), pix));
+  for (const d of ['CPJ · Doação · pedido nº 12', 'Casa Nova · Doação · pedido nº 7']) assert.ok(ehDoacao(d, pix) && ehDoacao(d, ''), d);
+  for (const d of ['CPJ · Compras · pedido nº 12', 'Mensalidade', '', null]) assert.ok(!ehDoacao(d, pix) && !ehDoacao(d, ''), String(d));
 });
 
 test('ASAAS: só o mês atual e o anterior são relidos (1 vez por dia); os mais antigos ficam com a leitura guardada', () => {
