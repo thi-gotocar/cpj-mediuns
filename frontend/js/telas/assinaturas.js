@@ -6,6 +6,7 @@ import { pode, lerAssinaturas, acaoAssinaturas, avisar } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
 import { centavos, reais } from '/shared/ervas.js';
 import { NOME_CONTA } from '/shared/formato.js';
+import { telaJuros, jurosVazio, textoJuros, lerPct, pct } from './assinaturasJuros.js';
 
 const LOTE_CONFERIR = 3;
 const LOTE_GERAR = 3;
@@ -26,14 +27,15 @@ const REFAZER = [undefined, 'falha', 'conferindo', 'sem_cpf'];
 // base: { ambiente, configurada, mensalidade, modelo, turmas }; itens: id → situação (sem ela, ainda lendo); lidos: turma → itens já
 // conferidos com a tela aberta (voltar à turma não vai ao ASAAS de novo; gerar confere sempre, no servidor); marcados: ids;
 // abertos: pessoas com os detalhes à mostra (id na lista, 'd'/'p' + id nos duplicados); filtro: situação à mostra; form: o que foi digitado; confirmar: os dados à espera do Confirmar.
-const formVazio = () => ({ valor: '', vencimento: '', parcelas: '', semFim: false, descricao: '' });
-const doModelo = (m) => (m ? { valor: Number(m.valor).toFixed(2).replace('.', ','), parcelas: m.parcelas ? String(m.parcelas) : '', semFim: !m.parcelas, descricao: m.descricao } : {});
-const vazio = () => ({ base: null, lendoBase: false, erro: '', turma: '', alunos: null, itens: new Map(), lidos: new Map(), marcados: new Set(), abertos: new Set(), filtro: '', lendo: false, gerando: '', salvando: false, form: formVazio(), confirmar: null });
+const formVazio = () => ({ valor: '', vencimento: '', parcelas: '', semFim: false, descricao: '', juros: '', multa: '' });
+const noCampo = (n) => (n == null ? '' : String(n).replace('.', ','));
+const doModelo = (m) => (m ? { valor: Number(m.valor).toFixed(2).replace('.', ','), parcelas: m.parcelas ? String(m.parcelas) : '', semFim: !m.parcelas, descricao: m.descricao, juros: noCampo(m.juros), multa: noCampo(m.multa) } : {});
+const vazio = () => ({ base: null, lendoBase: false, erro: '', turma: '', alunos: null, itens: new Map(), lidos: new Map(), marcados: new Set(), abertos: new Set(), filtro: '', lendo: false, gerando: '', ajustando: '', juros: jurosVazio(), salvando: false, form: formVazio(), confirmar: null });
 let ui = vazio();
 // Gerando, a tela fica como está: a lista continua dizendo quem já foi.
-export function limpar() { if (!ui.gerando) ui = vazio(); }
+export function limpar() { if (!ui.gerando && !ui.ajustando) ui = vazio(); }
 
-const ocupado = () => ui.lendo || !!ui.gerando;
+const ocupado = () => ui.lendo || !!ui.gerando || !!ui.ajustando;
 const lotes = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, (i + 1) * n));
 
 async function lerBase() {
@@ -64,6 +66,7 @@ async function conferir(ids) {
   const u = ui;
   u.lendo = true;
   u.confirmar = null;
+  u.juros.confirmar = null;
   ids.forEach((id) => { u.itens.delete(id); u.marcados.delete(id); });
   avisar();
   await conferirLotes(u, ids);
@@ -119,8 +122,10 @@ async function gerar() {
   avisar();
 }
 
+const juros = telaJuros({ ui: () => ui, editar, ocupado, guardar, lotes });
+
 // ---------- desenho ----------
-const descreve = (s) => `${R(s.valor)}${s.ciclo === 'MONTHLY' ? ' por mês' : ''}${s.descricao ? ` · ${esc(s.descricao)}` : ''}${s.proximo && s.status === 'ACTIVE' ? ` · próximo vencimento ${dia(s.proximo)}` : ''}${s.status === 'INACTIVE' ? ' · suspensa' : ''}${s.status === 'EXPIRED' ? ' · terminou' : ''}`;
+const descreve = (s) => `${R(s.valor)}${s.ciclo === 'MONTHLY' ? ' por mês' : ''}${s.descricao ? ` · ${esc(s.descricao)}` : ''}${s.proximo && s.status === 'ACTIVE' ? ` · próximo vencimento ${dia(s.proximo)}` : ''}${textoJuros(s) ? ` · ${textoJuros(s)}` : ''}${s.status === 'INACTIVE' ? ' · suspensa' : ''}${s.status === 'EXPIRED' ? ' · terminou' : ''}`;
 const descreveCobranca = (c) => `${NOME_CONTA[c.conta]}: ${c.paga ? 'mensalidade paga' : c.vencimento < hoje() ? 'cobrança vencida' : 'cobrança em aberto'} · ${R(c.valor)}${c.descricao ? ` · ${esc(c.descricao)}` : ''} · ${c.paga || c.vencimento < hoje() ? 'venceu' : 'vence'} ${dia(c.vencimento)}`;
 const marcavel = (x) => editar() && x?.pode;
 
@@ -152,7 +157,7 @@ function cardTurma() {
     ${B.configurada ? '' : '<p class="erro">Falta a ASAAS_COMPRAS_API_KEY na Vercel.</p>'}
     ${B.mensalidade ? '' : '<p class="erro">A conta Mensalidade não está ligada: quem já paga por lá não aparece aqui.</p>'}
     <label class="field">Turma
-      <select id="assin-turma" data-act="assinturma" ${ui.gerando ? 'disabled' : ''}><option value="">Escolha a turma…</option>${B.turmas.map((t) => `<option value="${t.id}"${t.id === ui.turma ? ' selected' : ''}>${esc(t.nome)} · ${t.total} ${t.total === 1 ? 'aluno' : 'alunos'}</option>`).join('')}</select></label>
+      <select id="assin-turma" data-act="assinturma" ${ui.gerando || ui.ajustando ? 'disabled' : ''}><option value="">Escolha a turma…</option>${B.turmas.map((t) => `<option value="${t.id}"${t.id === ui.turma ? ' selected' : ''}>${esc(t.nome)} · ${t.total} ${t.total === 1 ? 'aluno' : 'alunos'}</option>`).join('')}</select></label>
     ${ui.erro ? `<p class="erro">${esc(ui.erro)}</p>` : ''}</div>`;
 }
 
@@ -216,6 +221,7 @@ function cardGerar() {
       <ul class="as-cfg"><li><b>${R(v)}</b> por mês cada · total de <b>${R(v * ids.length)}</b> por mês</li>
         <li>Primeiro vencimento: <b>${dia(dados.vencimento)}</b></li>
         <li>${dados.semFim ? '<b>Sem fim</b>: cobra todo mês até alguém remover no ASAAS' : `<b>${dados.parcelas}</b> ${dados.parcelas === 1 ? 'parcela' : 'parcelas'}`}</li>
+        <li>Juros por atraso: <b>${dados.juros == null ? 'não informado' : `${pct(dados.juros)} ao mês`}</b> · Multa: <b>${dados.multa == null ? 'não informada' : pct(dados.multa)}</b></li>
         <li>Descrição: <b>${esc(dados.descricao)}</b></li></ul>
       <p class="as-dica">Confira se o aluno e o cliente do ASAAS são a mesma pessoa:</p>
       <ul class="as-lista">${ui.alunos.filter((a) => ids.includes(a.id)).map((a) => { const x = ui.itens.get(a.id); return `<li><b>${esc(a.nome)}</b><span class="as-l2 muted">No ASAAS: ${esc(x.clientes[0]?.nome || 'Sem nome')}</span>${x.cobrancas.map((c) => `<span class="as-l2">⚠️ ${descreveCobranca(c)}</span>`).join('')}</li>`; }).join('')}</ul>
@@ -228,8 +234,10 @@ function cardGerar() {
       <label class="field">Quantas parcelas<input type="text" id="assin-parc" data-act="assincampo" data-k="parcelas" inputmode="numeric" placeholder="12" value="${esc(F.parcelas)}" ${F.semFim ? 'disabled' : ''}></label>
       <label class="of-sw"><input type="checkbox" role="switch" data-act="assinsemfim" ${F.semFim ? 'checked' : ''}><span class="of-sw-t" aria-hidden="true"></span><b>Sem fim</b> <span class="muted">cobra até alguém remover no ASAAS</span></label>
       <label class="field">Descrição<input type="text" id="assin-desc" data-act="assincampo" data-k="descricao" maxlength="200" placeholder="Mensalidade Turma 12" value="${esc(F.descricao)}"></label>
+      <label class="field">Juros por atraso (% ao mês)<input type="text" id="assin-gjuros" data-act="assincampo" data-k="juros" inputmode="decimal" maxlength="5" placeholder="Ex.: 1" value="${esc(F.juros)}"></label>
+      <label class="field">Multa por atraso (%)<input type="text" id="assin-gmulta" data-act="assincampo" data-k="multa" inputmode="decimal" maxlength="5" placeholder="Ex.: 2" value="${esc(F.multa)}"></label>
       <div class="cp-bts"><button type="button" class="btn" data-act="assinmodelo" ${ui.salvando ? 'disabled' : ''}>${ui.salvando ? 'Salvando…' : 'Salvar como modelo'}</button>${ui.base.modelo ? '<button type="button" class="btn" data-act="assinusar">Usar o modelo</button>' : ''}</div>
-      <p class="muted as-dica">O modelo guarda valor, parcelas e descrição, e já vem preenchido. O vencimento você escolhe a cada vez.</p>
+      <p class="muted as-dica">O modelo guarda valor, parcelas, descrição, juros e multa, e já vem preenchido. O vencimento você escolhe a cada vez.</p>
       <button class="btn primary" ${ui.marcados.size && !ocupado() ? '' : 'disabled'}>Revisar</button>
     </form>
     <p class="muted as-dica">O ASAAS costuma criar a cobrança até 40 dias antes do vencimento: a primeira pode sair na hora e avisar a pessoa.</p></div>`;
@@ -240,7 +248,7 @@ export function render() {
     if (!ui.lendoBase && !ui.erro) lerBase();
     return `<section class="panel"><div class="card adm adm-financeiro"><h2>Assinaturas</h2>${ui.erro ? `<p class="erro">${esc(ui.erro)}</p><button class="btn" data-act="assintentar">Tentar de novo</button>` : '<p class="muted as-dica">Carregando…</p>'}</div></section>`;
   }
-  return `<section class="panel">${cardTurma()}${cardDuplicados()}${cardAlunos()}${cardGerar()}</section>`;
+  return `<section class="panel">${cardTurma()}${cardDuplicados()}${cardAlunos()}${juros.card()}${cardGerar()}</section>`;
 }
 
 // Lê e confere o que foi digitado (o servidor confere de novo). → { dados } ou { falta }
@@ -249,17 +257,19 @@ function lerForm(comVencimento) {
   document.querySelectorAll('#f-assin [data-k]').forEach((el) => { F[el.dataset.k] = el.value.trim(); });
   const limpo = F.valor.replace(/^r\$\s*/i, '');
   const valor = /^(\d+|\d{1,3}(\.\d{3})+)(,\d{1,2})?$/.test(limpo) ? Number(limpo.replace(/\./g, '').replace(',', '.')) : 0;
-  const parcelas = Number(F.parcelas);
+  const parcelas = Number(F.parcelas), juros = lerPct(F.juros), multa = lerPct(F.multa);
   const falta = !valor ? 'Valor inválido. Ex.: 110 ou 110,50.'
     : comVencimento && (!F.vencimento || F.vencimento < hoje()) ? 'Escolha o primeiro vencimento, de hoje em diante.'
       : !F.semFim && !(Number.isInteger(parcelas) && parcelas >= 1 && parcelas <= 120) ? 'Informe quantas parcelas (1 a 120) ou marque Sem fim.'
-        : !F.descricao ? 'Escreva a descrição.' : '';
+        : !F.descricao ? 'Escreva a descrição.'
+          : Number.isNaN(juros) || Number.isNaN(multa) ? 'Juros e multa vão de 0 a 10%. Ex.: 1 ou 0,5.' : '';
   if (falta) return { falta };
-  return { dados: { valor: valor.toFixed(2), ...(comVencimento ? { vencimento: F.vencimento } : {}), descricao: F.descricao, ...(F.semFim ? { semFim: true } : { parcelas }) } };
+  return { dados: { valor: valor.toFixed(2), ...(comVencimento ? { vencimento: F.vencimento } : {}), descricao: F.descricao, ...(juros === null ? {} : { juros }), ...(multa === null ? {} : { multa }), ...(F.semFim ? { semFim: true } : { parcelas }) } };
 }
 
 // Revisar: mostra o resumo antes de gerar.
-export function enviar() {
+export function enviar(form) {
+  if (form.id === 'f-assin-juros') { juros.enviar(); return; }
   if (ocupado() || !ui.marcados.size) return;
   const { dados, falta } = lerForm(true);
   if (falta) { toast(falta); return; }
@@ -279,6 +289,7 @@ async function salvarModelo() {
 }
 
 export const cliques = {
+  ...juros.cliques,
   assintentar() { ui.erro = ''; avisar(); },
   assinabrir(el) { const { k } = el.dataset; if (!ui.abertos.delete(k)) ui.abertos.add(k); avisar(); },
   assinfiltro(el) { ui.filtro = el.dataset.k; avisar(); },
@@ -302,7 +313,8 @@ export const cliques = {
 };
 
 export const mudancas = {
-  assinturma(t) { if (!ui.gerando) abrirTurma(t.value); },
+  ...juros.mudancas,
+  assinturma(t) { if (!ui.gerando && !ui.ajustando) abrirTurma(t.value); },
   // Marcar quem tem assinatura terminada ou cobrança abre os detalhes: gerar conta que isso foi visto (vistas).
   assinmarcar(t) {
     const { id } = t.dataset;

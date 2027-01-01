@@ -59,6 +59,18 @@ beforeEach(() => {
     const naB = u.host === 'asaas.b';
     if (naB && modo === 'B fora') return Response.json({}, { status: 403 });
     const conta = naB ? asaas.B : asaas;
+    const umaSo = /\/subscriptions\/(.+)$/.exec(u.pathname)?.[1];
+    if (umaSo) {
+      const s = conta.assinaturas.find((x) => x.id === umaSo);
+      if (op.method === 'GET') return Response.json(s);
+      const b = JSON.parse(op.body);
+      posts.push({ sub: umaSo, conta: naB ? 'B' : 'A', ...b });
+      if (modo === 'recusa') return Response.json({ errors: [{ description: 'Sem permissão.' }] }, { status: 403 });
+      if (modo === 'sumiu') throw new Error('timeout');
+      if (modo === 'ignora') return Response.json(s);
+      Object.assign(s, { interest: b.interest }, modo === 'apaga multa' ? { fine: { value: 0 } } : {});
+      return Response.json(s);
+    }
     if (q.has('name')) return modo === 'nome fora' ? Response.json({}, { status: 503 }) : Response.json({ data: conta.clientes });
     if (u.pathname.endsWith('/payments')) return Response.json({ data: conta.cobrancas.filter((c) => c.customer === q.get('customer') && c.dueDate >= q.get('dueDate[ge]')) });
     if (u.pathname.endsWith('/customers')) return Response.json({ data: modo === 'filtro ignorado' ? conta.clientes : conta.clientes.filter((c) => c.cpfCnpj === q.get('cpfCnpj')) });
@@ -308,4 +320,72 @@ test('permissão e dados inválidos', async () => {
   }
   await assert.rejects(gerar([1, 2, 3, 4].map((n) => ({ id: uid(n) }))), { status: 400 });
   assert.equal(posts.length, 0);
+});
+
+// ---------- juros ----------
+const comJuros = (conta, id, customer, juros, mais = {}) => conta.assinaturas.push({ id, customer, status: 'ACTIVE', value: 110, nextDueDate: '2099-01-10', description: 'Turma', cycle: 'MONTHLY', billingType: 'PIX', interest: { value: juros }, fine: { value: 2 }, ...mais });
+const mudar = (itens, extra = {}, eu = ROOT) => acaoAssinaturas(eu, { op: 'juros', turma: TURMA, juros: 1, pendentes: false, itens, ...extra });
+const pedido = (id, sub, antes, conta = 'A') => ({ id, assinaturas: [{ id: sub, conta, antes }] });
+
+test('juros: a conferência mostra, e mudar mexe só nos juros, nas duas contas', async () => {
+  Object.assign(process.env, { ASAAS_MENSALIDADE_API_KEY: 'k', ASAAS_MENSALIDADE_API_URL: 'http://asaas.b/v3' });
+  const [a, b] = [aluno(1, CPF[0]), aluno(2, CPF[1])];
+  cliente('cus_1', CPF[0]);
+  asaas.B.clientes.push({ id: 'cus_2', name: 'x', cpfCnpj: CPF[1] });
+  comJuros(asaas, 'sub_1', 'cus_1', 0);
+  comJuros(asaas.B, 'sub_2', 'cus_2', 2);
+  const r = await conferir(a, b);
+  assert.deepEqual([r[a].assinaturas[0].juros, r[a].assinaturas[0].multa, r[b].mensalidade[0].juros], [0, 2, 2]);
+  const { itens, resultados } = await mudar([pedido(a, 'sub_1', 0), pedido(b, 'sub_2', 2, 'B')]);
+  assert.deepEqual(posts, [{ sub: 'sub_1', conta: 'A', interest: { value: 1 } }, { sub: 'sub_2', conta: 'B', interest: { value: 1 } }]);
+  assert.deepEqual([resultados.sub_1.ok, resultados.sub_2.ok], [true, true]);
+  assert.deepEqual([itens[0].assinaturas[0].juros, itens[1].mensalidade[0].juros], [1, 1]);
+  await mudar([pedido(a, 'sub_1', 1)], { juros: 0.5, pendentes: true });
+  assert.deepEqual(posts.at(-1), { sub: 'sub_1', conta: 'A', interest: { value: 0.5 }, updatePendingPayments: true });
+});
+
+test('juros: não mexe na assinatura de outra pessoa, na suspensa nem na que mudou depois da tela', async () => {
+  const [a, b] = [aluno(1, CPF[0]), aluno(2, CPF[1])];
+  cliente('cus_1', CPF[0]); cliente('cus_2', CPF[1]);
+  comJuros(asaas, 'sub_1', 'cus_1', 3);
+  comJuros(asaas, 'sub_2', 'cus_2', 0, { status: 'INACTIVE' });
+  for (const p of [pedido(b, 'sub_1', 3), pedido(b, 'sub_2', 0), pedido(a, 'sub_1', 0), pedido(a, 'sub_1', 3, 'B')]) {
+    const [r] = Object.values((await mudar([p])).resultados);
+    assert.equal(r.ok, false);
+  }
+  assert.deepEqual(posts, []);
+});
+
+test('juros: recusa, sem resposta e resposta sem a mudança não contam como feito; se outra coisa mudou, manda parar', async () => {
+  const a = aluno(1, CPF[0]);
+  cliente('cus_1', CPF[0]);
+  comJuros(asaas, 'sub_1', 'cus_1', 0);
+  for (const [m, texto] of [['recusa', /Sem permissão/], ['sumiu', /não confirmou/], ['ignora', /não confirmou/]]) {
+    modo = m;
+    const { sub_1: r } = (await mudar([pedido(a, 'sub_1', 0)])).resultados;
+    assert.equal(r.ok, false); assert.match(r.texto, texto);
+  }
+  modo = 'apaga multa';
+  const { sub_1: r } = (await mudar([pedido(a, 'sub_1', 0)])).resultados;
+  assert.deepEqual([r.ok, r.parar], [false, true]);
+});
+
+test('juros: só quem edita, valor de 0 a 10 com 2 casas e pedido bem formado', async () => {
+  const a = aluno(1, CPF[0]), p = [pedido(a, 'sub_1', 0)];
+  await assert.rejects(mudar(p, {}, SO_VE), { status: 403 });
+  for (const juros of [-1, 10.01, 100, 0.123, '1', null]) await assert.rejects(mudar(p, { juros }), { status: 400 });
+  for (const itens of [[], [{ id: a }], [{ id: a, assinaturas: [{ id: 'x', conta: 'C', antes: 0 }] }], Array(4).fill(p[0])]) await assert.rejects(mudar(itens), { status: 400 });
+  assert.deepEqual(posts, []);
+});
+
+test('gerar com juros e multa: vão para o ASAAS em %, e o modelo guarda; em branco não vão', async () => {
+  const [a, b] = [aluno(1, CPF[0]), aluno(2, CPF[1])];
+  cliente('cus_1', CPF[0]); cliente('cus_2', CPF[1]);
+  const [x] = await gerar([{ id: a }], { juros: 1, multa: 2 });
+  assert.deepEqual([posts[0].interest, posts[0].fine], [{ value: 1 }, { value: 2, type: 'PERCENTAGE' }]);
+  assert.deepEqual([x.situacao, x.assinaturas[0].juros, x.assinaturas[0].multa], ['criada', 1, 2]);
+  await gerar([{ id: b }]);
+  assert.ok(!('interest' in posts[1]) && !('fine' in posts[1]));
+  assert.deepEqual((await acaoAssinaturas(ROOT, { op: 'modelo', ...DADOS, juros: 0.5, multa: 0 })).modelo, { valor: 19.9, descricao: 'Turma 12', parcelas: 12, juros: 0.5, multa: 0 });
+  for (const ruim of [{ juros: 11 }, { multa: -1 }, { multa: '2' }]) await assert.rejects(gerar([{ id: b }], ruim), { status: 400 });
 });
