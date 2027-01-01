@@ -5,7 +5,7 @@ import { estado, avisar, acaoTreinos } from '../estado.js';
 import { esc, toast, hoje, dDM } from '../util.js';
 import { maisDias } from './diarioComum.js';
 import * as fotos from './treinosDisputaFotos.js';
-import { bloco } from './treinosBloco.js';
+import { cartao } from './treinosBloco.js';
 import { DURACOES, MAX_NOME_DISPUTA, MAX_TEXTOS, TIPOS_DISPUTA, faltaNaDisputa, nomeTipo, posicoes, textoPrazo, textoValor, valorDisputa } from '/shared/treinoDisputa.js';
 
 const NO_PLACAR = 10;
@@ -93,8 +93,7 @@ export function telaDisputa() {
       const L = (estado.diario?.disputas || []).filter((D) => (D.meu || D.situacao !== 'aguardando') && (D.participo || hoje() <= D.fim));
       const criar = form.aberto() && estado.diario?.desafios ? form.html('O seu nome aparece como quem criou. A administração lê antes de publicar. Para ver o placar, entre no desafio depois.', 'Enviar para a administração')
         : !estado.diario?.desafios || estado.diario.root || L.some((D) => D.meu && D.situacao !== 'recusada') ? '' : `<button type="button" class="btn small di-mais" data-act="tndsnovo" data-v="1">＋ Criar um desafio</button>`;
-      const dentro = L.filter((D) => D.participo).length;
-      return L.length || criar ? bloco('desafios', '🏆 Desafios', !L.length ? 'Crie um desafio para os outros' : `${L.length} ${L.length === 1 ? 'desafio' : 'desafios'}${dentro ? ` · você está em ${dentro}` : ''}`, () => `${L.map(uma).join('')}${criar}<p class="muted di-ac-nota">Participa quem quer, e vale o que cada um registra. Respeite o seu ritmo e os dias de descanso.</p>`) : '';
+      return L.length || criar ? cartao('🏆 Desafios', `${L.map(uma).join('')}${criar}<p class="muted di-ac-nota">Participa quem quer, e vale o que cada um registra. Respeite o seu ritmo e os dias de descanso.</p>`) : '';
     },
     mudancas: fotos.mudancas,
     cliques: {

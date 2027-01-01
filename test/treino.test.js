@@ -127,6 +127,12 @@ test('treino: o root esconde um treino pronto', () => {
   assert.deepEqual(catalogoTreinos({ ...C, treinos: [t('x', { off: 'sim' })] }).treinos, [t('x')]);
 });
 
+test('treino: o root esconde a evolução e o relatório, e só eles', () => {
+  const C = { exercicios: [], treinos: [] };
+  assert.deepEqual(catalogoTreinos({ ...C, ocultos: ['relatorio', 'evolucao', 'medidas', 'relatorio'] }), { ...C, ocultos: ['evolucao', 'relatorio'] });
+  for (const ocultos of [[], 'evolucao', null]) assert.deepEqual(catalogoTreinos({ ...C, ocultos }), C);
+});
+
 test('treino: vídeo na ficha em texto', () => {
   const { ficha } = lerFicha('# A\nSupino | 3x12 | https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3');
   assert.equal(ficha.treinos[0].ex[0].v, 'dQw4w9WgXcQ');

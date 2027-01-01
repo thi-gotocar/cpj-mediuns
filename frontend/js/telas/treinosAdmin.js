@@ -306,6 +306,8 @@ export const mudancas = {
       try { await gravar((C) => C.treinos.forEach((t) => { if (k === 'b' ? (t.b || '') === v : t.id === v) { if (sim) delete t.off; else t.off = true; } }), sim ? 'Disponível para as pessoas.' : 'Escondido das pessoas.'); } finally { enviando = false; }
     }
     avisar();
+    // Não gravou: nada muda no desenho, e a chave que continua na tela volta à mão.
+    if (el.isConnected) el.checked = !sim;
   },
   tacolb(el) { ad.col.b = el.value; },
   tabloco(el) { ad.tr.b = el.value || undefined; },

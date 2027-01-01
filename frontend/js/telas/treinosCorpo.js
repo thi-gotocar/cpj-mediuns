@@ -1,12 +1,11 @@
 // Seu corpo (sub-aba Treinos): peso e medidas do dia aberto e a evolução de cada um. O peso é o mesmo do Histórico do Diário (dados.peso).
 // Só registra: sem meta, sem IMC e sem dizer se a mudança é boa ou ruim.
-//   telaCorpo({ dia, rasc, dadosDe, gravar, limpar }) → { card, fechar, salvar, cliques }
+//   telaCorpo({ dia, rasc, dadosDe, gravar, limpar }) → { corpo, fechar, salvar, cliques }
 
 import { estado, avisar } from '../estado.js';
 import { esc, toast, hoje, dDM } from '../util.js';
 import { CORPO, lerCorpo, evolucaoCorpo, textoMudanca } from '/shared/treino.js';
 import { graficoLinha, dataCurta } from './treinosGrafico.js';
-import { bloco } from './treinosBloco.js';
 
 const num = (n) => String(n).replace('.', ',');
 
@@ -32,11 +31,11 @@ export function telaCorpo({ dia, rasc, dadosDe, gravar, limpar }) {
       <p class="muted di-ac-nota">Preencha só o que quiser; campo vazio não fica guardado neste dia. Meça sempre no mesmo lugar e do mesmo lado.</p>
       <div class="di-gl-bts"><button class="btn primary">Salvar</button><button type="button" class="btn" data-act="tncofechar">Cancelar</button></div></form>`;
   }
-  function card() {
+  function corpo() {
     const E = evolucaoCorpo(estado.diario?.dias, hoje()), tem = CORPO.some(([k]) => doDia(k));
-    return bloco('corpo', '📏 Seu corpo', 'Peso e medidas', () => `${E.length ? `<p class="muted di-ac-nota">Cada medida comparada com o seu primeiro registro.</p><ul class="sd-l sd-tr-evo">${E.map(linha).join('')}</ul>` : '<p class="muted di-ac-vazio">Anote o peso e, se quiser, as medidas para ver a evolução.</p>'}
+    return `${E.length ? `<p class="muted di-ac-nota">Cada medida comparada com o seu primeiro registro.</p><ul class="sd-l sd-tr-evo">${E.map(linha).join('')}</ul>` : '<p class="muted di-ac-vazio">Anote o peso e, se quiser, as medidas para ver a evolução.</p>'}
       ${co.form ? form(E) : `<button type="button" class="btn small di-mais" data-act="tncoform">${tem ? 'Corrigir' : '＋ Registrar'} ${dia() === hoje() ? 'hoje' : `em ${dDM(dia())}`}</button>`}
-      <p class="muted di-ac-nota">Só você vê. O peso é o mesmo do Histórico do Diário. Os dados ficam no banco do app <b>sem criptografia</b>.</p>`, 'di-gl-card');
+      <p class="muted di-ac-nota">Só você vê. O peso é o mesmo do Histórico do Diário. Os dados ficam no banco do app <b>sem criptografia</b>.</p>`;
   }
 
   async function salvar() {
@@ -61,5 +60,5 @@ export function telaCorpo({ dia, rasc, dadosDe, gravar, limpar }) {
     tncofechar() { co.form = false; limpar(); avisar(); },
     tncoabrir(el) { co.aberto = co.aberto === el.dataset.v ? null : el.dataset.v; avisar(); },
   };
-  return { card, fechar, salvar, cliques };
+  return { corpo, fechar, salvar, cliques };
 }

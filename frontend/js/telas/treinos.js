@@ -3,10 +3,10 @@
 // Os treinos prontos vêm do cadastro do root (treinosAdmin.js, que abre aqui dentro e só baixa quando ele abre): escolher um copia para a própria ficha.
 // Usa o mesmo registro do Diário (estado.diario). Só veem o root e quem ele escolher, até ligar o Visível para todos (no fim da sub-aba).
 
-import { estado, avisar, carregarDiario, salvarDiaDiario, publicarTreinos, testadorTreinos, carregarAlunos, pessoasOrd } from '../estado.js';
+import { estado, avisar, carregarDiario, salvarDiaDiario, publicarTreinos, testadorTreinos, carregarAlunos, pessoasOrd, salvarCatalogoTreinos } from '../estado.js';
 import { esc, toast, hoje, dDM, dLong, quadroPrivado } from '../util.js';
 import { abrirVideo } from './treinosVideo.js';
-import { catalogoVisivel, MAX_TREINOS, MAX_SERIES, MAX_DURACAO, emAndamento, duracaoMedia, textoDuracao, MAX_TREINOS_DIA, videoDe, treinoPronto, prontosPorBloco, gruposProntos, comBloco, mesmoTreino, comTreino, comFicha, MAX_TEXTO_FICHA, mesmoNome, lerCarga, cargas, lerReps, reps, textoCarga, textoFeito, textoMudanca, mudancaEvolucao, unidadeEvolucao, pontosGrafico, fichaEm, fichaTexto, lerFicha, ultimaCarga, ultimoTreino, evolucaoCargas } from '/shared/treino.js';
+import { catalogoVisivel, CATALOGO_VAZIO, MAX_TREINOS, MAX_SERIES, MAX_DURACAO, emAndamento, duracaoMedia, textoDuracao, MAX_TREINOS_DIA, videoDe, treinoPronto, prontosPorBloco, gruposProntos, comBloco, mesmoTreino, comTreino, comFicha, MAX_TEXTO_FICHA, mesmoNome, lerCarga, cargas, lerReps, reps, textoCarga, textoFeito, textoMudanca, mudancaEvolucao, unidadeEvolucao, pontosGrafico, fichaEm, fichaTexto, lerFicha, ultimaCarga, ultimoTreino, evolucaoCargas } from '/shared/treino.js';
 import { copia, dadosDe, maisDias, faixaSemana } from './diarioComum.js';
 import { telaRelatorio } from './treinosRelatorio.js';
 import { telaCorpo } from './treinosCorpo.js';
@@ -14,7 +14,7 @@ import { telaCorrida } from './treinosCorrida.js';
 import * as blocos from './treinosBloco.js';
 import { telaPedido } from './treinosPedido.js';
 import { telaDisputa } from './treinosDisputa.js';
-import { TIPOS_CORRIDA, textoKm, textoTempo, atividadeAuto, passarAuto, temExercicio } from '/shared/corrida.js';
+import { TIPOS_CORRIDA, textoKm, atividadeAuto, passarAuto, temExercicio } from '/shared/corrida.js';
 import { graficoLinha, dataCurta } from './treinosGrafico.js';
 
 const EXEMPLO = `# Treino A
@@ -29,7 +29,7 @@ const agora = () => { const d = new Date(); return String(d.getHours()).padStart
 const tr = { aberto: null, exp: new Set(), serie: {}, uni: {}, ed: false, erros: [], tirar: false, dur: false, sair: null, prontos: null, grupo: null, bloco: null, levar: false, pronto: null, troca: false, evo: null, todos: false };
 // dia: data aberta; rasc: campos ainda não salvos, por data.
 const ui = { dia: hoje(), rasc: {} };
-const relatorio = telaRelatorio();
+const relatorio = telaRelatorio({ comEvolucao: () => estado.diario.root || !oculta('evolucao') });
 function gravar(data, muda) { const d = copia(dadosDe(data)); muda(d); relatorio.soltar(); return salvarDiaDiario(data, d); }
 const dias = () => estado.diario?.dias || [];
 // Dia anterior à primeira ficha: usa a de hoje, para dar para anotar o que passou.
@@ -143,7 +143,7 @@ function barraTempo(t) {
 // Em andamento e fora da vista (outro dia ou outro treino aberto).
 function avisoCorrendo() {
   const C = correndo();
-  if (!C || (C.data === ui.dia && blocos.aberto('ficha') && tr.aberto && mesmoNome(tr.aberto, C.x.t))) return '';
+  if (!C || (C.data === ui.dia && blocos.secao() === 'musc' && tr.aberto && mesmoNome(tr.aberto, C.x.t))) return '';
   return `<div class="card di-gl tn-corre"><div class="tn-tempo"><span>⏱ ${mostrador(inicioDe(C.data, C.x))} <small>${esc(C.x.t)}</small></span><button type="button" class="btn" data-act="tncorre">Abrir</button></div></div>`;
 }
 
@@ -159,26 +159,41 @@ function listaExercicios(ti) {
     : `<button type="button" class="btn link small di-gl-parar" data-act="tnsair" data-v="pedir" data-t="${ti}">Tirar da minha ficha</button>`}</div>`;
 }
 
-// ---------- marcar treino ----------
-const MUSC = ['musc', 'Musculação', '🏋️'];
-const TIPOS = [MUSC, ...TIPOS_CORRIDA];
+// ---------- calendário e botões das seções ----------
+const TIPOS = [['musc', 'Musculação', '🏋️'], ...TIPOS_CORRIDA];
 // Os tipos feitos (ou em andamento) no dia, para o calendário.
 const tiposDe = (d) => TIPOS.filter(([k]) => (k === 'musc' ? d.treinos?.length : d.corridas?.some((x) => x.tp === k)));
-// Os três tipos, cada um com o que já tem no dia, e a lista do que foi feito: tocar num tipo abre o bloco dele.
-function cardMarcar(F) {
-  const d = dadosDe(ui.dia), C = d.corridas || [], T = feitos(), S = d.saida;
+// A seção de quem acabou de chegar: o treino que chegou, a corrida contando, a ficha ou o último tipo registrado.
+function secaoInicial() {
+  if (estado.diario.pedido?.situacao === 'enviado') return 'musc';
+  return corrida.contando() || (fichaEm(dias(), hoje()) ? 'musc' : corrida.ultimo() || 'musc');
+}
+function cardTopo(F, temDesafio) {
+  const d = dadosDe(ui.dia), C = d.corridas || [], T = feitos(), S = d.saida, P = estado.diario.pedido;
   const sub = (k) => {
-    if (k === 'musc') return T.some(emAndamento) ? 'em andamento' : T.length ? '✓ feito' : F ? 'abrir a ficha' : 'escolher treino';
+    if (k === 'musc') return T.some(emAndamento) ? 'em andamento' : T.length ? '✓ feito' : P?.situacao === 'enviado' ? 'resposta chegou' : F ? 'abrir a ficha' : 'escolher treino';
     const m = C.filter((x) => x.tp === k).reduce((s, x) => s + x.m, 0);
     return S?.tp === k ? (S.ini ? 'em andamento' : 'em pausa') : m ? `✓ ${textoKm(m)}` : 'km e tempo';
   };
   const tem = tiposDe(d).map(([k]) => k);
-  const linha = (ic, t, s, at) => `<li><button type="button" class="sd-lin" ${at}><span class="sd-i" aria-hidden="true">${ic}</span><span class="sd-n">${t}<small class="muted">${s}</small></span><span class="sd-ed">Abrir</span></button></li>`;
-  const L = [...T.filter((x) => x.ex.length).map((x) => linha(MUSC[2], esc(x.t), `Musculação · ${x.ex.length} ${x.ex.length === 1 ? 'exercício' : 'exercícios'}${x.min ? ` · ${textoDuracao(x.min)}` : ''}`, `data-act="tntipo" data-v="musc" data-t="${esc(x.t)}"`)),
-    ...C.map((x, i) => { const [, n, ic] = TIPOS_CORRIDA.find(([k]) => k === x.tp); return linha(ic, n, `${textoKm(x.m)} em ${textoTempo(x.s)}`, `data-act="tncreditar" data-d="${ui.dia}" data-i="${i}"`); })];
-  return `<div class="card di-gl"><h2>Marcar treino ${ui.dia === hoje() ? 'de hoje' : `de ${dDM(ui.dia)}`}</h2>
-    <div class="tn-tipos">${TIPOS.map(([k, n, ic]) => `<button type="button" class="tn-tipo${tem.includes(k) ? ' feito' : ''}" data-act="tntipo" data-v="${k}"><span aria-hidden="true">${ic}</span><b>${n}</b><small>${sub(k)}</small></button>`).join('')}</div>
-    ${L.length ? `<p class="di-rot">Feito ${ui.dia === hoje() ? 'hoje' : 'neste dia'}</p><ul class="sd-l">${L.join('')}</ul>` : ''}</div>`;
+  const botao = (k, n, ic, s, cls = '') => `<button type="button" class="tn-tipo${cls}" data-act="tnsec" data-v="${k}" aria-expanded="${blocos.secao() === k}"><span aria-hidden="true">${ic}</span><b>${n}</b>${s ? `<small>${s}</small>` : ''}</button>`;
+  return `<div class="card di-cab"><div class="di-cab-l"><h2>${ui.dia === hoje() ? 'Hoje' : dLong(ui.dia)}</h2></div>
+    ${ui.dia === hoje() ? `<p class="muted di-data">${dLong(ui.dia)}</p>` : ''}${faixaSemana(ui.dia, { marcas: (x) => tiposDe(dadosDe(x)).map(([, n, ic]) => `<span class="tn-mc" role="img" aria-label="${n}">${ic}</span>`).join(''), pre: 'tn' })}
+    <div class="tn-tipos">${TIPOS.map(([k, n, ic]) => botao(k, n, ic, sub(k), tem.includes(k) ? ' feito' : '')).join('')}</div>
+    <div class="tn-tipos tn-mais">${botao('progresso', 'Meu progresso', '📊', temDesafio ? '' : partesProgresso().map(([, n]) => n).join(', '))}${temDesafio ? botao('desafios', 'Desafios', '🏆', '') : ''}</div></div>`;
+}
+
+// ---------- meu progresso ----------
+// O root escolhe se a Evolução e o Relatório aparecem para as pessoas (catalogo.ocultos); ele sempre vê.
+const PARTES = [['medidas', 'Medidas'], ['evolucao', 'Evolução'], ['relatorio', 'Relatório']];
+const oculta = (k) => !!estado.diario.catalogo?.ocultos?.includes(k);
+const partesProgresso = () => PARTES.filter(([k]) => estado.diario.root || !oculta(k));
+function cardProgresso() {
+  const L = partesProgresso(), k = L.some(([x]) => x === blocos.parteAberta()) ? blocos.parteAberta() : 'medidas';
+  const chave = !estado.diario.root || k === 'medidas' ? '' : `<div class="tn-ver"><label class="of-sw"><input type="checkbox" role="switch" data-act="tnver" data-v="${k}" ${oculta(k) ? '' : 'checked'}><span class="of-sw-t" aria-hidden="true"></span><b>${L.find(([x]) => x === k)[1]} visível para as pessoas</b></label>
+    <p class="muted di-ac-nota">${oculta(k) ? 'Escondido: só você vê esta parte.' : 'Cada pessoa vê só a própria.'} Só o root vê esta chave.</p></div>`;
+  return blocos.cartao('📊 Meu progresso', `${L.length > 1 ? `<div class="di-chips" role="group" aria-label="O que ver">${L.map(([x, n]) => `<button type="button" class="di-chip" data-act="tnparte" data-v="${x}" aria-pressed="${x === k}">${n}</button>`).join('')}</div>` : ''}
+    ${{ medidas: corpo.corpo, evolucao: corpoEvolucao, relatorio: relatorio.corpo }[k]()}${chave}`, 'di-gl-card');
 }
 
 // ---------- cards ----------
@@ -195,8 +210,7 @@ function cardTreinos(F) {
   }).join('');
   // Feitos no dia que não estão mais na ficha.
   const fora = feitos().filter((x) => !F.treinos.some((t) => mesmoNome(t.nome, x.t)));
-  const n = F.treinos.length, hj = feitos().filter((x) => x.ex.length).map((x) => x.t);
-  return blocos.bloco('ficha', `🏋️ ${esc(F.nome || 'Minha ficha')}`, hj.length ? `✓ ${hj.map(esc).join(', ')}` : `${n} ${n === 1 ? 'treino' : 'treinos'}`, () => `${lista}${cardFora(fora)}
+  return blocos.cartao(`🏋️ ${esc(F.nome || 'Minha ficha')}`, `${lista}${cardFora(fora)}
     <button type="button" class="btn link small di-mais" data-act="sdtred">✏️ Editar ou trocar a ficha</button>`);
 }
 const cardFora = (L) => (L.length ? `<p class="di-rot">Também feito neste dia <span class="muted">(fora da ficha atual)</span></p><ul class="sd-l">${L.map((x) => `<li><span class="sd-lin"><span class="sd-n">${esc(x.t)}<small class="muted">${x.ex.map((e) => esc(e.n) + (textoFeito(e) ? ` ${textoFeito(e)}` : '')).join(' · ')}</small></span></span>
@@ -204,7 +218,7 @@ const cardFora = (L) => (L.length ? `<p class="di-rot">Também feito neste dia <
 
 // Treinos prontos do cadastro, por grupo (Básico, Intermediário…) e bloco; grupo de um bloco só mostra os treinos direto: usar o bloco inteiro ou só um treino, que é copiado para a ficha. Para quem já tem ficha,
 // vem minimizado. Abrir o bloco mostra os treinos, e o treino, os exercícios.
-const prontosAbertos = () => !!tr.prontos;
+const prontosAbertos = () => tr.prontos ?? !fichaEm(dias(), hoje());
 function cardProntos() {
   const C = modelos();
   if (!C?.treinos.length) return '';
@@ -264,15 +278,10 @@ function grafico(E) {
   return `${graficoLinha(P, E.n, u)}
     <p class="muted di-ac-nota">${nota}. Recorde: ${num(Math.max(...P.map((p) => p.v)))} ${u}. Últimas: ${P.slice(-4).reverse().map((p) => `${data(p.data)} ${p.texto}`).join(' · ')}.</p>`;
 }
-function cardEvolucao() {
-  if (!dias().some((d) => d.dados.treinos?.some((x) => x.ex.length))) return '';
-  const d30 = diasDeTreino(30);
-  return blocos.bloco('evolucao', '📈 Evolução', `${d30} ${d30 === 1 ? 'dia' : 'dias'} de treino em 30 dias`, () => corpoEvolucao(d30), 'di-gl-card');
-}
 const diasDeTreino = (n) => { const hj = hoje(), de = maisDias(hj, -n); return dias().filter((d) => d.data > de && d.data <= hj && d.dados.treinos?.some((x) => x.ex.length)).length; };
-// As contas passam pelo histórico todo: só com o bloco aberto.
-function corpoEvolucao(d30) {
-  const E = evolucaoCargas(dias(), hoje()), T = duracaoMedia(dias(), maisDias(hoje(), -29), hoje());
+// As contas passam pelo histórico todo: só com esta parte aberta.
+function corpoEvolucao() {
+  const d30 = diasDeTreino(30), E = evolucaoCargas(dias(), hoje()), T = duracaoMedia(dias(), maisDias(hoje(), -29), hoje());
   const quadro = (r, n) => `<div class="di-gl-q"><small>${r}</small><b>${n}</b><span>${n === 1 ? 'dia de treino' : 'dias de treino'}</span></div>`;
   const lista = (tr.todos ? E : E.slice(0, 5)).map((e) => {
     const { dif } = mudancaEvolucao(e), aberto = tr.evo === e.n.toLowerCase();
@@ -284,11 +293,11 @@ function corpoEvolucao(d30) {
 }
 
 function irPara(data) { fechar(); ui.dia = data > hoje() ? hoje() : data; }
-export function limpar() { irPara(hoje()); blocos.fecharTodos(); relatorio.soltar(); cad = false; adm?.limpar(); }
+export function limpar() { irPara(hoje()); blocos.recomecar(); relatorio.soltar(); cad = false; adm?.limpar(); }
 // Notificação de pedido tocada: o root cai na parte Pedidos do cadastro.
 export function abrirPedidos() { abrirCadastro('pedidos'); }
 // A de resposta: quem pediu vê o treino que chegou já aberto.
-export const abrirResposta = () => pedido.abrir();
+export const abrirResposta = () => { pedido.abrir(); blocos.abrir('musc'); };
 
 // Cadastro de treinos (só o root): cad = aberto; adm = o módulo, baixado na primeira vez.
 let cad = false, adm = null;
@@ -320,12 +329,15 @@ export function render() {
 function conteudo() {
   const F = ficha();
   if (tr.ed) return cardFicha(fichaEm(dias(), hoje()));
-  const topo = `<div class="card di-cab"><div class="di-cab-l"><h2>${ui.dia === hoje() ? 'Hoje' : dLong(ui.dia)}</h2></div>
-    ${ui.dia === hoje() ? `<p class="muted di-data">${dLong(ui.dia)}</p>` : ''}${faixaSemana(ui.dia, { marcas: (d) => tiposDe(dadosDe(d)).map(([, n, ic]) => `<span class="tn-mc" role="img" aria-label="${n}">${ic}</span>`).join(''), pre: 'tn' })}</div>`;
-  const vazio = () => blocos.bloco('semFicha', '🏋️ Treinos', 'Escolha um modelo ou cole a sua ficha', () => `<p class="muted di-ac-vazio">${modelos()?.treinos.length ? 'Escolha um treino pronto aqui embaixo ou cole a sua ficha.' : 'Cole a ficha do seu treino uma vez.'} Depois é só abrir o treino do dia, conferir a carga e tocar em Feito.</p>
+  const vazio = () => blocos.cartao('🏋️ Musculação', `<p class="muted di-ac-vazio">${modelos()?.treinos.length ? 'Escolha um treino pronto aqui embaixo ou cole a sua ficha.' : 'Cole a ficha do seu treino uma vez.'} Depois é só abrir o treino do dia, conferir a carga e tocar em Feito.</p>
     <button type="button" class="btn primary di-mais" data-act="sdtred">Colar minha ficha</button>${cardFora(feitos())}`);
-  // A musculação junta (o relatório é só dela), depois a corrida e, no fim, o corpo, que serve às duas.
-  return `${avisoCorrendo()}${corrida.aviso()}${topo}${cardMarcar(F)}${pedido.card()}${F ? cardTreinos(F) : vazio()}${disputa.card()}${cardProntos()}${cardEvolucao()}${relatorio.card()}${corrida.card()}${corpo.card()}
+  blocos.comecar(secaoInicial);
+  const desafios = disputa.card(), sec = blocos.secao(), chegou = estado.diario.pedido?.situacao === 'enviado';
+  const dentro = {
+    musc: () => `${chegou ? pedido.card() : ''}${F ? cardTreinos(F) : vazio()}${cardProntos()}${chegou ? '' : pedido.card()}`,
+    corrida: corrida.card, caminhada: corrida.card, progresso: cardProgresso, desafios: () => desafios,
+  }[sec];
+  return `${avisoCorrendo()}${corrida.aviso()}${cardTopo(F, !!desafios)}${dentro ? dentro() : ''}
     <p class="muted di-ac-nota sd-pe">Siga o treino do seu profissional de educação física. O app só registra.</p>`;
 }
 
@@ -397,7 +409,7 @@ async function salvarFicha() {
   tr.erros = erros;
   if (!F) { avisar(); toast('Confira as linhas indicadas.'); return; }
   document.activeElement?.blur();
-  if (await gravar(hoje(), (d) => { d.fichaTreino = F; })) { fechar(); blocos.abrir('ficha'); toast('Ficha salva.'); avisar(); }
+  if (await gravar(hoje(), (d) => { d.fichaTreino = F; })) { fechar(); blocos.abrir('musc'); toast('Ficha salva.'); avisar(); }
 }
 
 const alvo = (el) => [Number(el.dataset.t), Number(el.dataset.e)];
@@ -410,17 +422,13 @@ export const cliques = {
   ...pedido.cliques,
   ...disputa.cliques,
   tncad(el) { if (el.dataset.v) abrirCadastro(); else { cad = false; adm?.limpar(); avisar(); } },
-  tntipo(el) {
-    const { v, t } = el.dataset, F = ficha(), k = v !== 'musc' ? 'corrida' : F ? 'ficha' : 'semFicha';
-    if (v !== 'musc') corrida.escolher(v);
-    else {
-      blocos.abrir(k);
-      if (!F) tr.prontos = true;
-      const x = t ? F?.treinos.find((y) => mesmoNome(y.nome, t)) : F?.treinos.length === 1 ? F.treinos[0] : null;
-      if (x && tr.aberto !== x.nome) { tr.dur = false; tr.exp.clear(); tirarRasc('tr-min'); tr.aberto = x.nome; }
-    }
+  tnsec(el) {
+    const { v } = el.dataset, fecha = blocos.secao() === v;
+    blocos.abrir(fecha ? '' : v);
+    if (!fecha && (v === 'corrida' || v === 'caminhada')) corrida.escolher(v);
+    const F = fecha || v !== 'musc' ? null : ficha();
+    if (F?.treinos.length === 1) tr.aberto = F.treinos[0].nome;
     avisar();
-    document.getElementById(`tn-b-${k}`)?.scrollIntoView({ block: 'start' });
   },
   tnrecarregar() { estado.diario = null; avisar(); },
   tndia(el) { irPara(el.dataset.d); avisar(); },
@@ -483,7 +491,7 @@ export const cliques = {
     tr.dur = false; tirarRasc('tr-min');
     gravar(ui.dia, (d) => { d.treinos.find((x) => mesmoNome(x.t, el.dataset.v)).min = min; });
   },
-  tncorre() { const C = correndo(); if (!C) return; irPara(C.data); blocos.abrir('ficha'); tr.aberto = ficha()?.treinos.find((t) => mesmoNome(t.nome, C.x.t))?.nome || null; avisar(); },
+  tncorre() { const C = correndo(); if (!C) return; irPara(C.data); blocos.abrir('musc'); tr.aberto = ficha()?.treinos.find((t) => mesmoNome(t.nome, C.x.t))?.nome || null; avisar(); },
   async tntestpoe() {
     const k = document.getElementById('tn-test')?.value;
     if (!k) { toast('Escolha a pessoa.'); return; }
@@ -508,7 +516,7 @@ export const cliques = {
     enviando = true;
     try {
       if (!(await gravar(hoje(), (d) => { d.fichaTreino = N; }))) return;
-      fechar(); blocos.abrir('ficha'); toast('Pronto! Os treinos estão na sua ficha.'); avisar();
+      fechar(); blocos.abrir('musc'); toast('Pronto! Os treinos estão na sua ficha.'); avisar();
       document.querySelector('.di-tela')?.scrollIntoView({ block: 'start' });
     } finally { enviando = false; }
   },
@@ -538,6 +546,17 @@ export const cliques = {
 // Exercício já feito: mudar a carga grava ao sair do campo. Espera um instante: redesenhar na hora perderia o toque no botão seguinte.
 export const mudancas = {
   ...disputa.mudancas,
+  // Se não gravar, nada muda no desenho e a chave continua na tela: volta à mão.
+  async tnver(el) {
+    const { v } = el.dataset, sim = el.checked;
+    if (enviando) { el.checked = !sim; return; }
+    enviando = true;
+    try {
+      const C = { ...CATALOGO_VAZIO, ...estado.diario.catalogo };
+      if (await salvarCatalogoTreinos({ ...C, ocultos: [...(C.ocultos || []).filter((x) => x !== v), ...(sim ? [] : [v])] })) toast(sim ? 'Visível para as pessoas.' : 'Escondido das pessoas.');
+      else if (el.isConnected) el.checked = !sim;
+    } finally { enviando = false; }
+  },
   async sdtrpub(el) { if (await publicarTreinos(el.checked)) toast(el.checked ? 'Treinos visíveis para todos.' : 'Treinos: só o root e quem testa veem.'); else el.checked = !el.checked; },
   sdtrcarga(el) {
     const [ti, ei] = alvo(el), dia = ui.dia;

@@ -309,6 +309,8 @@ export function gruposProntos(C) {
   return [...GRUPOS_MODELOS.map((n) => ({ k: `g:${n}`, n, blocos: B.filter((b) => grupoDe(b) === n) })),
     ...B.filter((b) => !grupoDe(b)).map((b) => ({ k: `b:${b.id}`, n: b.n, blocos: [b] }))].filter((g) => g.blocos.length);
 }
+// Partes do Meu progresso que o root pode esconder das pessoas; ficam no cadastro, em ocultos.
+const OCULTAVEIS = ['evolucao', 'relatorio'];
 export const CATALOGO_VAZIO = { rev: 0, exercicios: [], treinos: [] };
 const idCurto = (v) => (typeof v === 'string' && /^[a-z0-9]{1,12}$/.test(v) ? v : undefined);
 const plano = (x) => ({ s: inteiro(x.s, 1, MAX_SERIES), r: nome(x.r, MAX_REPS), i: inteiro(x.i, 1, 3600) });
@@ -332,7 +334,8 @@ export function catalogoTreinos(c) {
     const obs = typeof t.obs === 'string' ? t.obs.replace(/\r/g, '').trim().slice(0, MAX_OBS_TREINO).trim() || undefined : undefined;
     return limpo({ id, nome: n, obs, b: t.b, off: t.off === true ? true : undefined, ex: E.map((x, i) => limpo({ e: x.e, ...plano(x), par: i && x.par === true ? true : undefined })) });
   });
-  return unicos(treinos, 'nome') ? limpo({ exercicios, blocos, treinos }) : null;
+  const ocultos = OCULTAVEIS.filter((k) => Array.isArray(c.ocultos) && c.ocultos.includes(k));
+  return unicos(treinos, 'nome') ? limpo({ exercicios, blocos, treinos, ocultos: ocultos.length ? ocultos : undefined }) : null;
 }
 // O cadastro como as pessoas veem: sem os treinos que o root escondeu. Os exercícios ficam, porque o vídeo da ficha vem deles.
 export const catalogoVisivel = (C) => C && { ...C, treinos: C.treinos.filter((t) => !t.off) };

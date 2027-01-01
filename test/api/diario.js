@@ -85,9 +85,9 @@ caso(98, 'diário: diabetes (glicemia, remédio, insulina, hipo, peso, HbA1c e c
   const lerDiario = async (tok) => (await api('GET', '/api/pessoas?lista=diario', tok)).json;
   assert.deepEqual((await lerDiario(ana)).catalogo, { ...cat, rev: 1 });
   // Treino escondido: o root continua vendo no cadastro; para os outros, nem chega.
-  const escondido = { ...cat, treinos: [{ ...cat.treinos[0], off: true }] };
+  const escondido = { ...cat, ocultos: ['evolucao'], treinos: [{ ...cat.treinos[0], off: true }] };
   assert.equal((await op(ADMIN, { op: 'catalogo', rev: 1, dados: escondido })).status, 200);
-  assert.deepEqual([(await lerDiario(ADMIN)).catalogo, (await lerDiario(ana)).catalogo], [{ ...escondido, rev: 2 }, { ...cat, treinos: [], rev: 2 }]);
+  assert.deepEqual([(await lerDiario(ADMIN)).catalogo, (await lerDiario(ana)).catalogo], [{ ...escondido, rev: 2 }, { ...escondido, treinos: [], rev: 2 }]);
   assert.equal((await op(ADMIN, { op: 'treinos', publicada: false })).json.treinos, false);
   assert.deepEqual(await salvarSaude(semTreinos), saude);
   assert.equal('catalogo' in (await lerDiario(ana)), false);

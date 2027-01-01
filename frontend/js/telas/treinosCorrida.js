@@ -1,7 +1,7 @@
 // Corrida e caminhada (sub-aba Treinos): registra distância e tempo no dia aberto e mostra os totais por período, o gráfico, o histórico e os recordes.
 // As contas ficam em shared/corrida.js. Só a própria pessoa vê; sem meta e sem comparar com os outros.
 // Cronômetro: Iniciar, Pausar, Continuar e Finalizar; o tempo vai para o formulário e a pessoa só digita os km.
-//   telaCorrida({ dia, rasc, dadosDe, gravar, limpar, relogio, mostrador, irPara }) → { card, aviso, contando, escolher, fechar, salvar, digitando, cliques }
+//   telaCorrida({ dia, rasc, dadosDe, gravar, limpar, relogio, mostrador, irPara }) → { card, aviso, contando, ultimo, escolher, fechar, salvar, digitando, cliques }
 //   relogio(s) e mostrador(desde em ms): o tempo parado e o que anda sozinho (treinos.js)
 
 import { estado, avisar } from '../estado.js';
@@ -9,7 +9,7 @@ import { esc, toast, hoje, dDM, pd } from '../util.js';
 import { TIPOS_CORRIDA, ESFORCOS, FAIXAS, PERIODOS, MAX_CORRIDAS_DIA, MAX_OBS, extras, lerCorrida, textoKm, textoTempo, textoRitmo, minSeg, resumoCorridas, evolucaoRitmo, porMes, recordesBatidos, SAIDA_LONGA, segundosSaida, pausarSaida, saidaAberta, atividadeAuto, temExercicio, passarAuto } from '/shared/corrida.js';
 import { energiaCorrida, MIN_COMPARAR } from '/shared/diario.js';
 import { maisDias } from './diarioComum.js';
-import { abrir, bloco } from './treinosBloco.js';
+import { abrir, secao, cartao } from './treinosBloco.js';
 import { graficoLinha } from './treinosGrafico.js';
 
 const CAMPOS = ['km', 'h', 'min', 'seg'];
@@ -24,15 +24,15 @@ const mesCurto = (iso) => pd(iso).toLocaleDateString('pt-BR', { month: 'short' }
 const vezes = (tp, n) => `${n} ${NOMES[tp][n === 1 ? 0 : 1]}`;
 
 export function telaCorrida({ dia, rasc, dadosDe, gravar, limpar, relogio, mostrador, irPara }) {
-  // tp: tipo na tela (null: o do último registro); form: null ou { data, i: posição no dia (-1 = novo), tp, e: esforço, s: segundos do cronômetro, saida: veio dele }; tirar: pedindo a
+  // O tipo na tela é o da seção aberta (treinosBloco.js). form: null ou { data, i: posição no dia (-1 = novo), tp, e: esforço, s: segundos do cronômetro, saida: veio dele }; tirar: pedindo a
   // confirmação; per: período; un: o que o gráfico mostra (m ou s); barra: a tocada (null: a atual); hist: histórico aberto; mes: o mês
   // aberto nele; rec: recordes abertos; evo: evolução aberta; fx: a faixa nela (null: a que tem mais dias); descartar: pedindo a confirmação.
-  const INICIO = { tp: null, form: null, tirar: false, per: 'semana', un: 'm', barra: null, hist: false, mes: null, rec: false, evo: false, fx: null, descartar: false };
+  const INICIO = { form: null, tirar: false, per: 'semana', un: 'm', barra: null, hist: false, mes: null, rec: false, evo: false, fx: null, descartar: false };
   const cr = { ...INICIO };
   const dias = () => estado.diario?.dias || [];
   const doDia = (data = dia()) => dadosDe(data).corridas || [];
-  const ultimoTipo = () => dias().filter((x) => x.dados.corridas?.length && x.data <= hoje()).at(-1)?.dados.corridas.at(-1).tp || 'corrida';
-  const tipo = () => cr.tp || ultimoTipo();
+  const ultimoTipo = () => dias().filter((x) => x.dados.corridas?.length && x.data <= hoje()).at(-1)?.dados.corridas.at(-1).tp;
+  const tipo = () => secao();
   function soltar() { cr.form = null; cr.tirar = cr.descartar = false; limpar(); }
   function fechar() { soltar(); Object.assign(cr, INICIO); }
 
@@ -152,7 +152,7 @@ export function telaCorrida({ dia, rasc, dadosDe, gravar, limpar, relogio, mostr
   }
   // ---------- cronômetro ----------
   const aberta = () => saidaAberta(dias(), hoje());
-  const contando = () => !!aberta()?.x.ini;
+  const contando = () => (aberta()?.x.ini ? aberta().x.tp : '');
   const icone = (tp) => TIPOS_CORRIDA.find(([k]) => k === tp)[2];
   const tempo = (x) => (x.ini ? mostrador(x.ini - (x.s || 0) * 1000) : `<b class="tn-rel">${relogio(x.s)}</b>`);
   function cronometro({ data, x }) {
@@ -162,10 +162,10 @@ export function telaCorrida({ dia, rasc, dadosDe, gravar, limpar, relogio, mostr
     : `<div class="di-gl-bts"><button type="button" class="btn primary" data-act="tncrfim">Finalizar</button><button type="button" class="btn" data-act="tncrpausa">${x.ini ? 'Pausar' : 'Continuar'}</button></div>
       ${x.ini ? '' : '<button type="button" class="btn link small" data-act="tncrdesc" data-v="pedir">Descartar</button>'}`}</div>`;
   }
-  // No topo da aba, porque o bloco fica lá embaixo.
+  // No topo da aba, quando a seção dele não está aberta.
   function aviso() {
     const A = aberta();
-    return A && !cr.form ? `<div class="card di-gl tn-corre"><div class="tn-tempo"><span>${icone(A.x.tp)} ${tempo(A.x)}${A.x.ini ? '' : ' <small>em pausa</small>'}</span><button type="button" class="btn" data-act="tncrver">Abrir</button></div></div>` : '';
+    return A && secao() !== A.x.tp && !(cr.form?.saida && cr.form.tp === secao()) ? `<div class="card di-gl tn-corre"><div class="tn-tempo"><span>${icone(A.x.tp)} ${tempo(A.x)}${A.x.ini ? '' : ' <small>em pausa</small>'}</span><button type="button" class="btn" data-act="tncrver">Abrir</button></div></div>` : '';
   }
   // Com o cronômetro aberto, os botões dele tomam o lugar destes (menos em outro dia, que é para anotar o que passou).
   function registrar(tp) {
@@ -183,15 +183,14 @@ export function telaCorrida({ dia, rasc, dadosDe, gravar, limpar, relogio, mostr
   }
   function card() {
     const tp = tipo(), A = aberta();
-    return bloco('corrida', '🏃 Corrida e caminhada', 'Distância, tempo e ritmo', () => `${cr.form ? form() : `${A ? cronometro(A) : ''}${chips('tncrtipo', tp)}
-      ${numeros(tp)}`}`, 'di-gl-card');
+    const [, n, ic] = TIPOS_CORRIDA.find(([k]) => k === tp);
+    return cartao(`${ic} ${n}`, cr.form?.tp === tp ? form() : `${A?.x.tp === tp ? cronometro(A) : ''}${numeros(tp)}`, 'di-gl-card');
   }
 
-  // Veio do Marcar treino: o bloco abre no tipo escolhido. Registro novo que já estava sendo digitado continua.
+  // Trocou de seção pelo botão. Registro novo que já estava sendo digitado continua, no tipo escolhido.
   function escolher(tp) {
     if (cr.form?.i < 0) { if (!cr.form.saida) cr.form.tp = tp; } else soltar();
-    Object.assign(cr, { tp, hist: false, barra: null, mes: null, fx: null });
-    abrir('corrida');
+    Object.assign(cr, { hist: false, barra: null, mes: null, fx: null });
   }
 
   async function salvar() {
@@ -213,14 +212,13 @@ export function telaCorrida({ dia, rasc, dadosDe, gravar, limpar, relogio, mostr
     });
     if (!ok) return;
     soltar();
-    cr.tp = tp;
+    abrir(tp);
     const medalhas = [bateu.distancia && `maior distância, ${textoKm(L.m)}`, bateu.faixa && `melhor ritmo de ${bateu.faixa}, ${textoRitmo(L.m, L.s)}`].filter(Boolean);
     toast(medalhas.length ? `🏅 Novo recorde: ${medalhas.join(' e ')}!` : i < 0 ? `${textoKm(L.m)} registrados. Boa!` : 'Corrigido.');
     avisar();
   }
 
   const cliques = {
-    tncrtipo(el) { cr.tp = el.dataset.v; cr.barra = cr.mes = cr.fx = null; avisar(); },
     tncrevo() { cr.evo = !cr.evo; avisar(); },
     tncrfx(el) { cr.fx = Number(el.dataset.v); avisar(); },
     tncrper(el) { cr.per = el.dataset.v; cr.barra = null; avisar(); },
@@ -233,7 +231,7 @@ export function telaCorrida({ dia, rasc, dadosDe, gravar, limpar, relogio, mostr
     tncrkm(el) { const c = document.getElementById('di-tr-cr-km'); c.value = el.dataset.v; c.dispatchEvent(new Event('input', { bubbles: true })); },
     tncresf(el) { cr.form.e = cr.form.e === el.dataset.v ? undefined : el.dataset.v; avisar(); },
     tncrnovo() { limpar(); cr.form = { data: dia(), i: -1, tp: tipo() }; avisar(); document.getElementById('di-tr-cr-km')?.focus(); },
-    tncreditar(el) { const i = Number(el.dataset.i), data = el.dataset.d, x = doDia(data)[i]; limpar(); abrir('corrida'); cr.tirar = false; cr.form = { data, i, tp: x.tp, e: x.e }; avisar(); document.getElementById('f-tn-corrida')?.scrollIntoView({ block: 'nearest' }); },
+    tncreditar(el) { const i = Number(el.dataset.i), data = el.dataset.d, x = doDia(data)[i]; limpar(); abrir(x.tp); cr.tirar = false; cr.form = { data, i, tp: x.tp, e: x.e }; avisar(); document.getElementById('f-tn-corrida')?.scrollIntoView({ block: 'nearest' }); },
     tncrini() {
       if (aberta()) return;
       gravar(hoje(), (d) => { d.saida = { tp: tipo(), ini: Date.now() }; });
@@ -260,8 +258,8 @@ export function telaCorrida({ dia, rasc, dadosDe, gravar, limpar, relogio, mostr
       if (el.dataset.v !== 'sim' || !A) { avisar(); return; }
       if (await gravar(A.data, (d) => { delete d.saida; })) toast('Tempo descartado.');
     },
-    tncrver() { if (dia() !== hoje()) irPara(hoje()); abrir('corrida'); avisar(); document.getElementById('tn-cr-cron')?.scrollIntoView({ block: 'center' }); },
-    tncrform(el) { cr.form.tp = el.dataset.v; avisar(); },
+    tncrver() { if (dia() !== hoje()) irPara(hoje()); const tp = cr.form?.saida ? cr.form.tp : aberta()?.x.tp; if (!tp) return; abrir(tp); avisar(); document.getElementById('tn-cr-cron')?.scrollIntoView({ block: 'center' }); },
+    tncrform(el) { cr.form.tp = el.dataset.v; abrir(el.dataset.v); avisar(); },
     tncrfechar() { soltar(); avisar(); },
     async tncrtirar(el) {
       if (el.dataset.v !== 'sim') { cr.tirar = el.dataset.v === 'pedir'; avisar(); return; }
@@ -275,5 +273,5 @@ export function telaCorrida({ dia, rasc, dadosDe, gravar, limpar, relogio, mostr
       })) toast('Registro excluído.');
     },
   };
-  return { card, aviso, contando, escolher, fechar, salvar, digitando, cliques };
+  return { card, aviso, contando, ultimo: ultimoTipo, escolher, fechar, salvar, digitando, cliques };
 }
