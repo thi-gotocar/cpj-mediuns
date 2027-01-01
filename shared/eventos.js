@@ -80,16 +80,16 @@ export const aniversariantesDoDia = (pessoas, data) => (pessoas || [])
 export const MENSAGENS_ANIVERSARIO = [
   'Que Oxalá cubra o seu novo ano de paz, saúde e muita luz. Feliz aniversário!',
   'Que a sua caminhada siga firme, com a proteção dos guias e alegria no coração.',
-  'Muito axé no seu dia! Que a vida devolva todo o carinho que você espalha.',
-  'Que Iemanjá te envolva em amor e que cada dia deste ano seja uma bênção.',
+  'Muito axé no seu dia! Que tudo o que você planta volte em dobro.',
+  'Que Iemanjá abençoe o seu novo ano com saúde, fartura e boas notícias.',
   'Parabéns! Que não falte saúde, fé e motivos para sorrir.',
   'Que Ogum abra os seus caminhos e Oxóssi traga fartura para a sua casa.',
-  'Feliz aniversário! A nossa corrente fica mais bonita com você nela.',
-  'Que o seu coração continue leve e a sua luz siga iluminando quem está perto.',
+  'Feliz aniversário! A corrente fica mais bonita com você nela.',
+  'Feliz aniversário! Que este seja o seu ano de crescer, realizar e prosperar.',
   'Que este novo ciclo venha cheio de conquistas, amor e boas surpresas.',
   'Saravá! Que os seus guias te acompanhem em cada passo deste novo ano.',
   'Que a sua fé se renove hoje e te leve a lugares ainda mais bonitos.',
-  'Um dia cheio de abraços e um ano inteiro de bênçãos para você. Parabéns!',
+  'Um dia de festa e um ano inteiro de bênçãos para você. Parabéns!',
 ];
 // n mensagens diferentes (repete só se houver mais pessoas que mensagens). A ordem vem da semente (a data):
 // a mesma no dia todo, então a prévia e a imagem compartilhada batem.
@@ -106,11 +106,12 @@ export function mensagensAniversario(n, semente = '') {
 }
 
 // Parabéns do WhatsApp (texto e imagem): a mensagem curta da pessoa e mais um trecho, para a homenagem ficar maior.
+// Voz de quem manda, não da casa; tom animado e de prosperidade, sem exagerar na emoção.
 export const COMPLEMENTOS_ANIVERSARIO = [
-  'Hoje a nossa corrente celebra a sua vida e agradece por cada gira, cada abraço e cada gesto de carinho que você divide com a gente. Que os Orixás e os seus guias te guardem, iluminem as suas escolhas e tragam saúde, prosperidade e paz para você e para quem você ama. Conte sempre com esta casa, que também é sua. Muito axé!',
-  'É uma alegria caminhar ao seu lado e ver a sua dedicação à espiritualidade e à caridade. Que este novo ano de vida chegue com saúde, trabalho, amor e muitos motivos para agradecer. Que nos dias difíceis nunca falte uma mão amiga e que nos dias bons não falte com quem comemorar. Um abraço apertado de toda a corrente. Axé!',
-  'Cada pessoa traz uma luz única para a corrente, e a sua faz diferença entre nós. Que os Pretos Velhos te deem sabedoria, os Caboclos te deem força e as Crianças mantenham viva a alegria no seu coração. Que os seus sonhos encontrem caminhos abertos e que você colha em dobro todo o bem que planta. Com carinho, toda a corrente. Saravá!',
-  'Receba o abraço e o carinho de toda a nossa família de fé. Que este dia seja de festa, de boas lembranças e de gratidão por tudo o que você já viveu, e que o ano que começa traga aprendizado, realizações e paz no seu lar. Que a espiritualidade siga firme ao seu lado, amparando cada passo. Felicidades hoje e sempre. Axé!',
+  'Que venha um ano de portas abertas, projetos saindo do papel e trabalho dando resultado. Saúde para aproveitar, energia para ir atrás do que você quer e prosperidade em tudo o que colocar a mão. Hoje é dia de comemorar, e o melhor ainda está por vir. Muito axé!',
+  'Novo ciclo, novas conquistas! Que não faltem saúde, disposição e boas oportunidades, e que cada plano seu encontre caminho aberto. Que a fartura chegue, fique e se multiplique. Aproveite o dia, comemore bastante e comece este ano com tudo. Axé!',
+  'Que este ano seja de crescimento, vitórias e mesa farta. Que os Caboclos tragam força, os Pretos Velhos tragam sabedoria e as Crianças tragam alegria para cada novo passo. Vá com confiança, porque tem muita coisa boa chegando. Saravá!',
+  'Que o ano que começa hoje seja o mais próspero até aqui: saúde em dia, caminhos abertos, dinheiro rendendo e motivos de sobra para comemorar. Que os seus guias firmem cada passo e que as boas notícias cheguem uma atrás da outra. Bora comemorar! Axé!',
 ];
 export const mensagensParabens = (n, semente = '') => mensagensAniversario(n, semente)
   .map((m, i) => `${m}\n${COMPLEMENTOS_ANIVERSARIO[i % COMPLEMENTOS_ANIVERSARIO.length]}`);
