@@ -118,6 +118,21 @@ test('desliga só o e-mail, inclusive no aviso desativado, e não diz nada do Wh
   await assert.rejects(email(['cus_3'], ROOT, 'toString'), { status: 400 });
 });
 
+test('todos os tipos: conta cada um, diz quando sai e desliga só o pedido', async () => {
+  clientes[0].mobilePhone = '(11) 99999-0000';
+  avisos.cus_1 = [aviso('not_1', false, { event: 'PAYMENT_CREATED', scheduleOffset: 0, phoneCallEnabledForCustomer: false }), aviso('not_2', false, { event: 'PAYMENT_OVERDUE', scheduleOffset: 7, emailEnabledForProvider: true, smsEnabledForProvider: true }), aviso('not_3', false, { enabled: false })];
+  const r = await respostaAvisosAsaas(SO_VE, { conta: 'A' });
+  const x = r.itens[0];
+  assert.deepEqual([x.ligados, x.emails, x.sms, x.ligacoes, x.emailsCasa, x.smsCasa, x.temTelefone, r.itens[1].temTelefone], [0, 2, 2, 1, 1, 1, true, false]);
+  assert.deepEqual([x.quando.sms, x.quando.ligacao], [[['PAYMENT_CREATED', 0], ['PAYMENT_OVERDUE', 7]], [['PAYMENT_OVERDUE', 7]]]);
+  assert.ok(!JSON.stringify(r).includes('99999'));
+  for (const [canal, campo, numero] of [['sms', 'smsEnabledForCustomer', 'sms'], ['ligacao', 'phoneCallEnabledForCustomer', 'ligacoes'], ['emailCasa', 'emailEnabledForProvider', 'emailsCasa'], ['smsCasa', 'smsEnabledForProvider', 'smsCasa']]) {
+    assert.deepEqual((await acaoAvisosAsaas(ROOT, { op: 'desligar', conta: 'A', ids: ['cus_1'], canal })).itens, [{ id: 'cus_1', erro: '', [numero]: 0 }]);
+    assert.ok(puts.at(-1).notifications.every((n) => Object.keys(n).join() === `id,${campo}` && n[campo] === false), canal);
+  }
+  assert.ok(avisos.cus_1.every((n) => n.emailEnabledForCustomer));
+});
+
 test('falha nunca vira "sem WhatsApp" nem "desligado"', async () => {
   modo = 'falha cus_1';
   const r = await respostaAvisosAsaas(ROOT, { conta: 'A' });

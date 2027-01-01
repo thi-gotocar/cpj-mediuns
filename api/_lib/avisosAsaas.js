@@ -1,10 +1,11 @@
-// Avisos do ASAAS (sub-aba do Financeiro): acha os clientes com aviso de cobrança pelo WhatsApp ou por e-mail ligado no ASAAS e
-// desliga um canal por vez, sem mexer nos outros.
+// Avisos do ASAAS (sub-aba do Financeiro): acha os clientes com aviso de cobrança ligado no ASAAS, em cada tipo (WhatsApp, e-mail,
+// SMS e ligação para a pessoa; e-mail e SMS para a casa), e desliga um tipo por vez, sem mexer nos outros.
 //   GET  ?lista=asaaswhatsapp                       → { contas: [{ conta, ambiente }] (as que têm chave), grupos: [{ id, nome }] (os do cadastro) }
 //   GET  ?lista=asaaswhatsapp&conta=A|B&inicio=<n>[&grupo=<nome do grupo no ASAAS>] → { itens, total, proximo (null = acabou) }  (uma página de clientes)
-//   POST { acao: 'asaaswhatsapp', op: 'conferir' | 'desligar', conta, ids, canal? } → { itens }  (desligar: ASAAS → Editar; canal: 'whatsapp', o padrão, ou 'email')
-// item: { id, nome?, ligados (quantos avisos com WhatsApp), emails (quantos avisos ligados com e-mail), avisos (total), erro,
-//   mudo? (o cliente está com todos os avisos desligados), temEmail? (há endereço no ASAAS; o endereço não sai daqui),
+//   POST { acao: 'asaaswhatsapp', op: 'conferir' | 'desligar', conta, ids, canal? } → { itens }  (desligar: ASAAS → Editar; canal: uma chave de DESLIGA; sem ela, 'whatsapp')
+// item: { id, nome?, ligados (quantos avisos com WhatsApp), emails, sms, ligacoes, emailsCasa, smsCasa (quantos avisos ligados vão por ali), avisos (total), erro,
+//   quando? ({ canal: [[evento, dias]] }: em que momento cada um sai),
+//   mudo? (o cliente está com todos os avisos desligados), temEmail? (há endereço no ASAAS; o endereço não sai daqui), temTelefone? (idem),
 //   grupos? (os do cadastro em que a pessoa está; vazio = não achou a pessoa) }
 // A configuração é por cliente (o ASAAS não tem uma da conta na API). Nada é guardado no app. A tela pede aos poucos (a função tem 15 s).
 import { HttpError } from './http.js';
@@ -26,6 +27,10 @@ const CANAIS = ['enabled', 'emailEnabledForProvider', 'smsEnabledForProvider', '
 const DESLIGA = {
   whatsapp: { campo: 'whatsappEnabledForCustomer', conta: 'ligados', nome: 'WhatsApp' },
   email: { campo: 'emailEnabledForCustomer', conta: 'emails', nome: 'e-mail' },
+  sms: { campo: 'smsEnabledForCustomer', conta: 'sms', nome: 'SMS' },
+  ligacao: { campo: 'phoneCallEnabledForCustomer', conta: 'ligacoes', nome: 'aviso por ligação' },
+  emailCasa: { campo: 'emailEnabledForProvider', conta: 'emailsCasa', nome: 'e-mail para a casa' },
+  smsCasa: { campo: 'smsEnabledForProvider', conta: 'smsCasa', nome: 'SMS para a casa' },
 };
 
 const com = (avisos, campo) => avisos.filter((n) => n[campo] === true);
@@ -46,7 +51,14 @@ async function comErro(id, fazer) {
 }
 const conferir = (conta, id) => comErro(id, async () => {
   const avisos = await lerAvisos(conta, id);
-  return { ligados: com(avisos, 'whatsappEnabledForCustomer').length, emails: com(avisos, 'emailEnabledForCustomer').filter((n) => n.enabled !== false).length, avisos: avisos.length };
+  const r = { avisos: avisos.length, quando: {} };
+  for (const [canal, { campo, conta: numero }] of Object.entries(DESLIGA)) {
+    // O WhatsApp conta também o aviso desativado: se alguém o reativar no painel, ele volta a sair.
+    const L = com(avisos, campo).filter((n) => canal === 'whatsapp' || n.enabled !== false);
+    r[numero] = L.length;
+    r.quando[canal] = L.map((n) => [String(n.event || ''), Number(n.scheduleOffset) || 0]);
+  }
+  return r;
 });
 
 const desligar = (conta, id, { campo, conta: numero, nome }) => comErro(id, async () => {
@@ -117,7 +129,7 @@ export async function respostaAvisosAsaas(eu, query) {
   const itens = [];
   for (let i = 0; i < clientes.length; i += JUNTOS) {
     itens.push(...await Promise.all(clientes.slice(i, i + JUNTOS).map(async (c) => ({
-      ligados: 0, ...(await conferir(conta, c.id)), nome: String(c.name || ''), mudo: c.notificationDisabled === true, temEmail: !!String(c.email || c.additionalEmails || '').trim(), grupos: gruposDoCliente(c),
+      ligados: 0, ...(await conferir(conta, c.id)), nome: String(c.name || ''), mudo: c.notificationDisabled === true, temEmail: !!String(c.email || c.additionalEmails || '').trim(), temTelefone: !!soDigitos(c.mobilePhone || c.phone), grupos: gruposDoCliente(c),
     }))));
   }
   return { itens, total: Number(r.totalCount) || 0, proximo: r.hasMore && r.data.length ? inicio + r.data.length : null };
