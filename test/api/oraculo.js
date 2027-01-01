@@ -90,7 +90,9 @@ caso(118, 'v181: Oráculo — agenda, reserva travada, pagamento conferido no AS
     // O Financeiro mostra a cobrança do Oráculo com grupo e descrição, e não corta nos 100 links mais novos.
     sql(`insert into asaas_cobrancas (chave, nome, pedido, valor, status) select 'p:teste-links', 'Links', 1, 10, 'paga' from generate_series(1, 120)`);
     const links = (await api('GET', '/api/oferendas?lista=asaas', ADMIN)).json.cobrancas;
-    assert.equal(links.length, Number(sql(`select count(*) from asaas_cobrancas where status <> 'criando'`)));
+    // A lista é a do mês atual em Brasília: o teste das Compras deixa um link de 2 dias atrás, que no começo do mês é do mês passado.
+    const doMes = `to_char(criado_em at time zone 'America/Sao_Paulo', 'YYYY-MM') = to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM')`;
+    assert.equal(links.length, Number(sql(`select count(*) from asaas_cobrancas where status <> 'criando' and ${doMes}`)));
     const doOraculo = links.find((x) => x.valor === 290);
     assert.deepEqual(doOraculo.grupos, ['Oráculo']);
     assert.match(doOraculo.itens[0], /^Consulta · /);
