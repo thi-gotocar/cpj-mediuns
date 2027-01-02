@@ -14,13 +14,13 @@
 import { estado, avisar, carregarDiario, salvarDiaDiario, publicarDiario, orientadorDiario } from '../estado.js';
 import { esc, toast, hoje, dLong, dDM, pd, quadroPrivado } from '../util.js';
 import { LINHA_LABEL } from '/shared/regras.js';
-import { MAX_TOMADOS, medicacaoEm, dosesParaLembrar, EMOCOES, GRUPOS_EMOCOES, HUMOR, MAX_EMOCOES, GRUPOS_SENSACOES, SONO, LINHAS_DIARIO, TEMPERATURAS, AVISO_QUENTE, ERVAS_SUGESTOES, MAX_CONSELHO, MAX_REFLEXAO, ERVAS_APOSTILA, MAX_ERVAS_BANHO, MAX_NOME_ERVA, lerErvas, litros, temperaturaDaErva, sugestaoOrientador, faseDaLua, deltaAxe, resumoCiclo, analiseCiclo, banhosParaTomar, tomarBanho, desmarcarBanho, naoTomei, LIMITE_HIPO } from '/shared/diario.js';
+import { MAX_TOMADOS, medicacaoEm, dosesParaLembrar, EMOCOES, GRUPOS_EMOCOES, HUMOR, MAX_EMOCOES, GRUPOS_SENSACOES, SONO, LINHAS_DIARIO, TEMPERATURAS, AVISO_QUENTE, ERVAS_SUGESTOES, MAX_CONSELHO, MAX_REFLEXAO, ERVAS_APOSTILA, MAX_ERVAS_BANHO, MAX_NOME_ERVA, lerErvas, temperaturaDaErva, sugestaoOrientador, faseDaLua, deltaAxe, resumoCiclo, analiseCiclo, banhosParaTomar, tomarBanho, desmarcarBanho, naoTomei, LIMITE_HIPO } from '/shared/diario.js';
 import { BANHO_ORIXA } from '/shared/banhos.js';
 import { calendarioMes, mesMais } from '../calendario.js';
 import { ui, copia, dadosDe, giraDaAgenda, amaciNaAgenda, agendaTemGira, ehGira, completo, linhaDoDia, salvar, corEnergia, maisDias, faixaSemana } from './diarioComum.js';
 import { veCarta, resumoCarta, corpoCarta, cliquesCarta, mudancasCarta } from './diarioCarta.js';
 import { veSino, resumoSino, corpoSino, cliquesSino, mudancasSino } from './diarioSino.js';
-import { num, cicloDoDia, cardCiclo, cardAcompanhamento, cliquesAcompanhamento, mudancasAcompanhamento } from './diarioAcompanhamento.js';
+import { cicloDoDia, cardCiclo, cardAcompanhamento, cliquesAcompanhamento, mudancasAcompanhamento } from './diarioAcompanhamento.js';
 import * as banhos from './diarioBanhos.js';
 import * as ervas from './diarioErvas.js';
 import * as saude from './saude.js';
@@ -114,17 +114,14 @@ function cuidados(d, gira) {
   const bloco = (k, t, act, feito, extra, aberto) => `<button type="button" class="di-cuid di-cuid-${k}${aberto ? ' aberto' : ''}" data-act="${act}" data-k="${k}" data-v="${k}" aria-pressed="${feito}"${aberto === undefined ? '' : ` aria-expanded="${aberto}"`}>
       <span class="di-cuid-i"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONE_CUIDADO[k]}</svg></span>
       <span class="di-cuid-t">${t}</span>${extra ? `<small>${esc(extra)}</small>` : ''}</button>`;
-  const habito = (k, t) => bloco(k, t, 'dihabt', !!H[k], !H[k] ? '' : k === 'agua' && H.litros ? `${num(H.litros)} L` : 'feito');
+  const habito = (k, t) => bloco(k, t, 'dihabt', !!H[k], H[k] ? 'feito' : '');
   const medida = (k) => bloco(k, S[k][0], 'sdabrir', !!S[k][1], S[k][1], S[k][2]);
   let h = `<div class="card di-cs"><h3>🌿 Cuidados e saúde</h3>
-    <div class="di-cuids">${habito('agua', 'Água')}${habito('atividade', 'Atividade')}${habito('preceito', 'Preceito')}${habito('banho', 'Banho')}${['glicemia', 'pressao', 'tomei', 'comi'].map(medida).join('')}</div>`;
-  // Embaixo dos blocos, só os detalhes do último tocado: o formulário de saúde, os litros da Água ou o Banho.
+    <div class="di-cuids">${medida('agua')}${habito('atividade', 'Atividade')}${habito('preceito', 'Preceito')}${habito('banho', 'Banho')}${['glicemia', 'pressao', 'tomei', 'comi'].map(medida).join('')}</div>`;
+  // Embaixo dos blocos, só os detalhes do último tocado: o formulário de saúde (com a Água) ou o Banho.
   const form = saude.anotar.formulario();
   if (form) h += `<div class="sd-form">${form}</div>`;
   h += saude.anotar.avisos();   // pressão muito alta e hipoglicemia: logo embaixo do que se acabou de anotar
-  if (ui.cuid === 'agua' && H.agua) {
-    h += `<label class="field di-hab-sub">Quantos litros?<input type="text" inputmode="decimal" maxlength="5" data-act="dilitros" placeholder="Ex.: 1,5" value="${H.litros ? num(H.litros) : ''}"></label>`;
-  }
   if (ui.cuid === 'banho' && H.banho) {
     h += `<div class="di-hab-sub">${banhos.escolha(H)}`;
     if (H.orixa) {
@@ -475,22 +472,18 @@ export const cliques = {
   diolho() { descOcultaMem = !descOculta(); try { localStorage.setItem(PREF_DESC, descOcultaMem ? '1' : '0'); } catch { /* fica na memória */ } avisar(); },
   diemotrocar(el) { ui.emoEd.add(ui.dia + '|' + el.dataset.campo); avisar(); },
   diemopronto(el) { ui.emoEd.delete(ui.dia + '|' + el.dataset.campo); avisar(); },
-  // Bloco do cuidado: só os detalhes do bloco tocado ficam abertos. Preceito e Atividade marcam e desmarcam; Água e
+  // Bloco do cuidado: só os detalhes do bloco tocado ficam abertos. Preceito e Atividade marcam e desmarcam;
   // Banho: desmarcado → marca e abre; marcado e fechado → só abre; marcado e aberto → desmarca (limpa os detalhes).
   dihabt(el) {
     const k = el.dataset.k;
     const marcado = !!(dadosDe(ui.dia).habitos || {})[k];
-    const comDetalhe = k === 'agua' || k === 'banho';
+    const comDetalhe = k === 'banho';
     if (comDetalhe) saude.anotar.fechar();
     if (comDetalhe && marcado && ui.cuid !== k) { ui.cuid = k; avisar(); return; }
     const on = !marcado;
     if (comDetalhe) ui.cuid = on ? k : null;
     if (k === 'banho' && !on) { salvar(desmarcarBanho); return; }
-    mudarHabitos((h) => {
-      if (on) { h[k] = true; return; }
-      delete h[k];
-      if (k === 'agua') delete h.litros;
-    });
+    mudarHabitos((h) => { if (on) h[k] = true; else delete h[k]; });
   },
   dimes(el) {
     const mes = mesMais(ui.mes, Number(el.dataset.v));
@@ -580,12 +573,6 @@ export const mudancas = {
     const v = Number(t.value);
     if (dadosDe(ui.dia)[g]?.[k] === v) return;
     salvar((d) => { d[g] = d[g] || {}; d[g][k] = v; });
-  },
-  dilitros(t) {
-    const v = t.value.trim();
-    const n = litros(v);
-    if (v && n === undefined) { toast('Litros: um número até 20 (ex.: 1,5).'); return; }
-    mudarHabitos((h) => { if (n) h.litros = n; else delete h.litros; });
   },
   dihaberva(t) {
     const e = t.value;

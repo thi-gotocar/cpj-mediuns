@@ -5,7 +5,7 @@
 
 import { estado } from '../estado.js';
 import { esc, hoje, dDM } from '../util.js';
-import { REFEICOES, remediosDoDia, resumoDoses, refeicoesComGlicemia, alimentosComGlicemia, alimentosFrequentes, mediaRefeicoes } from '/shared/diario.js';
+import { REFEICOES, remediosDoDia, resumoDoses, refeicoesComGlicemia, alimentosComGlicemia, alimentosFrequentes, mediaRefeicoes, resumoRefeicoes, jejuns, textoJejum } from '/shared/diario.js';
 import { maisDias } from './diarioComum.js';
 
 const DIAS = 30;
@@ -36,9 +36,29 @@ export function telaHistorico(glic, pres) {
   }
 
   // ---------- refeições ----------
+  const temRefeicao = () => doMes().some((x) => x.dados.refeicoes?.length || x.dados.puladas?.length);
+  const pct = (n, t) => Math.round((100 * n) / t);
+  function alimentacao() {
+    const R = resumoRefeicoes(dias(), hoje(), DIAS), C = R.classif;
+    const linha = (nome, n, t, nao) => `<li><div class="sd-hr"><span class="sd-n">${nome}${nao ? `<small class="muted">não comi: ${nao} ${nao === 1 ? 'dia' : 'dias'}</small>` : ''}</span><span><b>${n}</b> de ${t}</span></div><div class="sd-barra" aria-hidden="true"><i style="width:${pct(n, t)}%"></i></div></li>`;
+    return `<div class="di-ac-sec"><h3>Café, almoço e jantar</h3>${R.dias ? `<ul class="sd-hl">${R.principais.map((x) => linha(x.nome, x.n, R.dias, x.nao)).join('')}</ul>
+        <p class="muted di-ac-nota">Dias em que você comeu cada uma, entre os que têm alguma refeição anotada (${DIAS} dias, até ontem). Sem anotação não quer dizer que não comeu: para isso, marque Não comi.</p>` : '<p class="muted di-ac-vazio">Começa a contar amanhã.</p>'}</div>
+      <div class="di-ac-sec"><h3>Refeições saudáveis</h3>${C.total ? `<p class="di-gl-res"><b>${C.sim}</b> de ${C.total} saudáveis (${pct(C.sim, C.total)}%)</p><ul class="sd-hl">${R.porTipo.map((x) => linha(x.nome, x.sim, x.total)).join('')}</ul>
+        <p class="muted di-ac-nota">Pela sua classificação, só das refeições classificadas (${DIAS} dias).</p>` : '<p class="muted di-ac-vazio">Marque Saudável ou Não saudável em Comida e o resumo aparece aqui.</p>'}</div>`;
+  }
+  // Média, menor e maior jejum da noite, em texto.
+  const resumoJejum = (J) => { const T = J.map((x) => x.min); return [T.reduce((s, x) => s + x, 0) / T.length, Math.min(...T), Math.max(...T)].map((x) => textoJejum(Math.round(x))); };
+  function tempoJejum() {
+    const J = jejuns(dias(), hoje(), DIAS);
+    if (!J.length) return '<div class="di-ac-sec"><h3>Tempo de jejum</h3><p class="muted di-ac-vazio">Aparece quando você anotar o jantar e o café do dia seguinte.</p></div>';
+    const [media, menor, maior] = resumoJejum(J);
+    return `<div class="di-ac-sec"><h3>Tempo de jejum</h3><p class="di-gl-res">Média: <b>${media}</b>${J.length > 1 ? ` · menor ${menor} · maior ${maior}` : ''} <span class="muted">(${J.length} ${J.length === 1 ? 'noite' : 'noites'})</span></p>
+      <ul class="sd-hl">${J.slice(0, 7).map((x) => `<li><div class="sd-hr"><span class="sd-n">${dDM(x.data)} <small class="muted">${x.de} → ${x.ate}</small></span><span><b>${textoJejum(x.min)}</b></span></div></li>`).join('')}</ul>
+      <p class="muted di-ac-nota">Da última comida até a primeira do dia seguinte (${DIAS} dias). Só as noites com jantar e café anotados, ou marcados como Não comi.</p></div>`;
+  }
   function cardRefeicoes() {
     const F = alimentosFrequentes(dias(), hoje());
-    const tem = doMes().some((x) => x.dados.refeicoes?.length);
+    const tem = temRefeicao();
     let h = '';
     if (!tem) h = '<p class="muted di-ac-vazio">Anote o que comeu em Comida, no seu dia, e o resumo aparece aqui.</p>';
     else {
@@ -48,7 +68,7 @@ export function telaHistorico(glic, pres) {
         .map(([x, t]) => `<b>${x.media.toLocaleString('pt-BR')}</b> ${t} <span class="muted">(${x.dias} ${x.dias === 1 ? 'dia' : 'dias'})</span>`).join(' · ');
       h = `${F.length ? `<p class="di-rot">O que você mais anota</p><div class="di-chips">${F.map((x) => `<span class="di-chip sd-ch">${esc(x.nome)} <small class="muted">${x.n}×</small></span>`).join('')}</div>` : ''}
         <p class="di-gl-res">Extras, fora das refeições: <b>${vezes(n)}</b> em ${DIAS} dias.</p>
-        ${media ? `<p class="di-gl-res">Média por dia: ${media}</p><p class="muted di-ac-nota">Dos últimos 7 dias, até ontem, só do que você detalhou.</p>` : ''}`;
+        ${media ? `<p class="di-gl-res">Média por dia: ${media}</p><p class="muted di-ac-nota">Dos últimos 7 dias, até ontem, só do que você detalhou.</p>` : ''}${alimentacao()}${tempoJejum()}`;
     }
     if (tem && glic.ativo()) {
       const M = medidas().slice(0, 8);
@@ -80,12 +100,17 @@ export function telaHistorico(glic, pres) {
           { titulo: 'Avulsas (sem horário previsto)', cor: COR.ouro, linhas: R.remedios.filter((r) => r.avulsas).map((r) => `${comDose(r)}: ${vezes(r.avulsas)}`) }] });
     }
     const F = alimentosFrequentes(dias(), hoje());
-    if (doMes().some((x) => x.dados.refeicoes?.length)) {
+    if (temRefeicao()) {
+      const J = jejuns(dias(), hoje(), DIAS), jj = J.length ? resumoJejum(J) : [];
+      const S = resumoRefeicoes(dias(), hoje(), DIAS);
       const M = glic.ativo() ? medidas().slice(0, 10) : [];
       const A = glic.ativo() ? alimentosComGlicemia(dias(), hoje()).slice(0, 8) : [];
       out.push({ titulo: 'Refeições', direita: `${DIAS} dias`, cor: COR.verde, grupos: [
         { titulo: 'Glicemia antes e depois de comer', cor: COR.azul, linhas: M.map((r) => `${dDM(r.data)} ${r.h} · ${nomeRefeicao(r.t)}: ${r.antes ? `${r.antes.v} → ${r.depois.v} (${sinal(r.variacao)})` : `${r.depois.v} depois`}${r.itens ? ` · ${curto(r.itens.join(', '))}` : ''}`) },
         { titulo: 'Alimentos e a glicemia depois', legenda: '90 dias', cor: COR.ouro, linhas: A.map((x) => `${x.nome}: média ${x.media} mg/dL · ${x.acima}% acima · ${x.n} medições`) },
+        { titulo: 'Café, almoço e jantar', legenda: 'dias anotados', cor: COR.azul, linhas: S.dias ? S.principais.map((x) => `${x.nome}: ${x.n} de ${S.dias} dias com anotação${x.nao ? ` · não comeu em ${x.nao}` : ''}`) : [] },
+        { titulo: 'Refeições saudáveis', legenda: 'classificação da pessoa', cor: COR.verde, linhas: S.porTipo.map((x) => `${x.nome}: ${x.sim} de ${x.total}`) },
+        { titulo: 'Jejum da noite', cor: COR.azul, linhas: J.length ? [`Média ${jj[0]} · menor ${jj[1]} · maior ${jj[2]} (${J.length} ${J.length === 1 ? 'noite' : 'noites'})`] : [] },
         { titulo: 'O que mais anotou', cor: COR.verde, linhas: [...(F.length ? [F.map((x) => `${x.nome} (${x.n})`).join(', ')] : []), `Extras, fora das refeições: ${vezes(contarExtras())}`] }] });
     }
     return out;

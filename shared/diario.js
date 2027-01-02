@@ -449,12 +449,15 @@ export const MAX_DOSE = 40;
 export const TOLERANCIA_DOSE = 60;  // minutos depois do horário até a dose aparecer como atrasada
 // Refeições do dia; Extra é o que foi comido fora delas.
 export const REFEICOES = [['cafe', 'Café da manhã'], ['almoco', 'Almoço'], ['lanche', 'Lanche'], ['jantar', 'Jantar'], ['ceia', 'Ceia'], ['extra', 'Extra']];
+export const PRINCIPAIS = ['cafe', 'almoco', 'jantar'];   // as que aceitam o "Não comi"
 export const MAX_REFEICOES = 12;    // por dia
 export const MAX_ALIMENTOS = 12;    // por refeição
 export const MAX_ALIMENTO = 60;
 export const MAX_QTD = 20;         // letras da quantidade de um alimento
 export const MAX_PROTEINA = 300;    // g por refeição
 export const MAX_CALORIAS = 5000;   // kcal por refeição
+export const MAX_AGUAS = 30;       // por dia
+export const MIN_ML = 10, MAX_ML = 5000;   // por registro de água (o mínimo pega quem digita em litros: "1,5")
 
 const minutos = (h) => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
 const porHora = (a, b) => a.h.localeCompare(b.h);
@@ -491,6 +494,7 @@ function tomados(v) {
 }
 // Refeições: [{ t: tipo, h, itens: [alimentos] }]. O Extra precisa de pelo menos um alimento; as outras, não.
 // Detalhe opcional, digitado pela pessoa (o app não calcula): qtd: ['150 g', ''] na ordem dos itens, prot (g) e kcal.
+// saud: true (saudável) ou false (não saudável), na opinião da pessoa; sem ele, não classificou.
 function refeicoes(v) {
   if (!Array.isArray(v)) return undefined;
   const L = v.map((r) => {
@@ -500,10 +504,32 @@ function refeicoes(v) {
       .filter(([x]) => x && !vistos.has(x.toLowerCase()) && vistos.add(x.toLowerCase())).slice(0, MAX_ALIMENTOS);
     const itens = pares.map(([x]) => x), qtd = pares.map(([, q]) => q);
     return t && h && (itens.length || t !== 'extra') ? limpo({ t, h, itens: itens.length ? itens : undefined, qtd: qtd.some(Boolean) ? qtd : undefined,
-      prot: decimal(r.prot, 0, MAX_PROTEINA, 1), kcal: decimal(r.kcal, 0, MAX_CALORIAS, 0) }) : null;
+      prot: decimal(r.prot, 0, MAX_PROTEINA, 1), kcal: decimal(r.kcal, 0, MAX_CALORIAS, 0),
+      saud: typeof r.saud === 'boolean' ? r.saud : undefined }) : null;
   }).filter(Boolean).slice(0, MAX_REFEICOES).sort(porHora);
   return L.length ? L : undefined;
 }
+
+// "Não comi": as principais que a pessoa disse que pulou, fora de refeicoes para não contar como comida. Se anotou a
+// refeição, ela vale mais.
+function puladas(v, R) {
+  const L = Array.isArray(v) ? PRINCIPAIS.filter((t) => v.includes(t) && !(R || []).some((r) => r.t === t)) : [];
+  return L.length ? L : undefined;
+}
+
+// Água: [{ h, ml }], um por vez que bebeu; ml é opcional. Dois registros iguais valem (dois copos na mesma hora).
+export const lerMl = (v) => decimal(v, MIN_ML, MAX_ML, 0) ?? null;
+function aguas(v) {
+  if (!Array.isArray(v)) return undefined;
+  const L = v.map((a) => { const h = hora(a?.h); return h ? limpo({ h, ml: lerMl(a.ml) ?? undefined }) : null; }).filter(Boolean).slice(0, MAX_AGUAS).sort(porHora);
+  return L.length ? L : undefined;
+}
+// Total do dia: n registros e a soma em ml. Junta o jeito antigo (habitos.agua e litros: um "sim" do dia, sem hora).
+export function aguaDoDia(d) {
+  const A = d?.aguas || [], H = d?.habitos || {};
+  return { n: A.length + (H.agua ? 1 : 0), ml: A.reduce((s, a) => s + (a.ml || 0), H.agua ? Math.round((H.litros || 0) * 1000) : 0) };
+}
+export const textoMl = (ml) => (ml < 1000 ? `${ml} ml` : `${(ml / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} L`);
 
 // Remédio de N em N horas: os horários do dia a partir da primeira dose, dando a volta na meia-noite (8 em 8 h desde as
 // 10:00: 02:00, 10:00 e 18:00). Só intervalos que dividem as 24 h, para os horários serem os mesmos todo dia.
@@ -644,6 +670,38 @@ export function mediaRefeicoes(dias, hoje) {
   return { prot: conta('prot'), kcal: conta('kcal') };
 }
 
+// Como anda a alimentação nos últimos n dias.
+//   dias: dias com alguma refeição (ou "Não comi") anotada, até ontem (hoje ainda não acabou; dia sem nada anotado não diz que não comeu)
+//   principais: café, almoço e jantar: [{ nome, n: em quantos desses dias comeu, nao: em quantos disse que não comeu }]
+//   classif: { sim, total }, só as classificadas, contando hoje · porTipo: [{ nome, sim, total }]
+export function resumoRefeicoes(dias, hoje, n = 30) {
+  const de = somar(hoje, -n), L = (dias || []).filter((x) => x.data > de && x.data <= hoje && (x.dados?.refeicoes?.length || x.dados?.puladas?.length));
+  const fechados = L.filter((x) => x.data < hoje);
+  const conta = (R) => ({ sim: R.filter((r) => r.saud).length, total: R.length });
+  const C = L.flatMap((x) => x.dados.refeicoes || []).filter((r) => typeof r.saud === 'boolean');
+  return { dias: fechados.length,
+    principais: REFEICOES.filter(([k]) => PRINCIPAIS.includes(k)).map(([k, nome]) => ({ nome, n: fechados.filter((x) => x.dados.refeicoes?.some((r) => r.t === k)).length, nao: fechados.filter((x) => x.dados.puladas?.includes(k)).length })),
+    classif: conta(C), porTipo: REFEICOES.map(([k, nome]) => ({ nome, ...conta(C.filter((r) => r.t === k)) })).filter((x) => x.total) };
+}
+
+// Jejum da noite nos últimos n dias: da última comida até a primeira do dia seguinte (a partir das 4h; o que comeu de
+// madrugada ainda é da noite). Só entra a noite com o jantar (ou a ceia) e o café anotados, ou marcados como "Não comi":
+// com um deles esquecido, o jejum sairia maior do que foi. → [{ data (em que quebrou), de, ate, min }], da mais recente.
+export function jejuns(dias, hoje, n = 30) {
+  const M = new Map((dias || []).map((x) => [x.data, x.dados || {}]));
+  const tem = (d, t) => d.refeicoes?.some((r) => r.t === t && r.h >= '04:00');
+  return Array.from({ length: n }, (_, i) => {
+    const data = somar(hoje, -i), d = M.get(data), o = M.get(somar(data, -1));
+    if (!d || !o || !(tem(d, 'cafe') || d.puladas?.includes('cafe'))) return null;
+    const R = [...(d.refeicoes || [])].sort(porHora), ate = R.find((r) => r.h >= '04:00')?.h;
+    const noite = R.filter((r) => r.h < '04:00').at(-1)?.h;
+    if (!noite && !tem(o, 'jantar') && !tem(o, 'ceia') && !o.puladas?.includes('jantar')) return null;
+    const de = noite || [...(o.refeicoes || [])].sort(porHora).at(-1)?.h;
+    return ate && de ? { data, de, ate, min: minutos(ate) - minutos(de) + (noite ? 0 : 1440) } : null;
+  }).filter(Boolean);
+}
+export const textoJejum = (min) => `${Math.floor(min / 60)}h${min % 60 ? String(min % 60).padStart(2, '0') : ''}`;
+
 // Os alimentos que a pessoa mais anota: dos últimos 30 dias, do mais frequente. → [{ nome, n }]
 export function alimentosFrequentes(dias, hoje, max = 8) {
   const M = new Map(), de = somar(hoje, -30);
@@ -756,8 +814,8 @@ function emocoes(v) {
   const L = (Array.isArray(v) ? v : v ? [v] : []).map((e) => EMOCAO_ANTIGA[e] || e).filter((e) => umDe(e, EMOCOES));
   return L.length ? [...new Set(L)].slice(0, MAX_EMOCOES) : undefined;
 }
-// Litros de água: aceita vírgula; até 2 casas.
-export function litros(v) {
+// Litros de água (só nos dias de antes dos registros com hora): aceita vírgula; até 2 casas.
+function litros(v) {
   const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(',', '.').trim() || NaN);
   return Number.isFinite(n) && n > 0 && n <= MAX_LITROS ? Math.round(n * 100) / 100 : undefined;
 }
@@ -905,7 +963,8 @@ export function jornadaGratidao(dias, hoje) {
 //   gira: true|false (só quando a pessoa mudou; sem ele vale a agenda)
 //   antes: { humor (1 a 5, rostos), emo: [até 3], energia, sono }  · depois: { humor, emo, energia, sensacao }
 //   linha, conselho (dia de gira) · reflexao (dia comum)
-//   habitos: { preceito, atividade, agua, litros, banho, orixa | ervas: [até 7] } (só os marcados)
+//   habitos: { preceito, atividade, agua, litros, banho, orixa | ervas: [até 7] } (só os marcados; agua e litros: só dias antigos)
+//   aguas: [{ h, ml }] (os registros de água do dia)
 //   meusBanhos: a lista de banhos a partir deste dia: [{ id, nome, ervas }] · minhasErvas: o catálogo dela: [{ nome, nota }] · habitos.meu: { nome, ervas }, o banho dela que foi tomado
 //   banho: { nome (se veio de Meus banhos), ervas: [..], feito, origem: 'guia' | 'orientador' | 'proprio' (anotado pela pessoa num dia comum) }
 //   ciclo: { menstruada: true, fluxo } | { escape: true } | {} — e, em qualquer dia, sintomas: [..], dor, remedio
@@ -915,14 +974,14 @@ export function jornadaGratidao(dias, hoje) {
 //   diabetes (só quem liga): glicemia: [{ h: 'HH:MM', v: mg/dL, m: momento }] · remedio: true · insulina: [{ tipo, u, h }]
 //     hipo: { sintomas, fiz, obs } (só com medição abaixo de 70) · peso (kg) · hba1c: { v (%), data do exame }
 //     diabetes: a configuração a partir deste dia (só os campos que mudaram; configDiabetesEm junta)
-//   medicacao: a lista de remédios a partir deste dia · tomados: as doses do dia · refeicoes: [{ t, h, itens }]
+//   medicacao: a lista de remédios a partir deste dia · tomados: as doses do dia · refeicoes: [{ t, h, itens, qtd, prot, kcal, saud }] · puladas: ['cafe' | 'almoco' | 'jantar'] ("Não comi")
 //   pressao: [{ h, s: máxima, d: mínima, b: batimentos }] · metaPressao: { s, d } a partir deste dia
 //   fichaTreino (a partir deste dia), treinos (os feitos no dia) e medidas (do corpo, em cm): shared/treino.js · corridas e saida: shared/corrida.js
 export function normalizarDia(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return {};
   const ervas = Array.isArray(d.banho?.ervas)
     ? [...new Set(d.banho.ervas.map((e) => texto(e, 60)).filter(Boolean))].slice(0, MAX_ERVAS) : [];
-  const glic = glicemias(d.glicemia);
+  const glic = glicemias(d.glicemia), refs = refeicoes(d.refeicoes);
   return limpo({
     glicemia: glic,
     remedio: sim(d.remedio),
@@ -935,7 +994,9 @@ export function normalizarDia(d) {
     meusBanhos: meusBanhos(d.meusBanhos),
     minhasErvas: minhasErvas(d.minhasErvas),
     tomados: tomados(d.tomados),
-    refeicoes: refeicoes(d.refeicoes),
+    refeicoes: refs,
+    puladas: puladas(d.puladas, refs),
+    aguas: aguas(d.aguas),
     pressao: pressoes(d.pressao),
     metaPressao: metaPressao(d.metaPressao),
     fichaTreino: fichaTreino(d.fichaTreino),
@@ -1032,9 +1093,10 @@ export function acompanhamento(dias, { desde, ate, ehGira, linhaDe }) {
     .sort((a, b) => b.media - a.media || b.n - a.n);
 
   const comEnergia = L.filter((x) => energiaDoDia(x.dados) !== null);
+  const fez = (d, k) => (k === 'agua' ? aguaDoDia(d).n > 0 : !!d.habitos?.[k]);
   const cuidados = CUIDADOS_COMPARAR.map(([k, nome]) => {
-    const com = comEnergia.filter((x) => x.dados.habitos?.[k]).map((x) => energiaDoDia(x.dados));
-    const sem = comEnergia.filter((x) => !x.dados.habitos?.[k]).map((x) => energiaDoDia(x.dados));
+    const com = comEnergia.filter((x) => fez(x.dados, k)).map((x) => energiaDoDia(x.dados));
+    const sem = comEnergia.filter((x) => !fez(x.dados, k)).map((x) => energiaDoDia(x.dados));
     return { k, nome, com: media1(com), sem: media1(sem), nCom: com.length, nSem: sem.length, ok: com.length >= MIN_COMPARAR && sem.length >= MIN_COMPARAR };
   });
 
