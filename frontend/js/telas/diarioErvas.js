@@ -4,7 +4,7 @@
 import { estado, avisar, salvarDiaDiario } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
 import { MAX_NOME_ERVA, MAX_NOTA_ERVA, MAX_MINHAS_ERVAS, TEMPERATURAS, temperaturaDaErva, lerErvas, juntarErvas, banhosEm, ervasEm } from '/shared/diario.js';
-import { ui, copia, dadosDe } from './diarioComum.js';
+import { ui, copia, dadosDe, topo } from './diarioComum.js';
 
 // nome: erva aberta ('' = nova; null = nenhuma); tirar: pedindo a confirmação.
 const ce = { nome: null, tirar: false };
@@ -34,11 +34,11 @@ function form(e) {
     : ce.tirar ? `<p class="di-aviso">Excluir <b>${esc(e.nome)}</b> do catálogo?</p>
       <div class="di-gl-bts"><button type="button" class="btn danger" data-act="dicetirar" data-v="sim">Excluir</button><button type="button" class="btn" data-act="dicetirar" data-v="nao">Voltar</button></div>`
     : '<button type="button" class="btn link small di-gl-parar" data-act="dicetirar" data-v="pedir">Excluir erva</button>';
-  return `<form id="f-sd-erva" class="card di-gl di-gl-form"><h3>${e ? 'Editar erva' : 'Nova erva'}</h3>
+  return `<form id="f-sd-erva" class="card di-gl di-gl-form">${topo(e ? 'Editar erva' : 'Nova erva', 'dicefechar')}
     <label class="field">Nome<input type="text" id="di-ceNome" data-diario="ceNome" maxlength="900" value="${esc(r.ceNome ?? e?.nome ?? '')}" placeholder="Ex.: Boldo-branco" autocomplete="off"></label>
     <label class="field">Características<textarea id="di-ceNota" data-diario="ceNota" rows="4" maxlength="${MAX_NOTA_ERVA}" placeholder="Para que serve, por que usar (opcional)">${esc(r.ceNota ?? e?.nota ?? '')}</textarea></label>
     ${e ? '' : '<p class="muted di-ac-nota">Tem um texto pronto? Cole no Nome, no formato “erva: características”. Com uma por linha, entram todas.</p>'}
-    <div class="di-gl-bts"><button class="btn primary">Salvar</button><button type="button" class="btn" data-act="dicefechar">Cancelar</button></div>${fim}</form>`;
+    <button class="btn primary di-sal">Salvar</button>${fim}</form>`;
 }
 
 export function render() {

@@ -5,6 +5,7 @@
 import { estado, avisar } from '../estado.js';
 import { esc, toast, hoje, dDM } from '../util.js';
 import { MAX_REMEDIOS, MAX_HORARIOS, MAX_NOME_REMEDIO, MAX_DOSE, MAX_CADA, SEMANA, textoDias, proximosDias, INTERVALOS_DOSE, horasDoIntervalo, intervaloDasHoras, medicacaoEm } from '/shared/diario.js';
+import { topo } from './diarioComum.js';
 
 const HORAS = ['06:00', '07:00', '08:00', '12:00', '14:00', '18:00', '20:00', '22:00'];
 const DIAS = [['todo', 'Todo dia'], ['sem', 'Dias da semana'], ['cada', 'A cada N dias'], ['precisa', 'Só quando precisar']];
@@ -25,7 +26,7 @@ export function telaRemedios(ui, glic) {
     const ini = dataDe('rmIni', 'ini', r), fim = dataDe('rmFim', 'fim', r);
     const P = rm.dias === 'cada' || (rm.dias === 'sem' && rm.sem.length) ? proximosDias({ ...escolha(ini), ...(fim ? { fim } : {}) }, hoje()) : [];
     return `<p class="di-rot">Quais dias?</p>
-      <div class="di-chips">${DIAS.map(([k, n]) => `<button type="button" class="di-chip" data-act="sdrmdias" data-v="${k}" aria-pressed="${rm.dias === k}">${n}</button>`).join('')}</div>
+      <div class="di-chips di-g2">${DIAS.map(([k, n]) => `<button type="button" class="di-chip" data-act="sdrmdias" data-v="${k}" aria-pressed="${rm.dias === k}">${n}</button>`).join('')}</div>
       ${rm.dias === 'sem' ? `<div class="di-chips sd-sem7">${SEMANA.map((n, i) => `<button type="button" class="di-chip" data-act="sdrmsem" data-v="${i}" aria-pressed="${rm.sem.includes(i)}">${n}</button>`).join('')}</div>` : ''}
       ${rm.dias === 'cada' ? `<div class="sd-pr"><label class="field">De quantos em quantos dias<input type="number" id="di-rmCada" data-act="sdrmn" inputmode="numeric" min="2" max="${MAX_CADA}" value="${rm.cada}"></label>
         <label class="field">Contando de<input type="date" id="di-rmIni" data-diario="rmIni" data-act="sdrmdata" value="${esc(ini || hoje())}"></label></div>` : ''}
@@ -35,20 +36,20 @@ export function telaRemedios(ui, glic) {
   function form(r) {
     const cada = intervaloDasHoras(rm.horas);
     const horas = [...new Set([...HORAS, ...rm.horas])].sort();
-    return `<form id="f-sd-rem" class="card di-gl di-gl-form"><h3>${r ? 'Editar remédio' : 'Novo remédio'}</h3>
+    return `<form id="f-sd-rem" class="card di-gl di-gl-form">${topo(r ? 'Editar remédio' : 'Novo remédio', 'sdrmfechar')}
       <label class="field">Nome<input type="text" id="di-rmNome" data-diario="rmNome" maxlength="${MAX_NOME_REMEDIO}" value="${esc(rasc('rmNome') ?? r?.nome ?? '')}" autocomplete="off"></label>
       <label class="field"><span>Dose <span class="muted">(como está na receita; opcional)</span></span><input type="text" id="di-rmDose" data-diario="rmDose" maxlength="${MAX_DOSE}" value="${esc(rasc('rmDose') ?? r?.dose ?? '')}" placeholder="Ex.: 500 mg, 1 comprimido" autocomplete="off"></label>
       ${quaisDias(r)}
       ${rm.dias === 'precisa' ? '' : `<p class="di-rot">De quantas em quantas horas? <span class="muted">(se for por intervalo)</span></p>
-      <div class="di-chips">${INTERVALOS_DOSE.map((n) => `<button type="button" class="di-chip" data-act="sdrmcada" data-v="${n}" aria-pressed="${cada === n}">${n} em ${n} h</button>`).join('')}</div>
+      <div class="di-chips di-g4">${INTERVALOS_DOSE.map((n) => `<button type="button" class="di-chip" data-act="sdrmcada" data-v="${n}" aria-pressed="${cada === n}">${n} em ${n} h</button>`).join('')}</div>
       <label class="field">Primeira dose<input type="time" id="di-rmPrim" data-act="sdrmprim" value="${rm.prim}"></label>
       <p class="di-rot">Horários <span class="muted">(ou toque nos que você usa)</span></p>
-      <div class="di-chips">${horas.map((h) => `<button type="button" class="di-chip" data-act="sdrmhora" data-v="${h}" aria-pressed="${rm.horas.includes(h)}">${h}</button>`).join('')}</div>
+      <div class="di-chips di-g4">${horas.map((h) => `<button type="button" class="di-chip" data-act="sdrmhora" data-v="${h}" aria-pressed="${rm.horas.includes(h)}">${h}</button>`).join('')}</div>
       <div class="di-add sd-outra"><input type="time" id="di-rmHora" aria-label="Outro horário"><button type="button" class="btn small" data-act="sdrmoutra">Incluir horário</button></div>
       ${rm.horas.length ? `<p class="muted di-ac-nota">${cada ? `De ${cada} em ${cada} horas` : 'Horários'}: ${rm.horas.join(', ')}.${cada && rm.horas[0] < '05:00' ? ' Tem dose de madrugada; para mudar, troque a primeira dose.' : ''}</p>` : ''}`}
       <p class="di-rot">Tem prazo? <span class="muted">(opcional; ex.: antibiótico por 7 dias)</span></p>
       <div class="sd-pr">${[['rmIni', 'ini', 'Início'], ['rmFim', 'fim', 'Último dia']].filter(([k]) => k !== 'rmIni' || rm.dias !== 'cada').map(([k, c, t]) => `<label class="field">${t}<input type="date" id="di-${k}" data-diario="${k}" data-act="sdrmdata" value="${esc(dataDe(k, c, r))}"></label>`).join('')}</div>
-      <div class="di-gl-bts"><button class="btn primary">Salvar</button><button type="button" class="btn" data-act="sdrmfechar">Cancelar</button></div>
+      <button class="btn primary di-sal">Salvar</button>
       ${!r ? '' : rm.tirar ? `<p class="di-aviso">Tirar <b>${esc(r.nome)}</b> da lista? As doses já marcadas continuam nos dias.</p>
         <div class="di-gl-bts"><button type="button" class="btn danger" data-act="sdrmtirar" data-v="sim">Tirar da lista</button><button type="button" class="btn" data-act="sdrmtirar" data-v="nao">Voltar</button></div>`
     : '<button type="button" class="btn link small di-gl-parar" data-act="sdrmtirar" data-v="pedir">Não tomo mais este remédio</button>'}</form>`;

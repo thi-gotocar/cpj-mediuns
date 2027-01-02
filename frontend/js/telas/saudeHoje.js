@@ -3,14 +3,14 @@
 //   telaHoje(ui, glic, pres) → { blocos, formulario, avisos, doses, linhaDoTempo, fechar, enviar, cliques, mudancas }; ui vem de saude.js.
 //   ui.abre: formulário aberto ('agua' | 'glicemia' | 'pressao' | 'tomei' | 'comi' | null); ui.ed: o registro sendo corrigido (como
 //   está no dia) ou null; ui.rem: remédio escolhido no Tomei; ui.ref: tipo da refeição escolhido no Comi;
-//   ui.det: detalhe da refeição aberto (quantidade, proteína e calorias, que a pessoa digita).
+//   ui.det: campos extras abertos (na Comida, quantidade, proteína e calorias; na Água, outra quantidade ou hora).
 
 import { estado, avisar } from '../estado.js';
 import { esc, toast, hoje, dDM } from '../util.js';
 import { REFEICOES, PRINCIPAIS, CLASSIFICAVEIS, INSULINAS, MAX_REFEICOES, MAX_TOMADOS, MAX_ALIMENTOS, MAX_ALIMENTO, MAX_PRESSOES, MAX_QTD, MAX_PROTEINA, MAX_CALORIAS, lerProteina,
   lerCalorias, totaisRefeicoes, remediosDoDia, dosesDoDia, dosePrevistaPerto, refeicaoPelaHora,
   MAX_AGUAS, MIN_ML, MAX_ML, lerMl, aguaDoDia, textoMl, alimentosFrequentes, ultimaRefeicao, semRegistro } from '/shared/diario.js';
-import { dadosDe } from './diarioComum.js';
+import { dadosDe, topo } from './diarioComum.js';
 
 // Quantidades de água num toque (ml).
 const ML_AGUA = [200, 300, 500, 1000];
@@ -34,11 +34,11 @@ export function telaHoje(ui, glic, pres) {
   // Comida já no tipo certo (o Histórico chama para completar um dia).
   function anotarRefeicao(t) { abrir('comi'); ui.ref = t; avisar(); }
   // Grava e fecha o formulário (só se deu certo: com erro, o que foi digitado continua lá).
-  async function gravar(muda, aviso) {
+  async function gravar(muda, aviso, acao) {
     const { dia: data, abre, ed } = ui;
     document.activeElement?.blur();
     // Só fecha o formulário que foi salvo (a pessoa pode já ter aberto outro).
-    if (await glic.gravar(data, muda)) { if (ui.dia === data && ui.abre === abre && ui.ed === ed) fechar(); toast(aviso); avisar(); }
+    if (await glic.gravar(data, muda)) { if (ui.dia === data && ui.abre === abre && ui.ed === ed) fechar(); toast(aviso, acao); avisar(); }
   }
   // Tira o registro que está sendo corrigido e põe o novo no lugar.
   const trocar = (L, novo) => [...semRegistro(L, ui.ed), novo];
@@ -63,21 +63,22 @@ export function telaHoje(ui, glic, pres) {
 
   // ---------- formulários ----------
   const campoHora = (v) => `<label class="field">Hora<input type="time" id="di-smH" data-diario="smH" data-act="sdhora" value="${esc(v)}"></label>`;
-  const botoes = () => `<div class="di-gl-bts"><button class="btn primary">Salvar</button><button type="button" class="btn" data-act="sdfechar">Cancelar</button></div>`;
-  const titulo = (ico, t) => `<h2>${ico} ${ui.ed ? `Corrigir: ${t}` : t}${ehHoje() ? '' : ` <small class="muted">${dDM(ui.dia)}</small>`}</h2>`;
+  const botaoSalvar = '<button class="btn primary di-sal">Salvar</button>';
+  const horaSalvar = (v) => `<div class="di-l2 fim">${campoHora(v)}${botaoSalvar}</div>`;
+  const titulo = (ico, t) => topo(`${ico} ${ui.ed ? `Corrigir: ${t}` : t}${ehHoje() ? '' : ` <small class="muted">${dDM(ui.dia)}</small>`}`, 'sdfechar');
 
   function formTomei() {
     const d = dadosDe(ui.dia);
     if (ui.ed) {
-      return `<div class="card di-gl">${titulo('💊', esc(ui.ed.nome))}<form id="f-sd-tomei" class="di-gl-form">${campoHora(rasc('smH') ?? ui.ed.h)}${botoes()}</form></div>`;
+      return `<div class="card di-gl">${titulo('💊', esc(ui.ed.nome))}<form id="f-sd-tomei" class="di-gl-form">${horaSalvar(rasc('smH') ?? ui.ed.h)}</form></div>`;
     }
     const L = remediosDoDia(dias(), ui.dia);
     const escolhido = ui.rem || (L.length === 1 ? L[0].id : null);
     const lista = L.length ? `<form id="f-sd-tomei" class="di-gl-form"><p class="di-rot">Qual remédio?</p>
         <div class="di-chips">${L.map((r) => `<button type="button" class="di-chip" data-act="sdrem" data-v="${r.id}" aria-pressed="${escolhido === r.id}">${esc(r.nome)}${r.dose ? ` <small>${esc(r.dose)}</small>` : ''}</button>`).join('')}</div>
-        ${campoHora(rasc('smH') ?? (ehHoje() ? agora() : L.find((r) => r.id === escolhido)?.horas?.[0] || '08:00'))}${botoes()}</form>`
+        ${horaSalvar(rasc('smH') ?? (ehHoje() ? agora() : L.find((r) => r.id === escolhido)?.horas?.[0] || '08:00'))}</form>`
       : `<p class="muted di-ac-nota">${ehHoje() ? 'Cadastre os seus remédios uma vez e, depois, é só um toque para marcar.' : 'Nenhum remédio na lista neste dia.'}</p>
-        <div class="di-gl-bts"><button type="button" class="btn primary" data-act="sdsec" data-v="remedios">Cadastrar meus remédios</button></div>
+        <button type="button" class="btn primary di-sal" data-act="sdsec" data-v="remedios">Cadastrar meus remédios</button>
         <div class="di-chips"><button type="button" class="di-chip" data-act="diglicrem" aria-pressed="${!!d.remedio}">💊 Só marcar que tomei</button></div>`;
     return `<div class="card di-gl">${titulo('💊', 'O que você tomou?')}${lista}${glic.usaInsulina(d) ? glic.painelInsulina() : ''}</div>`;
   }
@@ -122,38 +123,53 @@ export function telaHoje(ui, glic, pres) {
     const ult = ui.ed || txt ? null : ultimaRefeicao(dias(), ui.dia, t);
     const F = alimentosFrequentes(dias(), hoje());
     return `<div class="card di-gl">${titulo('🍽️', 'O que você comeu?')}<form id="f-sd-comi" class="di-gl-form">
-      <div class="di-chips" role="group" aria-label="Refeição">${REFEICOES.map(([k, n]) => `<button type="button" class="di-chip" data-act="sdref" data-v="${k}" aria-pressed="${t === k}">${n}</button>`).join('')}</div>
+      <div class="di-chips di-g3" role="group" aria-label="Refeição">${REFEICOES.map(([k, n]) => `<button type="button" class="di-chip" data-act="sdref" data-v="${k}" aria-pressed="${t === k}">${n}</button>`).join('')}</div>
       ${botaoNaoComi(t)}
       <label class="field di-txt"><span>Alimentos <span class="muted">(separe por vírgula${extra ? '' : '; opcional'})</span></span>
         <textarea id="di-smTxt" rows="2" maxlength="700" data-diario="smTxt" data-act="sdtxt" placeholder="${extra ? 'Ex.: bolo, suco de laranja' : 'Ex.: arroz, feijão, frango, salada'}">${esc(txt)}</textarea></label>
       ${ult ? `<button type="button" class="btn small di-mais sd-rep" data-act="sdrepetir">↻ Repetir ${dDM(ult.data)}: ${esc(ult.itens.join(', '))}</button>` : ''}
       ${F.length ? `<p class="di-rot">Você costuma anotar</p><div class="di-chips">${F.map((x) => `<button type="button" class="di-chip" data-act="sditem" data-v="${esc(x.nome)}" aria-pressed="${temItem(itens, x.nome)}">${esc(x.nome)}</button>`).join('')}</div>` : ''}
       ${CLASSIFICAVEIS.includes(t) ? `<p class="di-rot">Foi saudável? <span class="muted">(opcional)</span></p>
-      <div class="di-chips" role="group" aria-label="Foi saudável?">${[['1', '🥗 Saudável', true], ['0', '🍟 Não saudável', false]].map(([v, n, b]) => `<button type="button" class="di-chip" data-act="sdsaud" data-v="${v}" aria-pressed="${saudAtual() === b}">${n}</button>`).join('')}</div>` : ''}
-      ${detalhe(itens)}${campoHora(h)}${botoes()}</form></div>`;
+      <div class="di-chips di-g2" role="group" aria-label="Foi saudável?">${[['1', '🥗 Saudável', true], ['0', '🍟 Não saudável', false]].map(([v, n, b]) => `<button type="button" class="di-chip" data-act="sdsaud" data-v="${v}" aria-pressed="${saudAtual() === b}">${n}</button>`).join('')}</div>` : ''}
+      ${detalhe(itens)}${horaSalvar(h)}</form></div>`;
   }
 
+  // Hoje, um toque na quantidade salva com a hora de agora. Com os campos abertos (outra quantidade ou hora, correção ou
+  // dia que passou, em que a hora não dá para adivinhar), o toque só escolhe.
+  const aguaAberta = () => ui.det || !!ui.ed || !ehHoje();
   function formAgua() {
+    const aberta = aguaAberta();
     const ml = String(rasc('agM') ?? ui.ed?.ml ?? '');
     return `<div class="card di-gl">${titulo('💧', ui.ed ? 'água' : 'Quanto você bebeu?')}<form id="f-sd-agua" class="di-gl-form">
-      <div class="di-chips" role="group" aria-label="Quantidade">${ML_AGUA.map((q) => `<button type="button" class="di-chip" data-act="sdml" data-v="${q}" aria-pressed="${ml.trim() === String(q)}">${textoMl(q)}</button>`).join('')}</div>
-      <label class="field"><span>Quantidade em ml <span class="muted">(opcional)</span></span><input type="text" inputmode="numeric" id="di-agM" data-diario="agM" value="${esc(ml)}" maxlength="4" placeholder="Ex.: 250" autocomplete="off"></label>
-      ${campoHora(rasc('smH') ?? ui.ed?.h ?? (ehHoje() ? agora() : '12:00'))}${botoes()}</form></div>`;
+      <div class="di-chips di-g4" role="group" aria-label="Quantidade">${ML_AGUA.map((q) => `<button type="button" class="di-chip" data-act="sdml" data-v="${q}" ${aberta ? `aria-pressed="${ml.trim() === String(q)}"` : `aria-label="Salvar ${textoMl(q)} agora"`}>${textoMl(q)}</button>`).join('')}</div>
+      ${!aberta ? '<button type="button" class="btn link small di-mais" data-act="sddet">Outra quantidade ou hora</button>' : `<div class="di-l2"><label class="field"><span>ml <span class="muted">(opcional)</span></span><input type="text" inputmode="numeric" id="di-agM" data-diario="agM" value="${esc(ml)}" maxlength="4" placeholder="Ex.: 250" autocomplete="off"></label>
+      ${campoHora(rasc('smH') ?? ui.ed?.h ?? (ehHoje() ? agora() : '12:00'))}</div>${botaoSalvar}`}</form></div>`;
+  }
+  const aguaCheia = () => { const cheia = !ui.ed && (dadosDe(ui.dia).aguas || []).length >= MAX_AGUAS; if (cheia) toast(`Máximo de ${MAX_AGUAS} registros de água por dia.`); return cheia; };
+  const porHora = (a, b) => a.h.localeCompare(b.h);
+  let anotandoAgua = false;   // dois toques seguidos, com a internet lenta, anotavam em dobro
+  async function aguaNumToque(ml) {
+    if (anotandoAgua || aguaCheia()) return;
+    anotandoAgua = true;
+    const data = ui.dia, novo = { h: agora(), ml };
+    const desfazer = () => glic.gravar(data, (d) => { d.aguas = semRegistro(d.aguas, novo); if (!d.aguas.length) delete d.aguas; });
+    try { await gravar((d) => { d.aguas = [...(d.aguas || []), novo].sort(porHora); }, `${textoMl(ml)} de água às ${novo.h}.`, ['Desfazer', desfazer]); } finally { anotandoAgua = false; }
   }
   async function salvarAgua() {
+    if (!aguaAberta()) return;
     const el = document.getElementById('di-agM'), v = el?.value.trim();
     const ml = v ? lerMl(v) : undefined;
     if (ml === null) { toast(`Quantidade em ml, de ${MIN_ML} a ${MAX_ML} (ex.: 250).`); el.focus(); return; }
     const h = horaDoForm();
     if (!h) return;
-    if (!ui.ed && (dadosDe(ui.dia).aguas || []).length >= MAX_AGUAS) { toast(`Máximo de ${MAX_AGUAS} registros de água por dia.`); return; }
-    await gravar((d) => { d.aguas = trocar(d.aguas, { h, ...(ml ? { ml } : {}) }).sort((a, b) => a.h.localeCompare(b.h)); }, ui.ed ? 'Corrigido.' : 'Água anotada.');
+    if (aguaCheia()) return;
+    await gravar((d) => { d.aguas = trocar(d.aguas, { h, ...(ml ? { ml } : {}) }).sort(porHora); }, ui.ed ? 'Corrigido.' : 'Água anotada.');
   }
 
   const formGlicemia = () => (glic.ativo() ? glic.formMedicao() : glic.formAtivar());
   function formPressao() {
-    return `<div class="card di-gl">${titulo('🫀', ui.ed ? 'pressão' : 'Quanto deu a pressão?')}<form id="f-sd-pressao" class="di-gl-form">${pres.campos()}
-      ${campoHora(rasc('smH') ?? ui.ed?.h ?? (ehHoje() ? agora() : '08:00'))}${botoes()}</form></div>`;
+    return `<div class="card di-gl">${titulo('🫀', ui.ed ? 'pressão' : 'Quanto deu a pressão?')}<form id="f-sd-pressao" class="di-gl-form">${pres.campos(campoHora(rasc('smH') ?? ui.ed?.h ?? (ehHoje() ? agora() : '08:00')))}
+      ${botaoSalvar}</form></div>`;
   }
   async function salvarPressao() {
     const p = pres.ler();
@@ -298,8 +314,8 @@ export function telaHoje(ui, glic, pres) {
       porRasc('smTxt', (temItem(L, v) ? L.filter((x) => x.toLowerCase() !== v.toLowerCase()) : [...L, v]).join(', '));
       avisar();
     },
-    // Tocar de novo na mesma quantidade tira.
-    sdml(el) { const v = el.dataset.v; porRasc('agM', String(rasc('agM') ?? ui.ed?.ml ?? '').trim() === v ? '' : v); avisar(); },
+    // Com os campos abertos, tocar de novo na mesma quantidade tira.
+    sdml(el) { const v = el.dataset.v; if (!aguaAberta()) { aguaNumToque(Number(v)); return; } porRasc('agM', String(rasc('agM') ?? ui.ed?.ml ?? '').trim() === v ? '' : v); avisar(); },
     sdnaocomi(el) {
       const t = el.dataset.v, tirar = !!dadosDe(ui.dia).puladas?.includes(t);
       gravar((d) => { if (tirar) semPulada(d, t); else d.puladas = [...(d.puladas || []), t]; }, tirar ? 'Desmarcado.' : 'Anotado: não comi.');

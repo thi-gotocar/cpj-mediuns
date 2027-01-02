@@ -12,6 +12,7 @@ import {
   MAX_OBS_HIPO, TIPOS_DIABETES, FAIXA_PADRAO, FAIXA_JEJUM, DIAS_ESTIMATIVA, momentoPelaHora, sugerirMomento, classificarGlicemia, configDiabetesEm,
   analiseGlicemia, semRegistro,
 } from '/shared/diario.js';
+import { topo } from './diarioComum.js';
 
 const SITUACAO = { hipo: 'hipo', baixa: 'baixa', alvo: 'na faixa', alta: 'alta' };
 const TENDENCIA = { subindo: '↗ subindo', descendo: '↘ descendo', estavel: '→ estável' };
@@ -72,16 +73,15 @@ export function telaGlicemia(ui, cartoesExtras) {
       <p class="muted di-ac-nota">Já vêm as faixas usuais de adultos. Se o seu médico indicou outras (na gestação costumam ser mais baixas), troque.</p>
       ${campo('glAltura', 'Altura em cm (opcional, para o IMC)', C.altura, 'inputmode="numeric" maxlength="3" placeholder="Ex.: 170"')}
       <p class="di-priv"><span aria-hidden="true">🔒</span> <span>${AVISO_PRIVACIDADE}</span></p>
-      <div class="di-gl-bts"><button class="btn primary small">${novo ? 'Começar a acompanhar' : 'Salvar'}</button>
-        <button type="button" class="btn small" data-act="diglicform" data-v="">Cancelar</button></div>
+      <button class="btn primary di-sal">${novo ? 'Começar a acompanhar' : 'Salvar'}</button>
       ${novo ? '' : '<button type="button" class="btn link small di-gl-parar" data-act="diglicparar">Parar de acompanhar (os registros ficam)</button>'}</form>`;
   }
 
   // Para quem não usa: a apresentação e, ao tocar em Começar, a ativação.
   function formAtivar() {
-    return `<div class="card di-gl"><h2>🩸 Acompanhar glicemia</h2>
+    return `<div class="card di-gl">${topo('🩸 Acompanhar glicemia', 'sdfechar')}
       <p class="muted di-ac-nota">Para anotar o que você mede e toma. O app não calcula dose nem faz diagnóstico.</p>
-      ${gl.form === 'ativar' ? formConfig(true) : '<button type="button" class="btn primary di-mais" data-act="diglicform" data-v="ativar">Começar a acompanhar</button>'}</div>`;
+      ${gl.form === 'ativar' ? formConfig(true) : '<button type="button" class="btn primary di-sal" data-act="diglicform" data-v="ativar">Começar a acompanhar</button>'}</div>`;
   }
 
   async function salvarConfig() {
@@ -103,7 +103,7 @@ export function telaGlicemia(ui, cartoesExtras) {
     const data = ui.dia;
     gl.form = null;
     if (await gravar(hoje(), (d) => { d.diabetes = { ...(d.diabetes || {}), ...mudou }; })) {
-      tirarRasc(data, 'glTipo', 'glIns', 'glAlvoMin', 'glAlvoMax', 'glJejumMin', 'glJejumMax', 'glAltura');
+      tirarRasc(data, ...CAMPOS_CONFIG);
       toast(novo ? 'Acompanhamento ligado.' : 'Configuração salva.');
     }
   }
@@ -146,16 +146,18 @@ export function telaGlicemia(ui, cartoesExtras) {
 
   function formMedicao() {
     const n = nova();
-    return `<div class="card di-gl"><h2>🩸 ${ui.ed ? 'Corrigir medição' : 'Quanto deu?'}${ui.dia === hoje() ? '' : ` <small class="muted">${dDM(ui.dia)}</small>`}</h2>
+    return `<div class="card di-gl">${topo(`🩸 ${ui.ed ? 'Corrigir medição' : 'Quanto deu?'}${ui.dia === hoje() ? '' : ` <small class="muted">${dDM(ui.dia)}</small>`}`, 'sdfechar')}
       <form id="f-di-glic" class="di-gl-form">
-        <div class="di-gl-nova sd-medi">
+        <div class="di-l2">
           <label class="field">Glicemia (mg/dL)<input type="text" inputmode="numeric" id="di-glV" data-diario="glV" value="${esc(rasc('glV') ?? '')}" maxlength="3" placeholder="Ex.: 110" autocomplete="off"></label>
           <label class="field">Hora<input type="time" id="di-glH" data-diario="glH" data-act="diglich" value="${esc(n.h)}"></label></div>
-        <div class="di-chips" role="group" aria-label="Momento da medição">${MOMENTOS_GLICEMIA.map(([k, t]) => `<button type="button" class="di-chip" data-act="diglicm" data-v="${k}" aria-pressed="${n.m === k}">${t}</button>`).join('')}</div>
-        <div class="di-gl-bts"><button class="btn primary">Salvar</button><button type="button" class="btn" data-act="sdfechar">Cancelar</button></div>
+        <div class="di-chips di-g3" role="group" aria-label="Momento da medição">${MOMENTOS_GLICEMIA.map(([k, t]) => `<button type="button" class="di-chip" data-act="diglicm" data-v="${k}" aria-pressed="${n.m === k}">${t}</button>`).join('')}</div>
+        <button class="btn primary di-sal">Salvar</button>
       </form></div>`;
   }
-  const soltarMomento = () => { delete gl.m[ui.dia]; };
+  const CAMPOS_CONFIG = ['glTipo', 'glIns', 'glAlvoMin', 'glAlvoMax', 'glJejumMin', 'glJejumMax', 'glAltura'];
+  // Ao fechar o formulário: esquece o momento escolhido e a ativação que ficou pela metade.
+  const soltarMomento = () => { delete gl.m[ui.dia]; if (gl.form === 'ativar') { gl.form = null; tirarRasc(ui.dia, ...CAMPOS_CONFIG); } };
   // Põe no formulário a medição que vai ser corrigida (ui.ed).
   function corrigir(g) {
     Object.assign(ui.rasc[ui.dia] ||= {}, { glV: String(g.v), glH: g.h });
@@ -297,7 +299,7 @@ export function telaGlicemia(ui, cartoesExtras) {
       ${A.porMomento.map((x) => `<div><span>${x.nome} <small class="muted">(${x.n})</small></span><b>${x.media}</b><span>${x.noAlvo}%</span></div>`).join('')}</div></div>` : '';
     const vezes = (n) => `${n} ${n === 1 ? 'vez' : 'vezes'}`;
     const outros = `<p class="di-gl-res">Hipoglicemias: <b>${vezes(A.hipos.semana)}</b> em 7 dias · <b>${vezes(A.hipos.mes)}</b> em 30 dias.</p>`;
-    const conf = gl.form === 'config' ? `<div class="di-ac-sec"><h3>⚙️ Configuração</h3>${formConfig(false)}</div>`
+    const conf = gl.form === 'config' ? `<div class="di-ac-sec">${topo('⚙️ Configuração', 'diglicform', '', 'h3')}${formConfig(false)}</div>`
       : '<button type="button" class="btn link small di-mais" data-act="diglicform" data-v="config">⚙️ Configuração</button>';
     return `<div class="card di-acomp di-gl-card"><h2>📈 Sua glicemia</h2>${avisos}${medias}${outros}
       <div class="di-ac-sec"><h3>Últimos 14 dias</h3>${grafico(A)}</div>${momentos}${secaoPeso(A)}${secaoHba1c(A)}${conf}
@@ -393,10 +395,8 @@ export function telaGlicemia(ui, cartoesExtras) {
   // ---------- ações ----------
   const cliques = {
     diglicform(el) {
-      // Cancelar a ativação ou a configuração esquece o que foi escolhido.
-      if (!el.dataset.v) {
-        tirarRasc(ui.dia, 'glTipo', 'glIns', 'glAlvoMin', 'glAlvoMax', 'glJejumMin', 'glJejumMax', 'glAltura');
-      }
+      // Fechar a configuração esquece o que foi escolhido.
+      if (!el.dataset.v) tirarRasc(ui.dia, ...CAMPOS_CONFIG);
       gl.form = el.dataset.v || null;
       avisar();
     },

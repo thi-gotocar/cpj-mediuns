@@ -24,7 +24,7 @@ function atender(P) {
       <label class="field di-txt"><span>Treino <span class="muted">(dá para mudar o modelo ou escrever do zero)</span></span><textarea id="ta-pdt" data-diario="pdtxt" rows="${R.txt ? 14 : 5}" maxlength="${MAX_TEXTO_FICHA}" spellcheck="false" placeholder="# Treino A&#10;&gt; Comece com pouco peso&#10;Leg Press 45 | 3x12 | 60s">${esc(R.txt)}</textarea></label>
       ${pe.erros.length ? `<div class="di-aviso" role="alert">${pe.erros.slice(0, 5).map((e) => `<div>${esc(e)}</div>`).join('')}${pe.erros.length > 5 ? `<div>E mais ${pe.erros.length - 5}.</div>` : ''}</div>` : ''}
       <label class="field di-txt"><span>Recado <span class="muted">(opcional; sem treino, vai só ele)</span></span><textarea id="ta-pdr" data-diario="pdrecado" rows="3" maxlength="${MAX_RECADO}" placeholder="Ex.: faça A e B alternados, três vezes na semana">${esc(R.recado)}</textarea></label>
-      <button class="btn primary">${P.situacao === 'enviado' ? 'Enviar de novo' : 'Enviar'}</button></form></div>`;
+      <button class="btn primary di-sal">${P.situacao === 'enviado' ? 'Enviar de novo' : 'Enviar'}</button></form></div>`;
 }
 export function corpo() {
   const L = todos(), abertos = L.filter((x) => x.situacao !== 'concluido'), fim = L.filter((x) => x.situacao === 'concluido');

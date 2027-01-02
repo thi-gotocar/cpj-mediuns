@@ -7,7 +7,7 @@ import { estado, avisar, carregarDiario, salvarDiaDiario, publicarTreinos, testa
 import { esc, toast, hoje, dDM, dLong, quadroPrivado } from '../util.js';
 import { abrirVideo } from './treinosVideo.js';
 import { catalogoVisivel, CATALOGO_VAZIO, MAX_TREINOS, MAX_SERIES, MAX_DURACAO, emAndamento, duracaoMedia, textoDuracao, MAX_TREINOS_DIA, videoDe, treinoPronto, prontosPorBloco, gruposProntos, comBloco, mesmoTreino, comTreino, comFicha, MAX_TEXTO_FICHA, mesmoNome, lerCarga, cargas, lerReps, reps, textoCarga, textoFeito, textoMudanca, mudancaEvolucao, unidadeEvolucao, pontosGrafico, fichaEm, fichaTexto, lerFicha, ultimaCarga, ultimoTreino, evolucaoCargas } from '/shared/treino.js';
-import { copia, dadosDe, maisDias, faixaSemana } from './diarioComum.js';
+import { copia, dadosDe, maisDias, faixaSemana, topo } from './diarioComum.js';
 import { telaRelatorio } from './treinosRelatorio.js';
 import { telaCorpo } from './treinosCorpo.js';
 import { telaCorrida } from './treinosCorrida.js';
@@ -132,8 +132,8 @@ function ligarRelogio() {
 }
 function barraTempo(t) {
   const R = registro(t.nome), v = `data-v="${esc(t.nome)}"`;
-  if (tr.dur) return `<div class="tn-tempo"><label class="field">Duração (minutos)<input type="text" id="di-tr-min" data-diario="tr-min" inputmode="numeric" maxlength="3" value="${esc(ui.rasc[ui.dia]?.['tr-min'] ?? R?.min ?? '')}" placeholder="60" autocomplete="off"></label>
-    <button type="button" class="btn primary" data-act="tndursalvar" ${v}>Salvar</button><button type="button" class="btn" data-act="tndur">Cancelar</button></div>`;
+  if (tr.dur) return `<div class="di-gl-form">${topo('⏱ Duração', 'tndur', '', 'h3')}<div class="di-l2 fim"><label class="field">Minutos<input type="text" id="di-tr-min" data-diario="tr-min" inputmode="numeric" maxlength="3" value="${esc(ui.rasc[ui.dia]?.['tr-min'] ?? R?.min ?? '')}" placeholder="60" autocomplete="off"></label>
+    <button type="button" class="btn primary di-sal" data-act="tndursalvar" ${v}>Salvar</button></div></div>`;
   if (emAndamento(R)) return `<div class="tn-tempo tn-fixo"><span>⏱ ${mostrador(inicioDe(ui.dia, R))} <small class="muted">${t.ex.filter((x) => feito(t.nome, x.n)).length} de ${t.ex.length}</small></span><button type="button" class="btn primary" data-act="tnfim" ${v}>Finalizar</button>${R.ex.length ? '' : `<button type="button" class="btn" data-act="tncancelar" ${v}>Cancelar</button>`}</div>`;
   if (R?.min) return `<div class="tn-tempo"><span>⏱ <b>${textoDuracao(R.min)}</b></span><button type="button" class="btn link small" data-act="tndur">Corrigir</button></div>`;
   const anotar = R ? '<button type="button" class="btn link small" data-act="tndur">Anotar a duração</button>' : '';
@@ -260,13 +260,13 @@ function listaProntos(C, L) {
 
 function cardFicha(F) {
   const txt = ui.rasc[ui.dia]?.['tr-ficha'] ?? fichaTexto(F);
-  return `<form id="f-tn-ficha" class="card di-gl di-gl-form"><h2>${F ? 'Editar a ficha' : 'Colar a ficha'}</h2>
+  return `<form id="f-tn-ficha" class="card di-gl di-gl-form">${topo(F ? 'Editar a ficha' : 'Colar a ficha', 'sdtrfechar')}
     <p class="muted di-ac-nota">Um exercício por linha. <b>#</b> começa um treino, <b>&gt;</b> é uma orientação e <b>+</b> combina com o exercício de cima. Séries, descanso, carga e link do YouTube são opcionais.</p>
     <pre class="sd-tr-ex">${esc(EXEMPLO)}</pre>
     <label class="field di-txt">Ficha<textarea id="di-tr-ficha" data-diario="tr-ficha" rows="14" maxlength="${MAX_TEXTO_FICHA}" spellcheck="false">${esc(txt)}</textarea></label>
     ${tr.erros.length ? `<div class="di-aviso" role="alert">${tr.erros.slice(0, 5).map((e) => `<div>${esc(e)}</div>`).join('')}${tr.erros.length > 5 ? `<div>E mais ${tr.erros.length - 5}.</div>` : ''}</div>` : ''}
     <p class="muted di-ac-nota">Vale de hoje em diante. Os treinos já feitos não mudam, e a evolução continua nos exercícios com o mesmo nome.</p>
-    <div class="di-gl-bts"><button class="btn primary">Salvar ficha</button><button type="button" class="btn" data-act="sdtrfechar">Cancelar</button></div>
+    <button class="btn primary di-sal">Salvar ficha</button>
     ${!F ? '' : tr.tirar ? `<p class="di-aviso">Tirar a ficha? Os treinos já feitos continuam nos dias.</p>
       <div class="di-gl-bts"><button type="button" class="btn danger" data-act="sdtrtirar" data-v="sim">Tirar a ficha</button><button type="button" class="btn" data-act="sdtrtirar" data-v="nao">Voltar</button></div>`
   : '<button type="button" class="btn link small di-gl-parar" data-act="sdtrtirar" data-v="pedir">Não uso mais ficha</button>'}</form>`;

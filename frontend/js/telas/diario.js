@@ -17,7 +17,7 @@ import { LINHA_LABEL } from '/shared/regras.js';
 import { MAX_TOMADOS, medicacaoEm, dosesParaLembrar, EMOCOES, GRUPOS_EMOCOES, HUMOR, MAX_EMOCOES, GRUPOS_SENSACOES, SONO, LINHAS_DIARIO, TEMPERATURAS, AVISO_QUENTE, ERVAS_SUGESTOES, MAX_CONSELHO, MAX_REFLEXAO, ERVAS_APOSTILA, MAX_ERVAS_BANHO, MAX_NOME_ERVA, lerErvas, temperaturaDaErva, sugestaoOrientador, faseDaLua, deltaAxe, resumoCiclo, analiseCiclo, banhosParaTomar, tomarBanho, desmarcarBanho, naoTomei, LIMITE_HIPO } from '/shared/diario.js';
 import { BANHO_ORIXA } from '/shared/banhos.js';
 import { calendarioMes, mesMais } from '../calendario.js';
-import { ui, copia, dadosDe, giraDaAgenda, amaciNaAgenda, agendaTemGira, ehGira, completo, linhaDoDia, salvar, corEnergia, maisDias, faixaSemana } from './diarioComum.js';
+import { ui, copia, dadosDe, giraDaAgenda, amaciNaAgenda, agendaTemGira, ehGira, completo, linhaDoDia, salvar, corEnergia, maisDias, faixaSemana, topo } from './diarioComum.js';
 import { veCarta, resumoCarta, corpoCarta, cliquesCarta, mudancasCarta } from './diarioCarta.js';
 import { veSino, resumoSino, corpoSino, cliquesSino, mudancasSino } from './diarioSino.js';
 import { cicloDoDia, cardCiclo, cardAcompanhamento, cliquesAcompanhamento, mudancasAcompanhamento } from './diarioAcompanhamento.js';
@@ -113,7 +113,7 @@ function cuidados(d, gira) {
   const S = Object.fromEntries(saude.anotar.blocos().map(([k, ...x]) => [k, x]));
   const bloco = (k, t, act, feito, extra, aberto) => `<button type="button" class="di-cuid di-cuid-${k}${aberto ? ' aberto' : ''}" data-act="${act}" data-k="${k}" data-v="${k}" aria-pressed="${feito}"${aberto === undefined ? '' : ` aria-expanded="${aberto}"`}>
       <span class="di-cuid-i"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONE_CUIDADO[k]}</svg></span>
-      <span class="di-cuid-t">${t}</span>${extra ? `<small>${esc(extra)}</small>` : ''}</button>`;
+      <span class="di-cuid-t">${t}</span><small>${esc(extra)}</small></button>`;
   const habito = (k, t) => bloco(k, t, 'dihabt', !!H[k], H[k] ? 'feito' : '');
   const medida = (k) => bloco(k, S[k][0], 'sdabrir', !!S[k][1], S[k][1], S[k][2]);
   let h = `<div class="card di-cs"><h3>🌿 Cuidados e saúde</h3>
@@ -123,7 +123,7 @@ function cuidados(d, gira) {
   if (form) h += `<div class="sd-form">${form}</div>`;
   h += saude.anotar.avisos();   // pressão muito alta e hipoglicemia: logo embaixo do que se acabou de anotar
   if (ui.cuid === 'banho' && H.banho) {
-    h += `<div class="di-hab-sub">${banhos.escolha(H)}`;
+    h += `<div class="sd-form"><div class="card di-gl">${topo('🌿 Qual banho?', 'dicuidfechar')}${banhos.escolha(H)}`;
     if (H.orixa) {
       h += `<p class="muted di-hab-ervas">Ervas: ${esc(BANHO_ORIXA[H.orixa].ervas.join(', '))}</p>`;
     } else if (banhos.comErvas(H)) {
@@ -134,7 +134,7 @@ function cuidados(d, gira) {
           ${ERVAS_APOSTILA.filter((e) => !E.includes(e)).map((e) => `<option value="${esc(e)}">${esc(e)}</option>`).join('')}</select>`;
       }
     }
-    h += '</div>';
+    h += '</div></div>';
   }
   if (!gira) h += orientador(d);
   h += banhosPendentes(estado.diario);
@@ -492,6 +492,8 @@ export const cliques = {
     if (k === 'banho' && !on) { salvar(desmarcarBanho); return; }
     mudarHabitos((h) => { if (on) h[k] = true; else delete h[k]; });
   },
+  // Fecha o detalhe do Banho; o banho continua marcado.
+  dicuidfechar() { ui.cuid = null; avisar(); },
   dimes(el) {
     const mes = mesMais(ui.mes, Number(el.dataset.v));
     if (mes <= hoje().slice(0, 7)) ui.mes = mes;

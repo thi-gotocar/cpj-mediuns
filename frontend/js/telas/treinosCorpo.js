@@ -5,6 +5,7 @@
 import { estado, avisar } from '../estado.js';
 import { esc, toast, hoje, dDM } from '../util.js';
 import { CORPO, lerCorpo, evolucaoCorpo, textoMudanca } from '/shared/treino.js';
+import { topo } from './diarioComum.js';
 import { graficoLinha, dataCurta } from './treinosGrafico.js';
 
 const num = (n) => String(n).replace('.', ',');
@@ -26,10 +27,10 @@ export function telaCorpo({ dia, rasc, dadosDe, gravar, limpar }) {
       const v = rasc(`tr-co-${k}`) ?? (doDia(k) ? num(doDia(k)) : ''), ult = E.find((e) => e.k === k)?.ultima;
       return `<label class="field">${n} (${un})<input type="text" inputmode="decimal" id="di-tr-co-${k}" data-diario="tr-co-${k}" value="${esc(v)}" maxlength="6" autocomplete="off"${ult ? ` placeholder="Última: ${num(ult)}"` : ''}></label>`;
     };
-    return `<form id="f-tn-corpo" class="di-gl-form"><p class="di-rot">${dia() === hoje() ? 'Hoje' : `Dia ${dDM(dia())}`}</p>
+    return `<form id="f-tn-corpo" class="di-gl-form">${topo(dia() === hoje() ? 'Hoje' : `Dia ${dDM(dia())}`, 'tncofechar', '', 'h3')}
       <div class="tn-co">${CORPO.map(campo).join('')}</div>
       <p class="muted di-ac-nota">Preencha só o que quiser; campo vazio não fica guardado neste dia. Meça sempre no mesmo lugar e do mesmo lado.</p>
-      <div class="di-gl-bts"><button class="btn primary">Salvar</button><button type="button" class="btn" data-act="tncofechar">Cancelar</button></div></form>`;
+      <button class="btn primary di-sal">Salvar</button></form>`;
   }
   function corpo() {
     const E = evolucaoCorpo(estado.diario?.dias, hoje()), tem = CORPO.some(([k]) => doDia(k));

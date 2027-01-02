@@ -6,7 +6,7 @@
 import { estado, avisar } from '../estado.js';
 import { esc, toast, hoje, dDM } from '../util.js';
 import { META_PRESSAO, BATIMENTOS_MIN, BATIMENTOS_MAX, lerPressao, metaPressao, metaPressaoEm, classificarPressao, analisePressao } from '/shared/diario.js';
-import { dadosDe, maisDias } from './diarioComum.js';
+import { dadosDe, maisDias, topo } from './diarioComum.js';
 
 const SITUACAO = { alvo: 'na meta', alta: 'fora da meta', grave: 'muito alta' };
 const COR = { alvo: 'alvo', alta: 'alta', grave: 'hipo' };   // as cores da glicemia
@@ -20,9 +20,9 @@ export function telaPressao(ui, glic) {
   const campo = (k, rotulo, valor, extra) => `<label class="field"><span>${rotulo}</span><input type="text" id="di-${k}" data-diario="${k}" value="${esc(rasc(k) ?? valor ?? '')}" autocomplete="off" ${extra}></label>`;
 
   // ---------- formulário ----------
-  const campos = () => `<div class="sd-pr">${campo('prS', 'Máxima', ui.ed?.s, 'inputmode="decimal" maxlength="8" placeholder="Ex.: 120"')}
+  const campos = (hora) => `<div class="sd-pr">${campo('prS', 'Máxima', ui.ed?.s, 'inputmode="decimal" maxlength="8" placeholder="Ex.: 120"')}
       ${campo('prD', 'Mínima', ui.ed?.d, 'inputmode="decimal" maxlength="4" placeholder="Ex.: 80"')}
-      ${campo('prB', 'Batimentos <span class="muted">(opcional)</span>', ui.ed?.b, 'inputmode="numeric" maxlength="3" placeholder="Ex.: 72"')}</div>
+      ${campo('prB', 'Batimentos <span class="muted">(opcional)</span>', ui.ed?.b, 'inputmode="numeric" maxlength="3" placeholder="Ex.: 72"')}${hora}</div>
     <p class="muted di-ac-nota">12 por 8 também vale. Meça sentado, com o braço apoiado, depois de 5 minutos de descanso.</p>
     <p class="muted di-ac-nota">Na gravidez, 160 ou 110 para cima já pede atendimento sem demora.</p>`;
   // Os valores digitados, ou null (com o recado do que falta).
@@ -77,10 +77,10 @@ export function telaPressao(ui, glic) {
       <p class="di-gl-leg muted"><span>Da mínima à máxima</span><span><i class="alvo">●</i> na meta</span><span><i class="alta">▲</i> fora da meta</span></p>`;
   }
 
-  const formMeta = (meta) => `<form id="f-sd-meta" class="di-gl-form"><p class="di-rot">Sua meta: abaixo de</p>
+  const formMeta = (meta) => `<form id="f-sd-meta" class="di-gl-form">${topo('Sua meta: abaixo de', 'sdmeta', '', 'h3')}
       <div class="sd-pr">${campo('mtS', 'Máxima', meta.s, 'inputmode="decimal" maxlength="5"')}${campo('mtD', 'Mínima', meta.d, 'inputmode="decimal" maxlength="4"')}</div>
       <p class="muted di-ac-nota">Já vem ${META_PRESSAO.s} por ${META_PRESSAO.d}, a referência brasileira para medidas em casa. Se o seu médico indicou outra, troque.</p>
-      <div class="di-gl-bts"><button class="btn primary small">Salvar</button><button type="button" class="btn small" data-act="sdmeta">Cancelar</button></div></form>`;
+      <button class="btn primary di-sal">Salvar</button></form>`;
 
   function card() {
     const A = analisePressao(dias(), hoje());

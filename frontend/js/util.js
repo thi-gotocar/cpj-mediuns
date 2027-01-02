@@ -25,12 +25,20 @@ export function quadroPrivado(nome) {
     <div class="vc-pv-msg"><span class="vc-pv-ico" aria-hidden="true">🔒</span><b>Conteúdo privado${nome ? ' de ' + esc(nome) : ''}</b><span class="muted">O diário é só da pessoa: no "Ver como" ele aparece fechado.</span></div></div></section>`;
 }
 
-export function toast(m) {
+// acao: [rótulo, função] de um botão no aviso (ex.: Desfazer), que fica mais tempo na tela.
+export function toast(m, acao) {
   const t = document.getElementById('toast');
   t.textContent = m;
+  if (acao) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = acao[0];
+    b.addEventListener('click', () => { t.hidden = true; acao[1](); });
+    t.append(b);
+  }
   t.hidden = false;
   clearTimeout(toastT);
-  toastT = setTimeout(() => { t.hidden = true; }, 3200);
+  toastT = setTimeout(() => { t.hidden = true; }, acao ? 6000 : 3200);
 }
 
 // Leitura do ASAAS que o servidor guarda por 10 minutos: a hora dela, ao lado do Atualizar.

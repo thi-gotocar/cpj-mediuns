@@ -4,7 +4,7 @@
 import { estado, avisar } from '../estado.js';
 import { esc, toast, hoje, dDM } from '../util.js';
 import { MAX_ERVAS_BANHO, MAX_BANHOS, MAX_NOME_BANHO, MAX_NOME_ERVA, MAX_NOTA_ERVA, lerErvas, ORIXAS_BANHO, AVISO_QUENTE, ERVAS_SUGESTOES, temperaturaDaErva, banhosEm, juntarErvas, escolherBanho } from '/shared/diario.js';
-import { ui, dadosDe, salvar } from './diarioComum.js';
+import { ui, dadosDe, salvar, topo } from './diarioComum.js';
 import * as ervas from './diarioErvas.js';
 
 // id: banho aberto ('' = novo; null = nenhum); ervas: as do formulário; notas: nome em minúsculas → características escritas aqui; tirar: pedindo a confirmação.
@@ -40,13 +40,13 @@ function form(b) {
       ${nota ? `<p class="muted di-bn-n">${esc(nota)}</p>` : `<textarea rows="${bn.notas[k] ? 4 : 1}" maxlength="${MAX_NOTA_ERVA}" data-e="${esc(k)}" placeholder="Características (opcional)" aria-label="Características de ${esc(e)}">${esc(bn.notas[k] || '')}</textarea>`}</div>`;
   };
   const doCatalogo = C.filter((e) => !bn.ervas.some((x) => igual(x, e.nome)));
-  return `<form id="f-sd-banho" data-b="${bn.id}" class="card di-gl di-gl-form"><h3>${b ? 'Editar banho' : 'Novo banho'}</h3>
+  return `<form id="f-sd-banho" data-b="${bn.id}" class="card di-gl di-gl-form">${topo(b ? 'Editar banho' : 'Novo banho', 'dibnfechar')}
     <label class="field">Título<input type="text" id="di-bnNome" data-diario="bnNome" maxlength="${MAX_NOME_BANHO}" value="${esc(ui.rasc[ui.dia]?.bnNome ?? b?.nome ?? '')}" placeholder="Ex.: Banho de limpeza" autocomplete="off"></label>
     <p class="di-rot">Ervas <span class="muted">(${bn.ervas.length} de ${MAX_ERVAS_BANHO})</span></p>
     ${bn.ervas.length ? `<div class="di-bn-es">${bn.ervas.map(erva).join('')}</div>` : ''}${avisoQuente(bn.ervas)}
     ${!cheio && doCatalogo.length ? `<select data-act="dibnescolhe" aria-label="Escolher das minhas ervas"><option value="">＋ Escolher das minhas ervas…</option>${doCatalogo.map((e) => `<option value="${esc(e.nome)}">${esc(e.nome)}</option>`).join('')}</select>` : ''}
     ${cheio ? '' : `<div class="di-add"><input type="text" id="di-bnErva" data-diario="bnErva" list="di-bn-lista" maxlength="900" value="${esc(rasc('bnErva'))}" placeholder="Nova erva" aria-label="Nova erva" autocomplete="off"><button type="button" class="btn small" data-act="dibnpoe">Adicionar</button></div><datalist id="di-bn-lista">${ERVAS_SUGESTOES.map((e) => `<option value="${esc(e)}">`).join('')}</datalist>`}
-    <div class="di-gl-bts"><button class="btn primary">Salvar</button><button type="button" class="btn" data-act="dibnfechar">Cancelar</button></div>
+    <button class="btn primary di-sal">Salvar</button>
     ${!b ? '' : bn.tirar ? `<p class="di-aviso">Excluir <b>${esc(b.nome)}</b>? Os dias em que você já tomou ou anotou este banho não mudam.</p>
       <div class="di-gl-bts"><button type="button" class="btn danger" data-act="dibnexcluir" data-v="sim">Excluir</button><button type="button" class="btn" data-act="dibnexcluir" data-v="nao">Voltar</button></div>`
     : '<button type="button" class="btn link small di-gl-parar" data-act="dibnexcluir" data-v="pedir">Excluir banho</button>'}</form>`;
@@ -75,9 +75,9 @@ export function escolha(H) {
   const L = lista(), M = H.meu, atual = M && L.find((b) => igual(b.nome, M.nome) && b.ervas.join() === M.ervas.join());
   const op = (v, t, on) => `<option value="${esc(v)}" ${on ? 'selected' : ''}>${esc(t)}</option>`;
   const meus = `${M && !atual ? op('dia', `${M.nome} (como foi anotado)`, true) : ''}${L.map((b) => op(`m:${b.id}`, b.nome, b === atual)).join('')}`;
-  return `<label class="field">Qual banho?<select data-act="dihabqual"><option value="">Escolher (opcional)</option>${meus ? `<optgroup label="Meus banhos">${meus}</optgroup>` : ''}
+  return `<select data-act="dihabqual" aria-label="Qual banho?"><option value="">Escolher (opcional)</option>${meus ? `<optgroup label="Meus banhos">${meus}</optgroup>` : ''}
     <optgroup label="Banho de orixá">${ORIXAS_BANHO.map((o) => op(`o:${o}`, o, o === H.orixa)).join('')}</optgroup>
-    <optgroup label="Outro">${op('e', 'Escolher as ervas', comErvas(H))}</optgroup></select></label>
+    <optgroup label="Outro">${op('e', 'Escolher as ervas', comErvas(H))}</optgroup></select>
     ${M ? `<p class="muted di-hab-ervas">Ervas: ${esc(M.ervas.join(', '))}</p>${avisoQuente(M.ervas)}${porques(M)}` : ''}
     ${meus ? '' : '<button type="button" class="btn link small di-mais" data-act="sdsec" data-v="banhos">＋ Cadastrar em Meus banhos</button>'}`;
 }

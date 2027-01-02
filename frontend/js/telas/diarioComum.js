@@ -47,6 +47,9 @@ export function salvar(muda) {
   return salvarDiaDiario(ui.dia, d);
 }
 
+// Topo dos formulários da aba: o título e o × que fecha sem salvar (acao: data-act; v: data-v).
+export const topo = (titulo, acao, v = '', h = 'h2') => `<div class="di-fh"><${h}>${titulo}</${h}><button type="button" class="di-fx" data-act="${acao}" data-v="${v}" aria-label="Fechar">×</button></div>`;
+
 export const corEnergia = (n) => `var(--di-en-${n})`;
 
 export const maisDias = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };

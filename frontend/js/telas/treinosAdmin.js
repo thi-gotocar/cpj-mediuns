@@ -12,6 +12,7 @@ import { TREINOS_CALISTENIA } from '/shared/treinosCalistenia.js';
 import { TREINOS_BASICO2, TREINOS_INTERMEDIARIO2 } from '/shared/treinosNivel2.js';
 import { TREINOS_AVANCADO2 } from '/shared/treinosAvancado2.js';
 import { TREINOS_NIVEIS } from '/shared/treinosNiveis.js';
+import { topo as topoForm } from './diarioComum.js';
 import * as pedidos from './treinosPedidosAdm.js';
 import * as disputas from './treinosDisputasAdm.js';
 
@@ -41,13 +42,13 @@ const excluir = (oque, aviso) => (ad.tirar ? `<p class="di-aviso">${aviso}</p><d
 // ---------- exercícios ----------
 function formExercicio() {
   const x = ad.ex;
-  return `<form id="f-ta-ex" class="card di-gl di-gl-form"><h2>${x.id ? 'Editar exercício' : 'Novo exercício'}</h2>
+  return `<form id="f-ta-ex" class="card di-gl di-gl-form">${topoForm(x.id ? 'Editar exercício' : 'Novo exercício', 'tafechar')}
     <label class="field">Nome<input type="text" id="ta-n" data-diario="n" maxlength="${MAX_NOME_TREINO}" value="${esc(x.n)}" placeholder="Ex.: Supino reto com barra" autocomplete="off"></label>
     <label class="field"><span>Vídeo no YouTube <span class="muted">(opcional)</span></span><input type="text" id="ta-v" data-diario="v" inputmode="url" value="${esc(x.v)}" placeholder="https://youtu.be/…" autocomplete="off"></label>
     ${x.id && !x.v && videoSugerido(x.n) ? `<p class="muted di-ac-nota">Sem o seu link, aparece o <a href="${videoSugerido(x.n)}" target="_blank" rel="noopener">vídeo da casa</a>. Para trocar, cole um link aqui.</p>` : ''}
     ${camposPlano(x, '')}
     <p class="muted di-ac-nota">Séries, repetições e descanso são só o ponto de partida: dá para mudar em cada treino.</p>
-    <div class="di-gl-bts"><button class="btn primary">Salvar</button><button type="button" class="btn" data-act="tafechar">Cancelar</button></div>
+    <button class="btn primary di-sal">Salvar</button>
     ${x.id ? excluir('exercício', 'Excluir este exercício do cadastro? Quem já tem ele na ficha continua com ele.') : ''}</form>`;
 }
 const filtrados = () => { const b = ad.busca.trim().toLowerCase(); return porNome(cat().exercicios).filter((x) => x.n.toLowerCase().includes(b)); };
@@ -69,25 +70,25 @@ function formTreino() {
   const linha = (x, i) => `<li><span class="sd-n">${i + 1}. ${esc(nomeDe(x.e))}</span>${camposPlano(x, `${i}|`)}
     <div class="ta-bts">${i ? `<button type="button" class="di-chip" data-act="tapar" data-i="${i}" aria-pressed="${!!x.par}">Combinado com o de cima</button>` : ''}
       <span class="ta-ord"><button type="button" class="btn small" data-act="tamover" data-i="${i}" data-v="-1" ${i ? '' : 'disabled'} aria-label="Subir">↑</button><button type="button" class="btn small" data-act="tamover" data-i="${i}" data-v="1" ${i < t.ex.length - 1 ? '' : 'disabled'} aria-label="Descer">↓</button><button type="button" class="btn small" data-act="tatirarex" data-i="${i}" aria-label="Tirar ${esc(nomeDe(x.e))}">×</button></span></div></li>`;
-  return `<form id="f-ta-tr" class="card di-gl di-gl-form"><h2>${t.id ? 'Editar treino' : 'Novo treino'}</h2>
+  return `<form id="f-ta-tr" class="card di-gl di-gl-form">${topoForm(t.id ? 'Editar treino' : 'Novo treino', 'tafechar')}
     <label class="field">Nome<input type="text" id="ta-nome" data-diario="nome" maxlength="${MAX_NOME_TREINO}" value="${esc(t.nome)}" placeholder="Ex.: Peito e tríceps" autocomplete="off"></label>
     <label class="field">Bloco<select id="ta-bloco" data-act="tabloco"><option value="">Sem bloco</option>${blocosDe(C).map((b) => `<option value="${b.id}" ${t.b === b.id ? 'selected' : ''}>${esc(b.n)}</option>`).join('')}</select></label>
     <label class="field di-txt"><span>Orientações <span class="muted">(opcional)</span></span><textarea id="ta-obs" data-diario="obs" rows="2" maxlength="${MAX_OBS_TREINO}" placeholder="Ex.: esteira por 15 min no final">${esc(t.obs)}</textarea></label>
     ${t.ex.length ? `<ul class="sd-l sd-tr-l ta-l">${t.ex.map(linha).join('')}</ul>` : ''}
     ${livres.length && t.ex.length < MAX_EXERCICIOS ? `<label class="field">Incluir exercício<select id="ta-inc" data-act="taincluir"><option value="">Escolha…</option>${livres.map((x) => `<option value="${x.id}">${esc(x.n)}</option>`).join('')}</select></label>` : ''}
     ${C.exercicios.length ? '' : '<p class="muted di-ac-vazio">Cadastre os exercícios primeiro, na parte Exercícios.</p>'}
-    <div class="di-gl-bts"><button class="btn primary">Salvar treino</button><button type="button" class="btn" data-act="tafechar">Cancelar</button></div>
+    <button class="btn primary di-sal">Salvar treino</button>
     ${t.id ? excluir('treino', 'Excluir este treino pronto? Quem já escolheu continua com ele na ficha.') : ''}</form>`;
 }
 // Vários treinos de uma vez, em texto (o mesmo formato da ficha da pessoa).
 function formColar() {
   const { b, txt, erros } = ad.col;
-  return `<form id="f-ta-col" class="card di-gl di-gl-form"><h2>Colar uma ficha</h2>
+  return `<form id="f-ta-col" class="card di-gl di-gl-form">${topoForm('Colar uma ficha', 'tafechar')}
     <label class="field">Bloco<select id="ta-colb" data-act="tacolb"><option value="">Sem bloco</option>${blocosDe(cat()).map((x) => `<option value="${x.id}" ${b === x.id ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}</select></label>
     <p class="muted di-ac-nota">Um exercício por linha. <b>#</b> começa um treino, <b>&gt;</b> é uma orientação e <b>+</b> combina com o exercício de cima. Os exercícios que faltam entram no cadastro.</p>
     <label class="field di-txt">Ficha<textarea id="ta-txt" data-diario="txt" rows="14" maxlength="${MAX_TEXTO_FICHA}" spellcheck="false" placeholder="# Treino A&#10;&gt; Esteira no final, 15 min&#10;Supino Reto com Barra | 3x12 | 40s">${esc(txt)}</textarea></label>
     ${erros.length ? `<div class="di-aviso" role="alert">${erros.slice(0, 5).map((e) => `<div>${esc(e)}</div>`).join('')}${erros.length > 5 ? `<div>E mais ${erros.length - 5}.</div>` : ''}</div>` : ''}
-    <div class="di-gl-bts"><button class="btn primary">Cadastrar treinos</button><button type="button" class="btn" data-act="tafechar">Cancelar</button></div></form>`;
+    <button class="btn primary di-sal">Cadastrar treinos</button></form>`;
 }
 // Os conjuntos do app que ainda não estão (inteiros) no cadastro.
 function botoesConjuntos() {
@@ -130,13 +131,13 @@ function telaBlocos() {
       <button type="button" class="btn primary di-mais" data-act="tablabrir" data-v="">＋ Novo bloco</button>
       ${B.length ? `<ul class="sd-l">${B.map((x) => `<li><button type="button" class="sd-lin" data-act="tablabrir" data-v="${x.id}"><span class="sd-n">${esc(x.n)}<small class="muted">${nTreinos(C.treinos.filter((t) => t.b === x.id).length)}</small></span><span class="sd-ed">Editar</span></button></li>`).join('')}</ul>` : ''}</div>`;
   }
-  return `<form id="f-ta-bl" class="card di-gl di-gl-form"><h2>${b.id ? 'Editar bloco' : 'Novo bloco'}</h2>
+  return `<form id="f-ta-bl" class="card di-gl di-gl-form">${topoForm(b.id ? 'Editar bloco' : 'Novo bloco', 'tafechar')}
     <label class="field">Nome<input type="text" id="ta-bn" data-diario="n" maxlength="${MAX_NOME_TREINO}" value="${esc(b.n)}" placeholder="Ex.: Básico" autocomplete="off"></label>
     ${C.treinos.length ? `<p class="di-rot">Treinos deste bloco <span class="muted">(toque para marcar)</span></p><ul class="sd-l">${C.treinos.map((t) => {
     const sim = b.ts.includes(t.id), outro = t.b && t.b !== b.id ? B.find((x) => x.id === t.b)?.n : '';
     return `<li><button type="button" class="sd-lin" data-act="tablmarca" data-v="${t.id}" aria-pressed="${sim}"><span class="sd-n">${esc(t.nome)}${outro ? `<small class="muted">${sim ? 'sai de' : 'está em'} ${esc(outro)}</small>` : ''}</span><span class="ta-m" aria-hidden="true">${sim ? '✓' : ''}</span></button></li>`;
   }).join('')}</ul>` : '<p class="muted di-ac-vazio">Nenhum treino pronto ainda. Crie na parte Treinos prontos.</p>'}
-    <div class="di-gl-bts"><button class="btn primary">Salvar bloco</button><button type="button" class="btn" data-act="tafechar">Cancelar</button></div>
+    <button class="btn primary di-sal">Salvar bloco</button>
     ${b.id ? excluir('bloco', 'Excluir este bloco? Os treinos dele continuam no cadastro, sem bloco.') : ''}</form>`;
 }
 

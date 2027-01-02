@@ -3,7 +3,7 @@
 
 import { estado, avisar, acaoTreinos } from '../estado.js';
 import { esc, toast, hoje, dDM } from '../util.js';
-import { maisDias } from './diarioComum.js';
+import { maisDias, topo } from './diarioComum.js';
 import * as fotos from './treinosDisputaFotos.js';
 import { cartao } from './treinosBloco.js';
 import { DURACOES, MAX_NOME_DISPUTA, MAX_TEXTOS, TIPOS_DISPUTA, faltaNaDisputa, nomeTipo, posicoes, textoPrazo, textoValor, valorDisputa } from '/shared/treinoDisputa.js';
@@ -28,7 +28,7 @@ export const cabeca = (D) => `<p class="sd-n"><b>${esc(D.nome)}</b><small class=
 export function formDisputa({ pre, id, act, cancelar, pessoa }) {
   let F = null;
   const campo = (k, rot, ex, linhas) => `<label class="field di-txt"><span>${rot} <span class="muted">(opcional)</span></span><textarea id="${id}-${k}" data-diario="${pre}${k}" rows="${linhas}" maxlength="${MAX_TEXTOS[k]}" placeholder="${ex}">${esc(F[k])}</textarea></label>`;
-  const opcoes = (k, rot, L) => `<p class="di-rot">${rot}</p><div class="di-chips" role="group" aria-label="${rot}">${L.map(([v, t]) => `<button type="button" class="di-chip" data-act="${act}" data-k="${k}" data-v="${v}" aria-pressed="${String(F[k]) === String(v)}">${t}</button>`).join('')}</div>`;
+  const opcoes = (k, rot, L, cols) => `<p class="di-rot">${rot}</p><div class="di-chips ${cols}" role="group" aria-label="${rot}">${L.map(([v, t]) => `<button type="button" class="di-chip" data-act="${act}" data-k="${k}" data-v="${v}" aria-pressed="${String(F[k]) === String(v)}">${t}</button>`).join('')}</div>`;
   return {
     aberto: () => !!F,
     abrir() { F = { nome: '', descricao: '', tp: '', ini: hoje(), dias: 30, regras: '', premio: '' }; },
@@ -41,15 +41,15 @@ export function formDisputa({ pre, id, act, cancelar, pessoa }) {
       if (falta) toast(falta);
       return falta ? null : d;
     },
-    html: (aviso, botao) => `<form id="${id}" class="di-gl-form">
+    html: (aviso, botao) => `<form id="${id}" class="di-gl-form">${topo(pessoa ? 'Novo desafio' : 'Nova competição', cancelar, '', 'h3')}
       <label class="field">Nome<input type="text" id="${id}-nome" data-diario="${pre}nome" maxlength="${MAX_NOME_DISPUTA}" value="${esc(F.nome)}" placeholder="Ex.: 50 km em janeiro" autocomplete="off"></label>
       ${campo('descricao', 'Descrição', 'Ex.: vamos começar o ano em movimento?', 2)}
-      ${opcoes('tp', 'O que conta', TIPOS_DISPUTA)}${opcoes('dias', 'Duração', DURACOES.map((n) => [n, `${n} dias`]))}
+      ${opcoes('tp', 'O que conta', TIPOS_DISPUTA, 'di-g3')}${opcoes('dias', 'Duração', DURACOES.map((n) => [n, `${n} dias`]), 'di-g3')}
       <label class="field">Começa em<input type="date" id="${id}-ini" data-diario="${pre}ini" ${pessoa ? `min="${hoje()}"` : ''} value="${esc(F.ini)}"></label>
       ${campo('regras', 'Regras', 'Ex.: vale na rua ou na esteira', 3)}${campo('premio', 'Prêmio', 'Ex.: um livro para o primeiro lugar', 1)}
       <p class="muted di-ac-nota">O placar é o app que soma, pelo que cada um registra. Quem cria é quem entrega o prêmio. Não vale dinheiro, aposta nem taxa para entrar.</p>
       <p class="di-ac-nota">${aviso}</p>
-      <div class="di-gl-bts"><button class="btn primary">${botao}</button><button type="button" class="btn" data-act="${cancelar}" data-v="">Cancelar</button></div></form>`,
+      <button class="btn primary di-sal">${botao}</button></form>`,
   };
 }
 

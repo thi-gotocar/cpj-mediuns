@@ -19,16 +19,17 @@ export function telaPedido({ ficha, usar, planoDe, botaoVideo }) {
   function fechar() { pd.aberto = false; pd.tirar = false; }
   function limpar() { fechar(); pd.form = {}; }
 
-  const escolha = (k, rot, L) => `<p class="di-rot">${rot}</p><div class="di-chips" role="group" aria-label="${rot}">${L.map(([v, t]) => `<button type="button" class="di-chip" data-act="tnpdop" data-k="${k}" data-v="${v}" aria-pressed="${String(pd.form[k]) === String(v)}">${t}</button>`).join('')}</div>`;
+  const escolha = (k, rot, L, cols = 'di-g2') => `<p class="di-rot">${rot}</p><div class="di-chips ${cols}" role="group" aria-label="${rot}">${L.map(([v, t]) => `<button type="button" class="di-chip" data-act="tnpdop" data-k="${k}" data-v="${v}" aria-pressed="${String(pd.form[k]) === String(v)}">${t}</button>`).join('')}</div>`;
   const texto = (k, rot, max, ex) => `<label class="field di-txt"><span>${rot}</span><textarea id="tn-pd-${k}" data-diario="tr-pd-${k}" rows="2" maxlength="${max}" placeholder="${ex}">${esc(pd.form[k] || '')}</textarea></label>`;
+  // Quem fecha é o título do cartão.
   function formulario() {
     return `<form id="f-tn-pedido" class="di-gl-form">
-      ${escolha('obj', 'Objetivo', OBJETIVOS)}${escolha('nivel', 'Seu nível', NIVEIS)}${escolha('dias', 'Dias por semana', [1, 2, 3, 4, 5, 6, 7].map((n) => [n, n]))}${escolha('onde', 'Onde vai treinar', LUGARES)}
+      ${escolha('obj', 'Objetivo', OBJETIVOS)}${escolha('nivel', 'Seu nível', NIVEIS)}${escolha('dias', 'Dias por semana', [1, 2, 3, 4, 5, 6, 7].map((n) => [n, n]), 'sd-sem7')}${escolha('onde', 'Onde vai treinar', LUGARES)}
       ${texto('dor', 'Dor ou lesão <span class="muted">(opcional)</span>', MAX_DOR, 'Ex.: dor no joelho ao agachar')}
       ${texto('obs', `Observação <span class="muted">(${pd.form.obj === 'outro' ? 'conte o objetivo' : 'opcional'})</span>`, MAX_OBS_PEDIDO, 'Ex.: tenho 40 minutos por treino')}
       <p class="di-ac-nota">👁️ <b>Só este pedido</b> vai para a administração, com o seu nome. Seus treinos, cargas e medidas continuam só seus.</p>
       <p class="muted di-ac-nota">Quem responde é a administração da Casa, e não um personal. Com dor ou lesão, fale antes com um médico ou profissional de educação física.</p>
-      <div class="di-gl-bts"><button class="btn primary">Enviar pedido</button><button type="button" class="btn" data-act="tnpdabrir">Cancelar</button></div></form>`;
+      <button class="btn primary di-sal">Enviar pedido</button></form>`;
   }
   const confirmar = (aviso, sim) => `<p class="di-aviso">${aviso}</p><div class="di-gl-bts"><button type="button" class="btn danger" data-act="tnpdtirar" data-v="sim">${sim}</button><button type="button" class="btn" data-act="tnpdtirar" data-v="">Voltar</button></div>`;
   function esperando(P) {

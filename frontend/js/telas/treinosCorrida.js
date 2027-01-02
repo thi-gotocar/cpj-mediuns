@@ -8,7 +8,7 @@ import { estado, avisar } from '../estado.js';
 import { esc, toast, hoje, dDM, pd } from '../util.js';
 import { TIPOS_CORRIDA, ESFORCOS, FAIXAS, PERIODOS, MAX_CORRIDAS_DIA, MAX_OBS, extras, lerCorrida, textoKm, textoTempo, textoRitmo, minSeg, resumoCorridas, evolucaoRitmo, porMes, recordesBatidos, SAIDA_LONGA, segundosSaida, pausarSaida, saidaAberta, atividadeAuto, temExercicio, passarAuto } from '/shared/corrida.js';
 import { energiaCorrida, MIN_COMPARAR } from '/shared/diario.js';
-import { maisDias } from './diarioComum.js';
+import { maisDias, topo } from './diarioComum.js';
 import { abrir, secao, cartao } from './treinosBloco.js';
 import { graficoLinha } from './treinosGrafico.js';
 
@@ -36,8 +36,8 @@ export function telaCorrida({ dia, rasc, dadosDe, gravar, limpar, relogio, mostr
   function soltar() { cr.form = null; cr.tirar = cr.descartar = false; limpar(); }
   function fechar() { soltar(); Object.assign(cr, INICIO); }
 
-  const botoes = (act, L, sel, rot) => `<div class="di-chips" role="group" aria-label="${rot}">${L.map(([k, n, ic]) => `<button type="button" class="di-chip" data-act="${act}" data-v="${k}" aria-pressed="${k === sel}">${ic ? `${ic} ` : ''}${n}</button>`).join('')}</div>`;
-  const chips = (act, sel) => botoes(act, TIPOS_CORRIDA, sel, 'Tipo');
+  const botoes = (act, L, sel, rot, cols = '') => `<div class="di-chips ${cols}" role="group" aria-label="${rot}">${L.map(([k, n, ic]) => `<button type="button" class="di-chip" data-act="${act}" data-v="${k}" aria-pressed="${k === sel}">${ic ? `${ic} ` : ''}${n}</button>`).join('')}</div>`;
+  const chips = (act, sel, cols) => botoes(act, TIPOS_CORRIDA, sel, 'Tipo', cols);
 
   function inicial(k) {
     const x = doDia(cr.form.data)[cr.form.i] || (cr.form.s ? { s: cr.form.s } : null);
@@ -57,15 +57,15 @@ export function telaCorrida({ dia, rasc, dadosDe, gravar, limpar, relogio, mostr
     const val = (k) => rasc(`tr-cr-${k}`) ?? inicial(k);
     const campo = (k, rot, max, ex, modo = 'numeric') => `<label class="field">${rot}<input type="text" inputmode="${modo}" id="di-tr-cr-${k}" data-diario="tr-cr-${k}" value="${esc(val(k))}" maxlength="${max}" placeholder="${ex}" autocomplete="off"></label>`;
     const novo = cr.form.i < 0, { data } = cr.form;
-    return `<form id="f-tn-corrida" class="di-gl-form tn-cr-form"><p class="di-rot">${novo ? 'Registrar' : 'Corrigir'} ${data === hoje() ? 'hoje' : `em ${dDM(data)}`}</p>
-      ${chips('tncrform', cr.form.tp)}
+    return `<form id="f-tn-corrida" class="di-gl-form tn-cr-form">${topo(`${novo ? 'Registrar' : 'Corrigir'} ${data === hoje() ? 'hoje' : `em ${dDM(data)}`}`, 'tncrfechar', '', 'h3')}
+      ${chips('tncrform', cr.form.tp, 'di-g2')}
       ${campo('km', 'Distância (km)', 6, 'Ex.: 5,2', 'decimal')}
-      <div class="di-chips" role="group" aria-label="Distâncias comuns">${ATALHOS.map((k) => `<button type="button" class="di-chip" data-act="tncrkm" data-v="${k}">${k} km</button>`).join('')}</div>
+      <div class="di-chips di-g3" role="group" aria-label="Distâncias comuns">${ATALHOS.map((k) => `<button type="button" class="di-chip" data-act="tncrkm" data-v="${k}">${k} km</button>`).join('')}</div>
       <div class="ta-pl">${campo('h', 'Horas', 2, '0')}${campo('min', 'Minutos', 3, '30')}${campo('seg', 'Segundos', 2, '0')}</div>
       <p class="tn-cr-rit"><small>Ritmo</small><b id="tn-cr-ritmo" role="status">${textoVivo(lido(val))}</b></p>
-      <div><p class="di-rot tn-cr-r">Esforço <span class="muted">(opcional)</span></p>${botoes('tncresf', ESFORCOS, cr.form.e, 'Esforço')}</div>
+      <div><p class="di-rot tn-cr-r">Esforço <span class="muted">(opcional)</span></p>${botoes('tncresf', ESFORCOS, cr.form.e, 'Esforço', 'di-g3')}</div>
       <label class="field">Observação (opcional)<textarea id="di-tr-cr-obs" data-diario="tr-cr-obs" rows="2" maxlength="${MAX_OBS}" placeholder="Ex.: no parque, com calor">${esc(val('obs'))}</textarea></label>
-      <div class="di-gl-bts"><button class="btn primary">Salvar</button><button type="button" class="btn" data-act="tncrfechar">Cancelar</button></div>
+      <button class="btn primary di-sal">Salvar</button>
       ${novo ? '' : cr.tirar ? `<p class="di-aviso">Excluir este registro?</p><div class="di-gl-bts"><button type="button" class="btn danger" data-act="tncrtirar" data-v="sim">Excluir</button><button type="button" class="btn" data-act="tncrtirar" data-v="nao">Voltar</button></div>`
     : '<button type="button" class="btn link small di-gl-parar" data-act="tncrtirar" data-v="pedir">Excluir registro</button>'}</form>`;
   }
@@ -240,7 +240,7 @@ export function telaCorrida({ dia, rasc, dadosDe, gravar, limpar, relogio, mostr
       const A = aberta();
       if (A) gravar(A.data, (d) => { d.saida = A.x.ini ? pausarSaida(A.x, Date.now()) : { ...A.x, ini: Date.now() }; });
     },
-    // Para o relógio e leva o tempo ao formulário; Cancelar volta para a pausa, sem perder o tempo.
+    // Para o relógio e leva o tempo ao formulário; fechar (×) volta para a pausa, sem perder o tempo.
     tncrfim() {
       const A = aberta();
       if (!A) return;
