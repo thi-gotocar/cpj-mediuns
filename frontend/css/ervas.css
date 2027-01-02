@@ -45,7 +45,7 @@
 .hc-p:last-child{border-bottom:0}
 .hc-p>b{white-space:nowrap;font-variant-numeric:tabular-nums}
 .cp-lista{display:grid;gap:4px}
-.cp-l{display:grid;grid-template-columns:minmax(0,1fr) 68px 92px 32px;align-items:center;gap:6px;min-height:44px;padding:3px 6px 3px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.cp-l{display:grid;grid-template-columns:minmax(0,1fr) 62px 112px 40px;align-items:center;gap:6px;min-height:44px;padding:3px 6px 3px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 .cp-l.sel{border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}
 .cp-cab{min-height:0;padding-block:0;border:0;background:none;font-size:.7rem;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted)}
 .cp-qtd-t{text-align:center}
@@ -55,9 +55,9 @@
 .cp-preco input{width:100%;min-height:32px;padding:3px 5px;box-sizing:border-box;text-align:right;font-size:.85rem}
 .cp-preco input.falta{border-color:var(--warn);background:var(--warn-soft)}
 .cp-qtd{gap:2px;justify-content:space-between}
-.cp-qtd .btn{min-width:30px;width:30px;height:30px;padding:0;font-size:1rem}
+.cp-qtd .btn{min-width:40px;width:40px;height:40px;padding:0;font-size:1rem}
 .cp-qtd .n{min-width:1.5em;font-size:.9rem}
-.cp-ed{width:30px;height:30px;min-width:0;padding:0}
+.cp-ed{width:40px;height:40px;min-width:0;padding:0}
 /* Ervas: cabeçalho com selos, Seu pedido com o total no topo, listas no lugar de tabelas e o fim do admin. */
 .ervas-cab{display:grid;gap:6px;padding:4px 2px 0}
 .ervas-cab>.muted{font-size:.9rem}

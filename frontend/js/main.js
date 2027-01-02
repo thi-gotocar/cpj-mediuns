@@ -232,6 +232,7 @@ function render() {
   if (VE.perfil && antes.nextElementSibling !== btPerfil) antes.after(btPerfil);
   const abaTopo = grupoDa(prefs.tab)?.topo || prefs.tab;
   tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === abaTopo)));
+  mostrarAba(abaTopo);
   sombraAbas();
   renderConta();
   registrarVisita(prefs.tab);
@@ -403,6 +404,16 @@ quandoSessaoExpirar(() => {
 // ---------- eventos ----------
 // Degradê na borda direita enquanto ainda há abas escondidas para a direita (some ao chegar no fim).
 function sombraAbas() { tabs.classList.toggle('mais', tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 4); }
+// Aba aberta por um link (ex.: Ver oferendas): rola a barra até ela, só quando a aba muda (senão brigaria com o dedo).
+let abaMostrada = '';
+function mostrarAba(aba) {
+  if (aba === abaMostrada) return;
+  abaMostrada = aba;
+  const b = tabs.querySelector(`[data-tab="${aba}"]`).getBoundingClientRect(), t = tabs.getBoundingClientRect();
+  const folga = 48;   // maior que o degradê da direita
+  if (b.left < t.left) tabs.scrollLeft += b.left - t.left - folga;
+  else if (b.right > t.right - folga) tabs.scrollLeft += b.right - t.right + folga;
+}
 tabs.addEventListener('scroll', sombraAbas, { passive: true });
 addEventListener('resize', sombraAbas);
 tabs.addEventListener('click', (e) => {

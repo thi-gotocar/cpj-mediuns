@@ -100,7 +100,7 @@
 .di-rosto{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 2px 8px;border-radius:16px;border:1.5px solid transparent;
   background:color-mix(in srgb,var(--bg) 70%,transparent);color:var(--muted);cursor:pointer;transition:transform .15s,opacity .15s,filter .15s,background .15s;font-family:var(--f-body)}
 .di-rosto-i{font-size:1.9rem;line-height:1}
-.di-rosto-t{font-size:.68rem;font-weight:600;line-height:1.1;text-align:center}
+.di-rosto-t{font-size:.75rem;font-weight:600;line-height:1.1;text-align:center}
 .di-rostos:has([aria-pressed="true"]) .di-rosto:not([aria-pressed="true"]){opacity:.5;filter:grayscale(.6)}
 .di-rosto[aria-pressed="true"]{transform:scale(1.06);border-color:var(--di-pessego);color:var(--ink);
   background:color-mix(in srgb,var(--di-pessego) 18%,var(--surface))}
@@ -150,7 +150,7 @@
 .di-semana{display:grid;grid-template-columns:28px repeat(7,minmax(0,1fr)) 28px;gap:3px;align-items:center;margin-top:4px}
 .di-sem-s{padding:0;min-height:54px}
 .di-sem-d{display:flex;flex-direction:column;align-items:center;gap:1px;min-height:54px;padding:4px 0;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--bg) 70%,transparent);color:var(--ink);font:inherit;cursor:pointer;min-width:0}
-.di-sem-d small{font-size:.66rem;font-weight:700;color:var(--muted)}
+.di-sem-d small{font-size:.75rem;font-weight:700;color:var(--muted)}
 .di-sem-d b{font-size:.98rem}
 .di-sem-d .di-marcas{flex-wrap:wrap;justify-content:center;max-width:100%;row-gap:1px}
 .di-sem-d .di-folha{font-size:.6rem}
@@ -170,8 +170,8 @@
 .di-cuid-agua{--c:#6cc4e8}
 .di-cuid-banho{--c:var(--ok)}
 .di-cuid-i{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--ink) 8%,transparent)}
-.di-cuid-t{font-size:.74rem;font-weight:700;line-height:1.15;text-align:center;color:var(--ink)}
-.di-cuid small{min-height:1.3em;line-height:1.3;white-space:nowrap;font-size:.68rem;color:color-mix(in srgb,var(--muted) 75%,transparent)}
+.di-cuid-t{font-size:.75rem;font-weight:700;line-height:1.15;text-align:center;color:var(--ink)}
+.di-cuid small{min-height:1.3em;line-height:1.3;white-space:nowrap;font-size:.75rem;color:color-mix(in srgb,var(--muted) 75%,transparent)}
 .di-cuid[aria-pressed="true"]{border:1.5px solid var(--c);background:color-mix(in srgb,var(--c) 10%,var(--surface))}
 .di-cuid[aria-pressed="true"] .di-cuid-i{background:var(--c);color:var(--surface)}
 .di-cuid[aria-pressed="true"] small{color:var(--c);font-weight:700}
@@ -218,7 +218,7 @@
 .di-gl-qs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .di-gl-qs.dois{grid-template-columns:repeat(2,minmax(0,1fr))}
 .di-gl-q{display:grid;gap:2px;align-content:start;justify-items:center;text-align:center;padding:8px 4px;border-radius:12px;border:1px solid var(--line);background:var(--bg);min-width:0}
-.di-gl-q small{font-size:.7rem;font-weight:700;text-transform:uppercase;color:var(--muted)}
+.di-gl-q small{font-size:.75rem;font-weight:700;text-transform:uppercase;color:var(--muted)}
 .di-gl-q b{font:700 1.5rem var(--f-display)}
 .di-gl-q span{font-size:.75rem;color:var(--muted);line-height:1.2}
 .di-gl-res{margin:0;font-size:.9rem}
@@ -285,7 +285,7 @@
 .di-parte b{align-self:end}
 .di-parte small{align-self:start}
 .di-parte b{font-size:.84rem}
-.di-parte small{font-size:.72rem;font-weight:400;color:var(--muted)}
+.di-parte small{font-size:.75rem;font-weight:400;color:var(--muted)}
 .di-voltar{justify-self:start}
 .di-msg-i{flex:none;width:28px;text-align:center;font-size:1.2rem}
 .di-cic-bt{justify-self:start}

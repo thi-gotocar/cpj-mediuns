@@ -202,7 +202,7 @@
 .am-recado-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:.84rem;font-weight:700;color:var(--accent)}
 .am-recado .am-ori-txt{font-family:var(--f-body);font-size:.98rem;line-height:1.5}
 .am-atalhos{position:sticky;top:calc(env(safe-area-inset-top,0px) + 54px);z-index:4;display:flex;flex-wrap:wrap;gap:6px;padding:10px 0;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
-.am-atalho{min-height:34px;padding:4px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:700 .86rem var(--f-body);cursor:pointer}
+.am-atalho{min-height:40px;padding:4px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:700 .86rem var(--f-body);cursor:pointer}
 .am-atalho:hover{border-color:var(--accent);color:var(--accent)}
 .am-sec{display:grid;gap:10px;padding:16px;scroll-margin-top:114px}
 .am-sec h3{margin:0;font-family:var(--f-display);font-size:1.3rem}
