@@ -94,7 +94,7 @@ function abrirTela(tab) {
       location.reload();
       return;
     }
-    if (prefs.tab === tab) { ultimoDesenho = ''; main.innerHTML = `<div class="card"><p class="erro">Não foi possível abrir esta aba.${repetiu ? ' Toque em <b>Atualizar app</b>, no fim da página.' : ' Verifique a internet.'}</p><button class="btn" data-conta="recarregar-pagina">Tentar de novo</button></div>`; }
+    if (prefs.tab === tab) { ultimoDesenho = ''; main.innerHTML = `<div class="card"><p class="erro">Não foi possível abrir esta aba.${navigator.onLine ? ' Toque em <b>Atualizar</b> para corrigir.' : ' Verifique a internet.'}</p>${navigator.onLine ? '<button class="btn primary" data-atualizar-app>Atualizar</button>' : '<button class="btn" data-conta="recarregar-pagina">Tentar de novo</button>'}</div>`; }
   });
 }
 let erroLogin = '';
@@ -312,7 +312,11 @@ async function iniciar() {
     else if (abrirAviso.startsWith('treino')) irParaTreinos(abrirAviso === 'treinoPedido');
   } catch (e) {
     if (e.status === 401) return;
-    main.innerHTML = `<div class="card"><p class="erro">${esc(e.message)}</p><button class="btn" data-conta="recarregar">Tentar de novo</button></div>`;
+    // Sem status não veio da API: é defeito do app neste aparelho, e a mensagem técnica não ajuda a pessoa.
+    if (e.status === undefined) console.error('[app]', e);
+    main.innerHTML = e.status === undefined
+      ? '<div class="card"><p class="erro">O app não abriu direito. Toque em <b>Atualizar</b> para corrigir. Seu login continua salvo.</p><button class="btn primary" data-atualizar-app>Atualizar</button></div>'
+      : `<div class="card"><p class="erro">${esc(e.message)}</p><button class="btn" data-conta="recarregar">Tentar de novo</button></div>`;
   }
 }
 

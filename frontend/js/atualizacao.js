@@ -10,13 +10,16 @@
 //   Rede de segurança: com a página vinda do cache (há controlador) e o app sem abrir em 12 s, troca para a versão
 //   que estiver esperando ou, sem nenhuma, limpa o cache do app e recarrega — uma vez por sessão.
 //   Botão "Atualizar app" (rodapé, ao lado da versão): procura a versão nova e troca; se não houver, limpa o cache do
-//   app e recarrega (o mesmo que apagar o atalho, sem apagar).
+//   app e recarrega (o mesmo que apagar o atalho, sem apagar). Qualquer botão com data-atualizar-app faz o mesmo.
+//   Erro no código com o app aberto: mostra um aviso com esse botão. Sem internet ou erro do servidor, não (atualizar não resolve).
 
 const FORA_MINIMO = 5 * 60 * 1000;   // tanto tempo fora vale como abrir o app de novo
 const BUSCA_MINIMA = 60 * 1000;      // intervalo mínimo entre as perguntas ao servidor
 const ESPERA_TROCA = 4000;           // se a troca não confirmar nesse tempo, recarrega mesmo assim
 const ESPERA_ABERTURA = 12000;       // o app não abriu nesse tempo (com os arquivos no aparelho): algo travou
 const ESPERA_DOWNLOAD = 20000;       // Atualizar app: quanto espera a versão nova baixar
+const ERRO_VOLTOU = 10 * 60 * 1000;  // erro tão pouco depois de atualizar por erro: atualizar não resolveu
+const ATUALIZOU = 'sm-erro-atualizou'; // sessionStorage: quando a pessoa atualizou por um erro
 const RESGATE = 'sm-resgate';        // sessionStorage: a rede de segurança já agiu nesta sessão
 
 const app = () => window.__smApp || {};
@@ -65,10 +68,51 @@ async function limparERecarregar() {
   location.reload();
 }
 
+// Defeito no código (ou arquivo de outra versão), que atualizar pode resolver. Falha de rede, recusa do navegador (câmera, som) e erro
+// da API não são.
+const DEFEITOS = ['TypeError', 'ReferenceError', 'SyntaxError', 'RangeError'];
+const DE_MODULO = /dynamically imported module|importing a module script/i;
+const DE_REDE = /failed to fetch|load failed|networkerror|network connection|internet connection|cancelled/i;
+export function ehDefeito(erro, online = true) {
+  if (!DEFEITOS.includes(erro?.name) || /-extension:\/\//.test(erro.stack || '')) return false;
+  const msg = String(erro.message || '');
+  return DE_MODULO.test(msg) ? online : !DE_REDE.test(msg);
+}
+
+function mostrarErro() {
+  if (document.getElementById('erro-app')) return;
+  const voltou = Date.now() - Number(lerSessao(ATUALIZOU) || 0) < ERRO_VOLTOU;
+  const aviso = document.createElement('div');
+  aviso.id = 'erro-app';
+  aviso.className = 'nova-versao erro-app';
+  aviso.setAttribute('role', 'alert');
+  aviso.innerHTML = `<span>${voltou ? 'O erro voltou depois de atualizar. Avise a administração.' : 'Algo deu errado no app. Toque em Atualizar para corrigir. Seu login continua salvo.'}</span>
+    <span class="erro-app-bts"><button type="button" class="btn small" data-fechar>Fechar</button><button type="button" class="btn small primary" data-atualizar-app>Atualizar</button></span>`;
+  aviso.querySelector('[data-fechar]').addEventListener('click', () => aviso.remove());
+  document.body.appendChild(aviso);
+}
+
+function vigiarErros() {
+  const ver = (erro) => { if (ehDefeito(erro, navigator.onLine)) { console.error('[app]', erro); mostrarErro(); } };
+  addEventListener('error', (e) => ver(e.error));
+  addEventListener('unhandledrejection', (e) => ver(e.reason));
+  // Os botões dos avisos de erro fazem o mesmo que o do rodapé, que se trava quando começa.
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest?.('[data-atualizar-app]');
+    const rodape = document.getElementById('atualizar-app');
+    if (!b || !rodape) return;
+    rodape.click();
+    if (!rodape.disabled) return;
+    gravarSessao(ATUALIZOU, String(Date.now()));
+    b.disabled = true;
+    b.textContent = 'Atualizando…';
+  });
+}
+
 function iniciar() {
   const botao = document.getElementById('atualizar-app');
   if (!('serviceWorker' in navigator)) {
-    botao?.addEventListener('click', () => location.reload());
+    botao?.addEventListener('click', () => { botao.disabled = true; location.reload(); });
     return;
   }
   const sw = navigator.serviceWorker;
@@ -207,6 +251,7 @@ function iniciar() {
   }
 }
 
+vigiarErros();
 iniciar();
 
 // Compatibilidade: o main.js de antes desta versão importava e chamava esta função. Se ele chegar a carregar este

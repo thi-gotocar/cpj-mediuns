@@ -601,6 +601,9 @@ button.eu-avatar{cursor:zoom-in}
 .wa-msg.erro .wa-st{color:var(--warn)}
 .us .sn-form{grid-column:1/-1}
 .nova-versao{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:15;max-width:440px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.35);font-weight:700}
+.erro-app{z-index:1200;flex-wrap:wrap;border-color:var(--accent)}
+.erro-app>span:first-child{flex:1 1 220px}
+.erro-app-bts{display:flex;gap:8px;margin-left:auto}
 .modal-fundo:has(.pv-modal){align-items:flex-start}
 .pv-modal{max-width:440px;max-height:calc(100dvh - 32px)}
 .pv-modal textarea{flex:1 1 auto;height:56dvh;min-height:0;font-family:var(--f-body);font-size:1rem;line-height:1.4;resize:none}
