@@ -83,6 +83,9 @@ function cartaoItem(i, fechado) {
     <button class="btn primary gi-pedir" data-act="guiapedir" data-id="${i.id}" ${fechado || esgotado ? 'disabled' : ''}>${esgotado ? 'Esgotado' : 'Pedir'}</button></div>`;
 }
 
+// O grupo Axé (doações e links de pagamento) passa de lado: a doação ocupa a linha toda e, na grade, só empilharia.
+const ehAxe = (g) => String(g.descricao || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase() === 'axe';
+
 function cardItens(G) {
   if (ui.cat === 'pdfs') return '';
   const todos = gruposVisiveis(G);
@@ -99,12 +102,17 @@ function cardItens(G) {
     const cab = `<button class="grp-h dobra" data-act="guiaminimizar" data-id="${g.id}" aria-expanded="${!min}"><h2>${esc(g.descricao)}</h2>
       <span class="count">${plural(n, 'item', 'itens')} <span class="seta" aria-hidden="true">${min ? '▸' : '▾'}</span></span></button>`;
     if (min) return `<div class="card" id="gi-g-${g.id}">${cab}</div>`;
+    const carrossel = n > 1 && ehAxe(g);
+    const nav = carrossel ? `<div class="gi-car-nav"><button type="button" class="btn small" data-act="guiacar" data-g="${g.id}" data-d="-1" aria-label="Item anterior">‹</button>
+      <span class="muted" data-car-n="${g.id}">1 de ${n}</span>
+      <button type="button" class="btn small" data-act="guiacar" data-g="${g.id}" data-d="1" aria-label="Próximo item">›</button></div>` : '';
+    const classe = carrossel ? 'gi-car' : `gi-grade${n === 1 ? ' gi-grade-1' : ''}`;
     return `<div class="card" id="gi-g-${g.id}">${cab}${fechado && !tudoFechado ? '<p class="gi-aviso">Os pedidos deste grupo estão fechados no momento.</p>' : ''}
-      <div class="gi-grade${n === 1 ? ' gi-grade-1' : ''}">${g.itens.map((i) => cartaoItem(i, fechado)).join('')}</div></div>`;
+      <div class="${classe}"${carrossel ? ` data-car="${g.id}"` : ''}>${g.itens.map((i) => cartaoItem(i, fechado)).join('')}</div>${nav}</div>`;
   }).join('');
 }
 
-// Carrossel dos PDFs (ebook.js): o redesenho o recria no começo: devolve a rolagem de antes e acerta o "N de M".
+// Carrosséis (grupo Axé e PDFs, do ebook.js): o redesenho os recria no começo: devolve a rolagem de antes e acerta o "N de M".
 function contarCarrossel(el) {
   const cards = el.children;
   if (!cards.length) return;
@@ -339,6 +347,14 @@ export const cliques = {
     if (el.dataset.abrir) ui.minimizados.delete(el.dataset.abrir);
     avisar();
     setTimeout(() => document.getElementById(el.dataset.alvo)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+  },
+  // Setas do carrossel: passa um cartão.
+  guiacar(el) {
+    const car = document.querySelector(`.gi-car[data-car="${el.dataset.g}"]`);
+    const c = car?.children;
+    if (!c?.length) return;
+    const passo = c.length > 1 ? c[1].offsetLeft - c[0].offsetLeft : car.clientWidth;
+    car.scrollBy({ left: Number(el.dataset.d) * passo, behavior: 'smooth' });
   },
   guiazoom(el) { ui.zoom = el.dataset.id; avisar(); },
   guiazoomfechar() { ui.zoom = null; avisar(); },
