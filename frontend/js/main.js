@@ -142,6 +142,8 @@ function barraSubabas(grupo, VE) {
 // ---------- render ----------
 // Topo: "Seja bem-vindo, Nome!" e o Sair à direita. No fim da página: o perfil e o Trocar senha.
 function renderConta() {
+  // Fora da Geral, o topo é uma linha só: logo e nome da casa, sem a saudação.
+  document.body.classList.toggle('topo-baixo', !!estado.me && prefs.tab !== 'gira');
   if (!estado.me) { conta.innerHTML = ''; rodape.innerHTML = ''; rodape.hidden = true; saudNome.textContent = ''; saudExtra.innerHTML = ''; return; }
   // Nome grande: letra menor e no máximo 2 linhas (o inteiro fica no fim da página).
   saudNome.textContent = estado.me.nome;
@@ -160,8 +162,7 @@ function renderConta() {
       <option value="">— qualquer —</option>${opcoesPessoa.map((p) => `<option value="${esc(p.chave)}" ${p.chave === estado.verComo ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}
     </select></label>` : '';
   conta.innerHTML = `${pode('giras:editar') ? `<span class="sync" id="sync">${estado.salvando ? 'Salvando…' : ''}</span>` : ''}
-    <span class="conta-bts"><button class="btn small" data-conta="sair">Sair</button>
-    ${root ? `<label class="visao-root"><span>Visão</span><select data-conta="visao-root" aria-label="Escolher visualização">
+    <span class="conta-bts">${root ? `<label class="visao-root"><span>Visão</span><select data-conta="visao-root" aria-label="Escolher visualização">
       <option value="root" ${estado.visaoRoot === 'root' ? 'selected' : ''}>Root</option>
       <option value="cpj" ${estado.visaoRoot === 'cpj' ? 'selected' : ''}>${esc(siglaOu('Corrente'))}</option>
       <option value="alunos" ${estado.visaoRoot === 'alunos' ? 'selected' : ''}>Alunos</option>
@@ -170,7 +171,8 @@ function renderConta() {
     </select></label>` : ''}${seletorPessoa}</span>`;
   rodape.hidden = false;
   rodape.innerHTML = `<span class="quem">${esc(estado.me.nome)}</span><span class="papel ${esc(estado.me.papel)}">${esc(estado.me.papelNome || estado.me.papel)}</span>
-    ${estado.me.corrente || estado.me.grupo || !estado.me.email ? '' : '<button class="btn small" data-conta="senha">Trocar senha</button>'}`;
+    ${estado.me.corrente || estado.me.grupo || !estado.me.email ? '' : '<button class="btn small" data-conta="senha">Trocar senha</button>'}
+    <button class="btn small" data-conta="sair">Sair</button>`;
 }
 
 function render() {
@@ -472,7 +474,7 @@ tabs.addEventListener('click', (e) => {
   // Histórico: o bloco Giras salvas volta minimizado.
   // Fila de senhas: abre com o que já está no aparelho e busca de novo (outros celulares chamam também).
   if (b.dataset.tab === 'fila') telaDe('fila').then((m) => m.atualizarAoAbrir());
-  if (b.dataset.tab === 'hist') { atualizarAoAbrir('stPerfis', '/pessoas?lista=perfis'); estado.salvasAberto = false; }
+  if (b.dataset.tab === 'hist') { atualizarAoAbrir('stPerfis', '/pessoas?lista=perfis'); estado.salvasAberto = false; estado.stAbertos = null; }
   if (b.dataset.tab === 'agenda') atualizarAoAbrir('stPerfis', '/pessoas?lista=perfis');   // orixá de cabeça do bloco do ano
   salvarPerfilAgora();
   salvarPrefs();

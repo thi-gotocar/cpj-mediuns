@@ -19,7 +19,7 @@ export { salvarIdentidade, abrirModulos, salvarModulos, salvarConfig, salvarRegr
 export function render() {
   if (estado.usuarios === null) { carregarUsuarios(); return `<div class="loading">Carregando usuários…</div>`; }
   if (abertosRoot.has('ajperfil') && estado.perfil === null) { estado.perfil = undefined; carregarPerfil(); }
-  let h = `<section class="panel">${cardAcessos()}${cardComissaoConduta()}${cardVisitas()}
+  let h = `<section class="panel root-tela"><p class="root-rot">Admin root</p>${cardAcessos()}${cardComissaoConduta()}${cardVisitas()}
     ${secao('Configurações da casa')}${cardCasa()}${cardModulos()}${cardConfig()}${cardRegras()}${cardEntidades()}
     ${secao('Pessoas e histórico')}${cardAjustesPerfil()}${cardBackup()}
     ${secao('Integrações')}${cardWhatsapp()}</section>`;

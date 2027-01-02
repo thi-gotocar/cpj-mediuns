@@ -53,7 +53,7 @@ function barraLoja(G) {
   </nav>`;
 }
 
-// Um carrossel por grupo: cartão estilo lojinha (foto em destaque com selo, título, preço e botão Pedir).
+// Dois por linha em cada grupo: cartão estilo lojinha (foto em destaque com selo, título, preço e botão Pedir).
 function cartaoItem(i, fechado) {
   // Doação: três balões de valor (tocar já pede a confirmação) ou Outro valor, digitado com centavos (o valor do item
   // vem como sugestão no campo). Doação não tem estoque.
@@ -99,16 +99,12 @@ function cardItens(G) {
     const cab = `<button class="grp-h dobra" data-act="guiaminimizar" data-id="${g.id}" aria-expanded="${!min}"><h2>${esc(g.descricao)}</h2>
       <span class="count">${plural(n, 'item', 'itens')} <span class="seta" aria-hidden="true">${min ? '▸' : '▾'}</span></span></button>`;
     if (min) return `<div class="card" id="gi-g-${g.id}">${cab}</div>`;
-    // Com mais de um item: setas e "1 de N" (arrastar também passa; a posição atualiza ao rolar).
-    const nav = n > 1 ? `<div class="gi-car-nav"><button type="button" class="btn small" data-act="guiacar" data-g="${g.id}" data-d="-1" aria-label="Item anterior">‹</button>
-      <span class="muted" data-car-n="${g.id}">1 de ${n}</span>
-      <button type="button" class="btn small" data-act="guiacar" data-g="${g.id}" data-d="1" aria-label="Próximo item">›</button></div>` : '';
     return `<div class="card" id="gi-g-${g.id}">${cab}${fechado && !tudoFechado ? '<p class="gi-aviso">Os pedidos deste grupo estão fechados no momento.</p>' : ''}
-      <div class="gi-car${n === 1 ? ' gi-car-1' : ''}" data-car="${g.id}">${g.itens.map((i) => cartaoItem(i, fechado)).join('')}</div>${nav}</div>`;
+      <div class="gi-grade${n === 1 ? ' gi-grade-1' : ''}">${g.itens.map((i) => cartaoItem(i, fechado)).join('')}</div></div>`;
   }).join('');
 }
 
-// O redesenho recria o carrossel no começo: devolve a rolagem de antes e acerta o "N de M".
+// Carrossel dos PDFs (ebook.js): o redesenho o recria no começo: devolve a rolagem de antes e acerta o "N de M".
 function contarCarrossel(el) {
   const cards = el.children;
   if (!cards.length) return;
@@ -343,14 +339,6 @@ export const cliques = {
     if (el.dataset.abrir) ui.minimizados.delete(el.dataset.abrir);
     avisar();
     setTimeout(() => document.getElementById(el.dataset.alvo)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
-  },
-  // Setas do carrossel: passa um cartão.
-  guiacar(el) {
-    const car = document.querySelector(`.gi-car[data-car="${el.dataset.g}"]`);
-    const c = car?.children;
-    if (!c?.length) return;
-    const passo = c.length > 1 ? c[1].offsetLeft - c[0].offsetLeft : car.clientWidth;
-    car.scrollBy({ left: Number(el.dataset.d) * passo, behavior: 'smooth' });
   },
   guiazoom(el) { ui.zoom = el.dataset.id; avisar(); },
   guiazoomfechar() { ui.zoom = null; avisar(); },

@@ -196,7 +196,14 @@ export function cardCompromissos() {
   const grupos = compromissosDe(estado.oferendas.oferendas, eu.chave, hoje());
   if (!grupos.length) return '';
   const etq = (k) => `<span class="st-med ${k}">${ROTULO_MEDIUM[k] || k}</span>`;
-  return `<div class="card comp-of"><div class="grp-h"><h2><span aria-hidden="true">⚠️</span> Seus compromissos</h2></div>
+  // Começa recolhido, com o mesmo resumo da aba Eventos: quantos são, o que falta pagar e o próximo.
+  const devendo = grupos.filter(({ linha }) => linha?.pagamento === 'nao_pago').length;
+  const prox = grupos.reduce((a, b) => (b.of.data < a.of.data ? b : a)).of;
+  const cab = cabDobra('comp', '<span aria-hidden="true">🙋</span> Seus compromissos', `${devendo ? `<span class="st-med nao_pago">${devendo} não ${devendo === 1 ? 'pago' : 'pagos'}</span> ` : ''}${grupos.length}`);
+  if (!abertos.has('comp')) {
+    return `<div class="card comp-of">${cab}<p class="comp-of-prox"><span class="muted">Próximo:</span> <b>${esc(prox.titulo)}</b> <span class="muted">· ${dataBR(prox.data)}</span></p></div>`;
+  }
+  return `<div class="card comp-of">${cab}
     ${grupos.map(({ of, itens, linha }) => `<div class="comp-of-g"><div><b>${esc(of.titulo)}</b> <span class="muted">· ${dataBR(of.data)}</span></div>
       ${linha ? `<div class="comp-of-med"><span><span class="muted">Pagamento:</span> ${etq(linha.pagamento)}</span><span><span class="muted">Entrega:</span> ${etq(linha.entrega)}</span></div>` : ''}
       ${itens.length ? `<ul>${itens.map(({ i, q, todos }) => `<li>${esc(i.nome)} <b>${qtdTxt(q, i.unidade)}</b> <span class="muted">· ${todos ? 'com todos da lista · ' : ''}entrega ${textoEntrega(i)}</span></li>`).join('')}</ul>` : ''}</div>`).join('')}

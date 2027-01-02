@@ -103,7 +103,7 @@ function cardEstatisticas(todas, ps) {
       : lista;
     const ver = ordenada.slice(0, mais[k] ? lista.length : limiteInicial);
     const aberto = estado.stPessoa;
-    return `<div class="st-bloco"><h3>${titulo}</h3>
+    return `<div class="st-bloco">${titulo ? `<h3>${titulo}</h3>` : ''}
       ${lista.length ? `<ol class="st-lista">${ver.map((x, i) => `<li>${pos(i)}<button class="st-nome st-nome-bt" data-act="stpessoa" data-k="${k}:${x.p.id}" title="Ver gira a gira">${esc(x.p.nome)}</button>${barra(x[k], x.base, cor)}<span class="st-num">${linha(x)}</span>${det ? `<span class="st-det">${det(x)}</span>` : ''}${k === 'pres' && aberto === k + ':' + x.p.id ? detalhe(x.p) : ''}</li>`).join('')}</ol>
       ${lista.length > limiteInicial ? `<button class="btn link small" data-act="stmais" data-k="${k}">${mais[k] ? 'Ver menos' : `Ver mais (${lista.length})`}</button>` : ''}`
       : '<p class="muted" style="margin:0;font-size:.88rem">Ninguém por aqui.</p>'}</div>`;
@@ -156,31 +156,37 @@ function cardEstatisticas(todas, ps) {
       <div><span class="muted">Média de presença da corrente</span>${media !== null ? `<b class="st-grande">${media}%</b>${barra(media, 100, corBarraPresenca)}` : '<b class="st-grande">—</b>'}</div>
     </div>
     <div class="st-grid">
-      ${ranking('pres', 'Mais presentes', corBarraPresenca, presentes, (x) => `<b>${x.pres}</b> de ${x.base}`)}
-      <div class="st-ausencias">
+      ${dobra('pres', 'Mais presentes', () => ranking('pres', '', corBarraPresenca, presentes, (x) => `<b>${x.pres}</b> de ${x.base}`))}
+      ${dobra('aus', 'Faltas e ausências', () => `<div class="st-ausencias">
         ${ranking('f', 'Mais faltas', 'off', faltas, (x) => `<b>${x.f}</b>`)}
         ${ranking('a', 'Mais ausências', 'off', ausencias, (x) => `<b>${x.a}</b>`)}
         ${ranking('fa', 'Faltas + ausências', 'off', naoForam, (x) => `<b>${x.fa}</b>`,
           (x) => `${x.f} falta${x.f === 1 ? '' : 's'}<br>${x.a} ausência${x.a === 1 ? '' : 's'}`)}
         ${abP ? `<div class="st-aus-det"><b>${esc(abP.nome)}</b>${detalhe(abP)}</div>` : ''}
-      </div>
-      <div class="st-bloco"><h3>Giras com maior presença da corrente</h3>
+      </div>`)}
+      ${dobra('cheias', 'Giras com maior presença da corrente', () => `<div class="st-bloco">
         ${maisCheias.length ? `<ol class="st-lista">${maisCheias.map((x, i) => `<li>${pos(i)}<span class="st-nome"><span class="hi-gira">${esc(nomeEntidadeGira(x.g) || 'Gira')}</span></span>${barra(x.pres, x.base, corBarraPresenca)}<span class="st-num"><b>${x.pres}</b> de ${x.base}</span>
           <span class="st-det">${dShort(x.g.data)}</span></li>`).join('')}</ol>`
-          : '<p class="muted" style="margin:0;font-size:.88rem">Nenhuma gira com presença registrada.</p>'}</div>
-      <div class="st-bloco"><h3>Giras com mais atendimentos</h3>
+          : '<p class="muted" style="margin:0;font-size:.88rem">Nenhuma gira com presença registrada.</p>'}</div>`)}
+      ${dobra('at', 'Giras com mais atendimentos', () => `<div class="st-bloco">
         ${comAt.length ? `<ol class="st-lista">${comAt.map((g, i) => `<li>${pos(i)}<span class="st-nome"><span class="hi-gira">${esc(nomeEntidadeGira(g) || 'Gira')}</span></span>${barra(somaAt(g.atendimentos), maxAt, 'acc')}<span class="st-num"><b>${somaAt(g.atendimentos)}</b></span>
           <span class="st-det">${dShort(g.data)} · ${ATEND.map(([k, t]) => `${t} ${Number(g.atendimentos[k]) || 0}`).join(' · ')}</span></li>`).join('')}</ol>`
-          : '<p class="muted" style="margin:0;font-size:.88rem">Nenhuma gira com atendidos registrados.</p>'}</div>
-      <div class="st-bloco"><h3>Giras com maior média de atendimentos</h3>
+          : '<p class="muted" style="margin:0;font-size:.88rem">Nenhuma gira com atendidos registrados.</p>'}</div>`)}
+      ${dobra('media', 'Giras com maior média de atendimentos', () => `<div class="st-bloco">
         ${medias.length ? `<ol class="st-lista">${medias.map((x, i) => `<li>${pos(i)}<span class="st-nome"><span class="hi-gira">${esc(x.n)}</span></span>${barra(x.media, maiorMedia, 'acc', false)}<span class="st-num"><b>${fmtMedia.format(x.media)}</b></span>
           <span class="st-det">${x.qtd} gira${x.qtd > 1 ? 's' : ''} · ${x.porTipo}</span></li>`).join('')}</ol>`
-          : '<p class="muted" style="margin:0;font-size:.88rem">Nenhuma gira com atendidos registrados.</p>'}</div>
-      <div class="st-bloco"><h3>Giras que mais tivemos</h3>
+          : '<p class="muted" style="margin:0;font-size:.88rem">Nenhuma gira com atendidos registrados.</p>'}</div>`)}
+      ${dobra('tipos', 'Giras que mais tivemos', () => `<div class="st-bloco">
         ${tipos.length ? `<ol class="st-lista">${tipos.map(([n, q], i) => `<li>${pos(i)}<span class="st-nome">${esc(n)}</span>${barra(q, maxTipo, 'or')}<span class="st-num"><b>${q}</b></span></li>`).join('')}</ol>`
-          : '<p class="muted" style="margin:0;font-size:.88rem">Nenhuma gira com nome definido.</p>'}</div>
-      ${blocosPerfis()}
+          : '<p class="muted" style="margin:0;font-size:.88rem">Nenhuma gira com nome definido.</p>'}</div>`)}
+      ${dobra('perfis', 'Guias e orixás da corrente', blocosPerfis)}
     </div></div>`;
+}
+
+// Os rankings começam recolhidos (só o resumo fica à mostra); tocar no título abre, e a tela redesenha com o conteúdo.
+function dobra(k, titulo, corpo) {
+  const ab = !!estado.stAbertos?.[k];
+  return `<div class="st-dobra"><button class="grp-h dobra" data-act="stdobra" data-k="${k}" aria-expanded="${ab}"><h3>${titulo}</h3><span class="count"><span class="seta" aria-hidden="true">${ab ? '▾' : '▸'}</span></span></button>${ab ? corpo() : ''}</div>`;
 }
 
 // Guia chefe, guia de frente, orixá de frente e orixá de cabeça (frente, ancestral ou adjunto) com mais pessoas
@@ -281,6 +287,7 @@ export const cliques = {
   dobrarcamb() { estado.cambAberto = !estado.cambAberto; avisar(); },
   dobrarsalvas() { estado.salvasAberto = !estado.salvasAberto; avisar(); },
   dobrareventos() { estado.eventosAberto = !estado.eventosAberto; avisar(); },
+  stdobra(el) { estado.stAbertos = { ...estado.stAbertos, [el.dataset.k]: !estado.stAbertos?.[el.dataset.k] }; avisar(); },
   stcabeca() { estado.stCabecaMais = !estado.stCabecaMais; avisar(); },
   stpessoa(el) { estado.stPessoa = estado.stPessoa === el.dataset.k ? null : el.dataset.k; avisar(); },
   stmais(el) { estado.stMais = { ...(estado.stMais || {}), [el.dataset.k]: !(estado.stMais || {})[el.dataset.k] }; avisar(); },

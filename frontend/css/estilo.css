@@ -273,6 +273,7 @@ body.deslogado header.top{min-height:0;padding-bottom:0}
 .card.comp-of{--faixa:var(--warn)}
 .comp-of h2{display:flex;align-items:center;gap:6px;flex-shrink:1;min-width:0}   /* no celular o título quebra a linha em vez de passar da borda */
 .comp-of-g{display:grid;gap:2px;font-size:.92rem}
+.comp-of-prox{margin:0;font-size:.92rem;overflow-wrap:anywhere}
 .comp-of-med{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
 .comp-of-g ul{margin:0;padding-left:18px;display:grid;gap:2px}
 .comp-of .btn.link{justify-self:start}
@@ -311,7 +312,8 @@ body.deslogado header.top{min-height:0;padding-bottom:0}
 .st-ausencias .btn.link{font-size:.75rem;padding-left:0;padding-right:0}
 .st-aus-det{grid-column:1/-1;min-width:0;font-size:.9rem}
 .st-bloco h3{margin:0 0 6px;font-size:.95rem}
-.st-bloco .dobra h3{margin:0}
+.st-bloco .dobra h3,.st-dobra>.dobra h3{margin:0}
+.st-dobra{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;padding-top:12px;border-top:1px solid var(--line)}
 .st-bloco .dobra[aria-expanded=true]{margin-bottom:6px}
 /* Rankings: mesmas colunas em todas as linhas (subgrid); a largura mínima do número alinha as barras entre os blocos */
 .st-lista{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:28px minmax(0,1fr) 80px minmax(3.6em,auto);gap:5px 8px}
@@ -552,6 +554,9 @@ button.eu-avatar{cursor:zoom-in}
 .vis-tab td.tot{color:var(--ink);font-weight:700}
 .vis-tab .vis-g th{padding-top:12px;font-size:.78rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
 .vis-tab .vis-g span{color:var(--muted);font-weight:500;letter-spacing:0}
+.root-rot{margin:0 0 -8px;color:var(--gold);font:800 .8rem var(--f-body);letter-spacing:.14em;text-transform:uppercase}
+.root-tela>.card.adm.root{margin-top:0;padding-top:16px}
+.root-tela>.card.adm.root::before{content:none}   /* o rótulo vai uma vez só, no topo da aba */
 .root-secao{margin:8px 0 -6px;font:700 .8rem var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 /* Admin root → Acessos e perfis: um grupo por perfil */
 .acessos-topo{display:flex;gap:8px;align-items:center}
@@ -620,10 +625,19 @@ button.eu-avatar{cursor:zoom-in}
 /* Topo e rodapé da conta */
 header.top > div:first-child{min-width:0}
 header.top .conta{flex:none;flex-wrap:nowrap}
-/* root: Sair e, embaixo, o botão Admin (ligado = dourado) */
+/* root: os combos Visão e Ver como */
 .conta-bts{display:flex;flex-direction:column;align-items:stretch;gap:6px}
 .visao-root{display:grid;gap:2px;font-size:.7rem;font-weight:700;color:var(--muted)}
 .visao-root select{min-width:100px;max-width:120px;text-overflow:ellipsis;padding:4px 7px;font-size:.82rem}
+/* Fora da Geral: uma linha só (logo e nome da casa; os combos do root ao lado, sem o rótulo) */
+.topo-baixo header.top{align-items:center}
+.topo-baixo .saud{display:none}
+.topo-baixo .topo-id{gap:10px}
+.topo-baixo .topo-logo{width:36px;height:36px;border-radius:10px}
+.topo-baixo .topo-id .eyebrow{margin-bottom:0}
+.topo-baixo .conta-bts{flex-direction:row}
+.topo-baixo .visao-root>span{display:none}
+.topo-baixo .visao-root select{min-width:0;width:104px}
 .rodape{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;padding:18px 0 8px;margin-top:8px;border-top:1px solid var(--line)}
 .rodape .quem{font-size:.9rem;font-weight:700}
 body.deslogado .rodape{display:none}
@@ -1701,7 +1715,15 @@ button.eu-av{cursor:zoom-in}
 .gi-menu-i{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:42px;padding:9px 14px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font:500 .92rem var(--f-body);cursor:pointer;text-align:left}
 .gi-menu-i:last-child{border-bottom:0}
 .gi-menu-i.ativo{background:var(--surface-2,rgba(0,0,0,.04));font-weight:700;color:var(--accent)}
-/* Carrossel de itens por grupo: visual de lojinha de e-commerce; o próximo cartão aparece pela metade. */
+/* Itens de cada grupo: dois por linha no celular, até quatro na tela larga. Item sozinho e doação ocupam a linha toda, com a foto ao lado. */
+.gi-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(max(120px,22%),1fr));gap:10px}
+.gi-grade .gi-card{align-content:stretch;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto}
+.gi-grade .gi-info{align-content:start}
+.gi-grade-1{grid-template-columns:minmax(0,1fr)}
+.gi-grade .gi-doa,.gi-grade-1 .gi-card{grid-column:1/-1;grid-template-columns:112px minmax(0,1fr);grid-template-rows:auto;column-gap:12px}
+.gi-grade-1 .gi-card:not(.gi-doa)>.gi-card-midia{grid-row:1/3}
+.gi-grade .gi-doa-bs,.gi-grade .gi-doa-outro{grid-column:1/-1}
+/* Carrossel dos PDFs: o próximo cartão aparece pela metade. */
 .gi-car{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;padding:2px 2px 6px;scrollbar-width:thin}
 .gi-card{flex:0 0 78%;scroll-snap-align:start;display:grid;align-content:start;gap:8px;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:0 2px 8px rgba(0,0,0,.06);min-width:0}
 .gi-card-esg{opacity:.78}
