@@ -13,13 +13,13 @@ const ROOT = { nome: 'Root', permissoes: ['asaas:ver', 'asaas:editar'] };
 const SO_VE = { nome: 'Fin', permissoes: ['asaas:ver'] };
 const DADOS = { valor: '19.90', vencimento: hojeBR(), descricao: 'Turma 12', parcelas: 12 };
 
-let gets, apagados, trocas, falhas;
+let gets, apagados, trocas, falhas, corrente;
 let antes, alunos, linhas, asaas, posts, modo, guardados, config;
 beforeEach(() => {
   esquecerListas();
   antes = { rpc: db.rpc, fetch: globalThis.fetch, env: { ...process.env } };
   Object.assign(process.env, { ASAAS_COMPRAS_API_KEY: 'k', ASAAS_COMPRAS_API_URL: 'http://asaas.falso/v3', CPF_CHAVE: 'chave-de-teste-do-cpf-com-32-letras-ou-mais' });
-  gets = []; apagados = []; trocas = []; falhas = [];
+  corrente = []; gets = []; apagados = []; trocas = []; falhas = [];
   alunos = []; linhas = []; posts = []; guardados = []; modo = 'ok';
   asaas = { clientes: [], assinaturas: [], cobrancas: [], B: { clientes: [], assinaturas: [], cobrancas: [] } };
   config = { valorMensalidade: 110, modelo: null };
@@ -31,6 +31,8 @@ beforeEach(() => {
         return { ...a, registro: l ? { ...l, outro: l.alunoId === a.id ? null : l.nome } : null };
       });
     }
+    if (f === 'pessoas_listar') return corrente.map(({ id, nome, funcao }) => ({ id, nome, funcao }));
+    if (f === 'cpf_todos') return corrente.filter((c) => c.cifrado).map((c) => ({ pessoaId: c.id, cifrado: c.cifrado }));
     if (f === 'assinaturas_config') return config;
     if (f === 'assinaturas_modelo_salvar') return (config.modelo = p.modelo);
     if (f === 'assinaturas_turmas') return [];
@@ -593,4 +595,66 @@ test('mudar a multa: sozinha ou com os juros; o que não veio fica como está', 
   for (const ruim of [{ juros: null }, { multaFixa: -1 }, { multaFixa: '2' }, { multa: 1 }]) await assert.rejects(mudar(p(0.5, 0), ruim), { status: 400 });
   await assert.rejects(mudar(p(0.5), { multaFixa: 1 }), { status: 400 });
   assert.equal(posts.length, n);
+});
+
+function montarCorrente() {
+  Object.assign(process.env, { ASAAS_MENSALIDADE_API_KEY: 'kb', ASAAS_MENSALIDADE_API_URL: 'http://asaas.b/v3' });
+  [['Ativa', CPF[0]], ['Sem', CPF[1]], ['Fora', CPF[2]], ['Sem CPF', null], ['Suspensa', '39053344705'], ['Terminou', '71428793860']].forEach(([nome, cpf], i) => corrente.push({ id: uid(50 + i), nome, funcao: i === 1 ? 'curimba' : 'medium', cifrado: cpf ? cifrar(cpf, uid(50 + i)) : null }));
+  asaas.B.clientes.push(...[[0, CPF[0]], [1, CPF[1]], [4, '39053344705'], [5, '71428793860']].map(([i, cpf]) => ({ id: 'cus_b' + i, name: 'Cliente ' + i, cpfCnpj: cpf })));
+  asaas.B.assinaturas.push(...[[0, 'ACTIVE'], [4, 'INACTIVE'], [5, 'EXPIRED']].map(([i, status]) => ({ id: 'sub_b' + i, customer: 'cus_b' + i, status, value: 110, description: 'Mensalidade', nextDueDate: '2099-01-10', cycle: 'MONTHLY', billingType: 'PIX', interest: { value: 1 }, fine: { value: 2, type: 'FIXED' } })));
+}
+const naCorrente = (op, b, eu = ROOT) => acaoAssinaturas(eu, { op, turma: 'corrente', ...b });
+
+test('corrente: quem tem e quem não tem na Mensalidade, igual de uma vez e uma a uma, sem ler a Compras nem as cobranças', async () => {
+  montarCorrente();
+  const { alunos: lista } = await respostaAssinaturas(SO_VE, { turma: 'corrente' });
+  assert.deepEqual(lista.map((a) => [a.nome, !!a.curimba]).slice(0, 2), [['Ativa', false], ['Sem', true]]);
+  assert.ok(!JSON.stringify(lista).includes('cifrado'));
+  const ids = lista.map((a) => a.id);
+  const esperado = ['ativa', 'sem', 'sem_cliente', 'sem_cpf', 'suspensa', 'terminada'];
+  const r = await naCorrente('conferir', { ids, deUmaVez: true }, SO_VE);
+  assert.deepEqual(r.itens.map((x) => x.situacao), esperado);
+  assert.deepEqual(gets.map((g) => g.replace('/v3', '')).sort(), ['/customers', '/subscriptions'], 'uma consulta por lista');
+  assert.ok(!JSON.stringify(r).includes(CPF[0]), 'o CPF não vai para a tela');
+  assert.deepEqual([...(await naCorrente('conferir', { ids: ids.slice(0, 3) })).itens, ...(await naCorrente('conferir', { ids: ids.slice(3) })).itens].map((x) => x.situacao), esperado);
+  gets = [];
+  await naCorrente('conferir', { ids, deUmaVez: true });
+  assert.equal(gets.length, 0, 'vale 10 minutos');
+  asaas.B.assinaturas.push({ ...asaas.B.assinaturas[0], id: 'sub_b9' });
+  const novo = await naCorrente('conferir', { ids, deUmaVez: true, deNovo: true });
+  assert.match(novo.itens[0].detalhe, /2 assinaturas ativas/);
+  assert.equal(guardados.length + linhas.length + posts.length, 0, 'só lê');
+});
+
+test('corrente: Atualizar não esquece a conta Compras, e a turma aproveita o que a corrente leu', async () => {
+  montarCorrente();
+  const a = [1, 2, 3, 4, 5, 6].map((n) => aluno(n));
+  const turma = (mais) => acaoAssinaturas(ROOT, { op: 'conferir', turma: TURMA, ids: a, deUmaVez: true, ...mais });
+  await turma();
+  gets = [];
+  await naCorrente('conferir', { ids: corrente.map((c) => c.id), deUmaVez: true, deNovo: true });
+  assert.equal(gets.length, 2);
+  gets = [];
+  await turma();
+  assert.deepEqual(gets, ['/v3/payments'], 'só as cobranças da Mensalidade, que a corrente não leu');
+});
+
+test('corrente: edita e muda juros só na Mensalidade e só da pessoa; não gera, não exclui, e sem a chave avisa', async () => {
+  montarCorrente();
+  const [ana, bia] = corrente.map((c) => c.id);
+  const editarDe = (id, conta = 'B', eu = ROOT) => naCorrente('editar', { id, assinatura: { id: 'sub_b0', conta }, antes: { valor: 110 }, novo: { valor: 120 } }, eu);
+  assert.equal((await editarDe(bia)).resultados.sub_b0.ok, false, 'assinatura de outra pessoa');
+  await assert.rejects(editarDe(ana, 'A'), { status: 400 });
+  await assert.rejects(editarDe(ana, 'B', SO_VE), { status: 403 });
+  assert.equal(posts.length, 0);
+  assert.equal((await editarDe(ana)).resultados.sub_b0.ok, true);
+  const juros = (conta) => naCorrente('juros', { juros: 2, itens: [{ id: ana, assinaturas: [{ id: 'sub_b0', conta, antes: 1 }] }] });
+  await assert.rejects(juros('A'), { status: 400 });
+  assert.equal((await juros('B')).resultados.sub_b0.ok, true);
+  assert.deepEqual(posts.map((p) => [p.conta, p.sub]), [['B', 'sub_b0'], ['B', 'sub_b0']]);
+  await assert.rejects(naCorrente('gerar', { itens: [{ id: ana }], ...DADOS }), { status: 400 });
+  await assert.rejects(naCorrente('excluir', { itens: [{ id: ana, clientes: [{ id: 'cus_b0', conta: 'B' }] }] }), { status: 400 });
+  delete process.env.ASAAS_MENSALIDADE_API_KEY;
+  await assert.rejects(naCorrente('conferir', { ids: [ana] }), { status: 400, message: /MENSALIDADE/ });
+  assert.equal(apagados.length, 0);
 });

@@ -1,6 +1,7 @@
 // Sub-aba "Assinaturas" do Financeiro: escolhe a turma, confere no ASAAS (conta Compras) o cliente de cada aluno pelo CPF e
 // mostra quem tem cadastro duplicado e gera a assinatura mensal por Pix dos marcados (api/_lib/assinaturas.js). Quem só vê a aba ASAAS confere, mas não gera.
-// A turma é conferida num pedido só; se a conta do ASAAS for grande demais, e para gerar, vai em lotes pequenos, um depois do outro.
+// Embaixo, a conta Mensalidade: a Corrente e a Curimba (turma 'corrente'), quem tem assinatura e quem não tem, com Editar e juros, sem gerar nem excluir.
+// Uma lista aberta por vez. A turma é conferida num pedido só; se a conta do ASAAS for grande demais, e para gerar, vai em lotes pequenos, um depois do outro.
 
 import { pode, lerAssinaturas, acaoAssinaturas, avisar } from '../estado.js';
 import { esc, toast, hoje, lidoAs } from '../util.js';
@@ -8,6 +9,7 @@ import { NOME_CONTA } from '/shared/formato.js';
 import { telaEditar } from './assinaturasEditar.js';
 import { telaJuros, jurosVazio, lerPct, lerReais, pct, R } from './assinaturasJuros.js';
 
+const CORRENTE = 'corrente';   // no lugar do id da turma (o mesmo do servidor)
 const LOTE_CONFERIR = 3;
 const MIN_DE_UMA_VEZ = 6;   // daqui para cima, lê a turma num pedido só (bem menos consultas ao ASAAS)
 const LIDO_VALE_MS = 10 * 60 * 1000;   // o mesmo do servidor (LISTAS_VALEM_MS)
@@ -20,13 +22,14 @@ const pessoas = (n) => `${n} ${n === 1 ? 'pessoa' : 'pessoas'}`;
 const SITUACAO = {
   criada: ['Criada', 'pleno'], tem: ['Já tem assinatura', 'new'], pronto: ['Pronto', 'rep'], varios: ['Cadastro duplicado', 're'],
   mensalidade: ['Tem na Mensalidade', 'new'], cobranca: ['Tem cobrança', 'hot'], terminada: ['Assinatura terminou', 'hot'], erro: ['Erro', 're'], conferindo: ['Conferindo', 'hot'], falha: ['Não conferido', 're'],
+  ativa: ['Ativa', 'pleno'], suspensa: ['Suspensa', 'hot'], sem: ['Sem assinatura', 're'],
   sem_cpf: ['Sem CPF', 're'], sem_cliente: ['Sem cadastro no ASAAS', 're'],
 };
 const ORDEM = Object.keys(SITUACAO);
 // Ao voltar à turma, confere de novo só estas (undefined: ainda não lido).
 const REFAZER = [undefined, 'falha', 'conferindo', 'sem_cpf'];
 
-// base: { ambiente, configurada, mensalidade, modelo, turmas }; itens: id → situação (sem ela, ainda lendo); lidos: turma → itens já
+// ambiente: o da conta da lista aberta; base: { ambiente, ambienteB, configurada, mensalidade, modelo, turmas }; itens: id → situação (sem ela, ainda lendo); lidos: turma → itens já
 // conferidos com a tela aberta (voltar à turma não vai ao ASAAS de novo; gerar confere sempre, no servidor); marcados: ids;
 // abertos: pessoas com os detalhes à mostra (id na lista, 'd'/'p' + id nos duplicados); filtro: situação à mostra; form: o que foi digitado; confirmar: os dados à espera do Confirmar;
 // excluir: os repetidos à espera do Confirmar ([{ id, clientes }]); soUm: o id do cliente, quando o Excluir foi o dele (a confirmação sai ali); excluindo: o andamento; naoSairam: os que o servidor não excluiu, com o motivo;
@@ -34,12 +37,14 @@ const REFAZER = [undefined, 'falha', 'conferindo', 'sem_cpf'];
 const formVazio = () => ({ valor: '', vencimento: '', parcelas: '', semFim: false, descricao: '', juros: '', multa: '' });
 const noCampo = (n) => (n == null ? '' : String(n).replace('.', ','));
 const doModelo = (m) => (m ? { valor: Number(m.valor).toFixed(2).replace('.', ','), parcelas: m.parcelas ? String(m.parcelas) : '', semFim: !m.parcelas, descricao: m.descricao, juros: noCampo(m.juros), multa: m.multaFixa == null ? '' : m.multaFixa.toFixed(2).replace('.', ',') } : {});
-const vazio = () => ({ base: null, lendoBase: false, erro: '', turma: '', alunos: null, itens: new Map(), lidos: new Map(), marcados: new Set(), abertos: new Set(), filtro: '', lendo: false, gerando: '', ajustando: '', juros: jurosVazio(), salvando: false, form: formVazio(), confirmar: null, excluir: null, soUm: '', excluindo: '', naoSairam: [], lidoEm: 0, ed: null, edRes: null, editando: false });
+const vazio = () => ({ base: null, lendoBase: false, erro: '', turma: '', ambiente: '', alunos: null, itens: new Map(), lidos: new Map(), marcados: new Set(), abertos: new Set(), filtro: '', lendo: false, gerando: '', ajustando: '', juros: jurosVazio(), salvando: false, form: formVazio(), confirmar: null, excluir: null, soUm: '', excluindo: '', naoSairam: [], lidoEm: 0, ed: null, edRes: null, editando: false });
 let ui = vazio();
 // Gerando, a tela fica como está: a lista continua dizendo quem já foi.
 export function limpar() { if (!gravando()) ui = vazio(); }
 
 // Escrevendo no ASAAS: a tela e a turma não trocam até terminar.
+const naCorrente = () => ui.turma === CORRENTE;
+const ligada = () => (naCorrente() ? ui.base.mensalidade : ui.base.configurada);
 const gravando = () => !!(ui.gerando || ui.ajustando || ui.excluindo || ui.editando);
 const ocupado = () => ui.lendo || gravando();
 const lotes = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, (i + 1) * n));
@@ -55,7 +60,7 @@ async function lerBase() {
 async function abrirTurma(turma) {
   const { base, form, lidos } = ui;
   if (turma && !lidos.has(turma)) lidos.set(turma, new Map());
-  ui = { ...vazio(), base, form, lidos, turma, itens: lidos.get(turma) || new Map() };
+  ui = { ...vazio(), base, form, lidos, turma, ambiente: turma === CORRENTE ? base.ambienteB : base.ambiente, itens: lidos.get(turma) || new Map() };
   ui.lidoEm = ui.itens.lidoEm || 0;
   const u = ui;
   avisar();
@@ -67,7 +72,7 @@ async function abrirTurma(turma) {
   avisar();
   const velha = u.lidoEm && Date.now() - u.lidoEm > LIDO_VALE_MS;
   const faltam = (u.alunos || []).map((a) => a.id).filter((id) => velha || REFAZER.includes(u.itens.get(id)?.situacao));
-  if (faltam.length && base.configurada) await conferir(faltam, false);
+  if (faltam.length && ligada()) await conferir(faltam, false);
 }
 
 async function conferir(ids, deNovo = true) {
@@ -89,7 +94,7 @@ async function conferirLotes(u, ids, deNovo) {
   if (ids.length >= MIN_DE_UMA_VEZ) {
     try {
       const r = await acaoAssinaturas('conferir', { turma: u.turma, ids, deUmaVez: true, deNovo });
-      if (!r.grande) { u.lidoEm = u.itens.lidoEm = r.lidoEm || 0; guardar(u, ids, r.itens, 'falha', 'Não está mais nesta turma.'); return; }
+      if (!r.grande) { u.lidoEm = u.itens.lidoEm = r.lidoEm || 0; guardar(u, ids, r.itens, 'falha', 'Não está mais nesta lista.'); return; }
     } catch (e) { guardar(u, ids, [], 'falha', e.message); return; }
   }
   let bloqueio = '';
@@ -126,7 +131,7 @@ async function gerar() {
     avisar();
     try {
       const { itens } = await acaoAssinaturas('gerar', { turma: u.turma, itens: lote.map((id) => ({ id, vistas: vistas(u.itens.get(id)) })), ...dados });
-      guardar(u, lote, itens, 'falha', 'Não está mais nesta turma.');
+      guardar(u, lote, itens, 'falha', 'Não está mais nesta lista.');
       // O ASAAS bloqueou por excesso de consultas: os próximos continuam marcados, para gerar depois.
       parou = itens.find((x) => x.bloqueado)?.detalhe || '';
     } catch (e) {
@@ -156,7 +161,7 @@ async function excluir() {
     u.excluindo = `Excluindo… ${feitos} de ${total}`;
     avisar();
     const clientes = lote.flatMap((x) => x.clientes);
-    let res = {}, motivo = 'Não está mais nesta turma.';
+    let res = {}, motivo = 'Não está mais nesta lista.';
     if (!parou) {
       try { res = (await acaoAssinaturas('excluir', { turma: u.turma, itens: lote.map((x) => ({ id: x.id, clientes: x.clientes.map(({ id, conta }) => ({ id, conta })) })) })).resultados; } catch (e) { motivo = parou = e.message; }
     } else motivo = 'Não tentei: parou antes.';
@@ -194,17 +199,18 @@ const seta = (aberto) => `<span class="seta" aria-hidden="true">${aberto ? '▾'
 // Cada pessoa vem minimizada (nome e situação); tocar no nome mostra os detalhes.
 function linha(a) {
   const x = ui.itens.get(a.id);
-  const [rot, cor] = x ? SITUACAO[x.situacao] || [x.situacao, ''] : [ui.base.configurada ? 'Lendo…' : 'Não conferido', 'sn-sem'];
+  const [rot, cor] = x ? SITUACAO[x.situacao] || [x.situacao, ''] : [ligada() ? 'Lendo…' : 'Não conferido', 'sn-sem'];
   const travado = ocupado() || ui.confirmar;
   const aberto = ui.abertos.has(a.id);
   const detalhes = !x ? '' : `${x.detalhe ? `<span class="as-l2 muted">${esc(x.detalhe)}</span>` : ''}
       ${x.assinaturas.map((s) => edicao.ficha(a.id, 'A', s)).join('')}
       ${x.clientes.length === 1 ? `<span class="as-l2 muted">No ASAAS: <b>${esc(x.clientes[0].nome || 'Sem nome')}</b></span>` : ''}
+      ${naCorrente() && x.clientesB.length ? `<span class="as-l2 muted">No ASAAS: <b>${x.clientesB.map((c) => esc(c.nome || 'Sem nome')).join(', ')}</b></span>` : ''}
       ${(x.mensalidade || []).map((s) => edicao.ficha(a.id, 'B', s)).join('')}
       ${(x.cobrancas || []).map((c) => `<span class="as-l2">${descreveCobranca(c)}</span>`).join('')}`.trim();
-  const topo = `<b>${esc(a.nome)}</b><span class="as-sub-x"><span class="badge ${cor}">${esc(rot)}</span>`;
+  const topo = `<b>${esc(a.nome)}${a.curimba ? ' <small class="muted">Curimba</small>' : ''}</b><span class="as-sub-x"><span class="badge ${cor}">${esc(rot)}</span>`;
   return `<li class="as-res as-min">
-    <label class="as-res-m"><input type="checkbox" data-act="assinmarcar" data-id="${a.id}" aria-label="Marcar ${esc(a.nome)}" ${ui.marcados.has(a.id) ? 'checked' : ''} ${marcavel(x) && !travado ? '' : 'disabled'}></label>
+    ${naCorrente() ? '' : `<label class="as-res-m"><input type="checkbox" data-act="assinmarcar" data-id="${a.id}" aria-label="Marcar ${esc(a.nome)}" ${ui.marcados.has(a.id) ? 'checked' : ''} ${marcavel(x) && !travado ? '' : 'disabled'}></label>`}
     <div class="as-res-c">
       ${detalhes ? `<button type="button" class="as-sub-h" data-act="assinabrir" data-k="${a.id}" aria-expanded="${aberto}">${topo}${seta(aberto)}</span></button>${aberto ? detalhes : ''}` : `<span class="as-sub-h">${topo}</span></span>`}
     </div></li>`;
@@ -218,7 +224,15 @@ function cardTurma() {
     ${B.mensalidade ? '' : '<p class="erro">A conta Mensalidade não está ligada: quem já paga por lá não aparece aqui.</p>'}
     <label class="field">Turma
       <select id="assin-turma" data-act="assinturma" ${gravando() ? 'disabled' : ''}><option value="">Escolha a turma…</option>${B.turmas.map((t) => `<option value="${t.id}"${t.id === ui.turma ? ' selected' : ''}>${esc(t.nome)} · ${t.total} ${t.total === 1 ? 'aluno' : 'alunos'}</option>`).join('')}</select></label>
-    ${ui.erro ? `<p class="erro">${esc(ui.erro)}</p>` : ''}</div>`;
+    ${ui.erro && !naCorrente() ? `<p class="erro">${esc(ui.erro)}</p>` : ''}</div>`;
+}
+
+function cardCorrente() {
+  const B = ui.base, aberta = naCorrente();
+  return `<div class="card adm adm-financeiro"><div class="grp-h"><h2><span aria-hidden="true">🔁</span> Assinaturas da corrente</h2><span class="count">Conta Mensalidade · ${esc(B.ambienteB)}</span></div>
+    <p class="muted as-dica">Corrente e Curimba: quem tem assinatura na conta Mensalidade e quem não tem, pelo CPF do Perfil. Aqui dá para editar e mudar os juros; gerar, não.</p>
+    ${B.mensalidade ? `<div class="cp-bts"><button class="btn" data-act="assincorrente" aria-expanded="${aberta}" ${gravando() ? 'disabled' : ''}>${aberta ? 'Fechar' : 'Ver a corrente'}</button></div>` : '<p class="erro">Falta a ASAAS_MENSALIDADE_API_KEY na Vercel.</p>'}
+    ${aberta && ui.erro ? `<p class="erro">${esc(ui.erro)}</p>` : ''}</div>`;
 }
 
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
@@ -277,11 +291,12 @@ function cardAlunos() {
   const prontos = ui.alunos.filter((a) => ui.itens.get(a.id)?.situacao === 'pronto');
   const todos = prontos.length > 0 && prontos.every((a) => ui.marcados.has(a.id));
   const travado = ocupado() || ui.confirmar ? 'disabled' : '';
-  return `<div class="card adm adm-financeiro"><div class="grp-h"><h2>Alunos</h2><span class="count">${ui.lendo ? `${ui.itens.size} de ${ui.alunos.length} conferidos` : ui.alunos.length}</span></div>
+  return `<div class="card adm adm-financeiro"><div class="grp-h"><h2>${naCorrente() ? 'Corrente e Curimba' : 'Alunos'}</h2><span class="count">${ui.lendo ? `${ui.itens.size} de ${ui.alunos.length} conferidos` : ui.alunos.length}</span></div>
     <div class="as-tipos">${chip('', 'Todos', ui.alunos.length)}${ORDEM.filter((k) => conta[k]).map((k) => chip(k, SITUACAO[k][0], conta[k])).join('')}</div>
-    <div class="cp-bts"><button class="btn" data-act="assinconferir" ${travado || (ui.base.configurada ? '' : 'disabled')}><span aria-hidden="true">↻</span> ${ui.lendo ? 'Conferindo…' : 'Atualizar'}</button>
+    <div class="cp-bts"><button class="btn" data-act="assinconferir" ${travado || (ligada() ? '' : 'disabled')}><span aria-hidden="true">↻</span> ${ui.lendo ? 'Conferindo…' : 'Atualizar'}</button>
       ${editar() && prontos.length ? `<button class="btn" data-act="assintodos" ${travado}>${todos ? 'Desmarcar os prontos' : `Marcar os prontos (${prontos.length})`}</button>` : ''}</div>
     ${ui.lendo ? '' : lidoAs(ui.lidoEm)}
+    ${naCorrente() && conta.sem ? '<p class="muted as-dica"><b>Sem assinatura</b> não quer dizer que não paga: a cobrança avulsa não aparece aqui.</p>' : ''}
     <ul class="as-lista as-res-lista">${mostra.map(linha).join('')}</ul></div>`;
 }
 
@@ -325,7 +340,7 @@ export function render() {
     if (!ui.lendoBase && !ui.erro) lerBase();
     return `<section class="panel"><div class="card adm adm-financeiro"><h2>Assinaturas</h2>${ui.erro ? `<p class="erro">${esc(ui.erro)}</p><button class="btn" data-act="assintentar">Tentar de novo</button>` : '<p class="muted as-dica">Carregando…</p>'}</div></section>`;
   }
-  return `<section class="panel">${cardTurma()}${cardDuplicados()}${cardAlunos()}${juros.card()}${cardGerar()}</section>`;
+  return `<section class="panel">${cardTurma()}${naCorrente() ? `${cardCorrente()}${cardAlunos()}${juros.card()}` : `${cardDuplicados()}${cardAlunos()}${juros.card()}${cardGerar()}${cardCorrente()}`}</section>`;
 }
 
 // Lê e confere o que foi digitado (o servidor confere de novo). → { dados } ou { falta }
@@ -370,6 +385,7 @@ export const cliques = {
   ...juros.cliques,
   ...edicao.cliques,
   assintentar() { ui.erro = ''; avisar(); },
+  assincorrente() { if (!gravando()) abrirTurma(naCorrente() ? '' : CORRENTE); },
   assinabrir(el) { const { k } = el.dataset; if (!ui.abertos.delete(k)) ui.abertos.add(k); avisar(); },
   assinfiltro(el) { ui.filtro = el.dataset.k; avisar(); },
   assinconferir() { if (!ocupado()) conferir(ui.alunos.map((a) => a.id)); },

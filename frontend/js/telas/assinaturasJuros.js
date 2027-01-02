@@ -58,7 +58,7 @@ export function telaJuros({ ui, editar, ocupado, trocar, lotes }) {
       const de = (a, b) => `${a ? pct(a) : 'zero'} → <b>${b ? pct(b) : 'zero'}</b>`;
       const novos = [juros !== null && `juros de <b>${pct(juros)} ao mês</b>`, multa !== null && `multa fixa de <b>${R(multa)}</b>`].filter(Boolean).join(' e ');
       return `<div class="card adm adm-financeiro">${cab(alvos.length)}
-        <p class="as-dica">Mudar no ASAAS (<b>${esc(u.base.ambiente)}</b>), na conta ${NOME_CONTA[alvos[0].conta]}, <b>${quantas(alvos.length)}</b> para ${novos}.</p>
+        <p class="as-dica">Mudar no ASAAS (<b>${esc(u.ambiente)}</b>), na conta ${NOME_CONTA[alvos[0].conta]}, <b>${quantas(alvos.length)}</b> para ${novos}.</p>
         <p class="as-dica">${pendentes ? 'Vale para as <b>próximas cobranças e também para as já geradas</b> que ainda não foram pagas.' : 'Vale <b>só para as próximas cobranças</b>. As já geradas ficam como estão.'} Valor e vencimento não mudam${juros === null ? ', nem os juros' : multa === null ? ', nem a multa' : ''}.</p>
         <ul class="as-lista">${alvos.map((s) => `<li><b>${esc(s.nome)}</b><span class="as-l2">${[juros !== null && `juros ${de(s.juros, juros)}`, multa !== null && `multa ${textoMulta(s)} → <b>${R(multa)}</b>`].filter(Boolean).join(' · ')}</span><span class="as-l2 muted">${reais(centavos(s.valor))}${s.descricao ? ` · ${esc(s.descricao)}` : ''}</span></li>`).join('')}</ul>
         <div class="cp-bts"><button class="btn" data-act="assinjvoltar">Voltar</button><button class="btn primary" data-act="assinjmudar">Mudar ${quantas(alvos.length)}</button></div></div>`;
@@ -118,7 +118,7 @@ export function telaJuros({ ui, editar, ocupado, trocar, lotes }) {
       const delas = lote.flatMap(([, L]) => L);
       try {
         const { resultados } = await acaoAssinaturas('juros', { turma: u.turma, juros, multaFixa: multa, pendentes, itens: lote.map(([id, L]) => ({ id, assinaturas: L.map((s) => ({ id: s.id, conta: s.conta, antes: s.juros, antesMulta: s.multa })) })) });
-        delas.forEach((s) => { const r = resultados[s.id] || { ok: false, texto: 'Não está mais nesta turma.' }; J.res.set(s.id, r); trocar(u, s.aluno, r.nova); });
+        delas.forEach((s) => { const r = resultados[s.id] || { ok: false, texto: 'Não está mais nesta lista.' }; J.res.set(s.id, r); trocar(u, s.aluno, r.nova); });
         const bloqueada = delas.map((s) => J.res.get(s.id)).find((r) => r.bloqueado);
         certas += delas.filter((s) => J.res.get(s.id).ok).length;
         // Algo além do pedido mudou, ou o lote inteiro falhou (chave sem permissão, por exemplo): não segue para os outros.

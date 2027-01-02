@@ -59,7 +59,7 @@ export function telaEditar({ ui, editar, ocupado, trocar }) {
     const depois = { ...s, ...novo, ...(novo.multa === undefined ? {} : { multaTipo: 'FIXED' }) };
     return `<ul class="as-cfg">${Object.keys(novo).map((k) => `<li>${CAMPOS[k][0]}: ${CAMPOS[k][1](s)} → <b>${CAMPOS[k][1](depois)}</b></li>`).join('')}</ul>
       ${novo.proximo ? '<p class="as-dica">⚠️ A cobrança já gerada continua com a data dela. Se a data nova cair num mês que já tem cobrança, a pessoa pode receber duas.</p>' : ''}
-      <p class="as-dica">${pendentes ? 'Vale para as <b>próximas cobranças e também para as já geradas</b> que ainda não foram pagas.' : 'Vale <b>só para as próximas cobranças</b>.'} Muda no ASAAS (<b>${esc(u.base.ambiente)}</b>).</p>
+      <p class="as-dica">${pendentes ? 'Vale para as <b>próximas cobranças e também para as já geradas</b> que ainda não foram pagas.' : 'Vale <b>só para as próximas cobranças</b>.'} Muda no ASAAS (<b>${esc(u.ambiente)}</b>).</p>
       ${u.editando ? '<p class="as-dica" role="status">Salvando… Não feche o app.</p>' : '<div class="cp-bts"><button type="button" class="btn" data-act="assinedvoltar">Voltar</button><button type="button" class="btn primary" data-act="assinedsalvar">Salvar no ASAAS</button></div>'}`;
   }
 
@@ -96,7 +96,7 @@ export function telaEditar({ ui, editar, ocupado, trocar }) {
     try {
       const antes = Object.fromEntries(Object.keys(novo).map((k) => [k, s[k]]));
       const { resultados } = await acaoAssinaturas('editar', { turma: u.turma, id: aluno, assinatura: { id: s.id, conta }, antes, novo, pendentes });
-      r = resultados[s.id] || { ok: false, texto: 'Não está mais nesta turma.' };
+      r = resultados[s.id] || { ok: false, texto: 'Não está mais nesta lista.' };
       trocar(u, aluno, r.nova);
     } catch (e) { r = { ok: false, texto: `${e.message} Toque em Atualizar para ver como ficou.` }; }
     u.editando = false;

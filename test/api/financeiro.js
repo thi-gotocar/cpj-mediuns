@@ -728,6 +728,7 @@ caso(148, 'v267: assinaturas por turma — confere pelo CPF, gera uma vez só e 
     assert.equal((await post(USER, dados)).status, 403);
     assert.ok((await api('GET', '/api/oferendas?lista=assinaturas', ADMIN)).json.turmas.some((t) => t.id === turma && t.total >= 1));
     assert.ok((await api('GET', `/api/oferendas?lista=assinaturas&turma=${turma}`, ADMIN)).json.alunos.some((a) => a.id === id));
+    assert.ok((await api('GET', '/api/oferendas?lista=assinaturas&turma=corrente', ADMIN)).json.alunos.length > 0, 'a corrente, para a conta Mensalidade');
     // Avisos do ASAAS: os grupos do cadastro e a leitura de todo o cadastro com o hash do CPF (sem contas, sem cobranças).
     assert.equal((await api('GET', '/api/oferendas?lista=asaaswhatsapp', USER)).status, 403);
     assert.ok((await api('GET', '/api/oferendas?lista=asaaswhatsapp', ADMIN)).json.grupos.some((g) => g.id === turma));
