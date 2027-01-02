@@ -1,7 +1,7 @@
 // Avisos do ASAAS (sub-aba do Financeiro): acha os clientes com aviso de cobrança ligado no ASAAS, em cada tipo (WhatsApp, e-mail,
 // SMS e ligação para a pessoa; e-mail e SMS para a casa), e desliga um tipo por vez, sem mexer nos outros.
 //   GET  ?lista=asaaswhatsapp                       → { contas: [{ conta, ambiente }] (as que têm chave), grupos: [{ id, nome }] (os do cadastro) }
-//   GET  ?lista=asaaswhatsapp&conta=A|B&inicio=<n>[&grupo=<nome do grupo no ASAAS>] → { itens, total, proximo (null = acabou) }  (uma página de clientes)
+//   GET  ?lista=asaaswhatsapp&conta=A|B&inicio=<n>[&grupo=<nome do grupo no ASAAS>][&guardado=1: aceita a leitura de até 10 min] → { itens, total, lidoEm, proximo (null = acabou) }  (uma página de clientes)
 //   POST { acao: 'asaaswhatsapp', op: 'conferir' | 'desligar', conta, ids, canal? } → { itens }  (desligar: ASAAS → Editar; canal: uma chave de DESLIGA; sem ela, 'whatsapp')
 // item: { id, nome?, ligados (quantos avisos com WhatsApp), emails, sms, ligacoes, emailsCasa, smsCasa (quantos avisos ligados vão por ali), avisos (total), erro,
 //   quando? ({ canal: [[evento, dias]] }: em que momento cada um sai),
@@ -10,7 +10,7 @@
 // A configuração é por cliente (o ASAAS não tem uma da conta na API). Nada é guardado no app. A tela pede aos poucos (a função tem 15 s).
 import { HttpError } from './http.js';
 import { PREFIXO, varAsaas } from './asaasEnv.js';
-import { chamarAsaas } from './asaas.js';
+import { chamarAsaas, lerAsaas } from './asaas.js';
 import { candidatos } from './iemanja.js';
 import { db } from './db.js';
 import { hashCpf, preencherHashes } from './cpf.js';
@@ -18,6 +18,7 @@ import { pode } from '../../shared/permissoes.js';
 import { soDigitos } from '../../shared/formato.js';
 
 const POR_PAGINA = 20;
+const LISTA = 100;   // clientes por consulta: uma serve para 5 páginas da tela
 const JUNTOS = 10;
 const MAX_IDS = 5;
 const ESPERA_LER_MS = 3500;
@@ -35,8 +36,10 @@ const DESLIGA = {
 
 const com = (avisos, campo) => avisos.filter((n) => n[campo] === true);
 
-async function lerAvisos(conta, id) {
-  const r = await chamarAsaas(PREFIXO[conta], 'GET', `/customers/${encodeURIComponent(id)}/notifications?limit=100`, null, ESPERA_LER_MS);
+// L: a leitura guardada de lerAsaas; sem ele (desligar), sempre na hora.
+async function lerAvisos(conta, id, L) {
+  const caminho = `/customers/${encodeURIComponent(id)}/notifications?limit=100`;
+  const r = L ? await lerAsaas(PREFIXO[conta], caminho, ESPERA_LER_MS, L) : await chamarAsaas(PREFIXO[conta], 'GET', caminho, null, ESPERA_LER_MS);
   // Resposta 200 sem a lista não pode passar por "não tem WhatsApp".
   if (!Array.isArray(r?.data)) throw new HttpError(502, 'O ASAAS respondeu de um jeito inesperado. Tente de novo em instantes.');
   return r.data.filter((n) => !n.deleted);
@@ -49,8 +52,8 @@ async function comErro(id, fazer) {
     return { id, erro: e.message };
   }
 }
-const conferir = (conta, id) => comErro(id, async () => {
-  const avisos = await lerAvisos(conta, id);
+const conferir = (conta, id, L = {}) => comErro(id, async () => {
+  const avisos = await lerAvisos(conta, id, L);
   const r = { avisos: avisos.length, quando: {} };
   for (const [canal, { campo, conta: numero }] of Object.entries(DESLIGA)) {
     // O WhatsApp conta também o aviso desativado: se alguém o reativar no painel, ele volta a sair.
@@ -120,19 +123,24 @@ export async function respostaAvisosAsaas(eu, query) {
   const inicio = Number(query.inicio || 0);
   if (!Number.isInteger(inicio) || inicio < 0) throw new HttpError(400, 'Página inválida.');
   const grupo = String(query.grupo || '').trim().slice(0, 100);
+  const L = { guardado: query.guardado === '1' };
+  // As páginas seguintes da mesma lista aproveitam a consulta da primeira, mesmo lendo na hora.
+  const de = Math.floor(inicio / LISTA) * LISTA;
+  const daLista = { guardado: L.guardado || inicio > de };
   const [r, gruposDoCliente] = await Promise.all([
-    chamarAsaas(PREFIXO[conta], 'GET', `/customers?limit=${POR_PAGINA}&offset=${inicio}${grupo ? `&groupName=${encodeURIComponent(grupo)}` : ''}`, null, ESPERA_LER_MS),
+    lerAsaas(PREFIXO[conta], `/customers?limit=${LISTA}&offset=${de}${grupo ? `&groupName=${encodeURIComponent(grupo)}` : ''}`, ESPERA_LER_MS, daLista),
     lerCadastro(),
   ]);
   if (!Array.isArray(r?.data)) throw new HttpError(502, 'O ASAAS respondeu de um jeito inesperado. Tente de novo em instantes.');
-  const clientes = r.data.filter((c) => !c.deleted);
+  const fim = inicio - de + POR_PAGINA;
+  const clientes = r.data.slice(inicio - de, fim).filter((c) => !c.deleted);
   const itens = [];
   for (let i = 0; i < clientes.length; i += JUNTOS) {
     itens.push(...await Promise.all(clientes.slice(i, i + JUNTOS).map(async (c) => ({
-      ligados: 0, ...(await conferir(conta, c.id)), nome: String(c.name || ''), mudo: c.notificationDisabled === true, temEmail: !!String(c.email || c.additionalEmails || '').trim(), temTelefone: !!soDigitos(c.mobilePhone || c.phone), grupos: gruposDoCliente(c),
+      ligados: 0, ...(await conferir(conta, c.id, L)), nome: String(c.name || ''), mudo: c.notificationDisabled === true, temEmail: !!String(c.email || c.additionalEmails || '').trim(), temTelefone: !!soDigitos(c.mobilePhone || c.phone), grupos: gruposDoCliente(c),
     }))));
   }
-  return { itens, total: Number(r.totalCount) || 0, proximo: r.hasMore && r.data.length ? inicio + r.data.length : null };
+  return { itens, total: Number(r.totalCount) || 0, lidoEm: Math.min(daLista.em, L.em || Infinity), proximo: fim < r.data.length ? inicio + POR_PAGINA : r.hasMore && r.data.length ? de + LISTA : null };
 }
 
 export async function acaoAvisosAsaas(eu, b) {

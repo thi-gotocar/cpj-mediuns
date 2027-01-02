@@ -51,6 +51,25 @@ afterEach(() => {
   for (const k of Object.keys(process.env)) if (!(k in antes.env)) delete process.env[k];
   Object.assign(process.env, antes.env);
 });
+test('leitura guardada: voltar à lista não vai ao ASAAS, desligar atualiza só o cliente, e sem guardado lê na hora', async () => {
+  for (let i = 4; i <= 25; i++) { clientes.push({ id: 'cus_' + i, name: 'C' + i }); avisos['cus_' + i] = []; }
+  let n = 0;
+  const falso = globalThis.fetch;
+  globalThis.fetch = (...a) => { n++; return falso(...a); };
+  const contar = async (q) => { n = 0; const r = await respostaAvisosAsaas(SO_VE, { conta: 'A', ...q }); return [n, r]; };
+  const [lendo, p1] = await contar({});
+  assert.equal(lendo, 21, 'a lista e os 20 clientes');
+  assert.ok(Date.now() - p1.lidoEm < 5000);
+  assert.equal((await contar({ inicio: '20' }))[0], 5, 'a segunda página aproveita a lista');
+  avisos.cus_2[0].whatsappEnabledForCustomer = false;
+  const [de, g] = await contar({ guardado: '1' });
+  assert.deepEqual([de, g.itens[1].ligados, g.lidoEm], [0, 1, p1.lidoEm]);
+  await desligar(['cus_1']);
+  const [um, d] = await contar({ guardado: '1' });
+  assert.deepEqual([um, d.itens[0].ligados, d.itens[1].ligados], [1, 0, 1]);
+  assert.deepEqual([(await contar({}))[0], (await contar({ guardado: '1' }))[1].itens[1].ligados], [21, 0]);
+});
+
 const desligar = (ids, eu = ROOT) => acaoAvisosAsaas(eu, { op: 'desligar', conta: 'A', ids });
 
 test('lista quem tem WhatsApp ligado, página por página', async () => {

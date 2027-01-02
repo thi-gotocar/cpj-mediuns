@@ -44,7 +44,11 @@ export const configuradoB = () => !!(varAsaas(PREFIXO.B, 'API_KEY') && varAsaas(
 const PAGO = ['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'];
 
 // Chamada à API do ASAAS. Erro do ASAAS vira mensagem para a tela; falha de rede, 502.
-export async function chamarAsaas(prefixo, metodo, caminho, dados, ms = 8000) {
+export async function chamarAsaas(prefixo, metodo, caminho, dados, ms) {
+  if (metodo === 'GET') return pedir(prefixo, metodo, caminho, dados, ms);
+  try { return await pedir(prefixo, metodo, caminho, dados, ms); } finally { esquecerDoQueMudou(prefixo, caminho, dados); }
+}
+async function pedir(prefixo, metodo, caminho, dados, ms = 8000) {
   let r;
   try {
     r = await fetch(urlDe(prefixo) + caminho, {
@@ -70,6 +74,40 @@ export async function chamarAsaas(prefixo, metodo, caminho, dados, ms = 8000) {
     throw Object.assign(new HttpError(r.status >= 500 ? 502 : 400, msg ? 'ASAAS: ' + msg : 'O ASAAS recusou o pedido.'), { asaas: r.status });
   }
   return json;
+}
+
+// Leituras do Financeiro que se repetem (Buscar, Avisos do ASAAS): o que o ASAAS respondeu vale 10 minutos, só na memória desta
+// função (tem CPF aberto: não vai para o banco). Serve só para mostrar; quem grava no ASAAS lê na hora, com chamarAsaas.
+// L = { guardado (aceita a guardada; sem ele, lê na hora e guarda), em (sai: a hora da leitura mais velha usada) }
+export const LEITURA_VALE_MS = 10 * 60 * 1000;
+const MAX_LEITURAS = 3000;
+const leituras = new Map();   // prefixo + caminho → { em, r: promessa }, da mais velha para a mais nova
+export async function lerAsaas(prefixo, caminho, ms, L = {}) {
+  const k = prefixo + caminho;
+  const agora = Date.now();
+  let g = L.guardado ? leituras.get(k) : null;
+  if (!g || agora - g.em >= LEITURA_VALE_MS) {
+    for (const [velha, x] of leituras) { if (agora - x.em < LEITURA_VALE_MS && leituras.size < MAX_LEITURAS) break; leituras.delete(velha); }
+    g = { em: agora, r: chamarAsaas(prefixo, 'GET', caminho, null, ms) };
+    leituras.delete(k);
+    leituras.set(k, g);
+  }
+  try {
+    const r = await g.r;
+    L.em = Math.min(L.em || Infinity, g.em);
+    return r;
+  } catch (e) {
+    if (leituras.get(k) === g) leituras.delete(k);
+    throw e;
+  }
+}
+// O app gravou no ASAAS: o que foi lido daquilo não vale mais. Excluir cliente ou mudar assinatura mexe também nas cobranças.
+function esquecerDoQueMudou(prefixo, caminho, dados) {
+  const recurso = caminho.split(/[/?]/)[1];
+  const tipos = recurso === 'notifications' ? [`/customers/${dados?.customer}/notifications`] : ['/' + recurso, ...(['customers', 'subscriptions'].includes(recurso) ? ['/payments'] : [])];
+  for (const k of leituras.keys()) {
+    if (tipos.some((t) => k.startsWith(prefixo + t)) && (recurso === 'notifications' || !k.includes('/notifications'))) leituras.delete(k);
+  }
 }
 
 // Leitura do ASAAS 1 vez por dia, a partir das 9h de Brasília (usada pela Transparência). A leitura guardada vale enquanto
@@ -489,8 +527,8 @@ async function respostaRoot(eu, mes = '') {
 // O que veio do ASAAS vale sobre o guardado (situação mais nova); nome e celular, do cadastro quando a pessoa é ligada.
 // A tela oferece a busca por valor e por nome (a pessoa escolhida do cadastro) e, no Convite para o grupo, por valor e por
 // pagamento; descrição e link continuam aqui.
-//   GET /api/oferendas?lista=asaasbusca&tipo=nome|valor|descricao|link|pagamento&q=<texto>&conta=A|B|ambas[&de=AAAA-MM-DD&ate=AAAA-MM-DD][&chave=p:<id>|a:<id>]
-//     → { resultados: [{ id, conta, nome, telefone, status, situacao, tom, valor, vencimento, descricao, link }], avisos }
+//   GET /api/oferendas?lista=asaasbusca&tipo=nome|valor|descricao|link|pagamento&q=<texto>&conta=A|B|ambas[&de=AAAA-MM-DD&ate=AAAA-MM-DD][&chave=p:<id>|a:<id>][&guardado=1: aceita a leitura de até 10 min]
+//     → { resultados: [{ id, conta, nome, telefone, status, situacao, tom, valor, vencimento, descricao, link }], avisos, lidoEm (ms; null = nada veio do ASAAS) }
 const SITUACAO = {
   pendente: ['Aguardando pagamento', 'pendente'], paga: ['Pago', 'pago'], vencida: ['Vencido', 'vencido'],
   cancelada: ['Cancelado', 'cancelado'], estornada: ['Estornado', 'cancelado'],
@@ -504,10 +542,10 @@ const MAX_CLIENTES_BUSCA = 8;
 // Esperas da busca: as duas contas correm juntas e cada uma faz no máximo 4 passos em sequência (clientes por CPF/nome/e-mail,
 // clientes pelo e-mail e pelo nome do ASAAS, cobranças, dados dos clientes novos): 4 + 4 + 5 + 4 s só no pior caso, perto dos 15 s da Vercel.
 const ESPERA_BUSCA_MS = { clientes: 4000, cobrancas: 5000, dados: 4000 };
-// Busca por valor: páginas de 100 do período, 5 ao mesmo tempo, até 30 páginas (3.000 cobranças) por conta e sem começar
+// Busca por valor: páginas de 100 do período, 3 ao mesmo tempo (o ASAAS bloqueia por excesso nas cobranças), até 30 páginas (3.000 cobranças) por conta e sem começar
 // rodada nova depois de 9 s; período de no máximo 1 ano.
 const POR_PAGINA = 100;
-const PAGINAS_JUNTAS = 5;
+const PAGINAS_JUNTAS = 3;
 const MAX_PAGINAS_PERIODO = 30;
 const MAX_PAGINAS_CLIENTE = 3;
 const TEMPO_PAGINAS_MS = 9000;
@@ -516,10 +554,10 @@ const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const dataValida = (d) => DATA.test(d) && !Number.isNaN(Date.parse(d + 'T12:00:00Z')) && new Date(d + 'T12:00:00Z').toISOString().slice(0, 10) === d;
 
 // Cobranças de uma conta com vencimento entre de e ate, só as do valor (em centavos). → { lista, cortado }
-function cobrancasNoPeriodo(conta, de, ate, valor, limite) {
+function cobrancasNoPeriodo(conta, de, ate, valor, limite, L) {
   const alvo = Math.round(valor * 100);
   return lerCobrancas(conta, `${encodeURIComponent('dueDate[ge]')}=${de}&${encodeURIComponent('dueDate[le]')}=${ate}`,
-    (pg) => Math.round(Number(pg.value) * 100) === alvo, limite);
+    (pg) => Math.round(Number(pg.value) * 100) === alvo, limite, L);
 }
 
 // Código do link de pagamento (o endereço dele tem /c/<código>); '' se não for um.
@@ -563,18 +601,18 @@ export async function avisarConvite(pago) {
 }
 
 // Páginas de GET /payments com o filtro, só as cobranças que passam em aceita. → { lista, cortado }
-const lerCobrancas = (conta, filtro, aceita, limite) => lerPaginas(conta, `/payments?${filtro}`, aceita, limite);
+const lerCobrancas = (conta, filtro, aceita, limite, L) => lerPaginas(conta, `/payments?${filtro}`, aceita, limite, L);
 
 // Páginas de uma lista do ASAAS (caminho já com o ?), só o que não foi excluído e passa em aceita. → { lista, cortado }
-async function lerPaginas(conta, caminho, aceita, limite) {
+async function lerPaginas(conta, caminho, aceita, limite, L) {
   const base = `${caminho}&limit=${POR_PAGINA}`;
-  const pagina = (n) => chamarAsaas(PREFIXO[conta], 'GET', `${base}&offset=${n * POR_PAGINA}`, null, ESPERA_BUSCA_MS.cobrancas);
+  const pagina = (n) => lerAsaas(PREFIXO[conta], `${base}&offset=${n * POR_PAGINA}`, ESPERA_BUSCA_MS.cobrancas, L);
   const lista = [];
   const juntar = (r) => lista.push(...(r?.data || []).filter((pg) => !pg.deleted && aceita(pg)));
   const p0 = await pagina(0);
   juntar(p0);
   if (!p0?.hasMore) return { lista, cortado: false };
-  // Com o total, pede as páginas que faltam em rodadas de 5; sem ele, vai em rodadas até uma vir sem hasMore.
+  // Com o total, pede as páginas que faltam em rodadas; sem ele, vai em rodadas até uma vir sem hasMore.
   const total = Number(p0.totalCount) || 0;
   const precisa = total ? Math.ceil(total / POR_PAGINA) : MAX_PAGINAS_PERIODO + 1;
   const paginas = Math.min(precisa, MAX_PAGINAS_PERIODO);
@@ -678,6 +716,7 @@ export async function buscaAsaas(eu, query, interno = null) {
   const locais = tipo === 'valor' ? new Map(res) : null;
   if (locais) res.clear();
   const limitePaginas = Date.now() + TEMPO_PAGINAS_MS;
+  const L = { guardado: !interno && query.guardado === '1' };
   const avisos = [];
   // Pessoa escolhida: o CPF dela acha os clientes do ASAAS que o app não guarda (link genérico: o cliente nasce do CPF de
   // quem preencheu; link exclusivo: a pendência é do dono do link, mesmo que outra pessoa pague). Nada é guardado.
@@ -706,13 +745,13 @@ export async function buscaAsaas(eu, query, interno = null) {
     if (!varAsaas(PREFIXO[k], 'API_KEY')) return { k, falhou: true, aviso: `Conta ${NOME_CONTA[k]}: sem a chave na Vercel; só o que o app guarda.` };
     try {
       if (tipo === 'valor') {
-        const { lista, cortado } = await cobrancasNoPeriodo(k, de, ate, valor, limitePaginas);
+        const { lista, cortado } = await cobrancasNoPeriodo(k, de, ate, valor, limitePaginas, L);
         const clientes = await clientesAsaas(k, lista.map((pg) => pg.customer), { ms: ESPERA_BUSCA_MS.dados });
         return { k, pagamentos: lista, clientes, parcial: cortado, aviso: cortado ? `Conta ${NOME_CONTA[k]}: período com muitas cobranças; a lista pode estar incompleta. Diminua o período.` : '' };
       }
       let ids = local.clientes.filter((c) => c.conta === k).map((c) => c.id);
       const clientesDe = (r) => (r?.data || []).filter((c) => !c.deleted);
-      const pedirClientes = (filtro) => chamarAsaas(PREFIXO[k], 'GET', `/customers?${filtro}&limit=${MAX_CLIENTES_BUSCA + 1}`, null, ESPERA_BUSCA_MS.clientes);
+      const pedirClientes = (filtro) => lerAsaas(PREFIXO[k], `/customers?${filtro}&limit=${MAX_CLIENTES_BUSCA + 1}`, ESPERA_BUSCA_MS.clientes, L);
       // CPF, nome do cadastro e e-mail do cadastro ao mesmo tempo.
       const [porCpf, porNomeCadastro, porEmailCadastro] = await Promise.all([
         cpfDaPessoa ? pedirClientes(`cpfCnpj=${cpfDaPessoa}`).catch(() => null) : null,
@@ -746,11 +785,11 @@ export async function buscaAsaas(eu, query, interno = null) {
       }
       const pagamentos = [];
       await Promise.all([
-        codigo && chamarAsaas(PREFIXO[k], 'GET', `/payments/pay_${encodeURIComponent(codigo)}`, null, ESPERA_BUSCA_MS.cobrancas)
+        codigo && lerAsaas(PREFIXO[k], `/payments/pay_${encodeURIComponent(codigo)}`, ESPERA_BUSCA_MS.cobrancas, L)
           .then((pg) => { if (pg?.id && !pg.deleted) pagamentos.push(pg); }, () => {}),
         ...ids.slice(0, MAX_CLIENTES_BUSCA).map(async (id) => {
           for (let n = 0; n < MAX_PAGINAS_CLIENTE; n++) {
-            const r = await chamarAsaas(PREFIXO[k], 'GET', `/payments?customer=${encodeURIComponent(id)}&limit=${POR_PAGINA}&offset=${n * POR_PAGINA}`, null, ESPERA_BUSCA_MS.cobrancas);
+            const r = await lerAsaas(PREFIXO[k], `/payments?customer=${encodeURIComponent(id)}&limit=${POR_PAGINA}&offset=${n * POR_PAGINA}`, ESPERA_BUSCA_MS.cobrancas, L);
             pagamentos.push(...(r?.data || []).filter((pg) => !pg.deleted));
             if (!r?.hasMore) break;
           }
@@ -788,7 +827,7 @@ export async function buscaAsaas(eu, query, interno = null) {
     .sort((a, b) => String(b.vencimento || '').localeCompare(String(a.vencimento || '')) || a.nome.localeCompare(b.nome, 'pt-BR'))
     .slice(0, MAX_RESULTADOS);
   if (res.size > MAX_RESULTADOS) avisos.push(`Mostrando ${MAX_RESULTADOS} de ${res.size} cobranças (as de vencimento mais recente). Diminua o período.`);
-  return { resultados, avisos };
+  return { resultados, avisos, lidoEm: L.em || null };
 }
 
 // Convite para o grupo: quem pagou, pela busca salva. A lista fica guardada (grupo_pagos); depois da primeira leitura, o app
@@ -796,6 +835,7 @@ export async function buscaAsaas(eu, query, interno = null) {
 // (valor), não pelo dia do pagamento. Quem paga pelo link mais tarde que isso entra pelo webhook (avisarConvite).
 //   GET /api/oferendas?lista=grupopagos            — a lista guardada com os últimos dias relidos
 //        &copia=1: só a guardada, sem ir ao ASAAS · &tudo=1: lê de novo desde a data inicial
+//        &guardado=1: se a última leitura tem menos de 10 min e não há pagamento avisado por ler, só a guardada
 //     → { busca, em (última leitura completa ou null), resultados: [{ id, conta, nome, telefone, tom, valor, vencimento, descricao }], avisos }
 const FOLGA_CONVITE_DIAS = 15;
 const maisDias = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
@@ -808,6 +848,7 @@ export async function convitePagos(eu, query) {
   const c = await db.rpc('grupo_copia_ler');
   const guardada = { busca: c.busca, em: c.em, resultados: c.lista, avisos: [] };
   if (query.copia === '1') return guardada;
+  if (query.guardado === '1' && c.em && !c.pendentes.length && Date.now() - Date.parse(c.em) < LEITURA_VALE_MS) return guardada;
   const g = c.grupo;
   if (!g.link) throw new HttpError(400, 'Salve a busca do convite primeiro.');
   const completa = query.tudo === '1' || !c.em;

@@ -5,7 +5,7 @@
 // pronta (quem envia é o número que está nele) e marca a cobrança como enviada; o quadradinho marca ou desmarca à mão.
 // O link de pagamento ou o valor, o período, o link, a mensagem e os enviados ficam no banco (estado.asaas.grupo): valem em qualquer aparelho.
 // A lista busca sozinha quando o bloco abre (cada busca é uma ida ao ASAAS: com ele fechado, entrar no Financeiro não busca);
-// a última, guardada no servidor, aparece na hora enquanto a nova chega. Cada busca relê só os últimos dias; "Buscar tudo de novo", o período inteiro.
+// a última, guardada no servidor, aparece na hora enquanto a nova chega (sozinha, só busca se ela tem mais de 10 min ou alguém pagou). Cada busca relê só os últimos dias; "Buscar tudo de novo", o período inteiro.
 // Na busca por link, o aparelho pode pedir aviso: quem pagar pelo link gera uma notificação (webhook do ASAAS).
 import { estado, ehRootReal, acaoAsaas, buscarConvite, marcarConvite, avisar } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
@@ -139,7 +139,7 @@ export function cardGrupo() {
   // Busca sozinha (fora do desenho) com o bloco aberto: ao abrir, ao voltar à aba e a cada pagamento avisado.
   // Lista de outra busca (o link mudou em outro aparelho) não aparece: busca de novo.
   const atual = ui.resultado && ui.resultado.busca === chaveBusca(G);
-  if (ui.aberto && G.link && !ui.editar && !ui.buscando && (!atual || ui.velho)) setTimeout(buscar);
+  if (ui.aberto && G.link && !ui.editar && !ui.buscando && (!atual || ui.velho)) setTimeout(() => buscar({ guardado: true }));
   if (avisoLigado() && !ui.conferido) { ui.conferido = true; setTimeout(conferirAviso); }
   const L = G.link && atual ? pessoas(G) : null;
   const faltam = L && L.filter((p) => !p.env).length;
@@ -159,7 +159,7 @@ export function cardGrupo() {
 }
 
 // Primeiro a lista guardada no servidor (na hora); depois a relida no ASAAS (só os últimos dias, ou tudo se pedido).
-async function buscar(tudo = false) {
+async function buscar({ tudo = false, guardado = false } = {}) {
   const G = estado.asaas?.grupo;
   if (!G?.link || ui.buscando) return;
   ui.buscando = true;
@@ -171,7 +171,7 @@ async function buscar(tudo = false) {
       const c = await buscarConvite({ copia: true });
       if (c.em && c.busca === busca) { ui.resultado = c; avisar(); }
     }
-    ui.resultado = { ...(await buscarConvite({ tudo })), busca };
+    ui.resultado = { ...(await buscarConvite({ tudo, guardado })), busca };
   } catch (e) {
     // Fica a lista que já estava, com o erro: sem resultado, o desenho buscaria de novo sem parar.
     const antes = ui.resultado?.busca === busca ? ui.resultado : { resultados: [], busca };
@@ -221,7 +221,7 @@ export const cliques = {
   gweditar() { ui.editar = !ui.editar; ui.por = null; avisar(); },
   gwpor(el) { ui.por = el.dataset.k; avisar(); },
   gwbuscar() { buscar(); },
-  gwtudo() { buscar(true); },
+  gwtudo() { buscar({ tudo: true }); },
   gwgrupo(el) { ui[el.dataset.k] = !ui[el.dataset.k]; avisar(); },
   // O link abre o WhatsApp; a marca é gravada por trás (redesenhar agora tiraria o link no meio do toque).
   gwenviar(el, e) {

@@ -1,7 +1,8 @@
 // Convite para o grupo: busca por link de pagamento (ASAAS falso, sem banco).
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { cobrancasDoLink, inicioDaLeitura } from '../api/_lib/asaas.js';
+import { cobrancasDoLink, inicioDaLeitura, buscaAsaas, convitePagos, chamarAsaas } from '../api/_lib/asaas.js';
+import { db } from '../api/_lib/db.js';
 import { PREFIXO, varAsaas } from '../api/_lib/asaasEnv.js';
 
 const fetchReal = globalThis.fetch;
@@ -42,6 +43,57 @@ test('link de pagamento: link que não existe e ASAAS fora do ar', async () => {
   await assert.rejects(cobrancasDoLink('abc', ['A', 'B'], '2026-11-01', Date.now() + 9000), { status: 400, message: /Não achei/ });
   asaasFalso([], { linkNaB: false, cai: true });
   await assert.rejects(cobrancasDoLink('abc', ['A', 'B'], '2026-11-01', Date.now() + 9000), { status: 502 });
+});
+
+test('busca por valor: outro valor no mesmo mês usa a leitura guardada; Atualizar e gravação no ASAAS leem de novo', async () => {
+  const rpc = db.rpc, agora = Date.now;
+  process.env.ASAAS_COMPRAS_API_KEY = 'a';
+  let lista = [{ id: 'p1', value: 10 }, { id: 'p2', value: 20 }], n = 0, cai = false;
+  db.rpc = async (f) => (f === 'asaas_buscar' ? { gente: [], atrasos: [], cobrancas: [], clientes: [] } : []);
+  globalThis.fetch = async (url, op) => {
+    if (op.method === 'POST') return Response.json({ id: 'novo' });
+    if (String(url).includes('/customers/')) return Response.json({ id: 'cus_1', name: 'Ana' });
+    n++;
+    return cai ? Response.json({}, { status: 500 }) : Response.json({ data: lista.map((x) => ({ ...x, customer: 'cus_1', status: 'PENDING', dueDate: '2026-11-10' })), hasMore: false });
+  };
+  const buscar = async (q, guardado) => {
+    n = 0;
+    const r = await buscaAsaas({ permissoes: ['asaas:ver'] }, { tipo: 'valor', q, conta: 'A', de: '2026-11-01', ate: '2026-11-30', ...(guardado ? { guardado: '1' } : {}) });
+    return { n, ids: r.resultados.map((x) => x.id), em: r.lidoEm, avisos: r.avisos.length };
+  };
+  try {
+    const um = await buscar('10', true);
+    assert.deepEqual([um.n, um.ids], [1, ['p1']]);
+    lista = [{ id: 'p3', value: 20 }];
+    assert.deepEqual(await buscar('20', true), { n: 0, ids: ['p2'], em: um.em, avisos: 0 });
+    assert.deepEqual([(await buscar('20')).ids, (await buscar('20', true)).n], [['p3'], 0], 'Atualizar lê e guarda');
+    await chamarAsaas(PREFIXO.B, 'POST', '/payments', {});
+    assert.equal((await buscar('20', true)).n, 0, 'a outra conta não mexe');
+    await chamarAsaas(PREFIXO.A, 'POST', '/payments', {});
+    assert.equal((await buscar('20', true)).n, 1);
+    Date.now = () => agora() + 601000;
+    cai = true;
+    assert.deepEqual([(await buscar('20', true)).avisos], [1], 'falha avisa');
+    cai = false;
+    assert.equal((await buscar('20', true)).n, 1, 'e não fica guardada');
+  } finally { db.rpc = rpc; Date.now = agora; }
+});
+
+test('convite: aberto sozinho, não relê o que tem menos de 10 min, a não ser com pagamento avisado', async () => {
+  const rpc = db.rpc;
+  const c = { grupo: { link: 'https://chat.whatsapp.com/x', pagamento: 'https://www.asaas.com/c/abc', de: '2026-11-01' }, busca: 'b', em: new Date().toISOString(), lista: [{ id: 'p' }], pendentes: [] };
+  const lido = [];
+  db.rpc = async (f) => { if (f === 'grupo_copia_ler') return c; lido.push(f); throw Object.assign(new Error('foi ler'), { lendo: true }); };
+  const ler = (q) => convitePagos({ papel: 'root', permissoes: ['asaas:ver', 'usuarios:gerenciar'] }, q);
+  try {
+    assert.equal((await ler({ guardado: '1' })).resultados.length, 1);
+    assert.deepEqual(lido, []);
+    await assert.rejects(ler({}), { lendo: true });
+    c.pendentes = [{ conta: 'A', id: 'p2' }];
+    await assert.rejects(ler({ guardado: '1' }), { lendo: true });
+    c.pendentes = []; c.em = new Date(Date.now() - 601000).toISOString();
+    await assert.rejects(ler({ guardado: '1' }), { lendo: true });
+  } finally { db.rpc = rpc; }
 });
 
 test('convite: a releitura começa 15 dias antes da última, nunca antes da data inicial', () => {

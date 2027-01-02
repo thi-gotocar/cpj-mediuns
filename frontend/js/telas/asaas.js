@@ -6,7 +6,7 @@
 
 import { estado, pode, carregarAsaas, acaoAsaas, buscarAsaas, pessoasAsaas, avisar } from '../estado.js';
 import { blocosAsaas } from './guias.js';
-import { esc, toast, baixar, hoje } from '../util.js';
+import { esc, toast, baixar, hoje, lidoAs } from '../util.js';
 import { gerarImagemLista, compartilharImagem } from '../imagemLista.js';
 import { ICONE_WHATS } from './giraComum.js';
 import { centavos, reais } from '/shared/ervas.js';
@@ -136,7 +136,8 @@ export function cardBusca() {
     </form>
     <p class="muted as-dica">${B.modo === 'nome' ? 'Mostra as cobranças da pessoa no ASAAS (pagas, pendentes, vencidas…), agrupadas pela descrição.'
       : 'Lê no ASAAS todas as cobranças com vencimento no período e mostra as desse valor (pagas, pendentes, vencidas…).'}</p>
-    ${R0 ? `${R0.avisos.map((a) => `<p class="muted as-dica"><span aria-hidden="true">⚠️</span> ${esc(a)}</p>`).join('')}
+    ${R0 ? `${lidoAs(R0.lidoEm)}<div class="cp-bts"><button class="btn" data-act="asaasbuscanovo" ${B.buscando ? 'disabled' : ''}><span aria-hidden="true">↻</span> ${B.buscando ? 'Buscando…' : 'Atualizar'}</button></div>
+      ${R0.avisos.map((a) => `<p class="muted as-dica"><span aria-hidden="true">⚠️</span> ${esc(a)}</p>`).join('')}
       ${L.length ? `<div class="as-busca-x"><span class="muted">${nMarc} de ${L.length} marcados${nMarc ? ` · <button type="button" class="linkbtn" data-act="asaasdesmarcar">desmarcar</button>` : ''}</span>
           <span class="as-busca-bts"><button class="btn small wa-bt" data-act="asaasbuscaimg" ${B.gerando ? 'disabled' : ''}><span aria-hidden="true">🖼️</span> ${B.gerando ? 'Gerando…' : 'Imagem'}</button>
           <a class="btn small wa-bt" href="https://wa.me/?text=${encodeURIComponent(textoBusca(B))}" target="_blank" rel="noopener"><span class="wa-ico" aria-hidden="true">${ICONE_WHATS}</span> Texto</a></span></div>
@@ -227,7 +228,22 @@ function guardarForm() {
   if (f.elements.de) { B.de = f.elements.de.value; B.ate = f.elements.ate.value; }
 }
 
+// feita: a busca pedida. guardado: serve o que o servidor leu há até 10 min (outro valor no mesmo mês não vai ao ASAAS de novo).
+async function buscar(feita, guardado) {
+  const B = ui.busca;
+  if (B.buscando) return;
+  B.buscando = true;
+  avisar();
+  try {
+    B.resultado = await buscarAsaas(feita, guardado);
+    B.feita = feita;
+  } catch (e) { toast(e.message); }
+  B.buscando = false;
+  avisar();
+}
+
 export const cliques = {
+  asaasbuscanovo() { guardarForm(); if (ui.busca.feita) buscar(ui.busca.feita, false); },
   asaasdobrar(el) { ui[el.dataset.k] = !ui[el.dataset.k]; avisar(); },
   asaasatualizar() { estado.asaas = null; avisar(); },
   // Valor ou nome: guarda o que já foi digitado antes de redesenhar.
@@ -316,16 +332,7 @@ export async function enviar(form) {
       const sel = form.elements.chave;
       B.chave = sel?.value || '';
       if (!B.chave) { toast('Escolha a pessoa.'); return; }
-      if (B.buscando) return;
-      B.buscando = true;
-      avisar();
-      try {
-        const feita = { tipo: 'nome', chave: B.chave, nome: sel.selectedOptions[0]?.textContent || '', conta: B.conta };
-        B.resultado = await buscarAsaas(feita);
-        B.feita = feita;
-      } catch (e) { toast(e.message); }
-      B.buscando = false;
-      avisar();
+      await buscar({ tipo: 'nome', chave: B.chave, nome: sel.selectedOptions[0]?.textContent || '', conta: B.conta }, true);
       return;
     }
     B.q = form.elements.q.value.trim();
@@ -341,16 +348,7 @@ export async function enviar(form) {
       if (B.de > B.ate) { toast('A data inicial é depois da final.'); return; }
       de = B.de; ate = B.ate;
     }
-    if (B.buscando) return;
-    B.buscando = true;
-    avisar();
-    try {
-      const feita = { tipo: 'valor', q: B.q, conta: B.conta, de, ate, mes };
-      B.resultado = await buscarAsaas(feita);
-      B.feita = feita;
-    } catch (e) { toast(e.message); }
-    B.buscando = false;
-    avisar();
+    await buscar({ tipo: 'valor', q: B.q, conta: B.conta, de, ate, mes }, true);
     return;
   }
   const chave = form.elements.pessoa?.value;

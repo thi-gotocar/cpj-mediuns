@@ -158,9 +158,9 @@ export async function salvarFesta(dados) {
 }
 
 // Buscar (aba Financeiro): não guarda no estado; a tela guarda o resultado. chave: a pessoa escolhida (busca por nome).
-export async function buscarAsaas({ tipo, q, conta, de, ate, chave }) {
+export async function buscarAsaas({ tipo, q, conta, de, ate, chave }, guardado = false) {
   const periodo = de && ate ? `&de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}` : '';
-  return api('GET', `/oferendas?lista=asaasbusca&tipo=${encodeURIComponent(tipo)}&q=${encodeURIComponent(q || '')}&conta=${encodeURIComponent(conta)}${periodo}${chave ? '&chave=' + encodeURIComponent(chave) : ''}`);
+  return api('GET', `/oferendas?lista=asaasbusca&tipo=${encodeURIComponent(tipo)}&q=${encodeURIComponent(q || '')}&conta=${encodeURIComponent(conta)}${periodo}${chave ? '&chave=' + encodeURIComponent(chave) : ''}${guardado ? '&guardado=1' : ''}`);
 }
 
 // Pessoas do cadastro por grupo, para a busca por nome: [{ nome, pessoas: [{ chave, nome }] }].
@@ -178,11 +178,11 @@ export const acaoAssinaturas = (op, dados) => api('POST', '/oferendas', { acao: 
 
 // Avisos do ASAAS (sub-aba do Financeiro): sem conta, as contas ligadas; com conta, uma página de clientes. acaoAvisosAsaas:
 // conferir e desligar, poucos clientes por pedido (api/_lib/avisosAsaas.js). A tela guarda o resultado.
-export const lerAvisosAsaas = (conta = '', inicio = 0, grupo = '') => api('GET', `/oferendas?lista=asaaswhatsapp${conta ? `&conta=${conta}&inicio=${inicio}${grupo ? '&grupo=' + encodeURIComponent(grupo) : ''}` : ''}`);
+export const lerAvisosAsaas = (conta = '', inicio = 0, grupo = '', guardado = false) => api('GET', `/oferendas?lista=asaaswhatsapp${conta ? `&conta=${conta}&inicio=${inicio}${grupo ? '&grupo=' + encodeURIComponent(grupo) : ''}${guardado ? '&guardado=1' : ''}` : ''}`);
 export const acaoAvisosAsaas = (op, dados) => api('POST', '/oferendas', { acao: 'asaaswhatsapp', op, ...dados });
 
-// Convite para o grupo: quem pagou. copia: só a lista guardada, na hora; tudo: relê desde a data inicial (api/_lib/asaas.js, convitePagos).
-export const buscarConvite = ({ copia, tudo } = {}) => api('GET', `/oferendas?lista=grupopagos${copia ? '&copia=1' : ''}${tudo ? '&tudo=1' : ''}`);
+// Convite para o grupo: quem pagou. copia: só a lista guardada, na hora; tudo: relê desde a data inicial; guardado: a de até 10 min serve (api/_lib/asaas.js, convitePagos).
+export const buscarConvite = ({ copia, tudo, guardado } = {}) => api('GET', `/oferendas?lista=grupopagos${copia ? '&copia=1' : ''}${tudo ? '&tudo=1' : ''}${guardado ? '&guardado=1' : ''}`);
 
 // Convite para o grupo (Financeiro): marca ou desmarca a cobrança ('A:pay_x') como link enviado; aparece quando o servidor grava.
 export async function marcarConvite(chave, enviado) {

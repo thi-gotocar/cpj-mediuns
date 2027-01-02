@@ -41,6 +41,12 @@ Parte de [regras.md](../regras.md) (índice).
 - O app não suspende nem remove assinatura: isso é no painel do ASAAS. Removida lá, a pessoa volta a Pronto (até 10 minutos depois de criada, ainda aparece como Criada).
 - As cobranças que a assinatura gera seguem o caminho das outras da conta Compras (avisos do WhatsApp, a vencer e atrasados), mas não entram em **Cobranças do app**.
 
+## Leitura guardada (10 minutos)
+
+- Para não sobrecarregar o ASAAS (ele bloqueia a conta por excesso), o que só **mostra** aceita a leitura de até **10 minutos**, e **↻ Atualizar** lê na hora: **Buscar** (outro valor no mesmo período não vai ao ASAAS de novo), **Avisos do ASAAS**, **Assinaturas** e o **Convite para o grupo** (que, aberto sozinho, só relê antes disso se alguém pagou pelo link). As três primeiras mostram a hora da leitura, que pode estar atrasada em relação a um pagamento recente. O **Pgto atrasado** tem a leitura dele no banco (30 minutos), e as **Cobranças do app** não vão ao ASAAS.
+- O que **grava** (gerar, editar, excluir, desligar aviso) lê sempre na hora, e o app descarta o que tinha guardado daquilo.
+- Fica só na memória do servidor, porque tem CPF aberto: a Vercel pode trocar a função antes dos 10 minutos, e aí lê de novo.
+
 ## Avisos do ASAAS (sub-aba do Financeiro)
 
 - Acha os clientes com **aviso de cobrança** ligado no ASAAS e desliga **um tipo por vez**, sem mexer nos outros: **WhatsApp, e-mail, SMS e ligação** (para a pessoa) e **e-mail e SMS para a casa** (a cópia que o dono da conta recebe). São todos os que a API tem; aviso pelos Correios ela não mostra. Não tem relação com os avisos que o app manda pelo WhatsApp da casa.

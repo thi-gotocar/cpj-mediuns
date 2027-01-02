@@ -3,7 +3,7 @@
 // Vai ao ASAAS aos poucos, um pedido depois do outro; o que chegou já aparece.
 
 import { pode, lerAvisosAsaas, acaoAvisosAsaas, avisar } from '../estado.js';
-import { esc, toast } from '../util.js';
+import { esc, toast, lidoAs } from '../util.js';
 import { NOME_CONTA } from '/shared/formato.js';
 
 const LOTE = 5;
@@ -14,8 +14,9 @@ const clientes = (n) => `${n} ${n === 1 ? 'cliente' : 'clientes'}`;
 // tipo: o canal à mostra; situacao: 'ligado' | 'desligado' | 'sem';
 // grupos: [{ id, nome }] do cadastro e grupo, o escolhido ('' = todos, 'sem' = sem ligação), que filtram o que já foi lido; grupoAsaas: o
 // nome do grupo no ASAAS com que a leitura foi feita (o ASAAS filtra); proximo: de onde continuar (null = leu tudo);
+// guardado: esta leitura aceita a que o servidor guardou há até 10 min (Atualizar, não); lidoEm: a hora da mais velha;
 // fazendo: 'lendo' | 'desligando'; canal: o que está sendo desligado (chave de CANAL); parar: pedido de parada.
-const vazio = () => ({ contas: null, lendoContas: false, erro: '', conta: '', itens: new Map(), total: 0, proximo: 0, comecou: false, fazendo: '', canal: '', feitos: '', parar: false, tipo: 'whatsapp', situacao: 'ligado', grupos: [], grupo: '', grupoAsaas: '' });
+const vazio = () => ({ contas: null, lendoContas: false, erro: '', conta: '', itens: new Map(), total: 0, proximo: 0, comecou: false, guardado: true, lidoEm: 0, fazendo: '', canal: '', feitos: '', parar: false, tipo: 'whatsapp', situacao: 'ligado', grupos: [], grupo: '', grupoAsaas: '' });
 let ui = vazio();
 // Desligando, a tela fica como está: a lista continua dizendo quem já foi.
 export function limpar() { if (ui.fazendo !== 'desligando') ui = vazio(); }
@@ -35,15 +36,17 @@ const acabar = (u) => { u.fazendo = ''; if (u === ui) avisar(); };
 async function procurar() {
   const u = ui;
   const digitado = (document.getElementById('avz-grupo')?.value || '').trim();
-  if (!u.comecou || u.proximo === null || digitado !== u.grupoAsaas) Object.assign(u, { itens: new Map(), total: 0, proximo: 0, comecou: true, grupoAsaas: digitado });
+  const guardado = !u.comecou || digitado !== u.grupoAsaas;   // tocar em Atualizar lê na hora
+  if (!u.comecou || u.proximo === null || digitado !== u.grupoAsaas) Object.assign(u, { itens: new Map(), total: 0, proximo: 0, comecou: true, guardado, lidoEm: 0, grupoAsaas: digitado });
   comecar(u, 'lendo');
   while (u === ui && u.proximo !== null && !u.parar) {
     try {
-      const r = await lerAvisosAsaas(u.conta, u.proximo, u.grupoAsaas);
+      const r = await lerAvisosAsaas(u.conta, u.proximo, u.grupoAsaas, u.guardado);
       // Página inteira com erro (ex.: a chave não tem permissão): não insiste nas próximas.
       if (r.itens.length && r.itens.every((x) => x.erro)) throw new Error(r.itens[0].erro);
       r.itens.forEach((x) => u.itens.set(x.id, x));
       u.total = r.total;
+      u.lidoEm = Math.min(u.lidoEm || Infinity, r.lidoEm);
       u.proximo = r.proximo;
     } catch (e) { u.erro = e.message; break; }
     if (u === ui) avisar();
@@ -126,7 +129,7 @@ function linha(x, canal) {
 function cardProcurar() {
   const amb = ui.contas.find((c) => c.conta === ui.conta)?.ambiente || '';
   const lidos = ui.itens.size;
-  const texto = ui.fazendo === 'lendo' ? 'Procurando…' : ui.comecou && ui.proximo !== null ? 'Continuar' : ui.comecou ? 'Procurar de novo' : 'Procurar clientes';
+  const texto = ui.fazendo === 'lendo' ? 'Procurando…' : ui.comecou && ui.proximo !== null ? 'Continuar' : ui.comecou ? 'Atualizar' : 'Procurar clientes';
   return `<div class="card adm adm-financeiro"><div class="grp-h"><h2>Avisos do ASAAS</h2><span class="count">${esc(amb)}</span></div>
     <p class="muted as-dica">Mostra quem recebe do ASAAS o aviso de cobrança, por tipo (WhatsApp, e-mail, SMS e ligação), e os que a casa recebe, para desligar. Os avisos que o app manda pelo WhatsApp não mudam.</p>
     ${ui.contas.length ? `<label class="field">Conta
@@ -135,6 +138,7 @@ function cardProcurar() {
     <div class="cp-bts"><button class="btn primary" data-act="avzprocurar" ${travado()}>${texto}</button>${ui.fazendo ? `<button class="btn" data-act="avzparar" ${ui.parar ? 'disabled' : ''}>Parar</button>` : ''}</div>`
     : '<p class="erro">Nenhuma conta do ASAAS está com a chave na Vercel.</p>'}
     ${ui.comecou ? `<p class="as-dica" role="status">${lidos}${ui.total > lidos ? ` de ${ui.total}` : ''} ${lidos === 1 && ui.total <= 1 ? 'cliente lido' : 'clientes lidos'}${ui.proximo === null ? '' : ui.fazendo === 'lendo' ? '' : ' (faltam clientes)'}.</p>` : ''}
+    ${ui.fazendo ? '' : lidoAs(ui.lidoEm)}
     ${ui.comecou && ui.grupoAsaas ? `<p class="muted as-dica">Grupo no ASAAS: <b>${esc(ui.grupoAsaas)}</b>. Confira se a quantidade bate com a do painel antes de desligar.</p>` : ''}
     ${ui.itens.size ? `<label class="field">Mostrar
       <select id="avz-grupo-cad" data-act="avzgrupo" ${ui.fazendo === 'desligando' ? 'disabled' : ''}>${[['', 'Todos'], ...ui.grupos.map((g) => [g.id, g.nome]), ['sem', 'Sem ligação com o cadastro']]
