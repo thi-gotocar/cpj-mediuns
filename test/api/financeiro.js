@@ -471,6 +471,14 @@ caso(88, 'pagamentos em atraso (conta B do ASAAS): cada um os seus pelo CPF, o r
     assert.deepEqual(comA.atrasos.filter((a) => a.conta === 'A').map((a) => a.id).sort(), ['pay_fora', 'pay_viva'], 'o link trocado por outro não conta');
     assert.ok(comA.atrasos.filter((a) => a.conta === 'A').every((a) => a.nome === 'Atraso Ana'), 'ligada à pessoa pela chave do cliente');
     assert.deepEqual((await ler(tAna)).json.atrasos.map((a) => [a.conta, a.id]).sort(), [['A', 'pay_fora'], ['A', 'pay_viva'], ['B', 'pay_ana']], 'a pessoa vê as suas das duas contas');
+    assert.deepEqual(comA.atrasos.find((a) => a.id === 'pay_viva').itens, [{ descricao: 'Teste · Guia', quantidade: 1, valor: 30 }], 'os itens do pedido');
+    assert.deepEqual(Object.fromEntries((await ler(tAna)).json.atrasos.map((a) => [a.id, a.itens?.length])), { pay_fora: undefined, pay_viva: 1, pay_ana: undefined }, 'a pessoa também vê; fora das Compras, sem itens');
+    // Nome completo, só para o admin: o do cliente no ASAAS, até a pessoa preencher o do Perfil.
+    const completo = async () => (await ler(ADMIN)).json.atrasos.find((a) => a.id === 'pay_ana').nomeCompleto;
+    assert.equal(await completo(), 'Ana no ASAAS');
+    sql(`update pessoas set perfil = jsonb_set(coalesce(perfil, '{}'::jsonb), '{info}', coalesce(perfil -> 'info', '{}'::jsonb) || '{"nome": "Ana Maria Souza"}') where id = '${anaId}'`);
+    assert.equal(await completo(), 'Ana Maria Souza');
+    assert.ok((await ler(tAna)).json.atrasos.every((a) => !('nomeCompleto' in a)));
     // Pagou o item: o link some sem precisar ler o ASAAS de novo.
     sql(`update guias_linhas set pago_em = now() where cobranca_id = '${viva}'`);
     assert.ok(!(await ler(ADMIN)).json.atrasos.some((a) => a.id === 'pay_viva'));
