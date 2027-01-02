@@ -367,6 +367,14 @@ caso(88, 'pagamentos em atraso (conta B do ASAAS): cada um os seus pelo CPF, o r
     assert.ok(falso.pedidos.some(([, c]) => decodeURIComponent(c).includes(`status=PENDING&dueDate[ge]=${somarDias(hojeBR(), -5)}&dueDate[le]=${em5}`)));
     assert.deepEqual((await ler(tBia)).json.aVencer, [], 'quem não tem cobrança não vê a dos outros');
     assert.deepEqual((await ler(ADMIN)).json.aVencer.map((a) => [a.id, a.nome, a.ligado]), [['pay_vai', 'Atraso Ana', true], ['pay_vai_ext', 'Fulano Externo', false]], 'o root vê todas, com as sem ligação');
+    // A vencer de aluno vem com a turma do cadastro, para o admin ver por turma.
+    sql(`insert into turmas_alunos (nome) values ('Turma A Vencer')`);
+    sql(`insert into alunos (nome, turma_id) select 'Aluno A Vencer', id from turmas_alunos where nome = 'Turma A Vencer'`);
+    sql(`update asaas2_atrasos set aluno_id = (select id from alunos where nome = 'Aluno A Vencer') where id = 'pay_vai_ext'`);
+    assert.deepEqual((await ler(ADMIN)).json.aVencer.map((a) => [a.id, a.nome, a.turmaNome]).sort(), [['pay_vai', 'Atraso Ana', null], ['pay_vai_ext', 'Aluno A Vencer', 'Turma A Vencer']]);
+    sql(`update asaas2_atrasos set aluno_id = null where id = 'pay_vai_ext'`);
+    sql(`delete from alunos where nome = 'Aluno A Vencer'`);
+    sql(`delete from turmas_alunos where nome = 'Turma A Vencer'`);
     sql(`update asaas2_atrasos set vencimento = '${hojeBR()}' where id = 'pay_vai'`);
     assert.deepEqual((await ler(tAna)).json.aVencer.map((a) => a.id), ['pay_vai'], 'a que vence hoje aparece');
     sql(`update asaas2_atrasos set vencimento = '${somarDias(hojeBR(), -2)}' where id = 'pay_vai'`);
