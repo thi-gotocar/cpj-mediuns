@@ -7,7 +7,7 @@
 
 import { estado, avisar } from '../estado.js';
 import { esc, toast, hoje, dDM } from '../util.js';
-import { REFEICOES, PRINCIPAIS, INSULINAS, MAX_REFEICOES, MAX_TOMADOS, MAX_ALIMENTOS, MAX_ALIMENTO, MAX_PRESSOES, MAX_QTD, MAX_PROTEINA, MAX_CALORIAS, lerProteina,
+import { REFEICOES, PRINCIPAIS, CLASSIFICAVEIS, INSULINAS, MAX_REFEICOES, MAX_TOMADOS, MAX_ALIMENTOS, MAX_ALIMENTO, MAX_PRESSOES, MAX_QTD, MAX_PROTEINA, MAX_CALORIAS, lerProteina,
   lerCalorias, totaisRefeicoes, remediosDoDia, dosesDoDia, dosePrevistaPerto, refeicaoPelaHora,
   MAX_AGUAS, MIN_ML, MAX_ML, lerMl, aguaDoDia, textoMl, alimentosFrequentes, ultimaRefeicao, semRegistro } from '/shared/diario.js';
 import { dadosDe } from './diarioComum.js';
@@ -31,6 +31,8 @@ export function telaHoje(ui, glic, pres) {
 
   function fechar() { ui.abre = null; ui.ed = null; ui.rem = null; ui.ref = null; ui.det = false; tirarRasc(); glic.soltarMomento(); }
   function abrir(qual, ed = null) { fechar(); ui.abre = qual; ui.ed = ed; avisar(); }
+  // Comida já no tipo certo (o Histórico chama para completar um dia).
+  function anotarRefeicao(t) { abrir('comi'); ui.ref = t; avisar(); }
   // Grava e fecha o formulário (só se deu certo: com erro, o que foi digitado continua lá).
   async function gravar(muda, aviso) {
     const { dia: data, abre, ed } = ui;
@@ -126,8 +128,8 @@ export function telaHoje(ui, glic, pres) {
         <textarea id="di-smTxt" rows="2" maxlength="700" data-diario="smTxt" data-act="sdtxt" placeholder="${extra ? 'Ex.: bolo, suco de laranja' : 'Ex.: arroz, feijão, frango, salada'}">${esc(txt)}</textarea></label>
       ${ult ? `<button type="button" class="btn small di-mais sd-rep" data-act="sdrepetir">↻ Repetir ${dDM(ult.data)}: ${esc(ult.itens.join(', '))}</button>` : ''}
       ${F.length ? `<p class="di-rot">Você costuma anotar</p><div class="di-chips">${F.map((x) => `<button type="button" class="di-chip" data-act="sditem" data-v="${esc(x.nome)}" aria-pressed="${temItem(itens, x.nome)}">${esc(x.nome)}</button>`).join('')}</div>` : ''}
-      <p class="di-rot">Foi saudável? <span class="muted">(opcional)</span></p>
-      <div class="di-chips" role="group" aria-label="Foi saudável?">${[['1', '🥗 Saudável', true], ['0', '🍟 Não saudável', false]].map(([v, n, b]) => `<button type="button" class="di-chip" data-act="sdsaud" data-v="${v}" aria-pressed="${saudAtual() === b}">${n}</button>`).join('')}</div>
+      ${CLASSIFICAVEIS.includes(t) ? `<p class="di-rot">Foi saudável? <span class="muted">(opcional)</span></p>
+      <div class="di-chips" role="group" aria-label="Foi saudável?">${[['1', '🥗 Saudável', true], ['0', '🍟 Não saudável', false]].map(([v, n, b]) => `<button type="button" class="di-chip" data-act="sdsaud" data-v="${v}" aria-pressed="${saudAtual() === b}">${n}</button>`).join('')}</div>` : ''}
       ${detalhe(itens)}${campoHora(h)}${botoes()}</form></div>`;
   }
 
@@ -195,7 +197,7 @@ export function telaHoje(ui, glic, pres) {
   // "Arroz (150 g), feijão · 32 g de proteína · 450 kcal"
   const descrever = (r) => [(r.itens || []).map((x, i) => (r.qtd?.[i] ? `${x} (${r.qtd[i]})` : x)).join(', '),
     r.prot !== undefined && `${numero(r.prot)} g de proteína`, r.kcal !== undefined && `${r.kcal.toLocaleString('pt-BR')} kcal`,
-    r.saud !== undefined && (r.saud ? '🥗 saudável' : '🍟 não saudável')].filter(Boolean).join(' · ');
+    CLASSIFICAVEIS.includes(r.t) && r.saud !== undefined && (r.saud ? '🥗 saudável' : '🍟 não saudável')].filter(Boolean).join(' · ');
   // Total do que foi detalhado no dia; se só parte das refeições tem o valor, diz quantas.
   function totalDoDia(d) {
     const T = totaisRefeicoes(d.refeicoes);
@@ -280,7 +282,7 @@ export function telaHoje(ui, glic, pres) {
       det[k] = n;
     }
     const saud = saudAtual();
-    if (saud !== undefined) det.saud = saud;
+    if (CLASSIFICAVEIS.includes(t) && saud !== undefined) det.saud = saud;
     await gravar((d) => { semPulada(d, t); d.refeicoes = trocar(d.refeicoes, { t, h, ...(itens.length ? { itens } : {}), ...det }).sort((a, b) => a.h.localeCompare(b.h)); }, ui.ed ? 'Corrigido.' : t === 'extra' ? 'Extra anotado.' : 'Refeição anotada.');
   }
 
@@ -352,5 +354,5 @@ export function telaHoje(ui, glic, pres) {
   const mudancas = { sdhora() { avisar(); }, sdtxt() { avisar(); } };
   const FORMS = { 'f-sd-tomei': salvarTomei, 'f-sd-comi': salvarComi, 'f-sd-pressao': salvarPressao, 'f-sd-agua': salvarAgua };
   const enviar = (form) => FORMS[form.id]?.();
-  return { blocos, formulario, avisos, doses, linhaDoTempo, fechar, enviar, cliques, mudancas };
+  return { anotarRefeicao, blocos, formulario, avisos, doses, linhaDoTempo, fechar, enviar, cliques, mudancas };
 }

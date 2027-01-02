@@ -11,6 +11,12 @@ export function mesMais(mes, passo) {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
 }
 
+export const nomeMes = (mes) => `${MESES[Number(mes.slice(5)) - 1].replace(/^./, (c) => c.toUpperCase())} de ${mes.slice(0, 4)}`;
+// Cabeçalho com as setas do mês; de e ate ('AAAA-MM', opcionais): o primeiro e o último mês que dá para abrir.
+export const setasMes = ({ mes, acao, de = '', ate = '' }) => `<div class="di-cal-h"><button type="button" class="btn small" data-act="${acao}" data-v="-1" aria-label="Mês anterior" ${de && mes <= de ? 'disabled' : ''}>◂</button>
+      <h2>${nomeMes(mes)}</h2>
+      <button type="button" class="btn small" data-act="${acao}" data-v="1" aria-label="Próximo mês" ${ate && mes >= ate ? 'disabled' : ''}>▸</button></div>`;
+
 // marcas(data): HTML das marcas embaixo do número; classe(data): classe a mais da célula;
 // ate: último dia que dá para escolher ('' = sem limite; o mês seguinte também trava).
 export function calendarioMes({ mes, sel, acaoDia, acaoMes, marcas = () => '', classe = () => '', ate = '' }) {
@@ -26,8 +32,6 @@ export function calendarioMes({ mes, sel, acaoDia, acaoMes, marcas = () => '', c
     cel += `<button type="button" class="${cls}" data-act="${acaoDia}" data-d="${data}" ${ate && data > ate ? 'disabled' : ''} aria-label="${dLong(data)}" aria-pressed="${data === sel}">
       <span>${d}</span><span class="di-marcas">${marcas(data)}</span></button>`;
   }
-  return `<div class="di-cal-h"><button type="button" class="btn small" data-act="${acaoMes}" data-v="-1" aria-label="Mês anterior">◂</button>
-      <h2>${MESES[m - 1].replace(/^./, (c) => c.toUpperCase())} de ${y}</h2>
-      <button type="button" class="btn small" data-act="${acaoMes}" data-v="1" aria-label="Próximo mês" ${ate && mes >= ate.slice(0, 7) ? 'disabled' : ''}>▸</button></div>
+  return `${setasMes({ mes, acao: acaoMes, ate: ate.slice(0, 7) })}
     <div class="di-grade">${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((s) => `<b>${s}</b>`).join('')}${cel}</div>`;
 }

@@ -1,7 +1,7 @@
 // Testes das contas do Diário (sem banco): os painéis de Seu acompanhamento.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { jejuns, textoJejum, resumoRefeicoes, aguaDoDia, textoMl, acompanhamento, energiaDoDia, MIN_COMPARAR, jornadaGratidao } from '../shared/diario.js';
+import { periodoDoMes, jejuns, textoJejum, resumoRefeicoes, aguaDoDia, textoMl, acompanhamento, energiaDoDia, MIN_COMPARAR, jornadaGratidao } from '../shared/diario.js';
 
 const giraEm = new Set(['2026-11-01', '2026-11-08', '2026-11-15']);
 const opcoes = (ate = '2026-11-20') => ({
@@ -466,12 +466,13 @@ test('água: registros com hora e ml opcional; o "sim" dos dias antigos entra no
 test('refeições: classificação da pessoa e dias com café, almoço e jantar', () => {
   const um = (saud) => normalizarDia({ refeicoes: [{ t: 'almoco', h: '12:00', saud }] }).refeicoes[0].saud;
   assert.deepEqual([um(true), um(false), um('sim'), um(null)], [true, false, undefined, undefined]);
+  assert.deepEqual(normalizarDia({ refeicoes: [{ t: 'cafe', h: '08:00', saud: true }] }), { refeicoes: [{ t: 'cafe', h: '08:00' }] }, 'só almoço e jantar');
   const dia = (data, ...R) => ({ data, dados: { refeicoes: R.map(([t, saud]) => ({ t, h: '12:00', ...(saud === undefined ? {} : { saud }) })) } });
   const r = resumoRefeicoes([dia('2026-11-20', ['cafe', true]), dia('2026-12-18', ['cafe', true], ['almoco', false], ['almoco']), dia('2026-12-19', ['almoco', true]),
     { data: '2026-12-17', dados: {} }, dia('2026-12-20', ['cafe', false])], '2026-12-20', 30);
   assert.deepEqual([r.dias, r.principais.map((x) => x.n)], [2, [1, 2, 0]], 'hoje, dia vazio e fora do período não contam');
-  assert.deepEqual(r.classif, { sim: 2, total: 4 });
-  assert.deepEqual(r.porTipo, [{ nome: 'Café da manhã', sim: 1, total: 2 }, { nome: 'Almoço', sim: 1, total: 2 }]);
+  assert.deepEqual(r.classif, { sim: 1, total: 2 });
+  assert.deepEqual(r.porTipo, [{ nome: 'Almoço', sim: 1, total: 2 }]);
 });
 
 test('não comi: só as principais, sem repetir, e a refeição anotada vale mais', () => {
@@ -480,7 +481,7 @@ test('não comi: só as principais, sem repetir, e a refeição anotada vale mai
   assert.deepEqual(normalizarDia({ puladas: 'cafe' }), {});
   const r = resumoRefeicoes([{ data: '2026-12-18', dados: { puladas: ['cafe'] } }, { data: '2026-12-19', dados: { puladas: ['cafe'], refeicoes: [{ t: 'almoco', h: '12:00' }] } },
     { data: '2026-12-20', dados: { puladas: ['almoco'] } }], '2026-12-20');
-  assert.deepEqual([r.dias, r.principais.map((x) => [x.n, x.nao])], [2, [[0, 2], [1, 0], [0, 0]]]);
+  assert.deepEqual([r.dias, r.principais.map((x) => [x.n, x.nao, x.sem])], [2, [[0, 2, []], [1, 0, ['2026-12-18']], [0, 0, ['2026-12-19', '2026-12-18']]]]);
 });
 
 test('jejum da noite: só com jantar e café anotados (ou "não comi"); a madrugada é da noite', () => {
@@ -492,6 +493,15 @@ test('jejum da noite: só com jantar e café anotados (ou "não comi"); a madrug
     ['2026-12-18', '16:00', '12:00', 1200], ['2026-12-16', '00:30', '08:30', 480], ['2026-12-15', '20:00', '07:30', 690]]);
   assert.deepEqual([textoJejum(690), textoJejum(485), textoJejum(720)], ['11h30', '8h05', '12h']);
   assert.deepEqual(jejuns(null, '2026-12-20'), []);
+});
+
+test('refeições por mês: o fechado conta inteiro, sem o dia 1 do seguinte; o aberto vai até ontem', () => {
+  const dia = (data, kcal) => ({ data, dados: { refeicoes: [{ t: 'cafe', h: '08:00', itens: ['Pão'] }, { t: 'jantar', h: '20:00', saud: true, kcal }] } });
+  const dias = ['2026-11-30', '2026-12-01', '2026-12-31', '2027-01-01', '2027-01-02'].map((d, i) => dia(d, 100 * (i + 1)));
+  const ver = (mes) => { const P = periodoDoMes(dias, mes, '2027-01-02'), A = [P.dias, P.hoje]; return [P.aberto, resumoRefeicoes(...A, P.n).dias, resumoRefeicoes(...A, P.n).classif.total,
+    alimentosFrequentes(...A, 8, P.n)[0].n, mediaRefeicoes(...A, P.n - 1).kcal, jejuns(...A, P.n).map((x) => x.data)]; };
+  assert.deepEqual(ver('2026-12'), [false, 2, 2, 2, { media: 250, dias: 2 }, ['2026-12-01']], 'o jejum do dia 1 usa o jantar do mês anterior');
+  assert.deepEqual(ver('2027-01'), [true, 1, 2, 2, { media: 400, dias: 1 }, ['2027-01-02', '2027-01-01']]);
 });
 
 // ---------- meus banhos ----------

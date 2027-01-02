@@ -21,7 +21,8 @@ export const rem = telaRemedios(ui, glic);
 
 // Fecha os formulários do dia aberto: chamar antes de trocar de dia ou de parte.
 export function fechar() { anotar.fechar(); rem.limpar(); pres.limpar(); }
-export function limpar() { fechar(); glic.limpar(); }
+// O mês aberto no Histórico fica ao ir completar um dia e voltar; some só aqui.
+export function limpar() { fechar(); glic.limpar(); hist.limpar(); }
 
 // Um envio por formulário de cada vez: dois toques em Salvar, com a internet lenta, anotavam em dobro.
 const enviando = new Set();
@@ -32,5 +33,5 @@ export async function enviar(form) {
   try { await (id === 'f-sd-rem' ? rem : id === 'f-sd-meta' ? pres : id.startsWith('f-sd-') ? anotar : glic).enviar(form); } finally { enviando.delete(id); }
 }
 
-export const cliquesSaude = { ...glic.cliques, ...anotar.cliques, ...rem.cliques, ...pres.cliques };
+export const cliquesSaude = { ...glic.cliques, ...anotar.cliques, ...rem.cliques, ...pres.cliques, ...hist.cliques };
 export const mudancasSaude = { ...glic.mudancas, ...anotar.mudancas, ...rem.mudancas };

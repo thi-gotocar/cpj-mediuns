@@ -466,6 +466,13 @@ export const cliques = {
     document.querySelector('.sd-form')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   },
   sdcorrigir(el, e) { ui.cuid = null; saude.cliquesSaude.sdcorrigir(el, e); },
+  // Histórico → dia sem registro: abre o dia com o formulário de Comida.
+  sdhanotar(el) {
+    irPara(el.dataset.d);
+    ui.sec = null;
+    saude.anotar.anotarRefeicao(el.dataset.v);
+    document.querySelector('.sd-form')?.scrollIntoView({ block: 'center' });
+  },
   dimsg(el) { ui.msg = ui.msg === el.dataset.v ? null : el.dataset.v; avisar(); },
   dimesabrir() { ui.mesAberto = !ui.mesAberto; ui.mes = ui.dia.slice(0, 7); avisar(); },
   dipasso(el) { const n = Number(el.dataset.n); ui.passo[ui.dia] = ui.passo[ui.dia] === n ? 0 : n; avisar(); },

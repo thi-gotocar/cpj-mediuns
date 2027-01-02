@@ -321,6 +321,19 @@ button.sd-lin{cursor:pointer}
 .sd-ad small{display:block}
 .sd-barra{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .sd-barra i{display:block;height:100%;border-radius:3px;background:var(--ok)}
+/* Histórico: os quadrados de café, almoço e jantar e os dias para completar */
+.sd-sqs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sd-sq{display:grid;justify-items:center;align-content:center;gap:1px;padding:10px 4px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;line-height:1.2;text-align:center;cursor:pointer}
+.sd-sq span{font-weight:600}
+.sd-sq i{font-style:normal;font-size:.8em;color:var(--muted)}
+.sd-sq b{font-size:1.4rem}
+.sd-sq small{font-size:.76rem;color:var(--muted)}
+.sd-sq small.falta{color:var(--warn)}
+.sd-sq[aria-expanded=true]{border-color:var(--warn);background:var(--warn-soft)}
+.sd-sq-det{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:10px;border-radius:10px;background:var(--bg)}
+.sd-sem{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.sd-sem>li{display:grid;gap:4px;padding-top:8px;border-top:1px solid var(--line);font-size:.92rem;overflow-wrap:anywhere}
+.sd-sem .sd-bts{margin:4px 0 0}
 .sd-ch{cursor:default}
 /* Sub-aba Treinos (aproveita as listas da Saúde) */
 .tn-mc{font-size:.68rem;line-height:1}

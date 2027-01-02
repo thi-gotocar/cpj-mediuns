@@ -450,6 +450,7 @@ export const TOLERANCIA_DOSE = 60;  // minutos depois do horário até a dose ap
 // Refeições do dia; Extra é o que foi comido fora delas.
 export const REFEICOES = [['cafe', 'Café da manhã'], ['almoco', 'Almoço'], ['lanche', 'Lanche'], ['jantar', 'Jantar'], ['ceia', 'Ceia'], ['extra', 'Extra']];
 export const PRINCIPAIS = ['cafe', 'almoco', 'jantar'];   // as que aceitam o "Não comi"
+export const CLASSIFICAVEIS = ['almoco', 'jantar'];   // as que perguntam "Foi saudável?"
 export const MAX_REFEICOES = 12;    // por dia
 export const MAX_ALIMENTOS = 12;    // por refeição
 export const MAX_ALIMENTO = 60;
@@ -494,7 +495,7 @@ function tomados(v) {
 }
 // Refeições: [{ t: tipo, h, itens: [alimentos] }]. O Extra precisa de pelo menos um alimento; as outras, não.
 // Detalhe opcional, digitado pela pessoa (o app não calcula): qtd: ['150 g', ''] na ordem dos itens, prot (g) e kcal.
-// saud: true (saudável) ou false (não saudável), na opinião da pessoa; sem ele, não classificou.
+// saud (só almoço e jantar): true (saudável) ou false (não saudável), na opinião da pessoa; sem ele, não classificou.
 function refeicoes(v) {
   if (!Array.isArray(v)) return undefined;
   const L = v.map((r) => {
@@ -505,7 +506,7 @@ function refeicoes(v) {
     const itens = pares.map(([x]) => x), qtd = pares.map(([, q]) => q);
     return t && h && (itens.length || t !== 'extra') ? limpo({ t, h, itens: itens.length ? itens : undefined, qtd: qtd.some(Boolean) ? qtd : undefined,
       prot: decimal(r.prot, 0, MAX_PROTEINA, 1), kcal: decimal(r.kcal, 0, MAX_CALORIAS, 0),
-      saud: typeof r.saud === 'boolean' ? r.saud : undefined }) : null;
+      saud: CLASSIFICAVEIS.includes(t) && typeof r.saud === 'boolean' ? r.saud : undefined }) : null;
   }).filter(Boolean).slice(0, MAX_REFEICOES).sort(porHora);
   return L.length ? L : undefined;
 }
@@ -662,25 +663,35 @@ export function totaisRefeicoes(refeicoesDoDia) {
   const conta = (k) => { const L = R.filter((r) => r[k] !== undefined); return { soma: Math.round(L.reduce((s, r) => s + r[k], 0) * 10) / 10, n: L.length }; };
   return { n: R.length, prot: conta('prot'), kcal: conta('kcal') };
 }
-// Média por dia nos 7 dias até ontem (hoje ainda não acabou), só dos dias com o valor. → { prot: { media, dias }, kcal: { media, dias } }
-export function mediaRefeicoes(dias, hoje) {
-  const de = somar(hoje, -7);
+// Média por dia nos n dias até ontem (hoje ainda não acabou), só dos dias com o valor. → { prot: { media, dias }, kcal: { media, dias } }
+export function mediaRefeicoes(dias, hoje, n = 7) {
+  const de = somar(hoje, -n);
   const T = (dias || []).filter((x) => x.data < hoje && x.data >= de).map((x) => totaisRefeicoes(x.dados?.refeicoes));
   const conta = (k) => { const L = T.filter((t) => t[k].n); return { media: L.length ? Math.round(L.reduce((s, t) => s + t[k].soma, 0) / L.length) : null, dias: L.length }; };
   return { prot: conta('prot'), kcal: conta('kcal') };
 }
 
+// Um mês do calendário ('AAAA-MM') nos termos das contas abaixo (dias, hoje, n). Mês em aberto: do dia 1 até hoje. Mês
+// fechado: o mês inteiro, com "hoje" no dia seguinte ao último, para ele contar como dia que já acabou.
+export function periodoDoMes(dias, mes, hoje) {
+  if (mes === hoje.slice(0, 7)) return { dias: dias || [], hoje, n: Number(hoje.slice(8)), aberto: true };
+  const [y, m] = mes.split('-').map(Number), total = new Date(Date.UTC(y, m, 0)).getUTCDate(), fim = `${mes}-${total}`;
+  return { dias: (dias || []).filter((x) => x.data <= fim), hoje: somar(fim, 1), n: total + 1, aberto: false };
+}
+
 // Como anda a alimentação nos últimos n dias.
 //   dias: dias com alguma refeição (ou "Não comi") anotada, até ontem (hoje ainda não acabou; dia sem nada anotado não diz que não comeu)
-//   principais: café, almoço e jantar: [{ nome, n: em quantos desses dias comeu, nao: em quantos disse que não comeu }]
+//   principais: café, almoço e jantar: [{ t, nome, n: em quantos desses dias comeu, nao: em quantos disse que não comeu, sem: [datas sem registro, da mais recente] }]
 //   classif: { sim, total }, só as classificadas, contando hoje · porTipo: [{ nome, sim, total }]
 export function resumoRefeicoes(dias, hoje, n = 30) {
   const de = somar(hoje, -n), L = (dias || []).filter((x) => x.data > de && x.data <= hoje && (x.dados?.refeicoes?.length || x.dados?.puladas?.length));
   const fechados = L.filter((x) => x.data < hoje);
   const conta = (R) => ({ sim: R.filter((r) => r.saud).length, total: R.length });
-  const C = L.flatMap((x) => x.dados.refeicoes || []).filter((r) => typeof r.saud === 'boolean');
+  const C = L.flatMap((x) => x.dados.refeicoes || []).filter((r) => CLASSIFICAVEIS.includes(r.t) && typeof r.saud === 'boolean');
+  const comeu = (x, t) => !!x.dados.refeicoes?.some((r) => r.t === t), pulou = (x, t) => !!x.dados.puladas?.includes(t);
   return { dias: fechados.length,
-    principais: REFEICOES.filter(([k]) => PRINCIPAIS.includes(k)).map(([k, nome]) => ({ nome, n: fechados.filter((x) => x.dados.refeicoes?.some((r) => r.t === k)).length, nao: fechados.filter((x) => x.dados.puladas?.includes(k)).length })),
+    principais: REFEICOES.filter(([t]) => PRINCIPAIS.includes(t)).map(([t, nome]) => ({ t, nome, n: fechados.filter((x) => comeu(x, t)).length, nao: fechados.filter((x) => pulou(x, t)).length,
+      sem: fechados.filter((x) => !comeu(x, t) && !pulou(x, t)).map((x) => x.data).sort().reverse() })),
     classif: conta(C), porTipo: REFEICOES.map(([k, nome]) => ({ nome, ...conta(C.filter((r) => r.t === k)) })).filter((x) => x.total) };
 }
 
@@ -702,9 +713,9 @@ export function jejuns(dias, hoje, n = 30) {
 }
 export const textoJejum = (min) => `${Math.floor(min / 60)}h${min % 60 ? String(min % 60).padStart(2, '0') : ''}`;
 
-// Os alimentos que a pessoa mais anota: dos últimos 30 dias, do mais frequente. → [{ nome, n }]
-export function alimentosFrequentes(dias, hoje, max = 8) {
-  const M = new Map(), de = somar(hoje, -30);
+// Os alimentos que a pessoa mais anota: dos últimos n dias, do mais frequente. → [{ nome, n }]
+export function alimentosFrequentes(dias, hoje, max = 8, n = 30) {
+  const M = new Map(), de = somar(hoje, -n);
   for (const x of [...(dias || [])].filter((d) => d.data > de && d.data <= hoje).sort(porData)) {
     for (const nome of (x.dados?.refeicoes || []).flatMap((r) => r.itens || [])) {
       const k = nome.toLowerCase();
