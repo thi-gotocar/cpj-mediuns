@@ -18,7 +18,7 @@ import { ICONE_WHATS } from './giraComum.js';
 const R = (v) => reais(centavos(v));
 let minimizado = true;    // aba Financeiro: começa minimizado
 const pessoasAbertas = new Set();   // root: pessoas expandidas ('conta:nome'); todas começam minimizadas
-let grupoAberto = null;             // root: quadradinho aberto — 'corrente', 't:<turma>', 'semturma' ou 'semligacao'
+const grupoAberto = { atraso: null, vencer: null };   // root: quadradinho aberto em cada bloco — 'corrente', 't:<turma>', 'semturma' ou 'semligacao'
 // ADMIN FINANCEIRO: quem vê a aba ASAAS (root e Admin financeiro) vê todas as pendências.
 const ehRoot = () => pode('asaas:ver');
 const dias = (venc) => Math.max(0, Math.round((pd(hoje()) - pd(venc)) / 86400000));
@@ -94,9 +94,11 @@ function blocoRoot(A, lista, modo, icone, titulo) {
 }
 
 // Grupo de cada pendência, para os quadradinhos do admin.
-const grupoDe = (a) => (a.pessoaId ? 'corrente' : a.alunoId ? (a.turmaId ? 't:' + a.turmaId : 'semturma') : 'semligacao');
-// Um quadradinho por grupo que tem pendência (com a quantidade); tocar abre embaixo os nomes do grupo, cada um com as cobranças.
-function quadrosGrupos(lista) {
+// O aluno vem antes: o servidor só manda alunoId de quem não está na corrente (quem saiu dela e virou aluno fica na turma).
+const grupoDe = (a) => (a.alunoId ? (a.turmaId ? 't:' + a.turmaId : 'semturma') : a.pessoaId ? 'corrente' : 'semligacao');
+// Um quadradinho por grupo que tem cobrança (com a quantidade); tocar abre embaixo o grupo. bloco: 'atraso' (os nomes, cada um com
+// as cobranças) ou 'vencer' (as cobranças direto: quase sempre é uma por pessoa).
+function quadrosGrupos(lista, bloco) {
   const turmas = new Map();
   lista.forEach((a) => { if (a.alunoId && a.turmaId) turmas.set('t:' + a.turmaId, a.turmaNome || 'Turma'); });
   const grupos = [['corrente', 'Corrente', 'at-q-cor'],
@@ -104,11 +106,12 @@ function quadrosGrupos(lista) {
     ['semturma', 'Aluno sem turma', 'at-q-sem'], ['semligacao', 'Sem ligação', 'at-q-lig']]
     .map(([k, nome, cls]) => ({ k, nome, cls, L: lista.filter((a) => grupoDe(a) === k) })).filter((g) => g.L.length);
   if (!grupos.length) return '';
-  if (grupoAberto && !grupos.some((g) => g.k === grupoAberto)) grupoAberto = null;
-  const quads = grupos.map((g) => `<button type="button" class="pf-of-total ${g.cls}${g.k === grupoAberto ? ' selecionado' : ''}" data-act="atgrupo" data-g="${esc(g.k)}" aria-expanded="${g.k === grupoAberto}" aria-label="${esc(g.nome)}: ${g.L.length} pendências"><b>${g.L.length}</b><span>${esc(g.nome)}</span></button>`).join('');
-  const aberto = grupos.find((g) => g.k === grupoAberto);
+  if (!grupos.some((g) => g.k === grupoAberto[bloco])) grupoAberto[bloco] = null;
+  const sel = grupoAberto[bloco];
+  const quads = grupos.map((g) => `<button type="button" class="pf-of-total ${g.cls}${g.k === sel ? ' selecionado' : ''}" data-act="atgrupo" data-b="${bloco}" data-g="${esc(g.k)}" aria-expanded="${g.k === sel}" aria-label="${esc(g.nome)}: ${g.L.length} ${bloco === 'vencer' ? 'a vencer' : 'pendências'}"><b>${g.L.length}</b><span>${esc(g.nome)}</span></button>`).join('');
+  const aberto = grupos.find((g) => g.k === sel);
   const soma = (L) => L.reduce((t, a) => t + Number(a.valor || 0), 0);
-  const lista2 = aberto ? `<div class="at-grupo"><div class="at-conta-h"><h4>${esc(aberto.nome)}</h4><span class="muted">${aberto.L.length} · ${R(soma(aberto.L))}</span></div>${agrupado('pessoa', 'g:' + aberto.k, aberto.L)}</div>` : '';
+  const lista2 = aberto ? `<div class="at-grupo"><div class="at-conta-h"><h4>${esc(aberto.nome)}</h4><span class="muted">${aberto.L.length} · ${R(soma(aberto.L))}</span></div>${bloco === 'vencer' ? `<div class="at-lista">${aberto.L.map((a) => linha(a, true, true, true, aVencerEm)).join('')}</div>` : agrupado('pessoa', 'g:' + aberto.k, aberto.L)}</div>` : '';
   return `<div class="pf-of-totais at-quads">${quads}</div>${lista2}`;
 }
 
@@ -138,7 +141,7 @@ export function cardAtrasos({ financeiro = false } = {}) {
     return `<div class="card adm adm-financeiro">${titulo}<p class="muted" style="margin:0">Nenhuma conta do ASAAS está conectada (variáveis <code>ASAAS_COMPRAS_API_KEY</code> e <code>ASAAS_MENSALIDADE_API_KEY</code> na Vercel).</p></div>`;
   }
   const total = lista.reduce((s, a) => s + Number(a.valor || 0), 0);
-  const corpo = root ? quadrosGrupos(lista) + blocoRoot(A, lista, 'pessoa', '👤', 'Por nome') + blocoRoot(A, lista, 'desc', '🧾', 'Por descrição')
+  const corpo = root ? quadrosGrupos(lista, 'atraso') + blocoRoot(A, lista, 'pessoa', '👤', 'Por nome') + blocoRoot(A, lista, 'desc', '🧾', 'Por descrição')
     : `<div class="at-lista">${lista.map((a) => linha(a, root)).join('')}</div>`;
   const rodape = root ? `<div class="at-rodape"><span class="muted">${lista.length ? `Total ${R(total)} · ` : ''}${lidoEm(A)}</span>
       ${botaoAtualizar(A)}</div>`
@@ -149,7 +152,7 @@ export function cardAtrasos({ financeiro = false } = {}) {
 }
 
 // Cobranças que ainda vão vencer (o servidor manda as dos próximos dias): na aba Geral, as da própria pessoa; na
-// Financeiro, as de todos (ADMIN FINANCEIRO), minimizada, com o selo de quem está sem ligação (não vê o aviso).
+// Financeiro, as de todos (ADMIN FINANCEIRO), minimizada, separadas pelo grupo do cadastro (quadrosGrupos), com o selo de quem está sem ligação (não vê o aviso).
 let vencerMinimizado = true;
 const aVencerEm = (venc) => {
   const d = Math.round((pd(venc) - pd(hoje())) / 86400000);
@@ -167,7 +170,7 @@ export function cardAVencer({ financeiro = false } = {}) {
         <span class="count">${lista.length} <span class="seta" aria-hidden="true">${vencerMinimizado ? '▸' : '▾'}</span></span></button>`;
     if (vencerMinimizado) return `<div class="card adm adm-financeiro">${titulo}</div>`;
     const total = lista.reduce((s, a) => s + Number(a.valor || 0), 0);
-    const corpo = lista.length ? `<div class="at-lista">${lista.map((a) => linha(a, true, true, true, aVencerEm)).join('')}</div>` : '<p class="muted" style="margin:0">Nenhuma cobrança a vencer nos próximos 5 dias.</p>';
+    const corpo = lista.length ? quadrosGrupos(lista, 'vencer') : '<p class="muted" style="margin:0">Nenhuma cobrança a vencer nos próximos 5 dias.</p>';
     return `<div class="card adm adm-financeiro at-vencer">${titulo}${A.erro ? `<p class="muted at-erro">${esc(A.erro)}</p>` : ''}
       <p class="muted" style="margin:0;font-size:.85rem">Vencem em até 5 dias, mais as do fim de semana ou feriado que o ASAAS ainda dá como pendentes. Quem está ligado pelo CPF vê o aviso na aba Geral; <b>sem ligação</b>, não.</p>${corpo}
       <div class="at-rodape"><span class="muted">${lista.length ? `Total ${R(total)} · ` : ''}${lidoEm(A)}</span>${botaoAtualizar(A)}</div></div>`;
@@ -181,7 +184,7 @@ export function cardAVencer({ financeiro = false } = {}) {
 }
 
 export const cliquesAtrasos = {
-  atgrupo(el) { grupoAberto = grupoAberto === el.dataset.g ? null : el.dataset.g; avisar(); },
+  atgrupo(el) { const { b, g } = el.dataset; grupoAberto[b] = grupoAberto[b] === g ? null : g; avisar(); },
   atatualizar() { carregarAtrasos({ atualizar: true }); },
   atvdobrar() { vencerMinimizado = !vencerMinimizado; avisar(); },
   atdobrar() { minimizado = !minimizado; avisar(); },

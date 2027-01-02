@@ -752,34 +752,6 @@ export default [
   // Compras: se o aviso do webhook (conta A ou B) se perder, a abertura da aba pergunta ao ASAAS pelas cobranças em
   // aberto da pessoa (guias_conferir_pendentes).
   [964, `alter table asaas_cobrancas add column if not exists conferido_em timestamptz`],
-  // ================================================== v243: o ex-aluno vê as próprias cobranças
-  // As a vencer com o nome, o telefone e se estão ligadas a alguém (as sem ligação também vêm: só o admin vê).
-  [1002, `create or replace function atrasos_ler(p jsonb default '{}'::jsonb)
-   returns jsonb language sql stable as $$
-     select jsonb_build_object(
-       'atualizadoEm', (select to_char(valor::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') from sistema where chave = 'asaas2_atualizado'),
-       'aVencer', coalesce((select jsonb_agg(jsonb_build_object(
-           'id', v.id, 'conta', v.conta, 'pessoaId', v.pessoa_id, 'alunoId', al.id, 'ligado', pe.id is not null or al.id is not null,
-           'nome', coalesce(pe.nome, al.nome, x.nome),
-           'telefone', coalesce(nullif(pe.perfil -> 'info' ->> 'celular', ''), nullif(al.perfil -> 'info' ->> 'celular', ''), x.telefone),
-           'valor', v.valor::float8, 'vencimento', v.vencimento, 'descricao', v.descricao, 'link', v.link)
-           order by v.vencimento nulls last, lower(coalesce(pe.nome, al.nome, x.nome)))
-         from atrasos_a_vencer() v
-         join asaas2_atrasos x on x.conta = v.conta and x.id = v.id
-         left join pessoas pe on pe.id = v.pessoa_id and pe.saida is null
-         left join alunos al on al.id = v.aluno_id and al.apagado_em is null and pe.id is null), '[]'::jsonb),
-       'itens', coalesce((select jsonb_agg(jsonb_build_object(
-           'id', a.id, 'conta', a.conta, 'pessoaId', a.pessoa_id, 'alunoId', al.id, 'ligado', pe.id is not null or al.id is not null,
-           'turmaId', al.turma_id, 'turmaNome', t.nome,
-           'nome', coalesce(pe.nome, al.nome, a.nome),
-           'telefone', coalesce(nullif(pe.perfil -> 'info' ->> 'celular', ''), nullif(al.perfil -> 'info' ->> 'celular', ''), a.telefone),
-           'valor', a.valor::float8, 'vencimento', a.vencimento, 'descricao', a.descricao, 'link', a.link)
-           order by a.vencimento nulls last, lower(coalesce(pe.nome, al.nome, a.nome)))
-         from atrasos_validos() a
-         left join pessoas pe on pe.id = a.pessoa_id and pe.saida is null
-         left join alunos al on al.id = a.aluno_id and al.apagado_em is null and pe.id is null
-         left join turmas_alunos t on t.id = al.turma_id), '[]'::jsonb))
-   $$`],
   // ================================================== v246: Convite para o grupo — lista de quem pagou guardada
   // Uma linha por cobrança paga da busca salva. dados = o que a tela mostra (null: o webhook avisou, falta ler no ASAAS);
   // base = a data que o ASAAS filtra (criação, por link; vencimento, por valor). A busca e a hora da última leitura
@@ -1127,5 +1099,35 @@ export default [
      update asaas_clientes set cliente_id = p ->> 'para' where conta = p ->> 'conta' and cliente_id = p ->> 'de';
      return '{}'::jsonb;
    end;
+   $$`],
+  // ================================================== v282: a vencer também com a turma do aluno
+  // As a vencer vêm com o nome, o telefone, a turma e se estão ligadas a alguém (as sem ligação também vêm: só o admin vê).
+  [1166, `create or replace function atrasos_ler(p jsonb default '{}'::jsonb)
+   returns jsonb language sql stable as $$
+     select jsonb_build_object(
+       'atualizadoEm', (select to_char(valor::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') from sistema where chave = 'asaas2_atualizado'),
+       'aVencer', coalesce((select jsonb_agg(jsonb_build_object(
+           'id', v.id, 'conta', v.conta, 'pessoaId', v.pessoa_id, 'alunoId', al.id, 'ligado', pe.id is not null or al.id is not null,
+           'turmaId', al.turma_id, 'turmaNome', t.nome,
+           'nome', coalesce(pe.nome, al.nome, x.nome),
+           'telefone', coalesce(nullif(pe.perfil -> 'info' ->> 'celular', ''), nullif(al.perfil -> 'info' ->> 'celular', ''), x.telefone),
+           'valor', v.valor::float8, 'vencimento', v.vencimento, 'descricao', v.descricao, 'link', v.link)
+           order by v.vencimento nulls last, lower(coalesce(pe.nome, al.nome, x.nome)))
+         from atrasos_a_vencer() v
+         join asaas2_atrasos x on x.conta = v.conta and x.id = v.id
+         left join pessoas pe on pe.id = v.pessoa_id and pe.saida is null
+         left join alunos al on al.id = v.aluno_id and al.apagado_em is null and pe.id is null
+         left join turmas_alunos t on t.id = al.turma_id), '[]'::jsonb),
+       'itens', coalesce((select jsonb_agg(jsonb_build_object(
+           'id', a.id, 'conta', a.conta, 'pessoaId', a.pessoa_id, 'alunoId', al.id, 'ligado', pe.id is not null or al.id is not null,
+           'turmaId', al.turma_id, 'turmaNome', t.nome,
+           'nome', coalesce(pe.nome, al.nome, a.nome),
+           'telefone', coalesce(nullif(pe.perfil -> 'info' ->> 'celular', ''), nullif(al.perfil -> 'info' ->> 'celular', ''), a.telefone),
+           'valor', a.valor::float8, 'vencimento', a.vencimento, 'descricao', a.descricao, 'link', a.link)
+           order by a.vencimento nulls last, lower(coalesce(pe.nome, al.nome, a.nome)))
+         from atrasos_validos() a
+         left join pessoas pe on pe.id = a.pessoa_id and pe.saida is null
+         left join alunos al on al.id = a.aluno_id and al.apagado_em is null and pe.id is null
+         left join turmas_alunos t on t.id = al.turma_id), '[]'::jsonb))
    $$`],
 ];
