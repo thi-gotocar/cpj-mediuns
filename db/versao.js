@@ -2,4 +2,4 @@
 // as migrações (centenas de KB de SQL): db/esquema.js só é carregado quando o banco está atrás (api/_lib/db.js).
 // Ao acrescentar comandos no fim de MIGRACOES (db/esquema.js), aumente aqui.
 
-export const VERSAO = 282;  // v282: Pgto a vencer com a turma do aluno
+export const VERSAO = 283;  // v283: Pgto atrasado e a vencer com os itens do pedido e o nome completo

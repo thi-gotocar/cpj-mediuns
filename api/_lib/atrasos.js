@@ -14,9 +14,9 @@
 //   GET /api/giras?lista=atrasos[&atualizar=1]
 //     → { configurado, contas: { A, B } (quais estão ligadas), root, atualizadoEm, erro?, vencida?, lendo?, semSenha?, verComoSemSenha?, atrasos: [...] }
 //   Cada item traz a conta ('A' ou 'B'). Pessoa da corrente ou aluno: só as próprias (id, conta, valor, vencimento,
-//   descricao, link), e só com a senha criada. No "Ver como" do root, a lista vem mesmo sem a senha, com verComoSemSenha
+//   descricao, link e, nas das Compras, itens: [{ descricao, quantidade, valor }]), e só com a senha criada. No "Ver como" do root, a lista vem mesmo sem a senha, com verComoSemSenha
 //   (a tela avisa que a pessoa ainda não vê o bloco).
-//   Root: todas, com nome e telefone para o lembrete.
+//   Root: todas, com nome, nomeCompleto e telefone para o lembrete.
 //   aVencer: as cobranças pendentes da própria pessoa que vencem até daqui a DIAS_A_VENCER dias, mais as vencidas há até
 //   DIAS_TOLERANCIA dias que o ASAAS ainda dá como pendentes (fim de semana, feriado) (mesmos campos e a
 //   mesma regra da senha). Não são atraso: não entram em atrasos. Root: todas, com nome, telefone e ligado.
@@ -145,7 +145,7 @@ export async function atrasos(eu, atualizar, { soCache = false, lido = null } = 
     s = await db.rpc('atrasos_ler');
   }
   const minhas = (lista) => lista.filter((i) => (eu.pessoaId && i.pessoaId === eu.pessoaId) || (eu.alunoId && i.alunoId === eu.alunoId))
-    .map(({ id, conta, valor, vencimento, descricao, link }) => ({ id, conta, valor, vencimento, descricao, link }));
+    .map(({ id, conta, valor, vencimento, descricao, link, itens }) => ({ id, conta, valor, vencimento, descricao, link, ...(itens ? { itens } : {}) }));
   const itens = root ? s.itens : minhas(s.itens);
   // A leitura guardada pode ser de ontem: a data confere de novo aqui.
   const aVencer = (root ? s.aVencer || [] : minhas(s.aVencer || [])).filter((i) => i.vencimento >= somarDias(hojeBR(), -DIAS_TOLERANCIA));

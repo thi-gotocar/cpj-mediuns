@@ -10,7 +10,7 @@
 // grupo, e cada nome abre as cobranças (Pagar, lembrete no WhatsApp).
 
 import { estado, pode, carregarAtrasos, avisar } from '../estado.js';
-import { esc, dShort, hoje, pd, centavos, reais } from '../util.js';
+import { esc, dShort, hoje, pd, centavos, reais, semAcento } from '../util.js';
 import { moduloLigado, siglaOu } from '/shared/config.js';
 import { NOME_CONTA } from '/shared/formato.js';
 import { ICONE_WHATS } from './giraComum.js';
@@ -35,10 +35,16 @@ function lembrete(a) {
   return `<a class="btn small wa-bt" href="https://wa.me/55${tel}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener noreferrer" aria-label="Lembrete no WhatsApp para ${esc(a.nome)}"><span class="wa-ico" aria-hidden="true">${ICONE_WHATS}</span></a>`;
 }
 
+// Nome completo embaixo do apelido, quando é diferente dele.
+const completo = (a) => (a?.nomeCompleto && semAcento(a.nomeCompleto) !== semAcento(a.nome) ? `<small class="muted at-completo">${esc(a.nomeCompleto)}</small>` : '');
+
+// O que foi pedido, nas cobranças das Compras (a descrição do ASAAS só diz o número do pedido). O valor só se houver mais de um item.
+const itensPedido = (a) => (a.itens?.length ? `<ul class="at-itens">${a.itens.map((i) => `<li>${i.quantidade}x ${esc(i.descricao)}${a.itens.length > 1 ? ` <span class="muted">· ${R(i.valor)}</span>` : ''}</li>`).join('')}</ul>` : '');
+
 // comNome = false: dentro do grupo da pessoa; comDesc = false: dentro do grupo da descrição (já estão no título do grupo).
 const linha = (a, root, comNome = true, comDesc = true, quando = atraso) => `<div class="at-item">
-    <div class="at-info">${root && comNome ? `<b>${esc(a.nome || 'Sem nome')}</b>${a.ligado ? '' : ' <span class="badge re" title="O CPF do ASAAS não bate com nenhum Perfil">sem ligação</span>'}` : ''}
-      ${comDesc ? `<span class="${root ? 'muted' : ''}">${!root && a.conta === 'A' ? '<span class="badge new">Compras</span> ' : ''}${esc(a.descricao || 'Cobrança')}</span>` : ''}
+    <div class="at-info">${root && comNome ? `<b>${esc(a.nome || 'Sem nome')}</b>${a.ligado ? '' : ' <span class="badge re" title="O CPF do ASAAS não bate com nenhum Perfil">sem ligação</span>'}${completo(a)}` : ''}
+      ${comDesc ? `<span class="${root ? 'muted' : ''}">${!root && a.conta === 'A' ? '<span class="badge new">Compras</span> ' : ''}${esc(a.descricao || 'Cobrança')}</span>` : ''}${itensPedido(a)}
       <span class="muted at-venc">${quando(a.vencimento)}</span></div>
     <div class="at-lado"><b class="at-valor">${R(a.valor)}</b><span class="at-bts">${pagar(a)}${root ? lembrete(a) : ''}</span></div>
   </div>`;
@@ -66,7 +72,7 @@ function agrupado(modo, k, itens) {
     const aberto = pessoasAbertas.has(chave);
     const semLigacao = modo === 'pessoa' && L.some((a) => !a.ligado) ? ' <span class="badge re" title="O CPF do ASAAS não bate com nenhum Perfil">sem ligação</span>' : '';
     return `<div class="at-pessoa"><button class="at-pessoa-h" data-act="atpessoa" data-k="${esc(chave)}" aria-expanded="${aberto}">
-      <b>${esc(rotulo)}${semLigacao}</b><span class="at-pessoa-x">${L.length} ${L.length === 1 ? 'pendência' : 'pendências'} · ${R(soma(L))}<span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>
+      <b>${esc(rotulo)}${semLigacao}${modo === 'pessoa' ? completo(L.find((a) => a.nomeCompleto)) : ''}</b><span class="at-pessoa-x">${L.length} ${L.length === 1 ? 'pendência' : 'pendências'} · ${R(soma(L))}<span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span></button>
       ${aberto ? `<div class="at-lista">${L.map((a) => linha(a, true, M.comNome, M.comDesc)).join('')}</div>` : ''}</div>`;
   }).join('')}</div>`;
 }

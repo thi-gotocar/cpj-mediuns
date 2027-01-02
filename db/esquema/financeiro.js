@@ -1100,9 +1100,18 @@ export default [
      return '{}'::jsonb;
    end;
    $$`],
-  // ================================================== v282: a vencer também com a turma do aluno
-  // As a vencer vêm com o nome, o telefone, a turma e se estão ligadas a alguém (as sem ligação também vêm: só o admin vê).
-  [1166, `create or replace function atrasos_ler(p jsonb default '{}'::jsonb)
+  // ================================================== v283: atrasadas e a vencer com os itens do pedido das Compras
+  // O ASAAS só tem "pedido nº X": os itens saem das linhas ligadas à cobrança do app (referencia). null = não é das Compras.
+  [1166, `create or replace function atrasos_itens(p_referencia text)
+   returns jsonb language sql stable as $$
+     select jsonb_agg(jsonb_build_object('descricao', l.descricao, 'quantidade', l.quantidade, 'valor', (l.valor * l.quantidade)::float8) order by l.criado_em, l.descricao)
+       from guias_linhas l
+      where l.pago_em is null
+        and l.cobranca_id = case when p_referencia ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then p_referencia::uuid end
+   $$`],
+  // nomeCompleto: o do Perfil; sem ele, o do cliente no ASAAS (só de quem está ligado: sem ligação, o nome já é esse).
+  // As duas listas vêm com o nome, o telefone, a turma e se estão ligadas a alguém (as sem ligação também vêm: só o admin vê).
+  [1167, `create or replace function atrasos_ler(p jsonb default '{}'::jsonb)
    returns jsonb language sql stable as $$
      select jsonb_build_object(
        'atualizadoEm', (select to_char(valor::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') from sistema where chave = 'asaas2_atualizado'),
@@ -1110,8 +1119,9 @@ export default [
            'id', v.id, 'conta', v.conta, 'pessoaId', v.pessoa_id, 'alunoId', al.id, 'ligado', pe.id is not null or al.id is not null,
            'turmaId', al.turma_id, 'turmaNome', t.nome,
            'nome', coalesce(pe.nome, al.nome, x.nome),
+           'nomeCompleto', case when pe.id is not null or al.id is not null then coalesce(nullif(btrim(pe.perfil -> 'info' ->> 'nome'), ''), nullif(btrim(al.perfil -> 'info' ->> 'nome'), ''), nullif(x.nome, '')) end,
            'telefone', coalesce(nullif(pe.perfil -> 'info' ->> 'celular', ''), nullif(al.perfil -> 'info' ->> 'celular', ''), x.telefone),
-           'valor', v.valor::float8, 'vencimento', v.vencimento, 'descricao', v.descricao, 'link', v.link)
+           'valor', v.valor::float8, 'vencimento', v.vencimento, 'descricao', v.descricao, 'link', v.link, 'itens', atrasos_itens(x.referencia))
            order by v.vencimento nulls last, lower(coalesce(pe.nome, al.nome, x.nome)))
          from atrasos_a_vencer() v
          join asaas2_atrasos x on x.conta = v.conta and x.id = v.id
@@ -1122,10 +1132,12 @@ export default [
            'id', a.id, 'conta', a.conta, 'pessoaId', a.pessoa_id, 'alunoId', al.id, 'ligado', pe.id is not null or al.id is not null,
            'turmaId', al.turma_id, 'turmaNome', t.nome,
            'nome', coalesce(pe.nome, al.nome, a.nome),
+           'nomeCompleto', case when pe.id is not null or al.id is not null then coalesce(nullif(btrim(pe.perfil -> 'info' ->> 'nome'), ''), nullif(btrim(al.perfil -> 'info' ->> 'nome'), ''), nullif(x.nome, '')) end,
            'telefone', coalesce(nullif(pe.perfil -> 'info' ->> 'celular', ''), nullif(al.perfil -> 'info' ->> 'celular', ''), a.telefone),
-           'valor', a.valor::float8, 'vencimento', a.vencimento, 'descricao', a.descricao, 'link', a.link)
+           'valor', a.valor::float8, 'vencimento', a.vencimento, 'descricao', a.descricao, 'link', a.link, 'itens', atrasos_itens(x.referencia))
            order by a.vencimento nulls last, lower(coalesce(pe.nome, al.nome, a.nome)))
          from atrasos_validos() a
+         join asaas2_atrasos x on x.conta = a.conta and x.id = a.id
          left join pessoas pe on pe.id = a.pessoa_id and pe.saida is null
          left join alunos al on al.id = a.aluno_id and al.apagado_em is null and pe.id is null
          left join turmas_alunos t on t.id = al.turma_id), '[]'::jsonb))
