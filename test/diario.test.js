@@ -1,7 +1,7 @@
 // Testes das contas do Diário (sem banco): os painéis de Seu acompanhamento.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { periodoDoMes, jejuns, textoJejum, resumoRefeicoes, aguaDoDia, textoMl, acompanhamento, energiaDoDia, MIN_COMPARAR, jornadaGratidao } from '../shared/diario.js';
+import { textoDias, proximosDias, usoRemedios, periodoDoMes, jejuns, textoJejum, resumoRefeicoes, aguaDoDia, textoMl, acompanhamento, energiaDoDia, MIN_COMPARAR, jornadaGratidao } from '../shared/diario.js';
 
 const giraEm = new Set(['2026-11-01', '2026-11-08', '2026-11-15']);
 const opcoes = (ate = '2026-11-20') => ({
@@ -323,7 +323,9 @@ test('saúde: a lista vale dali em diante e as doses do dia têm estado', () => 
   const comMais = [...dias, { data: '2026-12-02', dados: { tomados: [{ id: 'm', nome: 'Metformina', p: '20:00', h: '20:10' }, { id: 'd', nome: 'Dipirona', h: '15:00' }] } }];
   comMais[0] = { data: '2026-12-05', dados: { medicacao: [], tomados: [{ id: 'd', nome: 'Dipirona', h: '09:00' }] } };
   assert.deepEqual(resumoDoses(comMais, '2026-12-05', 7), { previstas: 6, tomadas: 1, remedios: [
-    { previstas: 0, tomadas: 0, avulsas: 2, id: 'd', nome: 'Dipirona' }, { previstas: 6, tomadas: 1, avulsas: 0, id: 'm', nome: 'Metformina', dose: '850 mg' }] });
+    { previstas: 0, tomadas: 0, avulsas: 2, faltas: [], id: 'd', nome: 'Dipirona' },
+    { previstas: 6, tomadas: 1, avulsas: 0, id: 'm', nome: 'Metformina', dose: '850 mg',
+      faltas: [['02', '08:00'], ['03', '08:00'], ['03', '20:00'], ['04', '08:00'], ['04', '20:00']].map(([d, p]) => ({ data: '2026-12-' + d, p })) }] });
   assert.deepEqual(resumoDoses([], '2026-12-05', 7), { previstas: 0, tomadas: 0, remedios: [] });
 });
 
@@ -369,7 +371,8 @@ test('saúde: troca de horário não conta como dose perdida; nome e dose de hoj
     { data: '2026-12-05', dados: { medicacao: m('', ['09:00']) } },
   ];
   // Previstas: 01, 02 e 04 (03 é o dia da troca); a avulsa do dia 01 fica fora dos 4 dias até hoje (02 a 05).
-  assert.deepEqual(resumo(dias, '2026-12-05', 4), { previstas: 3, tomadas: 1, remedios: [{ id: 'm', nome: 'X', previstas: 3, tomadas: 1, avulsas: 0 }] });
+  assert.deepEqual(resumo(dias, '2026-12-05', 4), { previstas: 3, tomadas: 1, remedios: [{ id: 'm', nome: 'X', previstas: 3, tomadas: 1, avulsas: 0,
+    faltas: [{ data: '2026-12-01', p: '08:00' }, { data: '2026-12-04', p: '09:00' }] }] });
   assert.equal(resumo(dias, '2026-12-05', 5).remedios[0].avulsas, 1);
 });
 
@@ -502,6 +505,46 @@ test('refeições por mês: o fechado conta inteiro, sem o dia 1 do seguinte; o 
     alimentosFrequentes(...A, 8, P.n)[0].n, mediaRefeicoes(...A, P.n - 1).kcal, jejuns(...A, P.n).map((x) => x.data)]; };
   assert.deepEqual(ver('2026-12'), [false, 2, 2, 2, { media: 250, dias: 2 }, ['2026-12-01']], 'o jejum do dia 1 usa o jantar do mês anterior');
   assert.deepEqual(ver('2027-01'), [true, 1, 2, 2, { media: 400, dias: 1 }, ['2027-01-02', '2027-01-01']]);
+});
+
+test('uso dos remédios por mês: dias, doses e última vez, com o horário que ficou sem marcar', () => {
+  const med = { id: 'a', nome: 'X', horas: ['08:00', '20:00'] }, dose = (p) => ({ id: 'a', nome: 'X', p, h: p }), avulsa = { id: 'b', nome: 'Dor', h: '15:00' };
+  const dias = [{ data: '2026-11-29', dados: { medicacao: [med] } }, { data: '2026-12-01', dados: { tomados: [dose('08:00'), avulsa] } }, { data: '2026-12-31', dados: { tomados: [dose('08:00'), dose('20:00')] } },
+    { data: '2027-01-02', dados: { tomados: [dose('08:00')] } }];
+  const [dor, x] = usoRemedios(dias, '2026-12', '2027-01-02');
+  assert.deepEqual(dor, { id: 'b', nome: 'Dor', doses: 1, usos: 1, ultima: '2026-12-01', dias: [{ data: '2026-12-01', horas: ['15:00'], faltas: [] }] });
+  assert.deepEqual([x.doses, x.usos, x.ultima, x.dias.length], [3, 2, '2026-12-31', 31]);
+  assert.deepEqual([x.dias[0], x.dias[30]], [{ data: '2026-12-31', horas: ['08:00', '20:00'], faltas: [] }, { data: '2026-12-01', horas: ['08:00'], faltas: ['20:00'] }]);
+  const [jan] = usoRemedios(dias, '2027-01', '2027-01-02');
+  assert.deepEqual([jan.usos, jan.dias], [1, [{ data: '2027-01-02', horas: ['08:00'], faltas: [] }, { data: '2027-01-01', horas: [], faltas: ['08:00', '20:00'] }]], 'hoje conta o que tomou, sem cobrar o resto');
+});
+
+test('remédio: quais dias (semana, a cada N dias e só quando precisar)', () => {
+  const limpa = (x) => normalizarDia({ medicacao: [{ id: 'a', nome: 'X', horas: ['08:00'], ...x }] }).medicacao[0];
+  assert.deepEqual(limpa({ sem: [5, 1, 1, 9, 'x'] }).sem, [1, 5]);
+  assert.equal(limpa({ sem: [0, 1, 2, 3, 4, 5, 6] }).sem, undefined, 'os sete dias são todo dia');
+  assert.equal(limpa({ cada: 3, ini: '2026-12-01' }).cada, 3);
+  assert.deepEqual([limpa({ cada: 3 }).cada, limpa({ cada: 1, ini: '2026-12-01' }).cada, limpa({ cada: 91, ini: '2026-12-01' }).cada], [undefined, undefined, undefined]);
+  assert.deepEqual(limpa({ horas: [], sem: [1], cada: 2, ini: '2026-12-01' }), { id: 'a', nome: 'X', ini: '2026-12-01' }, 'sem horário não tem dia');
+
+  // 01/12/2026 é terça. Seg e sex: 04, 07, 11. A cada 3 dias desde 01: 04, 07, 10.
+  const dias = [{ data: '2026-12-01', dados: { medicacao: [{ id: 's', nome: 'S', horas: ['08:00'], sem: [1, 5] }, { id: 'c', nome: 'C', horas: ['09:00'], cada: 3, ini: '2026-12-01' }, { id: 'p', nome: 'P' }] } },
+    { data: '2026-12-05', dados: { tomados: [{ id: 's', nome: 'S', h: '08:00' }] } }];
+  const doDia = (data) => dosesDoDia(dias, data, '2026-12-11', '12:00').filter((x) => x.p).map((x) => x.id).join('');
+  assert.deepEqual(['2026-12-01', '2026-12-04', '2026-12-05', '2026-12-10', '2026-12-11'].map(doDia), ['c', 'sc', '', 'c', 's']);
+  assert.equal(dosePrevistaPerto(dias, '2026-12-05', 's', '08:00'), undefined, 'fora do dia, é avulsa');
+  assert.equal(dosePrevistaPerto(dias, '2026-12-04', 's', '08:10'), '08:00');
+  assert.deepEqual(dosesParaLembrar(dias, '2026-12-11', '12:00').map((x) => x.id), ['s']);
+  assert.deepEqual(dosesParaLembrar(dias, '2026-12-09', '12:00'), []);
+  assert.deepEqual(resumoDoses(dias, '2026-12-11', 30).remedios.map((r) => [r.id, r.previstas, r.avulsas]), [['c', 3, 0], ['s', 2, 1]]);
+  const lista = dias[0].dados.medicacao;
+  assert.deepEqual(lista.map(textoDias), ['seg e sex', 'a cada 3 dias', '']);
+  assert.equal(textoDias({ cada: 2 }), 'dia sim, dia não');
+  assert.deepEqual(proximosDias(lista[1], '2026-12-31'), ['2026-12-31', '2027-01-03', '2027-01-06']);
+  assert.deepEqual(proximosDias({ ...lista[1], fim: '2026-12-04' }, '2026-12-02'), ['2026-12-04']);
+  // Trocou os dias: o dia da troca não conta.
+  const troca = [...dias, { data: '2026-12-07', dados: { medicacao: [{ id: 's', nome: 'S', horas: ['08:00'], sem: [1] }] } }];
+  assert.equal(resumoDoses(troca, '2026-12-11', 30).remedios.find((r) => r.id === 's').previstas, 1);
 });
 
 // ---------- meus banhos ----------

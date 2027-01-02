@@ -446,6 +446,7 @@ export const MAX_HORARIOS = 8;      // por remédio
 export const MAX_TOMADOS = 40;      // por dia
 export const MAX_NOME_REMEDIO = 60;
 export const MAX_DOSE = 40;
+export const MAX_CADA = 90;         // "a cada N dias"
 export const TOLERANCIA_DOSE = 60;  // minutos depois do horário até a dose aparecer como atrasada
 // Refeições do dia; Extra é o que foi comido fora delas.
 export const REFEICOES = [['cafe', 'Café da manhã'], ['almoco', 'Almoço'], ['lanche', 'Lanche'], ['jantar', 'Jantar'], ['ceia', 'Ceia'], ['extra', 'Extra']];
@@ -465,7 +466,8 @@ const porHora = (a, b) => a.h.localeCompare(b.h);
 const nomeLimpo = (v, max) => texto(typeof v === 'string' ? v.replace(/\s+/g, ' ') : v, max);
 const idRemedio = (v) => (typeof v === 'string' && /^[a-z0-9]{1,12}$/.test(v) ? v : undefined);
 
-// Lista de remédios: [{ id, nome, dose, horas: ['HH:MM'], ini, fim }]; sem horas: só quando precisa; ini e fim (datas, opcionais): o tratamento
+// Lista de remédios: [{ id, nome, dose, horas: ['HH:MM'], sem, cada, ini, fim }]; sem horas: só quando precisa. Quais dias (só com horas): sem,
+// os dias da semana (0 = domingo), ou cada, de N em N dias contados do ini; sem nenhum dos dois, todo dia. ini e fim (datas, opcionais): o tratamento
 // com prazo, os dois dias incluídos. undefined: a lista não mudou neste dia.
 function medicacao(v) {
   if (!Array.isArray(v)) return undefined;
@@ -476,7 +478,10 @@ function medicacao(v) {
     ids.add(id);
     const horas = [...new Set((Array.isArray(r.horas) ? r.horas : []).filter(hora))].sort().slice(0, MAX_HORARIOS);
     const ini = dataValida(r.ini), fim = dataValida(r.fim);
-    return limpo({ id, nome, dose: nomeLimpo(r.dose, MAX_DOSE), horas: horas.length ? horas : undefined, ini, fim: ini && fim < ini ? undefined : fim });
+    const sem = [...new Set((horas.length && Array.isArray(r.sem) ? r.sem : []).filter((x) => Number.isInteger(x) && x >= 0 && x <= 6))].sort();
+    const porSemana = sem.length > 0 && sem.length < 7;
+    const cada = horas.length && !porSemana && ini && Number.isInteger(r.cada) && r.cada >= 2 && r.cada <= MAX_CADA ? r.cada : undefined;
+    return limpo({ id, nome, dose: nomeLimpo(r.dose, MAX_DOSE), horas: horas.length ? horas : undefined, sem: porSemana ? sem : undefined, cada, ini, fim: ini && fim < ini ? undefined : fim });
   }).filter(Boolean).slice(0, MAX_REMEDIOS);
   return L.length || !v.length ? L : undefined;   // só itens inválidos não apaga a lista que valia
 }
@@ -550,7 +555,25 @@ export function medicacaoEm(dias, data) {
   return L;
 }
 
-// Os da lista que são para tomar nessa data (dentro do início e do fim).
+// Quais dias: se é dia de tomar o remédio (fora dele não há dose prevista, mas dá para anotar uma avulsa).
+export const ehDiaDoRemedio = (r, data) => (!r.ini || r.ini <= data) && (!r.fim || r.fim >= data)
+  && (r.sem ? r.sem.includes(new Date(data).getUTCDay()) : !r.cada || diasEntre(r.ini, data) % r.cada === 0);
+export const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+// "seg, qua e sex", "dia sim, dia não", "a cada 3 dias"; '' = todo dia.
+export function textoDias(r) {
+  const S = (r.sem || []).map((x) => SEMANA[x]);
+  return S.length ? [S.slice(0, -1).join(', '), S.at(-1)].filter(Boolean).join(' e ') : r.cada === 2 ? 'dia sim, dia não' : r.cada ? `a cada ${r.cada} dias` : '';
+}
+// Os próximos n dias de tomar, a partir da data (inclusive).
+export function proximosDias(r, data, n = 3) {
+  const L = [];
+  for (let d = r.ini > data ? r.ini : data, i = 0; i <= n * MAX_CADA && L.length < n && !(r.fim && d > r.fim); i++, d = somar(d, 1)) if (ehDiaDoRemedio(r, d)) L.push(d);
+  return L;
+}
+// Horários e dias juntos, para saber se mudaram de um dia para o outro.
+const esquema = (L, id) => { const r = L.find((x) => x.id === id); return r?.horas ? [r.horas, r.sem, r.cada, r.cada && r.ini].join('|') : ''; };
+
+// Os da lista que valem nessa data (dentro do início e do fim), sendo ou não dia de tomar.
 export const remediosDoDia = (dias, data) => medicacaoEm(dias, data).filter((r) => (!r.ini || r.ini <= data) && (!r.fim || r.fim >= data));
 
 // Doses de um dia, pela hora: [{ id, nome, dose, p, h, estado }]. estado: 'tomado' | 'atrasado' | 'pendente' (hoje) |
@@ -559,7 +582,7 @@ export const remediosDoDia = (dias, data) => medicacaoEm(dias, data).filter((r) 
 export function dosesDoDia(dias, data, hoje, agora) {
   const T = (dias || []).find((x) => x.data === data)?.dados?.tomados || [];
   const usados = new Set();
-  const previstas = remediosDoDia(dias, data).flatMap((r) => (r.horas || []).map((p) => {
+  const previstas = remediosDoDia(dias, data).filter((r) => ehDiaDoRemedio(r, data)).flatMap((r) => (r.horas || []).map((p) => {
     const t = T.find((x) => x.id === r.id && x.p === p);
     if (t) { usados.add(t); return { ...t, estado: 'tomado' }; }
     const estado = data < hoje ? 'semRegistro' : data === hoje && minutos(agora) > minutos(p) + TOLERANCIA_DOSE ? 'atrasado' : 'pendente';
@@ -573,9 +596,8 @@ export function dosesDoDia(dias, data, hoje, agora) {
 // trocou de horário, a dose com mais de 1 h não conta: podia já ter passado quando a pessoa cadastrou.
 export function dosesParaLembrar(dias, hoje, agora) {
   const vespera = medicacaoEm(dias, somar(hoje, -1)), lista = medicacaoEm(dias, hoje);
-  const horas = (L, id) => (L.find((r) => r.id === id)?.horas || []).join();
   return dosesDoDia(dias, hoje, hoje, agora).filter((x) => x.p && x.p <= agora
-    && (x.estado === 'pendente' || (x.estado === 'atrasado' && horas(vespera, x.id) === horas(lista, x.id))));
+    && (x.estado === 'pendente' || (x.estado === 'atrasado' && esquema(vespera, x.id) === esquema(lista, x.id))));
 }
 
 // Horário previsto que uma dose tomada às h cumpre: o mais perto, até 3 h, dos que ainda não foram marcados no dia
@@ -583,7 +605,7 @@ export function dosesParaLembrar(dias, hoje, agora) {
 export function dosePrevistaPerto(dias, data, id, h) {
   const T = (dias || []).find((x) => x.data === data)?.dados?.tomados || [];
   const longe = (p) => Math.abs(minutos(p) - minutos(h));
-  return (remediosDoDia(dias, data).find((r) => r.id === id)?.horas || [])
+  return (remediosDoDia(dias, data).find((r) => r.id === id && ehDiaDoRemedio(r, data))?.horas || [])
     .filter((p) => longe(p) <= 180 && !T.some((t) => t.id === id && t.p === p)).sort((a, b) => longe(a) - longe(b))[0];
 }
 
@@ -604,33 +626,51 @@ export function ultimaRefeicao(dias, data, t) {
   return u;
 }
 
-// Doses por remédio. As previstas são as dos n dias até ontem (hoje ainda não acabou), e só dos dias em que os horários do
+// Doses por remédio. As previstas são as dos n dias até ontem (hoje ainda não acabou), e só dos dias de tomar em que os horários e os dias do
 // remédio já eram os mesmos na véspera (no dia do cadastro ou da troca, parte deles podia já ter passado). avulsas: as sem
 // horário previsto, nos n dias até hoje. O nome e a dose são os da lista de hoje (ou os últimos, se saiu dela).
-// → { previstas, tomadas, remedios: [{ id, nome, dose, previstas, tomadas, avulsas }] }
-export function resumoDoses(dias, hoje, n) {
+// faltas: as previstas sem marcação. mes ('AAAA-MM', com os
+// valores de periodoDoMes): só os dias desse mês.
+// → { previstas, tomadas, remedios: [{ id, nome, dose, previstas, tomadas, avulsas, faltas: [{ data, p }] }] }
+export function resumoDoses(dias, hoje, n, mes = '') {
   const M = new Map();
   const de = (r) => {
-    const x = M.get(r.id) || { previstas: 0, tomadas: 0, avulsas: 0 };
+    const x = M.get(r.id) || { previstas: 0, tomadas: 0, avulsas: 0, faltas: [] };
     M.set(r.id, Object.assign(x, { id: r.id, nome: r.nome, dose: r.dose }));
     return x;
   };
-  const horasDe = (L, id) => (L.find((r) => r.id === id)?.horas || []).join();
   for (let i = n; i >= 0; i--) {
     const data = somar(hoje, -i);
+    if (!data.startsWith(mes)) continue;
     const T = (dias || []).find((x) => x.data === data)?.dados?.tomados || [];
-    if (i < n) T.filter((t) => !t.p).forEach((t) => { de(t).avulsas++; });
+    if (mes || i < n) T.filter((t) => !t.p).forEach((t) => { de(t).avulsas++; });
     if (!i) break;
     const vespera = medicacaoEm(dias, somar(data, -1));
-    for (const r of remediosDoDia(dias, data)) if (r.horas && horasDe(vespera, r.id) === r.horas.join()) {
+    for (const r of remediosDoDia(dias, data)) if (r.horas && ehDiaDoRemedio(r, data) && esquema(vespera, r.id) === esquema([r], r.id)) {
       const x = de(r);
-      x.previstas += r.horas.length;
-      x.tomadas += r.horas.filter((p) => T.some((t) => t.id === r.id && t.p === p)).length;
+      for (const p of r.horas) {
+        x.previstas++;
+        if (T.some((t) => t.id === r.id && t.p === p)) x.tomadas++; else x.faltas.push({ data, p });
+      }
     }
   }
   medicacaoEm(dias, hoje).filter((r) => M.has(r.id)).forEach(de);
   const remedios = [...M.values()].map(limpo).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   return { previstas: remedios.reduce((s, r) => s + r.previstas, 0), tomadas: remedios.reduce((s, r) => s + r.tomadas, 0), remedios };
+}
+
+// Quando tomou cada remédio num mês (contando hoje). Nem todo remédio é de todo dia: conta o uso, não cobra o que faltou.
+// → [{ id, nome, dose, doses, usos: dias em que tomou, ultima: data, dias: [{ data, horas: [tomadas], faltas: [horários sem marcação] }] }], dias do mais recente
+export function usoRemedios(dias, mes, hoje) {
+  const P = periodoDoMes(dias, mes, hoje), M = new Map(), deHoje = medicacaoEm(P.dias, P.hoje);
+  const de = (r) => { if (!M.has(r.id)) M.set(r.id, { id: r.id, nome: r.nome, dose: r.dose, D: new Map() }); return M.get(r.id); };
+  const dia = (x, data) => { if (!x.D.has(data)) x.D.set(data, { data, horas: [], faltas: [] }); return x.D.get(data); };
+  for (const r of resumoDoses(P.dias, P.hoje, P.n, mes).remedios) for (const f of r.faltas) dia(de(r), f.data).faltas.push(f.p);
+  for (const x of P.dias) if (x.data.startsWith(mes) && x.data <= P.hoje) for (const t of x.dados?.tomados || []) dia(de(t), x.data).horas.push(t.h);
+  return [...M.values()].map(({ D, ...r }) => {
+    const L = [...D.values()].sort((a, b) => b.data.localeCompare(a.data)), usados = L.filter((x) => x.horas.length), h = deHoje.find((x) => x.id === r.id);
+    return limpo({ ...r, ...(h ? { nome: h.nome, dose: h.dose } : {}), doses: usados.reduce((s, x) => s + x.horas.length, 0), usos: usados.length, ultima: usados[0]?.data, dias: L });
+  }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }
 
 // Lista sem o registro x (só o primeiro igual). Compara os campos em qualquer ordem: o banco (jsonb) devolve em outra.

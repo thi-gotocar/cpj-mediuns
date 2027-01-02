@@ -1,18 +1,19 @@
 // Diário → Histórico: as doses marcadas por remédio, as refeições (glicemia antes e depois, alimentos), o card Sua
 // glicemia (diarioGlicemia.js) e o relatório em imagem para a consulta. As contas ficam em shared/diario.js.
-// Suas refeições fecha por mês do calendário (setas ◂ ▸); o relatório continua nos últimos 30 dias.
+// Seus remédios e Suas refeições fecham por mês do calendário (setas ◂ ▸); o relatório continua nos últimos 30 dias.
 //   telaHistorico(glic, pres) → { render, cartoes, limpar, cliques }; cartoes() são os do relatório depois dos da glicemia (pressão, remédios e
 //   refeições). O card Sua pressão vem de saudePressao.js.
 
 import { estado, avisar } from '../estado.js';
 import { esc, toast, hoje, dDM, dLong, ajustarRolagem } from '../util.js';
 import { mesMais, setasMes } from '../calendario.js';
-import { REFEICOES, remediosDoDia, resumoDoses, refeicoesComGlicemia, alimentosComGlicemia, alimentosFrequentes, mediaRefeicoes, resumoRefeicoes, jejuns, textoJejum, periodoDoMes } from '/shared/diario.js';
+import { MAX_TOMADOS, REFEICOES, remediosDoDia, resumoDoses, usoRemedios, textoDias, refeicoesComGlicemia, alimentosComGlicemia, alimentosFrequentes, mediaRefeicoes, resumoRefeicoes, jejuns, textoJejum, periodoDoMes } from '/shared/diario.js';
 import { maisDias } from './diarioComum.js';
 
 const DIAS = 30;
 const SEM_MARCA = 'Dose sem marcação não quer dizer que não foi tomada.';
 const nomeRefeicao = (t) => REFEICOES.find(([k]) => k === t)?.[1] || '';
+const semana = (data) => new Date(data + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
 const maiuscula = (t) => t.replace(/^./, (c) => c.toUpperCase());
 const vezes = (n) => `${n} ${n === 1 ? 'vez' : 'vezes'}`;
 const sinal = (n) => `${n > 0 ? '+' : ''}${n}`;
@@ -27,22 +28,40 @@ export function telaHistorico(glic, pres) {
   const contarExtras = (L = doMes()) => L.reduce((s, x) => s + (x.dados.refeicoes || []).filter((r) => r.t === 'extra').length, 0);
 
   // ---------- remédios ----------
+  let mesRem = null;   // mês aberto em Seus remédios (null: o de hoje)
+  // Um remédio: em quantos dias tomou, as doses e a última vez; tocar abre os dias, com a dose que ficou sem marcar.
+  function linhaRemedio(r) {
+    const k = 'r:' + r.id, aberto = sem === k;
+    const sub = r.doses ? `${r.doses} ${r.doses === 1 ? 'dose' : 'doses'} · última em ${dDM(r.ultima)}` : 'nenhuma dose marcada';
+    return `<li><button type="button" class="sd-hr sd-rm" data-act="sdhsem" data-v="${k}" aria-expanded="${aberto}"><span class="sd-n">${esc(r.nome)}${r.dose ? ` ${esc(r.dose)}` : ''}<small class="muted">${sub}</small></span>
+        <span><b>${r.usos}</b> ${r.usos === 1 ? 'dia' : 'dias'} <i aria-hidden="true">${aberto ? '▴' : '▾'}</i></span></button>${aberto ? diasDoRemedio(r) : ''}</li>`;
+  }
+  function diasDoRemedio(r) {
+    return `<ul class="sd-sem" data-rolar="6">${r.dias.map((x) => `<li class="sd-rd"><span><b>${dDM(x.data)}</b> <small class="muted">${semana(x.data)}</small></span><span>${x.horas.length ? `✓ ${x.horas.join(' · ')}` : ''}</span>
+        <span class="sd-bts">${x.faltas.map((p) => `<button type="button" class="btn small" data-act="sdhtomei" data-d="${x.data}" data-id="${r.id}" data-p="${p}" aria-label="Tomei ${esc(r.nome)} das ${p} de ${dDM(x.data)}">Tomei às ${p}</button>`).join('')}</span></li>`).join('')}</ul>
+      ${r.dias.some((x) => x.faltas.length) ? `<p class="muted di-ac-nota">Tomou e esqueceu de marcar? Toque em Tomei. Não toma todo dia? Escolha os dias em Meus remédios.</p>` : ''}`;
+  }
   function cardDoses() {
-    const R = resumoDoses(dias(), hoje(), DIAS);
-    const simples = doMes().filter((x) => x.dados.remedio).length;
-    const linhas = R.remedios.map((r) => `<li><div class="sd-hr"><span class="sd-n">${esc(r.nome)}${r.dose ? ` <small class="muted">${esc(r.dose)}</small>` : ''}</span>
-        <span>${r.previstas ? `<b>${r.tomadas}</b> de ${r.previstas}` : ''}${r.previstas && r.avulsas ? ' · ' : ''}${r.avulsas ? `${vezes(r.avulsas)}${r.previstas ? ' a mais' : ''}` : ''}</span></div>
-        ${r.previstas ? `<div class="sd-barra" aria-hidden="true"><i style="width:${Math.round((100 * r.tomadas) / r.previstas)}%"></i></div>` : ''}</li>`).join('');
-    const corpo = linhas ? `<ul class="sd-hl">${linhas}</ul><p class="muted di-ac-nota">Doses marcadas nos últimos ${DIAS} dias; as previstas vão até ontem e não contam o dia em que o remédio ou os horários mudaram. ${SEM_MARCA}</p>`
-      : simples ? '' : `<p class="muted di-ac-vazio">${remediosDoDia(dias(), hoje()).length ? 'As doses começam a contar amanhã.' : 'Cadastre em Meus remédios para acompanhar as doses.'}</p>`;
-    return `<div class="card di-acomp"><h2>💊 Seus remédios</h2>${corpo}${simples ? `<p class="di-gl-res">Marcou “tomei os remédios” em <b>${simples}</b> ${simples === 1 ? 'dia' : 'dias'} dos últimos ${DIAS}.</p>` : ''}</div>`;
+    const atual = hoje().slice(0, 7), m = mesRem || atual;
+    const primeiro = dias().filter((x) => x.dados.medicacao?.length || x.dados.tomados?.length || x.dados.remedio).map((x) => x.data.slice(0, 7)).sort()[0];
+    const P = periodoDoMes(dias(), m, hoje()), R = usoRemedios(dias(), m, hoje());
+    const simples = P.dias.filter((x) => x.data.startsWith(m) && x.dados.remedio).length;
+    let h = primeiro ? setasMes({ mes: m, acao: 'sdhmesrem', de: primeiro, ate: atual }) : '';
+    if (R.length) {
+      h += `<ul class="sd-hl">${R.map(linhaRemedio).join('')}</ul>`;
+    } else if (!simples) {
+      h += !primeiro ? '<p class="muted di-ac-vazio">Cadastre os seus remédios e veja aqui em que dias tomou cada um.</p><button type="button" class="btn small di-mais" data-act="sdsec" data-v="remedios">Cadastrar meus remédios</button>'
+        : `<p class="muted di-ac-vazio">${'Nenhuma dose marcada neste mês.'}</p>`;
+    }
+    if (simples) h += `<p class="di-gl-res">Marcou “tomei os remédios” em <b>${simples}</b> ${simples === 1 ? 'dia' : 'dias'}.</p>`;
+    return `<div class="card di-acomp di-gl-card"><h2>💊 Seus remédios</h2>${h}</div>`;
   }
 
   // ---------- refeições ----------
   const anotou = (x) => !!(x.dados.refeicoes?.length || x.dados.puladas?.length);
   const temRefeicao = () => doMes().some(anotou);
   let mes = null;   // mês aberto em Suas refeições (null: o de hoje)
-  let sem = null;   // detalhe aberto, um por vez: 'cafe' | 'almoco' | 'jantar' | 'jejum' (null: tudo fechado)
+  let sem = null;   // detalhe aberto, um por vez: 'cafe' | 'almoco' | 'jantar' | 'jejum' | 'r:<id do remédio>' (null: tudo fechado)
   const registros = (n) => (n === 1 ? 'registro' : 'registros');
   const pct = (n, t) => Math.round((100 * n) / t);
   // Café, almoço e jantar: três quadrados; o tocado abre embaixo os números e os dias sem registro, para completar.
@@ -122,7 +141,7 @@ export function telaHistorico(glic, pres) {
       out.push({ titulo: 'Remédios', direita: `${DIAS} dias`, cor: COR.azul,
         ...(R.previstas ? { quadros: [['Doses previstas', R.previstas, COR.azul], ['Doses marcadas', R.tomadas, COR.verde]], nota: SEM_MARCA } : {}),
         grupos: [
-          { titulo: 'Lista de hoje', cor: COR.azul, linhas: L.map((r) => `${comDose(r)}: ${r.horas ? r.horas.join(', ') : 'só quando precisa'}`) },
+          { titulo: 'Lista de hoje', cor: COR.azul, linhas: L.map((r) => `${comDose(r)}: ${r.horas ? `${textoDias(r) ? `${textoDias(r)}, ` : ''}${r.horas.join(', ')}` : 'só quando precisa'}`) },
           { titulo: 'Marcadas por remédio', cor: COR.verde, linhas: R.remedios.filter((r) => r.previstas).map((r) => `${comDose(r)}: ${r.tomadas} de ${r.previstas}`) },
           { titulo: 'Avulsas (sem horário previsto)', cor: COR.ouro, linhas: R.remedios.filter((r) => r.avulsas).map((r) => `${comDose(r)}: ${vezes(r.avulsas)}`) }] });
     }
@@ -149,11 +168,19 @@ export function telaHistorico(glic, pres) {
   };
   const cliques = {
     sdhmes(el) { const m = mesMais(mes || hoje().slice(0, 7), Number(el.dataset.v)); if (m <= hoje().slice(0, 7)) mes = m; sem = null; avisar(); },
+    sdhmesrem(el) { const m = mesMais(mesRem || hoje().slice(0, 7), Number(el.dataset.v)); if (m <= hoje().slice(0, 7)) mesRem = m; sem = null; avisar(); },
+    // Dose de um dia que passou: vale a hora prevista, com o nome e a dose daquele dia.
+    async sdhtomei(el) {
+      const { d: data, id, p } = el.dataset, r = remediosDoDia(dias(), data).find((x) => x.id === id);
+      if (!r) return;
+      if ((dias().find((x) => x.data === data)?.dados.tomados || []).length >= MAX_TOMADOS) { toast(`Máximo de ${MAX_TOMADOS} doses por dia.`); return; }
+      if (await glic.gravar(data, (d) => { d.tomados = [...(d.tomados || []).filter((x) => !(x.id === id && x.p === p)), { id, nome: r.nome, ...(r.dose ? { dose: r.dose } : {}), p, h: p }].sort((a, b) => a.h.localeCompare(b.h)); })) toast(`Marcado em ${dDM(data)}, às ${p}.`);
+    },
     sdhsem(el) { sem = sem === el.dataset.v ? null : el.dataset.v; avisar(); },
     async sdhnao(el) {
       const { d: data, v: t } = el.dataset;
       if (await glic.gravar(data, (d) => { d.puladas = [...new Set([...(d.puladas || []), t])]; })) toast(`Anotado em ${dDM(data)}: não comi.`);
     },
   };
-  return { render, cartoes, limpar: () => { mes = null; sem = null; }, cliques };
+  return { render, cartoes, limpar: () => { mes = null; mesRem = null; sem = null; }, cliques };
 }
