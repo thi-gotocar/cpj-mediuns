@@ -6,7 +6,7 @@ import { rotuloCorrente } from '/shared/config.js';
 import { U } from './oferendaComum.js';
 import { veLista, souRoot, subabas, abaAtiva, daAba, anterioresFora } from './oferendasComum.js';
 
-// Topo da aba (só o root): a aba Eventos inteira, por cima do Visível para todos de cada sub-aba.
+// Fim da aba (só o root): a aba Eventos inteira, por cima do Visível para todos de cada sub-aba.
 export function cardVisivel() {
   if (!souRoot()) return '';
   const oculta = !!estado.me.eventosOcultos;

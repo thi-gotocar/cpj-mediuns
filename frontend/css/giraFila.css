@@ -53,8 +53,6 @@
 .fila-tipo:has(input:checked){border-color:var(--cor);background:color-mix(in srgb,var(--cor) 14%,var(--surface));color:var(--cor)}
 .fila-tipo.off{opacity:.45;cursor:default}
 .fila-sec{display:grid;gap:8px;min-width:0}
-.fila-seg{display:flex;width:100%}
-.fila-seg button{flex:1;padding:8px 4px;font-size:.82rem;min-width:0}
 .fila-n{font-variant-numeric:tabular-nums;opacity:.75}
 .fila-vazio{margin:6px 0;font-size:.92rem}
 .fila-lista{list-style:none;margin:0;padding:0;max-height:440px;overflow-y:auto}
@@ -75,7 +73,6 @@
 .fila-nota{margin:0;font-size:.88rem}
 .fila-links{display:flex;flex-wrap:wrap;gap:8px}
 .fila-modo{display:flex;flex-direction:column;gap:6px;margin-top:6px}
-.fila-modo .seg{align-self:flex-start;max-width:100%}
 .fila-links .btn{text-decoration:none}
 .fila-vazia{display:grid;gap:4px;padding:16px;border:1px dashed var(--line);border-radius:12px}
 .fila-vazia p{margin:0;font-size:.92rem}

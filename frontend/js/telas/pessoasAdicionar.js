@@ -35,7 +35,7 @@ export function blocoAdicionar(ps) {
 function conteudoAdicionar(ps) {
   const corrente = pode('pessoas:editar');
   const modo = corrente ? estado.addModo || 'pessoas' : 'pessoas';
-  let h = corrente ? `<div class="seg add-seg" role="group" aria-label="O que adicionar">${MODOS.map(([k, t]) => `<button data-act="addmodo" data-v="${k}" aria-pressed="${modo === k}">${t}</button>`).join('')}</div>` : '';
+  let h = corrente ? `<div class="seg" role="group" aria-label="O que adicionar">${MODOS.map(([k, t]) => `<button data-act="addmodo" data-v="${k}" aria-pressed="${modo === k}">${t}</button>`).join('')}</div>` : '';
   if (modo === 'pessoas') {
     const fs = funcoesCadastro();
     const func = fs.some(([k]) => k === prefs.lastFunc) ? prefs.lastFunc : fs[0][0];

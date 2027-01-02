@@ -207,10 +207,7 @@
   color:var(--ink);background:var(--warn-soft);border:1px solid color-mix(in srgb,var(--warn) 50%,transparent);cursor:pointer}
 .oc-pend-i b{color:var(--warn)}
 .oc-pend-i span{flex-basis:100%;font-size:.8rem;color:var(--muted)}
-.oc-vistas{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin:0 0 12px;border-bottom:1px solid var(--line)}
-.oc-vista{min-height:44px;margin-bottom:-1px;border:0;border-bottom:3px solid transparent;background:transparent;color:var(--muted);font:700 .98rem var(--f-body);cursor:pointer}
-.oc-vista.sel{color:var(--accent);border-bottom-color:var(--accent)}
-.oc-vista:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.oc-vistas{margin:0 0 12px}
 .oc-px{display:flex;flex-direction:column;gap:12px}
 .oc-px-dia{display:flex;flex-direction:column;gap:6px}
 .oc-px-h{display:flex;align-items:center;gap:6px;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-size:.95rem;cursor:pointer;text-align:left}

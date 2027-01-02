@@ -227,7 +227,7 @@ export function render() {
   if (estado.anamnese === null) { estado.anamnese = undefined; carregarAnamnese(); }
   const corrente = temCorrente();
   const naC = naCorrente();
-  const barra = corrente ? `<div class="subabas pf-subabas" role="tablist" aria-label="Perfil"><button class="subaba" role="tab" data-act="pfsub" data-v="meu" aria-selected="${!naC}">Meu perfil</button><button class="subaba" role="tab" data-act="pfsub" data-v="corrente" aria-selected="${naC}">Corrente</button></div>` : '';
+  const barra = corrente ? `<div class="subabas" role="tablist" aria-label="Perfil"><button class="subaba" role="tab" data-act="pfsub" data-v="meu" aria-selected="${!naC}">Meu perfil</button><button class="subaba" role="tab" data-act="pfsub" data-v="corrente" aria-selected="${naC}">Corrente</button></div>` : '';
   let h = barra;
   if (naC) {
     // Corrente: o Adicionar (primeiro), ver o perfil (ou o contato) de alguém, o bloco Pessoas.

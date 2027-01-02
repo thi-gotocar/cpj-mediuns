@@ -107,7 +107,7 @@ function proximos(O) {
 
 // ---------- semana / mês ----------
 const VISTAS = [['prox', 'Próximos'], ['sem', 'Semana'], ['mes', 'Mês'], ['hor', 'Horários']];
-const abasVista = (O) => `<div class="oc-vistas" role="tablist" aria-label="Vista da agenda">${VISTAS.filter(([v]) => v !== 'hor' || O.admin).map(([v, t]) => `<button type="button" role="tab" id="oc-aba-${v}" aria-controls="oc-painel" class="oc-vista${A.vista === v ? ' sel' : ''}" data-act="ocavista" data-v="${v}" aria-selected="${A.vista === v}" tabindex="${A.vista === v ? 0 : -1}">${t}</button>`).join('')}</div>`;
+const abasVista = (O) => `<div class="seg oc-vistas" role="tablist" aria-label="Vista da agenda">${VISTAS.filter(([v]) => v !== 'hor' || O.admin).map(([v, t]) => `<button type="button" role="tab" id="oc-aba-${v}" aria-controls="oc-painel" data-act="ocavista" data-v="${v}" aria-selected="${A.vista === v}" tabindex="${A.vista === v ? 0 : -1}">${t}</button>`).join('')}</div>`;
 function calendario(O) {
   const m = marcas(O), cl = classeDia(O);
   if (A.vista === 'prox') return proximos(O);

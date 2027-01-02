@@ -192,7 +192,7 @@ function cardProgresso() {
   const L = partesProgresso(), k = L.some(([x]) => x === blocos.parteAberta()) ? blocos.parteAberta() : 'medidas';
   const chave = !estado.diario.root || k === 'medidas' ? '' : `<div class="tn-ver"><label class="of-sw"><input type="checkbox" role="switch" data-act="tnver" data-v="${k}" ${oculta(k) ? '' : 'checked'}><span class="of-sw-t" aria-hidden="true"></span><b>${L.find(([x]) => x === k)[1]} visível para as pessoas</b></label>
     <p class="muted di-ac-nota">${oculta(k) ? 'Escondido: só você vê esta parte.' : 'Cada pessoa vê só a própria.'} Só o root vê esta chave.</p></div>`;
-  return blocos.cartao('📊 Meu progresso', `${L.length > 1 ? `<div class="di-chips" role="group" aria-label="O que ver">${L.map(([x, n]) => `<button type="button" class="di-chip" data-act="tnparte" data-v="${x}" aria-pressed="${x === k}">${n}</button>`).join('')}</div>` : ''}
+  return blocos.cartao('📊 Meu progresso', `${L.length > 1 ? `<div class="seg" role="group" aria-label="O que ver">${L.map(([x, n]) => `<button type="button" data-act="tnparte" data-v="${x}" aria-pressed="${x === k}">${n}</button>`).join('')}</div>` : ''}
     ${{ medidas: corpo.corpo, evolucao: corpoEvolucao, relatorio: relatorio.corpo }[k]()}${chave}`, 'di-gl-card');
 }
 
@@ -310,7 +310,7 @@ function abrirCadastro(sec) {
   avisar();
 }
 const nNovos = (D) => (D.pedidos || []).filter((x) => x.situacao === 'novo').length + (D.disputas || []).filter((x) => x.situacao === 'aguardando').length;
-const partesRoot = (D) => (D.root ? `<div class="subabas" role="tablist" aria-label="Treinos">${[['', 'Meus treinos'], ['1', 'Cadastro de treinos']].map(([v, t]) => `<button type="button" class="subaba" role="tab" data-act="tncad" data-v="${v}" aria-selected="${cad === !!v}">${t}${v && nNovos(D) ? ` <span class="count" aria-label="esperando você">${nNovos(D)}</span>` : ''}</button>`).join('')}</div>` : '');
+const partesRoot = (D) => (D.root ? `<div class="seg" role="tablist" aria-label="Treinos">${[['', 'Meus treinos'], ['1', 'Cadastro de treinos']].map(([v, t]) => `<button type="button" role="tab" data-act="tncad" data-v="${v}" aria-selected="${cad === !!v}">${t}${v && nNovos(D) ? ` <span class="count" aria-label="esperando você">${nNovos(D)}</span>` : ''}</button>`).join('')}</div>` : '');
 
 // Outra conta no mesmo aparelho: nada da anterior pode aparecer.
 let dono = null;

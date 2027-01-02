@@ -419,7 +419,6 @@ button.sd-lin{cursor:pointer}
 .tn-vd-h>b{flex:1;min-width:0}
 .tn-vd-h>.btn{min-width:44px;min-height:44px}
 .tn-vd-casa{display:block;width:100%;max-height:calc(100dvh - 130px);aspect-ratio:1;object-fit:contain;border-radius:10px}
-.ta-partes{display:flex;flex-wrap:wrap;gap:6px}
 .tn-pd-novo{color:var(--accent);font-weight:700}
 .tn-ds{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:12px}
 .tn-ds>p{margin:0}

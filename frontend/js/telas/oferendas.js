@@ -7,7 +7,7 @@ import { esc, toast, hoje } from '../util.js';
 import { U, Dia, camposItem, listaItens, botoesCompartilhar, painelCompartilhar, blocoDetalhes, salvarDetalhes, atualizarPrevia, dobrarCategoria } from './oferendaComum.js';
 export { atualizarPrevia };
 // Ao abrir a aba: a Iemanjá volta ao padrão e as listas dos eventos são buscadas de novo (outro admin pode ter mexido).
-export const aoAbrirAba = () => { iemanja.aoAbrirAba(); if (estado.convites) estado.convites = null; convites.limpar(); };
+export const aoAbrirAba = () => { U().meusAberto = false; iemanja.aoAbrirAba(); if (estado.convites) estado.convites = null; convites.limpar(); };
 import * as iemanja from './iemanja.js';
 import * as convites from './convites.js';
 import { veLista, subabas, abaAtiva, daAba, anterioresFora, grupoOferendaLivres, optGrupoOferenda, achar } from './oferendasComum.js';
@@ -41,7 +41,7 @@ function opcoesDoador(ja) {
   return `${livres.length ? `<optgroup label="Corrente">${livres.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join('')}</optgroup>` : ''}${alunosLivres.length ? `<optgroup label="Alunos">${alunosLivres.map((a) => `<option value="a:${a.id}">${esc(a.nome)}</option>`).join('')}</optgroup>` : ''}${optGrupoOferenda(grupoOferendaLivres(ja))}`;
 }
 
-// Admin, logo abaixo de "Seus compromissos": as oferendas com uma linha por pessoa marcadas "Exibir no resumo"
+// Admin, no fim da aba: as oferendas com uma linha por pessoa marcadas "Exibir no resumo"
 // (não encerradas) — quantas pessoas vão, quantas faltam pagar e quantas faltam entregar. Tocar no número mostra os nomes.
 function cardPorPessoa() {
   if (!pode('oferendas:gerenciar')) return '';
@@ -68,21 +68,27 @@ function cardPorPessoa() {
     <tfoot><tr><th>Total</th><td>${soma('pessoas')}</td><td>${soma('naoPagos')}</td><td>${soma('naoEntregues')}</td></tr></tfoot></table></div>`;
 }
 
-// Topo da aba: tudo o que a pessoa se comprometeu a levar, por oferenda (data do evento, nome e o que levar).
+// Logo abaixo da barra: tudo o que a pessoa se comprometeu a levar, por oferenda (data do evento, nome e o que levar).
+// Começa recolhido a cada entrada na aba: a quantidade, o que falta pagar e o próximo compromisso.
 // Tocar no nome abre a oferenda lá embaixo.
 function cardMeusCompromissos() {
   const eu = veLista() ? estado.oferendas.eu || {} : {};
   const iem = veIemanja() ? iemanja.compromissos() : [];
   if (!eu.chave && !iem.length) return '';
   const grupos = eu.chave ? compromissosDe(estado.oferendas.oferendas, eu.chave, hoje()) : [];
-  const blocos = [...grupos.map(({ of, itens, linha }) => ({ data: of.data, html: `<div class="of-meus-g">
+  const blocos = [...grupos.map(({ of, itens, linha }) => ({ data: of.data, nome: of.titulo, devendo: linha?.pagamento === 'nao_pago', html: `<div class="of-meus-g">
       <span class="of-meus-data"><span class="eyebrow">${dataBR(of.data)}</span><span class="ent">${esc(Dia(of.data))}</span></span>
       <button class="btn link of-meus-tit" data-act="vercomp" data-id="${of.id}">${esc(of.titulo)} ›</button>
       ${linha ? `<div class="of-meus-med"><span><span class="muted">Pagamento:</span> ${etqMed(linha.pagamento)}</span><span><span class="muted">Entrega:</span> ${etqMed(linha.entrega)}</span></div>` : ''}
       ${itens.length ? `<ul>${itens.map(({ i, q, todos }) => `<li><b>${qtdAntes(q, i.unidade)}</b> ${esc(i.nome)} <span class="muted">· ${todos ? 'com todos da lista · ' : ''}entrega ${textoEntrega(i)}</span></li>`).join('')}</ul>` : ''}</div>` })), ...iem].sort((a, b) => a.data.localeCompare(b.data));
-  const h = `<div class="card of-meus"><div class="grp-h"><h2><span aria-hidden="true">🙋</span> Seus compromissos</h2>${blocos.length ? `<span class="count">${blocos.length}</span>` : ''}</div>`;
-  if (!blocos.length) return h + `<p class="muted" style="margin:0;font-size:.9rem">Você não tem nada para levar.${pode('oferendas:doar') ? ' Para doar, abra a oferenda e toque em + no item.' : ''}</p></div>`;
-  return h + blocos.map((b) => b.html).join('') + '</div>';
+  const tit = '<h2><span aria-hidden="true">🙋</span> Seus compromissos</h2>';
+  if (!blocos.length) return `<div class="card of-meus"><div class="grp-h">${tit}</div><p class="muted" style="margin:0;font-size:.9rem">Você não tem nada para levar.${pode('oferendas:doar') ? ' Para doar, abra a oferenda e toque em + no item.' : ''}</p></div>`;
+  const aberto = !!U().meusAberto;
+  const devendo = blocos.filter((b) => b.devendo).length;
+  const prox = blocos.find((b) => b.data >= hoje()) || blocos[0];
+  return `<div class="card of-meus"><button type="button" class="grp-h dobra" data-act="dobrarmeus" aria-expanded="${aberto}">${tit}
+      <span class="count">${devendo ? `<span class="st-med nao_pago">${devendo} não ${devendo === 1 ? 'pago' : 'pagos'}</span> ` : ''}${blocos.length}<span class="seta" aria-hidden="true">${aberto ? '▾' : '▸'}</span></span>
+      ${aberto ? '' : `<span class="of-meus-prox"><span class="muted">Próximo:</span> <b>${esc(prox.nome)}</b> <span class="muted">· ${esc(Dia(prox.data))}</span></span>`}</button>${aberto ? blocos.map((b) => b.html).join('') : ''}</div>`;
 }
 
 // Percentual das doações e, quando completa, até quando dá para alterar.
@@ -240,7 +246,7 @@ export function render() {
   if (estado.ofAbaConvites) { estado.ofAbaConvites = false; const a = subabas().find((x) => x.convites); if (a) U().aba = a.id; }
   const aba = abaAtiva();
   if (!aba) return `<section class="panel">${cardVisivel()}<div class="card empty"><p class="muted">Nenhuma oferenda disponível.</p></div></section>`;
-  return `<section class="panel">${cardVisivel()}${cardMeusCompromissos()}${veLista() ? cardPorPessoa() : ''}${barraAbas(aba)}${aba.iemanja ? iemanja.conteudo() : aba.modelo ? iemanja.conteudo(aba.id, aba.nome) : aba.convites ? convites.conteudo() : listaDaAba(aba)}${janelaEntregue()}${janelaAba()}${janelaNova()}</section>`;
+  return `<section class="panel">${barraAbas(aba)}${cardMeusCompromissos()}${aba.iemanja ? iemanja.conteudo() : aba.modelo ? iemanja.conteudo(aba.id, aba.nome) : aba.convites ? convites.conteudo() : listaDaAba(aba)}${veLista() ? cardPorPessoa() : ''}${cardVisivel()}${janelaEntregue()}${janelaAba()}${janelaNova()}</section>`;
 }
 
 // Janela "Confirmar entrega" da caixinha de entregue da linha do item: OK marca, Cancelar deixa como está.
@@ -278,6 +284,7 @@ export const cliques = {
   },
   ofdetsalvar(el) { return salvarDetalhes((detalhes) => acaoOferendas('abaDetalhes', { id: el.dataset.id, detalhes })); },
   // Ao abrir, recarrega as turmas (uma turma nova no cadastro já aparece nos grupos).
+  dobrarmeus() { U().meusAberto = !U().meusAberto; avisar(); },
   dobrarnova() {
     U().novaAberta = !(U().novaAberta ?? !daAba(abaAtiva()).length); avisar();
     if (U().novaAberta && pode('alunos:ver')) carregarAlunos();

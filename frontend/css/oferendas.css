@@ -118,6 +118,8 @@ button.of-check.feito,button.of-check.feito:not(:disabled):hover{color:var(--ok)
 /* Aba Oferendas: "Seus compromissos" no topo — por oferenda, a data do evento, o nome e o que levar */
 .card.of-meus{gap:10px}
 .of-meus h2{display:flex;align-items:center;gap:6px}
+.of-meus>.grp-h.dobra{flex-wrap:wrap;gap:4px 8px}
+.of-meus-prox{flex-basis:100%;font-size:.92rem;overflow-wrap:anywhere}
 .of-meus-g{display:grid;gap:4px;padding-top:10px;border-top:1px solid var(--line)}
 .of-meus-data{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .of-meus-data .eyebrow{color:var(--accent)}

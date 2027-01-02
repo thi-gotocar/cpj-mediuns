@@ -142,7 +142,7 @@ function telaBlocos() {
 }
 
 export function corpo() {
-  const partes = `<div class="ta-partes" role="tablist" aria-label="Cadastro de treinos">${[['pedidos', `Pedidos${pedidos.novos() ? ` (${pedidos.novos()})` : ''}`], ['treinos', 'Treinos prontos'], ['blocos', 'Blocos'], ['exercicios', 'Exercícios'], ['disputas', `Competições${disputas.aguardando() ? ` (${disputas.aguardando()})` : ''}`]].map(([k, t]) => `<button type="button" class="di-chip" role="tab" data-act="tasec" data-v="${k}" aria-pressed="${ad.sec === k}" aria-selected="${ad.sec === k}">${t}</button>`).join('')}</div>`;
+  const partes = `<div class="seg" role="tablist" aria-label="Cadastro de treinos">${[['pedidos', `Pedidos${pedidos.novos() ? ` (${pedidos.novos()})` : ''}`], ['treinos', 'Treinos prontos'], ['blocos', 'Blocos'], ['exercicios', 'Exercícios'], ['disputas', `Competições${disputas.aguardando() ? ` (${disputas.aguardando()})` : ''}`]].map(([k, t]) => `<button type="button" role="tab" data-act="tasec" data-v="${k}" aria-selected="${ad.sec === k}">${t}</button>`).join('')}</div>`;
   return partes + { pedidos: pedidos.corpo, disputas: disputas.corpo, exercicios: telaExercicios, blocos: telaBlocos, treinos: telaProntos }[ad.sec]();
 }
 

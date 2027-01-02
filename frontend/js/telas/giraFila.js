@@ -104,7 +104,7 @@ function lista(L) {
   // Todas as listas na ordem da senha, crescente (preferencial, atendimento e passe; cada tipo pelo número), como a TV.
   const itens = de(aba).sort(ordem);
   const fora = aba === 'atendida' ? `<div class="fila-sec-h fila-lista-h"><h3>Atendidas <span class="fila-n">${itens.length}</span></h3><button type="button" class="btn small" data-act="filaver" data-v="aguardando">Ver a fila</button></div>` : '';
-  return `<div class="fila-sec" id="fila-lista">${fora}<div class="seg fila-seg">${grupos.map(([k, t]) => `<button type="button" data-act="filaver" data-v="${k}" aria-pressed="${aba === k}">${t} <span class="fila-n">${de(k).length}</span></button>`).join('')}</div>
+  return `<div class="fila-sec" id="fila-lista">${fora}<div class="seg">${grupos.map(([k, t]) => `<button type="button" data-act="filaver" data-v="${k}" aria-pressed="${aba === k}">${t} <span class="fila-n">${de(k).length}</span></button>`).join('')}</div>
     ${itens.length ? `<ul class="fila-lista">${itens.map(linha).join('')}</ul>` : `<p class="muted fila-vazio">${aba === 'aguardando' ? 'Ninguém aguardando.' : 'Nenhuma senha aqui.'}</p>`}</div>`;
 }
 
