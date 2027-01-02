@@ -2,14 +2,15 @@
 //   GET  ?lista=assinaturas                → { ambiente, configurada, mensalidade, modelo, turmas: [{ id, nome, total }] }  (mensalidade: a conta B tem chave)
 //   GET  ?lista=assinaturas&turma=<id>     → { alunos: [{ id, nome }] } (só o banco)
 //   POST { acao: 'assinaturas', op: 'conferir', turma, ids } → { itens } (ver situar)
-//        com deUmaVez: a turma toda num pedido só, lendo as listas inteiras das contas (ver fonteTurma) → { itens } ou { grande: true } (conta grande demais: a tela vai em lotes)
+//        com deUmaVez: a turma toda num pedido só, lendo as listas inteiras das contas (ver fonteTurma) → { itens, lidoEm } ou { grande: true } (conta grande demais: a tela vai em lotes)
+//        as listas lidas valem 10 min na memória da função; deNovo: lê tudo outra vez
 //   POST { acao: 'assinaturas', op: 'excluir', turma, itens: [{ id, clientes: [{ id, conta }] }] } → { resultados: { cus: { ok, texto } } }
 //        (ASAAS → Editar): exclui no ASAAS os clientes repetidos (mesmo CPF) sem assinatura nem cobrança pendente (ver separar)
 //   POST { acao: 'assinaturas', op: 'gerar', turma, itens: [{ id, vistas? }], valor, vencimento, descricao, parcelas | semFim, juros?, multaFixa? }  (ASAAS → Editar)
 //   POST { acao: 'assinaturas', op: 'modelo', valor, descricao, parcelas | semFim, juros?, multaFixa? } → { modelo }  (ASAAS → Editar): o que o formulário já traz preenchido
-//   POST { acao: 'assinaturas', op: 'juros', turma, juros?, multaFixa?, pendentes, itens: [{ id, assinaturas: [{ id, conta, antes, antesMulta }] }] } → { itens, resultados: { sub: { ok, texto, parar? } } }
+//   POST { acao: 'assinaturas', op: 'juros', turma, juros?, multaFixa?, pendentes, itens: [{ id, assinaturas: [{ id, conta, antes, antesMulta }] }] } → { itens: [], resultados: { sub: { ok, texto, nova?, parar?, bloqueado? } } }
 //        (ASAAS → Editar): muda só os juros (% ao mês) e a multa (valor fixo, em R$) das assinaturas ativas, nas duas contas (o que não vier fica como está); pendentes: também as cobranças já geradas
-//   POST { acao: 'assinaturas', op: 'editar', turma, id, assinatura: { id, conta }, antes: {…}, novo: { valor?, proximo?, descricao?, juros?, multa? }, pendentes } → { itens, resultados }  (ASAAS → Editar): uma assinatura ativa;
+//   POST { acao: 'assinaturas', op: 'editar', turma, id, assinatura: { id, conta }, antes: {…}, novo: { valor?, proximo?, descricao?, juros?, multa? }, pendentes } → { itens: [], resultados }  (ASAAS → Editar): uma assinatura ativa;
 //        antes traz o que a tela mostrava nos mesmos campos; a multa é em R$
 // A tela pede poucos alunos por vez (a função tem 15 s).
 //
@@ -29,12 +30,13 @@ const CONTA = PREFIXO.A;
 const MAX_CONFERIR = 5;
 const MAX_GERAR = 3;
 const MAX_TURMA = 300;
-// Leitura da turma de uma vez: páginas de 100 no total (todas as listas), quantas juntas (o ASAAS aceita 50 GETs ao mesmo tempo
-// por conta) e até quando começa página nova (a função tem 15 s).
-const MAX_PAGINAS = 60;
-const PAGINAS_JUNTAS = 10;
+// Leitura da turma de uma vez: páginas de 100 no total (todas as listas), quantas juntas em cada conta (10 juntas já deram
+// bloqueio), até quando começa página nova (a função tem 15 s) e por quanto tempo a lista lida vale para as outras turmas.
+const MAX_PAGINAS = 100;
+const PAGINAS_JUNTAS = 3;
 const TEMPO_PAGINAS_MS = 8000;
-const LEITURAS_POR_ALUNO = 5;   // aluno a aluno, cada um custa pelo menos isto: com mais páginas, não compensa
+const LISTAS_VALEM_MS = 10 * 60 * 1000;
+const LEITURAS_POR_ALUNO = 4;   // por conta; aluno a aluno, cada um custa isto: com mais páginas, não compensa
 const MAX_JUROS = 10;   // % ao mês: o ASAAS não diz o máximo; segura um 100 digitado no lugar de 1,00
 const MAX_SUBS = 5;
 const MAX_CLIENTES = 10;
@@ -75,43 +77,106 @@ const aberta = (c) => ABERTA.includes(c.status);
 const doApp = (c) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(c.externalReference || '');
 const desde = () => new Date(Date.parse(hojeBR()) - DIAS_COBRANCAS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
-// De onde a conferência lê. direta: uma consulta ao ASAAS por pergunta (gerar, juros e poucos alunos).
+// De onde a conferência lê. falta(conta): o erro, quando as cobranças dela não vieram; idade: há quantos segundos foi lido. direta: uma consulta ao ASAAS por pergunta (gerar, juros e poucos alunos).
 const direta = {
   clientes: (conta, cpf) => lista(`/customers?cpfCnpj=${cpf}&limit=100`, conta),
   porNome: (conta, nome) => lista(`/customers?name=${encodeURIComponent(nome)}&limit=50`, conta),
   assinaturas: (conta, id) => lista(`/subscriptions?customer=${encodeURIComponent(id)}&limit=100`, conta),
   cobrancas: (conta, id) => lista(`/payments?customer=${encodeURIComponent(id)}&limit=100&${encodeURIComponent('dueDate[ge]')}=${desde()}`, conta),
   daReserva: (ref) => lista(`/subscriptions?externalReference=${encodeURIComponent(ref)}&limit=10`),
+  falta: () => null,
+  idade: 0,
 };
+
+// As listas inteiras já lidas, só na memória desta função (têm CPF aberto: não vão para o banco). Outra instância não as vê.
+// 'conta:caminho' → { em, itens }. O que o app grava no ASAAS muda aqui também; na dúvida, esquece tudo.
+const LISTA_CLIENTES = '/customers?limit=100';
+const LISTA_ASSINATURAS = '/subscriptions?limit=100';
+let guardadas = new Map();
+export const esquecerListas = () => { guardadas = new Map(); };
+function lembrarAssinatura(conta, s) {
+  const L = guardadas.get(`${conta}:${LISTA_ASSINATURAS}`)?.itens;
+  L?.set(s.id, { ...L.get(s.id), ...s });
+}
+
+// Página que o ASAAS não respondeu (ou respondeu torto) vai mais uma vez; recusa e bloqueio, não.
+async function paginaFirme(caminho, conta, ate) {
+  try { return await pagina(caminho, conta); } catch (e) {
+    if (e?.status !== 502 || Date.now() > ate) throw e;
+    return pagina(caminho, conta);
+  }
+}
 
 // fonteTurma: lê as listas inteiras das contas (clientes, assinaturas e cobranças recentes), de 100 em 100, e responde da memória.
 // Aluno a aluno são umas 8 consultas cada, e o ASAAS bloqueia com turma grande. null: páginas demais, ou não deu tempo.
-async function fonteTurma(alunos) {
-  const ate = Date.now() + TEMPO_PAGINAS_MS;
-  const listas = (temMensalidade() ? ['A', 'B'] : ['A']).flatMap((conta) => [
-    { conta, tipo: 'clientes', caminho: '/customers?limit=100' },
-    { conta, tipo: 'assinaturas', caminho: '/subscriptions?limit=100' },
-    { conta, tipo: 'cobrancas', caminho: `/payments?limit=100&${encodeURIComponent('dueDate[ge]')}=${desde()}` },
-  ]);
-  const primeiras = await Promise.all(listas.map((l) => pagina(l.caminho, l.conta)));
-  if (primeiras.some((p) => p.mais && !p.total)) return null;
-  const fila = listas.flatMap((l, i) => (primeiras[i].mais ? Array.from({ length: Math.ceil(primeiras[i].total / 100) - 1 }, (_, n) => ({ l, offset: (n + 1) * 100 })) : []));
-  if (fila.length + listas.length > Math.min(MAX_PAGINAS, Math.max(listas.length, alunos * LEITURAS_POR_ALUNO))) return null;
-  // Por id: se a lista andar durante a leitura, o mesmo item pode vir em duas páginas.
-  listas.forEach((l, i) => { l.itens = new Map(primeiras[i].itens.map((x) => [x.id, x])); });
-  while (fila.length) {
-    if (Date.now() > ate) return null;
-    await Promise.all(fila.splice(0, PAGINAS_JUNTAS).map(async ({ l, offset }) => {
-      (await pagina(`${l.caminho}&offset=${offset}`, l.conta)).itens.forEach((x) => l.itens.set(x.id, x));
+// Sem os clientes ou as assinaturas não há o que mostrar (erro); sem as cobranças, mostra o resto (ver falta).
+async function fonteTurma(alunos, deNovo) {
+  const inicio = Date.now(), ate = inicio + TEMPO_PAGINAS_MS;
+  if (deNovo) esquecerListas();
+  const guarda = guardadas;
+  const contas = temMensalidade() ? ['A', 'B'] : ['A'];
+  const recentes = `/payments?limit=100&${encodeURIComponent('dueDate[ge]')}=${desde()}`;
+  // Cobranças por último: é onde o ASAAS bloqueia. Na Compras só as em aberto contam (o ASAAS aceita um status por consulta); na
+  // Mensalidade, as pagas também. O que ficar de fora, gerar e excluir leem na hora.
+  const listas = contas.flatMap((conta) => [
+    { tipo: 'clientes', caminho: LISTA_CLIENTES },
+    { tipo: 'assinaturas', caminho: LISTA_ASSINATURAS },
+    ...(conta === 'A' ? ['PENDING', 'OVERDUE'].map((st) => ({ tipo: 'cobrancas', caminho: `${recentes}&status=${st}` })) : [{ tipo: 'cobrancas', caminho: recentes }]),
+  ].map((l) => {
+    const g = guarda.get(`${conta}:${l.caminho}`);
+    return { ...l, conta, ...(g && inicio - g.em < LISTAS_VALEM_MS ? g : { em: inicio, itens: null, lendo: new Map() }) };
+  }));
+  const faltam = listas.filter((l) => !l.itens);
+
+  // Cada conta tem a sua fila. Bloqueio para a fila toda da conta; outra falha, só a lista dela.
+  const ler = (paginas) => Promise.all(contas.map(async (conta) => {
+    const fila = paginas.filter((p) => p.l.conta === conta);
+    await Promise.all(Array.from({ length: PAGINAS_JUNTAS }, async () => {
+      for (let p = fila.shift(); p; p = fila.shift()) {
+        const { l, offset } = p;
+        if (l.erro) continue;
+        if (Date.now() > ate) { l.erro = Object.assign(new HttpError(502, 'Não deu tempo de ler tudo no ASAAS. Tente de novo.'), { tempo: true }); continue; }
+        try {
+          const r = await paginaFirme(l.caminho + (offset ? `&offset=${offset}` : ''), conta, ate);
+          // Por id: se a lista andar durante a leitura, o mesmo item pode vir em duas páginas.
+          r.itens.forEach((x) => l.lendo.set(x.id, x));
+          if (!offset) l.paginas = !r.mais ? 1 : r.total ? Math.ceil(r.total / 100) : Infinity;
+        } catch (e) {
+          l.erro = e;
+          if (e?.bloqueio) fila.splice(0).forEach((x) => { x.l.erro ||= e; });
+        }
+      }
     }));
+  }));
+  const essencial = () => faltam.find((l) => l.erro && l.tipo !== 'cobrancas')?.erro;
+  const guardar = () => faltam.forEach((l) => {
+    if (l.erro) return;
+    l.itens = l.lendo;
+    guarda.set(`${l.conta}:${l.caminho}`, { em: l.em, itens: l.itens });
+  });
+
+  await ler(faltam.map((l) => ({ l, offset: 0 })));
+  if (!essencial()) {
+    const certas = faltam.filter((l) => !l.erro);
+    if (certas.reduce((n, l) => n + l.paginas, 0) > Math.min(MAX_PAGINAS, Math.max(listas.length, alunos * LEITURAS_POR_ALUNO * contas.length))) return null;
+    await ler(certas.flatMap((l) => Array.from({ length: l.paginas - 1 }, (_, n) => ({ l, offset: (n + 1) * 100 }))));
+    guardar();
   }
+  const erro = essencial();
+  if (erro?.tempo) return null;
+  if (erro) throw erro;
+
   const indice = (tipo, chaves) => {
     const m = new Map();
-    for (const l of listas.filter((x) => x.tipo === tipo)) for (const x of l.itens.values()) for (const k of chaves(x)) { const c = `${l.conta}:${k}`; if (m.has(c)) m.get(c).push(x); else m.set(c, [x]); }
+    for (const conta of contas) {
+      const itens = new Map(listas.filter((l) => l.tipo === tipo && l.conta === conta && l.itens).flatMap((l) => [...l.itens]));
+      for (const x of itens.values()) for (const k of chaves(x)) { const c = `${conta}:${k}`; if (m.has(c)) m.get(c).push(x); else m.set(c, [x]); }
+    }
     return (conta, k) => m.get(`${conta}:${k}`) || [];
   };
   const porPalavra = indice('clientes', (c) => new Set(palavrasDoNome(c.name)));
   const daReserva = indice('assinaturas', (s) => [s.externalReference || '']);
+  const lidoEm = Math.min(...listas.filter((l) => l.itens).map((l) => l.em));
   return {
     clientes: indice('clientes', (c) => [soDigitos(c.cpfCnpj)]),
     // Quem tem alguma palavra do nome; quem chama confere o nome.
@@ -119,6 +184,9 @@ async function fonteTurma(alunos) {
     assinaturas: indice('assinaturas', (s) => [s.customer]),
     cobrancas: indice('cobrancas', (c) => [c.customer]),
     daReserva: (ref) => daReserva('A', ref),
+    falta: (conta) => listas.find((l) => l.conta === conta && l.erro)?.erro || null,
+    idade: (inicio - lidoEm) / 1000,
+    lidoEm,
   };
 }
 
@@ -147,11 +215,14 @@ async function lerConta(fonte, conta, cpf, lidos, outro = null) {
     return { id, assinaturas, cobrancas };
   }));
   const parteDe = new Map(partes.map((x) => [x.id, x]));
-  const { sobram } = separar(clientes, (id) => id === outro || emUso(parteDe.get(id)));
+  // Sem as cobranças, não dá para dizer que algum está sem uso.
+  const falta = ids.length ? fonte.falta(conta) : null;
+  const { sobram } = separar(clientes, (id) => !!falta || id === outro || emUso(parteDe.get(id)));
   return {
+    falta,
     assinaturas: partes.flatMap((x) => x.assinaturas),
     cobrancas: partes.flatMap((x) => x.cobrancas).filter((c) => !doApp(c)),
-    clientes: clientes.map((c) => ({ ...fichaTela(conta, c), assinaturas: parteDe.get(c.id).assinaturas.filter(viva).length, cobrancas: parteDe.get(c.id).cobrancas.filter(aberta).length, sobra: sobram.includes(c) })),
+    clientes: clientes.map((c) => ({ ...fichaTela(conta, c), assinaturas: parteDe.get(c.id).assinaturas.filter(viva).length, cobrancas: falta ? null : parteDe.get(c.id).cobrancas.filter(aberta).length, sobra: sobram.includes(c) })),
   };
 }
 const fichaTela = (conta, c) => ({ id: c.id, conta, nome: String(c.name || ''), email: String(c.email || ''), criado: String(c.dateCreated || '') });
@@ -188,7 +259,7 @@ async function situar(aluno, { valorMensalidade = 0, lidos = null, fonte = diret
         await db.rpc('assinatura_resultado', { id: reg.id, status: 'criada', asaasId: achada.id });
         return { ...base, situacao: 'criada', detalhe: deOutro, assinaturas: [enxuta(achada)] };
       }
-      if (reg.idade < ESPERA_LISTA_S) return { ...base, situacao: 'conferindo', detalhe: `${ESPERANDO}${deOutro ? ' ' + deOutro : ''}` };
+      if (reg.idade - fonte.idade < ESPERA_LISTA_S) return { ...base, situacao: 'conferindo', detalhe: `${ESPERANDO}${deOutro ? ' ' + deOutro : ''}` };
       const erro = 'O ASAAS não respondeu e a assinatura não foi criada.';
       await db.rpc('assinatura_resultado', { id: reg.id, status: 'erro', erro });
       reg = { ...reg, status: 'erro', erro };
@@ -216,7 +287,7 @@ async function situar(aluno, { valorMensalidade = 0, lidos = null, fonte = diret
       const dela = A.assinaturas.find((s) => s.id === minha.asaasId);
       const detalhe = [deOutro, nasDuas].filter(Boolean).join(' ');
       if (dela && viva(dela)) return { ...r, situacao: 'criada', detalhe, assinaturas: [dela, ...A.assinaturas.filter((s) => s !== dela && viva(s))].map(enxuta) };
-      if (!dela && minha.idade < ESPERA_LISTA_S) return { ...r, situacao: 'criada', detalhe, assinaturas: [{ id: minha.asaasId, valor: Number(minha.valor), descricao: minha.descricao, proximo: minha.vencimento, status: 'ACTIVE', ciclo: 'MONTHLY' }] };
+      if (!dela && minha.idade - fonte.idade < ESPERA_LISTA_S) return { ...r, situacao: 'criada', detalhe, assinaturas: [{ id: minha.asaasId, valor: Number(minha.valor), descricao: minha.descricao, proximo: minha.vencimento, status: 'ACTIVE', ciclo: 'MONTHLY' }] };
       await db.rpc('assinatura_resultado', { id: minha.id, status: 'encerrada' });
     }
     const vivas = A.assinaturas.filter(viva);
@@ -225,6 +296,9 @@ async function situar(aluno, { valorMensalidade = 0, lidos = null, fonte = diret
     if (!cpf) return { ...r, situacao: 'sem_cpf', detalhe: 'Cadastre o CPF em Pessoas → Alunos.' };
     if (!A.clientes.length) return { ...r, situacao: 'sem_cliente', detalhe: 'Nenhum cliente com este CPF na conta Compras do ASAAS.' };
     if (A.clientes.length > 1) return { ...r, situacao: 'varios', detalhe: 'Deixe só um cliente com este CPF no painel do ASAAS e confira de novo.' };
+    // Daqui para baixo depende das cobranças.
+    const falta = A.falta || B.falta;
+    if (falta) return { ...r, situacao: 'falha', detalhe: `Faltou ler as cobranças. ${falta.message}`, ...(falta.bloqueio ? { bloqueado: true } : {}) };
     if (A.assinaturas.length) return { ...r, situacao: 'terminada', assinaturas: A.assinaturas.map(enxuta), pode: true };
     if (r.cobrancas.length) return { ...r, situacao: 'cobranca', pode: true };
     if (reg?.status === 'erro') return { ...r, situacao: 'erro', detalhe: reg.erro, pode: true };
@@ -258,10 +332,11 @@ async function gerarUma(aluno, vistas, d, eu, valorMensalidade) {
     // 400: o ASAAS recusou, nada foi criado. Qualquer outra falha (e o 408, tempo esgotado) é dúvida: a reserva fica presa.
     if (e instanceof HttpError && e.status === 400 && e.asaas !== 408) {
       await db.rpc('assinatura_resultado', { id: reserva.id, status: 'erro', erro: e.message });
-      return { ...s, situacao: 'erro', detalhe: e.message };
+      return { ...s, situacao: 'erro', detalhe: e.message, ...(e.bloqueio ? { bloqueado: true } : {}) };
     }
   }
   if (!criada?.id) return { ...s, pode: false, situacao: 'conferindo', detalhe: ESPERANDO };
+  lembrarAssinatura('A', comMulta(criada, d.multaFixa));
   await db.rpc('assinatura_resultado', { id: reserva.id, status: 'criada', asaasId: criada.id });
   return { ...s, pode: false, situacao: 'criada', detalhe: '', assinaturas: [enxuta(comMulta(criada, d.multaFixa))] };
 }
@@ -289,12 +364,14 @@ const restoDa = (s, novo) => {
   const e = enxuta(s);
   return JSON.stringify([...Object.keys(PARA_ASAAS).map((k) => !(k in novo) && (k === 'multa' ? [e.multa, e.multaTipo] : e[k])), s.cycle, s.billingType, s.status, s.endDate || '', s.maxPayments ?? null, Number(s.discount?.value) || 0]);
 };
-async function mudarAssinatura({ conta, id, antes, novo, pendentes, feito }) {
+async function mudarAssinatura(aluno, { conta, id, antes, novo, pendentes, feito }) {
   const vale = (s, d) => { const e = enxuta(s); return Object.keys(novo).every((k) => e[k] === d[k]); };
   const caminho = `/subscriptions/${encodeURIComponent(id)}`;
+  if (conta === 'B' && !temMensalidade()) return { ok: false, texto: 'A conta Mensalidade não está ligada. Não mudei.' };
   try {
     const atual = await chamarAsaas(PREFIXO[conta], 'GET', caminho, null, ESPERA_LEITURA_MS);
-    if (atual?.id !== id || atual.deleted || atual.status !== 'ACTIVE') return { ok: false, texto: 'Não está mais ativa no ASAAS. Não mudei.' };
+    if (!await ehDoAluno(aluno, conta, atual)) return { ok: false, texto: 'Não achei esta assinatura no ASAAS com o CPF do aluno. Não mudei.' };
+    if (atual.id !== id || atual.deleted || atual.status !== 'ACTIVE') return { ok: false, texto: 'Não está mais ativa no ASAAS. Não mudei.' };
     if (!vale(atual, antes)) return { ok: false, texto: 'A assinatura mudou no ASAAS depois que a tela foi aberta. Confira de novo.' };
     const e = enxuta(atual);
     if ((novo.multa ?? (e.multaTipo === 'FIXED' ? e.multa : 0)) > (novo.valor ?? e.valor)) return { ok: false, texto: 'A multa é maior que o valor da assinatura. Não mudei.' };
@@ -303,30 +380,33 @@ async function mudarAssinatura({ conta, id, antes, novo, pendentes, feito }) {
       r = await chamarAsaas(PREFIXO[conta], 'PUT', caminho, { ...Object.assign({}, ...Object.entries(novo).map(([k, v]) => PARA_ASAAS[k](v))), ...(pendentes ? { updatePendingPayments: true } : {}) }, ESPERA_MUDAR_MS);
     } catch (x) {
       if (x instanceof HttpError && x.status === 400 && x.asaas !== 408) throw x;
+      esquecerListas();
       return { ok: false, texto: 'O ASAAS não confirmou. Confira de novo para ver como ficou.' };
     }
+    if (r?.id === id) lembrarAssinatura(conta, comMulta(r, novo.multa)); else esquecerListas();
     if (r?.id !== id || !vale(r, novo) || (novo.multa && r.fine?.type === 'PERCENTAGE')) return { ok: false, texto: 'O ASAAS não confirmou. Confira de novo para ver como ficou.' };
     const nova = enxuta(comMulta(r, novo.multa));
     if (restoDa(r, novo) !== restoDa(atual, novo)) return { ok: false, parar: true, texto: 'Mudou, mas outra parte da assinatura também. Confira no painel do ASAAS.', nova };
     return { ok: true, texto: feito + (pendentes ? ', também nas cobranças já geradas.' : '.'), nova };
   } catch (e) {
     if (!(e instanceof HttpError)) console.error('[assinaturas] mudar', e?.message || e);
-    return { ok: false, texto: e instanceof HttpError ? e.message : 'Não deu para mudar. Tente de novo.' };
+    return { ok: false, texto: e instanceof HttpError ? e.message : 'Não deu para mudar. Tente de novo.', ...(e?.bloqueio ? { bloqueado: true } : {}) };
   }
 }
-// A assinatura tem de ser do aluno: vale a que a conferência acha pelo CPF, nunca só o id que a tela mandou.
+// A assinatura tem de ser do aluno, nunca vale só o id que a tela mandou: é a que o app criou para ele (ou está no mesmo cliente), ou o
+// dono dela no ASAAS tem o CPF dele.
+async function ehDoAluno(aluno, conta, s) {
+  if (!s?.customer) return false;
+  const reg = aluno.registro;
+  if (conta === 'A' && reg?.status === 'criada' && reg.cliente === s.customer) return true;
+  const cpf = aluno.cifrado ? cpfValido(decifrar(aluno.cifrado, aluno.id)) : null;
+  if (!cpf) return false;
+  const c = await chamarAsaas(PREFIXO[conta], 'GET', `/customers/${encodeURIComponent(s.customer)}`, null, ESPERA_LEITURA_MS);
+  return c?.id === s.customer && !c.deleted && soDigitos(c.cpfCnpj) === cpf;
+}
+// → { sub: { ok, texto, nova? } }; nova: como a assinatura ficou (a tela troca só ela).
 async function mudarDoAluno(aluno, pedidas) {
-  const s = await situar(aluno);
-  const resultados = {};
-  await Promise.all(pedidas.map(async (pedida) => {
-    const { id, conta } = pedida;
-    const L = conta === 'B' ? s.mensalidade : s.assinaturas, i = L.findIndex((x) => x.id === id);
-    if (i < 0) { resultados[id] = { ok: false, texto: s.situacao === 'falha' ? s.detalhe : 'Não achei esta assinatura no ASAAS. Não mudei.' }; return; }
-    const { nova, ...r } = await mudarAssinatura(pedida);
-    if (nova) L[i] = nova;
-    resultados[id] = r;
-  }));
-  return { item: s, resultados };
+  return Object.fromEntries(await Promise.all(pedidas.map(async (p) => [p.id, await mudarAssinatura(aluno, p)])));
 }
 async function acaoJuros(b, turmaId) {
   const d = { juros: b.juros == null ? undefined : porcento(b.juros, 'Juros'), multa: multaFixa(b), pendentes: b.pendentes === true };
@@ -342,7 +422,7 @@ async function acaoJuros(b, turmaId) {
   }));
   const alunos = await db.rpc('assinaturas_alunos', { turmaId, ids: [...pedidas.keys()] });
   const feitos = await Promise.all(alunos.map((a) => mudarDoAluno(a, pedidas.get(a.id))));
-  return { itens: feitos.map((x) => x.item), resultados: Object.assign({}, ...feitos.map((x) => x.resultados)) };
+  return { itens: [], resultados: Object.assign({}, ...feitos) };
 }
 
 // Editar uma assinatura: só os campos que vieram em novo.
@@ -369,8 +449,8 @@ async function acaoEditar(b, turmaId) {
   if (!/^sub_\w{1,60}$/.test(String(s?.id || '')) || !['A', 'B'].includes(s.conta) || !antes || campos.some((k) => typeof antes[k] !== typeof novo[k])) throw new HttpError(400, 'Assinatura inválida.');
   const [aluno] = await db.rpc('assinaturas_alunos', { turmaId, ids: [validarId(b.id, 'Aluno')] });
   if (!aluno) throw new HttpError(404, 'O aluno não está mais nesta turma.');
-  const { item, resultados } = await mudarDoAluno(aluno, [{ id: s.id, conta: s.conta, antes, novo, pendentes: b.pendentes === true, feito: 'Assinatura mudada' }]);
-  return { itens: [item], resultados };
+  const resultados = await mudarDoAluno(aluno, [{ id: s.id, conta: s.conta, antes, novo, pendentes: b.pendentes === true, feito: 'Assinatura mudada' }]);
+  return { itens: [], resultados };
 }
 
 // Exclui os repetidos pedidos de um aluno. Lê de novo antes: excluir um cliente no ASAAS leva junto as assinaturas e as cobranças pendentes ou
@@ -400,6 +480,7 @@ async function excluirDoAluno(aluno, pedidos) {
         try {
           await db.rpc('asaas_cliente_trocar', { conta, de: id, para: ficam[0].id });
           const r = await chamarAsaas(PREFIXO[conta], 'DELETE', `/customers/${encodeURIComponent(id)}`, null, ESPERA_MUDAR_MS);
+          if (r?.deleted === true) guardadas.get(`${conta}:${LISTA_CLIENTES}`)?.itens.delete(id); else esquecerListas();
           resultados[id] = r?.deleted === true ? { ok: true, texto: 'Excluído.' } : { ok: false, texto: 'O ASAAS não confirmou. Confira de novo.' };
         } catch (e) {
           if (!(e instanceof HttpError)) console.error('[assinaturas] excluir', e?.message || e);
@@ -482,7 +563,7 @@ export async function acaoAssinaturas(eu, b) {
   const vistasDe = new Map(pedidos.map((x) => [validarId(x?.id, 'Aluno'), Array.isArray(x.vistas) ? x.vistas : []]));
   const d = b.op === 'gerar' ? dadosAssinatura(b) : null;
   const [alunos, { valorMensalidade }] = await Promise.all([db.rpc('assinaturas_alunos', { turmaId, ids: [...vistasDe.keys()] }), db.rpc('assinaturas_config')]);
-  const fonte = deUmaVez ? await fonteTurma(alunos.length) : direta;
+  const fonte = deUmaVez ? await fonteTurma(alunos.length, b.deNovo === true) : direta;
   if (!fonte) return { grande: true };
   const lidos = { A: [], B: [] };
   const itens = await Promise.all(alunos.map((a) => (d ? gerarUma(a, vistasDe.get(a.id), d, eu, valorMensalidade).catch((e) => {
@@ -493,5 +574,5 @@ export async function acaoAssinaturas(eu, b) {
   // Para as outras buscas do Financeiro. Quem decide se gera é sempre a leitura do ASAAS na hora, nunca o que está guardado.
   await Promise.all(['A', 'B'].map((conta) => guardarClientes(conta, lidos[conta])))
     .catch((e) => console.error('[assinaturas] guardar clientes', e?.message || e));
-  return { itens };
+  return { itens, ...(deUmaVez ? { lidoEm: fonte.lidoEm } : {}) };
 }

@@ -1,7 +1,7 @@
 // Assinaturas por turma: conferência e geração sem repetir (ASAAS e banco falsos).
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { acaoAssinaturas, respostaAssinaturas, refAssinatura } from '../api/_lib/assinaturas.js';
+import { acaoAssinaturas, respostaAssinaturas, refAssinatura, esquecerListas } from '../api/_lib/assinaturas.js';
 import { cifrar, hashCpf } from '../api/_lib/cpf.js';
 import { db } from '../api/_lib/db.js';
 import { hojeBR } from '../shared/formato.js';
@@ -13,12 +13,13 @@ const ROOT = { nome: 'Root', permissoes: ['asaas:ver', 'asaas:editar'] };
 const SO_VE = { nome: 'Fin', permissoes: ['asaas:ver'] };
 const DADOS = { valor: '19.90', vencimento: hojeBR(), descricao: 'Turma 12', parcelas: 12 };
 
-let gets, apagados, trocas;
+let gets, apagados, trocas, falhas;
 let antes, alunos, linhas, asaas, posts, modo, guardados, config;
 beforeEach(() => {
+  esquecerListas();
   antes = { rpc: db.rpc, fetch: globalThis.fetch, env: { ...process.env } };
   Object.assign(process.env, { ASAAS_COMPRAS_API_KEY: 'k', ASAAS_COMPRAS_API_URL: 'http://asaas.falso/v3', CPF_CHAVE: 'chave-de-teste-do-cpf-com-32-letras-ou-mais' });
-  gets = []; apagados = []; trocas = [];
+  gets = []; apagados = []; trocas = []; falhas = [];
   alunos = []; linhas = []; posts = []; guardados = []; modo = 'ok';
   asaas = { clientes: [], assinaturas: [], cobrancas: [], B: { clientes: [], assinaturas: [], cobrancas: [] } };
   config = { valorMensalidade: 110, modelo: null };
@@ -63,6 +64,9 @@ beforeEach(() => {
     if (naB && modo === 'B fora') return Response.json({}, { status: 403 });
     const conta = naB ? asaas.B : asaas;
     gets.push(u.pathname);
+    // falhas: [caminho, status], cada uma vale para uma consulta.
+    const f = op.method === 'GET' ? falhas.findIndex(([c]) => c === u.pathname.replace('/v3', '')) : -1;
+    if (f >= 0) return Response.json({}, { status: falhas.splice(f, 1)[0][1] });
     if (modo === 'bloqueado') return Response.json({ errors: [{ description: 'Seu acesso foi temporariamente bloqueado.' }] }, { status: 429, headers: { 'RateLimit-Reset': '90' } });
     if (op.method === 'DELETE') {
       const id = u.pathname.split('/').pop();
@@ -71,8 +75,8 @@ beforeEach(() => {
       return Response.json({ deleted: true, id });
     }
     // Lista inteira (sem filtro de cliente), em páginas.
-    if (!['name', 'cpfCnpj', 'customer', 'externalReference'].some((k) => q.has(k)) && !/\/subscriptions\/./.test(u.pathname)) {
-      const L = u.pathname.endsWith('/customers') ? conta.clientes : u.pathname.endsWith('/payments') ? conta.cobrancas.filter((c) => c.dueDate >= q.get('dueDate[ge]')) : conta.assinaturas;
+    if (!['name', 'cpfCnpj', 'customer', 'externalReference'].some((k) => q.has(k)) && !/\/(subscriptions|customers)\/./.test(u.pathname)) {
+      const L = u.pathname.endsWith('/customers') ? conta.clientes : u.pathname.endsWith('/payments') ? conta.cobrancas.filter((c) => c.dueDate >= q.get('dueDate[ge]') && (!q.has('status') || c.status === q.get('status'))) : conta.assinaturas;
       const de = Number(q.get('offset') || 0);
       return Response.json({ data: L.slice(de, de + 100), hasMore: de + 100 < L.length, totalCount: L.length });
     }
@@ -88,6 +92,8 @@ beforeEach(() => {
       Object.assign(s, b.value && modo !== 'valor ignorado' && { value: b.value }, b.nextDueDate && { nextDueDate: b.nextDueDate }, b.description && { description: b.description }, b.interest && { interest: b.interest }, b.fine && { fine: modo === 'com tipo' ? b.fine : modo === 'ficou em %' ? { ...b.fine, type: 'PERCENTAGE' } : { value: b.fine.value } }, modo === 'apaga multa' ? { fine: { value: 0 } } : {});
       return Response.json(s);
     }
+    const umCliente = /\/customers\/(.+)$/.exec(u.pathname)?.[1];
+    if (umCliente) return Response.json(conta.clientes.find((c) => c.id === umCliente) || {});
     if (q.has('name')) return modo === 'nome fora' ? Response.json({}, { status: 503 }) : Response.json({ data: conta.clientes });
     if (u.pathname.endsWith('/payments')) return Response.json({ data: conta.cobrancas.filter((c) => c.customer === q.get('customer') && c.dueDate >= (q.get('dueDate[ge]') || '')) });
     if (u.pathname.endsWith('/customers')) return Response.json({ data: modo === 'filtro ignorado' ? conta.clientes : conta.clientes.filter((c) => c.cpfCnpj === q.get('cpfCnpj')) });
@@ -329,14 +335,81 @@ test('de uma vez: o mesmo resultado que aluno a aluno, com poucas consultas; con
   asaas.cobrancas.push({ id: 'p1', customer: 'cus_2b', status: 'PENDING', value: 10, dueDate: hojeBR() });
   asaas.B.assinaturas.push({ id: 's2', customer: 'cus_b', status: 'ACTIVE', value: 110 });
   const um = Object.assign({}, await conferir(...ids.slice(0, 5)), await conferir(...ids.slice(5)));
-  const pedir = () => acaoAssinaturas(ROOT, { op: 'conferir', turma: TURMA, ids, deUmaVez: true });
+  const pedir = (extra) => acaoAssinaturas(ROOT, { op: 'conferir', turma: TURMA, ids, deUmaVez: true, ...extra });
   gets = [];
   const r = await pedir();
-  assert.equal(gets.length, 7);
+  assert.equal(gets.length, 8);
   assert.deepEqual(Object.fromEntries(r.itens.map((x) => [x.id, x])), um);
   assert.deepEqual(ids.slice(0, 4).map((id) => um[id].situacao), ['tem', 'varios', 'mensalidade', 'sem_cpf']);
-  for (let i = 0; i < 6000; i++) cliente('cus_y' + i, '');
-  assert.deepEqual(await pedir(), { grande: true });
+  for (let i = 0; i < 9000; i++) cliente('cus_y' + i, '');
+  assert.deepEqual(await pedir({ deNovo: true }), { grande: true });
+});
+
+// Uma turma de 6 com um pronto, um com cobrança em aberto, um com assinatura e um repetido sem uso.
+const turmaDe6 = () => {
+  const ids = [aluno(1, CPF[0]), aluno(2, CPF[1]), aluno(3, CPF[2]), aluno(4), aluno(5), aluno(6)];
+  cliente('cus_1', CPF[0]); cliente('cus_2', CPF[1]); cliente('cus_3', CPF[2]); cliente('cus_3b', CPF[2]);
+  asaas.cobrancas.push({ id: 'p2', customer: 'cus_2', status: 'OVERDUE', value: 10, dueDate: hojeBR() });
+  comJuros(asaas, 'sub_3', 'cus_3', 1);
+  return { ids, ler: async (extra) => { gets = []; const r = await acaoAssinaturas(ROOT, { op: 'conferir', turma: TURMA, ids, deUmaVez: true, ...extra }); return Object.assign(Object.fromEntries(r.itens.map((x) => [x.id, x])), { lidoEm: r.lidoEm }); } };
+};
+
+test('de uma vez: a leitura vale para a turma seguinte; Atualizar lê de novo, e o que o app mudou já aparece', async () => {
+  const { ids, ler } = turmaDe6();
+  const um = await ler();
+  assert.equal(gets.length, 4);
+  asaas.cobrancas = [];
+  const dois = await ler();
+  assert.deepEqual([gets.length, dois[ids[1]].situacao, dois.lidoEm], [0, 'cobranca', um.lidoEm]);
+  await editar(ids[2], 'sub_3', { valor: 110 }, { valor: 120 });
+  assert.equal((await tirar(ids[2], daA('cus_3b'))).cus_3b.ok, true);
+  const tres = await ler();
+  assert.deepEqual([gets.length, tres[ids[2]].assinaturas[0].valor, tres[ids[2]].clientes.length], [0, 120, 1]);
+  assert.deepEqual([(await ler({ deNovo: true }))[ids[1]].situacao, gets.length], ['pronto', 4]);
+  // A leitura guardada não serve para gerar: confere na hora.
+  asaas.cobrancas.push({ id: 'p9', customer: 'cus_1', status: 'PENDING', value: 10, dueDate: hojeBR() });
+  assert.equal((await gerar([{ id: ids[0] }]))[0].situacao, 'cobranca');
+  assert.ok(!posts.some((p) => p.customer));
+});
+
+test('de uma vez: leitura guardada não libera reserva nova demais para ela', async () => {
+  const { ids, ler } = turmaDe6();
+  const agora = Date.now;
+  try {
+    await ler();
+    linhas.push({ id: uid(900), alunoId: ids[0], hash: hashCpf(CPF[0]), nome: 'Aluno 1', cliente: 'cus_1', status: 'criando', idade: 700 });
+    Date.now = () => agora() + 300000;
+    assert.equal((await ler())[ids[0]].situacao, 'conferindo');
+    assert.equal(gets.length, 0);
+    Date.now = () => agora() + 601000;
+    assert.equal((await ler())[ids[0]].situacao, 'erro');
+    assert.equal(gets.length, 4, 'depois de 10 minutos lê de novo');
+  } finally { Date.now = agora; }
+});
+
+test('de uma vez: página que falha vai mais uma vez; sem as cobranças mostra o resto e não libera', async () => {
+  const { ids, ler } = turmaDe6();
+  falhas = [['/customers', 503], ['/payments', 500]];
+  assert.deepEqual([(await ler())[ids[0]].situacao, gets.length], ['pronto', 6]);
+  falhas = [['/payments', 429]];
+  const r = await ler({ deNovo: true });
+  assert.deepEqual(ids.slice(0, 4).map((id) => r[id].situacao), ['falha', 'falha', 'tem', 'sem_cpf']);
+  assert.deepEqual([r[ids[0]].pode, r[ids[0]].bloqueado], [false, true]);
+  assert.match(r[ids[0]].detalhe, /Faltou ler as cobranças.*excesso de consultas/);
+  assert.deepEqual(r[ids[2]].clientes.map((c) => [c.cobrancas, c.sobra]), [[null, false], [null, false]], 'sem as cobranças ninguém é dado como sem uso');
+  assert.deepEqual([(await ler())[ids[0]].situacao, gets.filter((g) => !g.endsWith('/payments')).length], ['pronto', 0], 'a segunda só lê o que faltou');
+  falhas = [['/customers', 503], ['/customers', 503]];
+  await assert.rejects(ler({ deNovo: true }), { status: 502 });
+});
+
+test('gerar e juros: bloqueio do ASAAS vai marcado para a tela parar', async () => {
+  const id = aluno(1, CPF[0]);
+  cliente('cus_1', CPF[0]);
+  comJuros(asaas, 'sub_1', 'cus_1', 0);
+  modo = 'bloqueado';
+  assert.equal((await gerar([{ id }]))[0].bloqueado, true);
+  assert.equal((await mudar([pedido(id, 'sub_1', 0)])).resultados.sub_1.bloqueado, true);
+  assert.deepEqual(posts, []);
 });
 
 test('bloqueio por excesso de consultas: diz quando tentar e marca para a tela parar', async () => {
@@ -414,10 +487,12 @@ test('juros: a conferência mostra, e mudar mexe só nos juros, nas duas contas'
   comJuros(asaas.B, 'sub_2', 'cus_2', 2);
   const r = await conferir(a, b);
   assert.deepEqual([r[a].assinaturas[0].juros, r[a].assinaturas[0].multa, r[b].mensalidade[0].juros], [0, 2, 2]);
-  const { itens, resultados } = await mudar([pedido(a, 'sub_1', 0), pedido(b, 'sub_2', 2, 'B')]);
+  gets = [];
+  const { resultados } = await mudar([pedido(a, 'sub_1', 0), pedido(b, 'sub_2', 2, 'B')]);
+  assert.equal(gets.length, 6, 'três consultas por assinatura: ela, o dono e a mudança');
   assert.deepEqual(posts, [{ sub: 'sub_1', conta: 'A', interest: { value: 1 } }, { sub: 'sub_2', conta: 'B', interest: { value: 1 } }]);
   assert.deepEqual([resultados.sub_1.ok, resultados.sub_2.ok], [true, true]);
-  assert.deepEqual([itens[0].assinaturas[0].juros, itens[1].mensalidade[0].juros], [1, 1]);
+  assert.deepEqual([resultados.sub_1.nova.juros, resultados.sub_2.nova.juros], [1, 1]);
   await mudar([pedido(a, 'sub_1', 1)], { juros: 0.5, pendentes: true });
   assert.deepEqual(posts.at(-1), { sub: 'sub_1', conta: 'A', interest: { value: 0.5 }, updatePendingPayments: true });
 });
@@ -466,7 +541,7 @@ test('editar: muda só o que foi pedido e a conferência mostra os dados', async
   const r = await editar(a, 'sub_1', { valor: 110, proximo: '2099-01-10', descricao: 'Turma' }, { valor: 120.5, proximo: '2099-02-10', descricao: 'Turma 13' }, { pendentes: true });
   assert.deepEqual(posts, [{ sub: 'sub_1', conta: 'A', value: 120.5, nextDueDate: '2099-02-10', description: 'Turma 13', updatePendingPayments: true }]);
   assert.equal(r.resultados.sub_1.ok, true);
-  assert.deepEqual([r.itens[0].assinaturas[0].valor, r.itens[0].assinaturas[0].juros], [120.5, 1]);
+  assert.deepEqual([r.resultados.sub_1.nova.valor, r.resultados.sub_1.nova.juros], [120.5, 1]);
 });
 
 test('editar: tela velha, assinatura de outro, valor ignorado pelo ASAAS e dados ruins não passam', async () => {
@@ -505,7 +580,7 @@ test('mudar a multa: sozinha ou com os juros; o que não veio fica como está', 
   const p = (antes, antesMulta) => [{ id: a, assinaturas: [{ id: 'sub_1', conta: 'A', antes, antesMulta }] }];
   const so = await mudar(p(1, 2), { juros: null, multaFixa: 1 });
   assert.deepEqual(posts.at(-1), { sub: 'sub_1', conta: 'A', fine: { value: 1, type: 'FIXED' } });
-  assert.deepEqual([so.resultados.sub_1.texto, so.itens[0].assinaturas[0].juros, so.itens[0].assinaturas[0].multa, so.itens[0].assinaturas[0].multaTipo], ['Multa mudada.', 1, 1, 'FIXED']);
+  assert.deepEqual([so.resultados.sub_1.texto, so.resultados.sub_1.nova.juros, so.resultados.sub_1.nova.multa, so.resultados.sub_1.nova.multaTipo], ['Multa mudada.', 1, 1, 'FIXED']);
   assert.equal((await mudar(p(1, 1), { juros: 0.5, multaFixa: 0 })).resultados.sub_1.ok, true);
   assert.deepEqual([asaas.assinaturas[0].interest.value, asaas.assinaturas[0].fine.value], [0.5, 0]);
   modo = 'com tipo';

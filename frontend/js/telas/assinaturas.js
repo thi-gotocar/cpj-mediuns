@@ -3,13 +3,14 @@
 // A turma é conferida num pedido só; se a conta do ASAAS for grande demais, e para gerar, vai em lotes pequenos, um depois do outro.
 
 import { pode, lerAssinaturas, acaoAssinaturas, avisar } from '../estado.js';
-import { esc, toast, hoje } from '../util.js';
+import { esc, toast, hoje, lidoAs } from '../util.js';
 import { NOME_CONTA } from '/shared/formato.js';
 import { telaEditar } from './assinaturasEditar.js';
 import { telaJuros, jurosVazio, lerPct, lerReais, pct, R } from './assinaturasJuros.js';
 
 const LOTE_CONFERIR = 3;
 const MIN_DE_UMA_VEZ = 6;   // daqui para cima, lê a turma num pedido só (bem menos consultas ao ASAAS)
+const LIDO_VALE_MS = 10 * 60 * 1000;   // o mesmo do servidor (LISTAS_VALEM_MS)
 const LOTE_GERAR = 3;
 const LOTE_EXCLUIR = 2;
 const dia = (d) => String(d).slice(0, 10).split('-').reverse().join('/');
@@ -28,11 +29,12 @@ const REFAZER = [undefined, 'falha', 'conferindo', 'sem_cpf'];
 // base: { ambiente, configurada, mensalidade, modelo, turmas }; itens: id → situação (sem ela, ainda lendo); lidos: turma → itens já
 // conferidos com a tela aberta (voltar à turma não vai ao ASAAS de novo; gerar confere sempre, no servidor); marcados: ids;
 // abertos: pessoas com os detalhes à mostra (id na lista, 'd'/'p' + id nos duplicados); filtro: situação à mostra; form: o que foi digitado; confirmar: os dados à espera do Confirmar;
-// excluir: os repetidos à espera do Confirmar ([{ id, clientes }]); soUm: o id do cliente, quando o Excluir foi o dele (a confirmação sai ali); excluindo: o andamento; naoSairam: os que o servidor não excluiu, com o motivo.
+// excluir: os repetidos à espera do Confirmar ([{ id, clientes }]); soUm: o id do cliente, quando o Excluir foi o dele (a confirmação sai ali); excluindo: o andamento; naoSairam: os que o servidor não excluiu, com o motivo;
+// lidoEm: quando as listas do ASAAS foram lidas (valem 10 min no servidor, também para as outras turmas; o Atualizar lê de novo).
 const formVazio = () => ({ valor: '', vencimento: '', parcelas: '', semFim: false, descricao: '', juros: '', multa: '' });
 const noCampo = (n) => (n == null ? '' : String(n).replace('.', ','));
 const doModelo = (m) => (m ? { valor: Number(m.valor).toFixed(2).replace('.', ','), parcelas: m.parcelas ? String(m.parcelas) : '', semFim: !m.parcelas, descricao: m.descricao, juros: noCampo(m.juros), multa: m.multaFixa == null ? '' : m.multaFixa.toFixed(2).replace('.', ',') } : {});
-const vazio = () => ({ base: null, lendoBase: false, erro: '', turma: '', alunos: null, itens: new Map(), lidos: new Map(), marcados: new Set(), abertos: new Set(), filtro: '', lendo: false, gerando: '', ajustando: '', juros: jurosVazio(), salvando: false, form: formVazio(), confirmar: null, excluir: null, soUm: '', excluindo: '', naoSairam: [], ed: null, edRes: null, editando: false });
+const vazio = () => ({ base: null, lendoBase: false, erro: '', turma: '', alunos: null, itens: new Map(), lidos: new Map(), marcados: new Set(), abertos: new Set(), filtro: '', lendo: false, gerando: '', ajustando: '', juros: jurosVazio(), salvando: false, form: formVazio(), confirmar: null, excluir: null, soUm: '', excluindo: '', naoSairam: [], lidoEm: 0, ed: null, edRes: null, editando: false });
 let ui = vazio();
 // Gerando, a tela fica como está: a lista continua dizendo quem já foi.
 export function limpar() { if (!gravando()) ui = vazio(); }
@@ -54,6 +56,7 @@ async function abrirTurma(turma) {
   const { base, form, lidos } = ui;
   if (turma && !lidos.has(turma)) lidos.set(turma, new Map());
   ui = { ...vazio(), base, form, lidos, turma, itens: lidos.get(turma) || new Map() };
+  ui.lidoEm = ui.itens.lidoEm || 0;
   const u = ui;
   avisar();
   if (!turma) return;
@@ -62,11 +65,12 @@ async function abrirTurma(turma) {
   // Quem saiu da turma sai do guardado; só vai ao ASAAS quem falta ou ficou sem resposta.
   if (u.alunos) { const ids = new Set(u.alunos.map((a) => a.id)); [...u.itens.keys()].forEach((id) => { if (!ids.has(id)) u.itens.delete(id); }); }
   avisar();
-  const faltam = (u.alunos || []).map((a) => a.id).filter((id) => REFAZER.includes(u.itens.get(id)?.situacao));
-  if (faltam.length && base.configurada) await conferir(faltam);
+  const velha = u.lidoEm && Date.now() - u.lidoEm > LIDO_VALE_MS;
+  const faltam = (u.alunos || []).map((a) => a.id).filter((id) => velha || REFAZER.includes(u.itens.get(id)?.situacao));
+  if (faltam.length && base.configurada) await conferir(faltam, false);
 }
 
-async function conferir(ids) {
+async function conferir(ids, deNovo = true) {
   const u = ui;
   u.lendo = true;
   u.confirmar = null;
@@ -75,17 +79,17 @@ async function conferir(ids) {
   u.ed = u.edRes = null;
   ids.forEach((id) => { u.itens.delete(id); u.marcados.delete(id); });
   avisar();
-  await conferirLotes(u, ids);
+  await conferirLotes(u, ids, deNovo);
   u.lendo = false;
   if (u === ui) avisar();
 }
 
 // Turma trocada no meio: para (só leitura, nada se perde).
-async function conferirLotes(u, ids) {
+async function conferirLotes(u, ids, deNovo) {
   if (ids.length >= MIN_DE_UMA_VEZ) {
     try {
-      const r = await acaoAssinaturas('conferir', { turma: u.turma, ids, deUmaVez: true });
-      if (!r.grande) { guardar(u, ids, r.itens, 'falha', 'Não está mais nesta turma.'); return; }
+      const r = await acaoAssinaturas('conferir', { turma: u.turma, ids, deUmaVez: true, deNovo });
+      if (!r.grande) { u.lidoEm = u.itens.lidoEm = r.lidoEm || 0; guardar(u, ids, r.itens, 'falha', 'Não está mais nesta turma.'); return; }
     } catch (e) { guardar(u, ids, [], 'falha', e.message); return; }
   }
   let bloqueio = '';
@@ -123,6 +127,8 @@ async function gerar() {
     try {
       const { itens } = await acaoAssinaturas('gerar', { turma: u.turma, itens: lote.map((id) => ({ id, vistas: vistas(u.itens.get(id)) })), ...dados });
       guardar(u, lote, itens, 'falha', 'Não está mais nesta turma.');
+      // O ASAAS bloqueou por excesso de consultas: os próximos continuam marcados, para gerar depois.
+      parou = itens.find((x) => x.bloqueado)?.detalhe || '';
     } catch (e) {
       // Sem resposta do servidor, pode ter sido criada: para aqui e deixa para a conferência.
       guardar(u, lote, [], 'conferindo', `${e.message} Confira de novo em 1 minuto.`);
@@ -169,8 +175,15 @@ async function excluir() {
   if (parou) avisar(); else await conferir(pedidos.map((x) => x.id));
 }
 
-const juros = telaJuros({ ui: () => ui, editar, ocupado, guardar, lotes });
-const edicao = telaEditar({ ui: () => ui, editar, ocupado, guardar });
+// Mudou no ASAAS: troca só a assinatura, sem conferir a pessoa de novo.
+function trocar(u, aluno, nova) {
+  const x = u.itens.get(aluno);
+  if (!x || !nova) return;
+  for (const k of ['assinaturas', 'mensalidade']) x[k] = x[k].map((s) => (s.id === nova.id ? nova : s));
+}
+
+const juros = telaJuros({ ui: () => ui, editar, ocupado, trocar, lotes });
+const edicao = telaEditar({ ui: () => ui, editar, ocupado, trocar });
 
 // ---------- desenho ----------
 const descreveCobranca = (c) => `${NOME_CONTA[c.conta]}: ${c.paga ? 'mensalidade paga' : c.vencimento < hoje() ? 'cobrança vencida' : 'cobrança em aberto'} · ${R(c.valor)}${c.descricao ? ` · ${esc(c.descricao)}` : ''} · ${c.paga || c.vencimento < hoje() ? 'venceu' : 'vence'} ${dia(c.vencimento)}`;
@@ -245,7 +258,7 @@ function cardDuplicados() {
   const ids = [...new Set([...certos.map((d) => d.x.id), ...itens.filter((x) => x.parecidos === null || x.parecidos?.length).map((x) => x.id)])];
   return `<div class="card adm adm-financeiro"><div class="grp-h"><h2>Cadastros duplicados</h2><span class="count">${pessoas(certos.length)}</span></div>
     ${certos.length ? `<p class="muted as-dica">Mais de um cliente com o mesmo CPF. Sem uso é o que não tem assinatura nem cobrança pendente; sempre fica pelo menos um. Se sobrar mais de um em uso, arrume no painel do ASAAS. Duplicado na conta Compras não gera assinatura.</p>
-    <div class="as-subs">${certos.map(({ x, L }) => grupo(x, 'd', x.clientes.length > 1 ? 'Não gera' : 'Só na Mensalidade', L.map((c) => fichaCliente(c, `${plural(c.assinaturas, 'assinatura', 'assinaturas')} · ${plural(c.cobrancas, 'cobrança em aberto', 'cobranças em aberto')}${c.sobra ? ' · <b>sem uso</b>' : ''}`, excluirUm(x, c))).join(''))).join('')}</div>` : ''}
+    <div class="as-subs">${certos.map(({ x, L }) => grupo(x, 'd', x.clientes.length > 1 ? 'Não gera' : 'Só na Mensalidade', L.map((c) => fichaCliente(c, `${plural(c.assinaturas, 'assinatura', 'assinaturas')} · ${c.cobrancas === null ? 'cobranças não lidas' : plural(c.cobrancas, 'cobrança em aberto', 'cobranças em aberto')}${c.sobra ? ' · <b>sem uso</b>' : ''}`, excluirUm(x, c))).join(''))).join('')}</div>` : ''}
     ${limpeza}${ficaram}
     ${talvez.length ? `<h3>Possíveis duplicados · ${talvez.length}</h3><p class="muted as-dica">Mesmo nome, mas sem o CPF do cadastro. Pode ser outra pessoa: confira no ASAAS se há assinatura nele. Não impede de gerar.</p>
     <div class="as-subs">${talvez.map((x) => grupo(x, 'p', '', x.parecidos.map((c) => fichaCliente(c, c.semCpf ? 'Sem CPF no ASAAS' : 'CPF diferente no ASAAS')).join(''))).join('')}</div>` : ''}
@@ -266,8 +279,9 @@ function cardAlunos() {
   const travado = ocupado() || ui.confirmar ? 'disabled' : '';
   return `<div class="card adm adm-financeiro"><div class="grp-h"><h2>Alunos</h2><span class="count">${ui.lendo ? `${ui.itens.size} de ${ui.alunos.length} conferidos` : ui.alunos.length}</span></div>
     <div class="as-tipos">${chip('', 'Todos', ui.alunos.length)}${ORDEM.filter((k) => conta[k]).map((k) => chip(k, SITUACAO[k][0], conta[k])).join('')}</div>
-    <div class="cp-bts"><button class="btn" data-act="assinconferir" ${travado || (ui.base.configurada ? '' : 'disabled')}><span aria-hidden="true">↻</span> ${ui.lendo ? 'Conferindo…' : 'Conferir de novo'}</button>
+    <div class="cp-bts"><button class="btn" data-act="assinconferir" ${travado || (ui.base.configurada ? '' : 'disabled')}><span aria-hidden="true">↻</span> ${ui.lendo ? 'Conferindo…' : 'Atualizar'}</button>
       ${editar() && prontos.length ? `<button class="btn" data-act="assintodos" ${travado}>${todos ? 'Desmarcar os prontos' : `Marcar os prontos (${prontos.length})`}</button>` : ''}</div>
+    ${ui.lendo ? '' : lidoAs(ui.lidoEm)}
     <ul class="as-lista as-res-lista">${mostra.map(linha).join('')}</ul></div>`;
 }
 

@@ -33,6 +33,9 @@ export function toast(m) {
   toastT = setTimeout(() => { t.hidden = true; }, 3200);
 }
 
+// Leitura do ASAAS que o servidor guarda por 10 minutos: a hora dela, ao lado do Atualizar.
+export const lidoAs = (ms) => (ms ? `<p class="muted as-dica">Lido do ASAAS às ${new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. Vale por 10 minutos; <b>Atualizar</b> lê de novo na hora.</p>` : '');
+
 export function baixar(blobOuUrl, nome) {
   const url = typeof blobOuUrl === 'string' ? blobOuUrl : URL.createObjectURL(blobOuUrl);
   const a = document.createElement('a');

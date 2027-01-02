@@ -1,6 +1,6 @@
 // Assinaturas → Juros: mostra os juros e a multa de cada assinatura ativa da turma e muda os de todas de uma vez (op 'juros' em
 // api/_lib/assinaturas.js). A pessoa revisa a lista antes → depois e confirma; o servidor confere cada uma de novo.
-//   telaJuros({ ui, editar, ocupado, guardar, lotes }) → { card, enviar, cliques, mudancas }; ui() devolve o estado de assinaturas.js.
+//   telaJuros({ ui, editar, ocupado, trocar, lotes }) → { card, enviar, cliques, mudancas }; ui() devolve o estado de assinaturas.js.
 
 import { acaoAssinaturas, avisar } from '../estado.js';
 import { esc, toast } from '../util.js';
@@ -32,7 +32,7 @@ const dia = (d) => String(d).slice(0, 10).split('-').reverse().join('/');
 // aberto: o bloco começa minimizado (nem sempre é usado) e só monta a lista quando abre; conta: à mostra quando a turma tem assinatura nas duas; fora: ids desmarcados; res: id → { ok, texto }; confirmar: { alvos, juros, multa, pendentes } (null: não muda).
 export const jurosVazio = () => ({ aberto: false, valor: '', multa: '', pendentes: false, conta: '', fora: new Set(), res: new Map(), confirmar: null });
 
-export function telaJuros({ ui, editar, ocupado, guardar, lotes }) {
+export function telaJuros({ ui, editar, ocupado, trocar, lotes }) {
   const todas = () => (ui().alunos || []).flatMap((a) => {
     const x = ui().itens.get(a.id);
     return x ? [...x.assinaturas.map((s) => ({ ...s, conta: 'A' })), ...(x.mensalidade || []).map((s) => ({ ...s, conta: 'B' }))].filter((s) => s.status === 'ACTIVE' && s.juros !== undefined).map((s) => ({ ...s, aluno: a.id, nome: a.nome })) : [];
@@ -117,15 +117,16 @@ export function telaJuros({ ui, editar, ocupado, guardar, lotes }) {
       avisar();
       const delas = lote.flatMap(([, L]) => L);
       try {
-        const { itens, resultados } = await acaoAssinaturas('juros', { turma: u.turma, juros, multaFixa: multa, pendentes, itens: lote.map(([id, L]) => ({ id, assinaturas: L.map((s) => ({ id: s.id, conta: s.conta, antes: s.juros, antesMulta: s.multa })) })) });
-        itens.forEach((x) => guardar(u, [x.id], [{ ...x, parecidos: u.itens.get(x.id)?.parecidos ?? [] }]));
-        delas.forEach((s) => J.res.set(s.id, resultados[s.id] || { ok: false, texto: 'Não está mais nesta turma.' }));
+        const { resultados } = await acaoAssinaturas('juros', { turma: u.turma, juros, multaFixa: multa, pendentes, itens: lote.map(([id, L]) => ({ id, assinaturas: L.map((s) => ({ id: s.id, conta: s.conta, antes: s.juros, antesMulta: s.multa })) })) });
+        delas.forEach((s) => { const r = resultados[s.id] || { ok: false, texto: 'Não está mais nesta turma.' }; J.res.set(s.id, r); trocar(u, s.aluno, r.nova); });
+        const bloqueada = delas.map((s) => J.res.get(s.id)).find((r) => r.bloqueado);
         certas += delas.filter((s) => J.res.get(s.id).ok).length;
         // Algo além do pedido mudou, ou o lote inteiro falhou (chave sem permissão, por exemplo): não segue para os outros.
         if (delas.some((s) => J.res.get(s.id).parar)) parou = 'o ASAAS mudou algo além do pedido.';
+        else if (bloqueada) parou = bloqueada.texto;
         else if (!delas.some((s) => J.res.get(s.id).ok)) parou = J.res.get(delas[0].id).texto;
       } catch (e) {
-        delas.forEach((s) => J.res.set(s.id, { ok: false, texto: `${e.message} Toque em Conferir de novo para ver como ficou.` }));
+        delas.forEach((s) => J.res.set(s.id, { ok: false, texto: `${e.message} Toque em Atualizar para ver como ficou.` }));
         parou = e.message;
       }
       feitas += delas.length;

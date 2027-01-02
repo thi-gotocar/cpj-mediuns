@@ -1,6 +1,6 @@
 // Assinaturas → dados de uma assinatura, na lista de alunos, e o Editar dela (op 'editar' em api/_lib/assinaturas.js). Só vai o que
 // mudou; a pessoa revisa antes → depois e confirma, e o servidor confere se a assinatura ainda está como a tela mostrava.
-//   telaEditar({ ui, editar, ocupado, guardar }) → { ficha, enviar, cliques, mudancas }; ui() devolve o estado de assinaturas.js.
+//   telaEditar({ ui, editar, ocupado, trocar }) → { ficha, enviar, cliques, mudancas }; ui() devolve o estado de assinaturas.js.
 
 import { acaoAssinaturas, avisar } from '../estado.js';
 import { esc, toast, hoje } from '../util.js';
@@ -20,7 +20,7 @@ const CAMPOS = {
 const noCampo = (n) => Number(n).toFixed(2).replace('.', ',');
 
 // u.ed: { chave, aluno, s, conta, form, pendentes, novo (à espera do Confirmar) } · u.edRes: { chave, ok, texto } do último salvar.
-export function telaEditar({ ui, editar, ocupado, guardar }) {
+export function telaEditar({ ui, editar, ocupado, trocar }) {
   const chaveDe = (aluno, conta, s) => `${aluno}:${conta}:${s.id}`;
 
   function ficha(aluno, conta, s) {
@@ -95,10 +95,10 @@ export function telaEditar({ ui, editar, ocupado, guardar }) {
     let r;
     try {
       const antes = Object.fromEntries(Object.keys(novo).map((k) => [k, s[k]]));
-      const { itens, resultados } = await acaoAssinaturas('editar', { turma: u.turma, id: aluno, assinatura: { id: s.id, conta }, antes, novo, pendentes });
-      itens.forEach((x) => guardar(u, [x.id], [{ ...x, parecidos: u.itens.get(x.id)?.parecidos ?? [] }]));
+      const { resultados } = await acaoAssinaturas('editar', { turma: u.turma, id: aluno, assinatura: { id: s.id, conta }, antes, novo, pendentes });
       r = resultados[s.id] || { ok: false, texto: 'Não está mais nesta turma.' };
-    } catch (e) { r = { ok: false, texto: `${e.message} Toque em Conferir de novo para ver como ficou.` }; }
+      trocar(u, aluno, r.nova);
+    } catch (e) { r = { ok: false, texto: `${e.message} Toque em Atualizar para ver como ficou.` }; }
     u.editando = false;
     u.ed = null;
     u.edRes = { chave, ok: r.ok, texto: r.texto };
