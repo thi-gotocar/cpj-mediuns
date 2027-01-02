@@ -2452,6 +2452,7 @@ button.am-vou-tg{text-decoration:underline dotted;text-underline-offset:3px}
 .geral .card.cd-card{--faixa:#64748b}
 .geral .card.at-meu{--faixa:var(--off)}
 .geral .card.at-vencer{--faixa:var(--accent)}
+.geral .at-item{border-left:1px solid var(--line)}   /* a cor da situação já está no card */
 .geral .card.aguardando{--faixa:var(--ok)}
 .geral .card.fila-geral{--faixa:var(--cor)}
 /* A Aula de curimba pintava a faixa da esquerda pela %: aqui ela vai na faixa de cima. */
@@ -2484,17 +2485,19 @@ button.am-vou-tg{text-decoration:underline dotted;text-underline-offset:3px}
 .pd-mt-wa{justify-self:start}
 .pd-mt-conf{grid-column:1/-1;display:flex;gap:6px;align-items:center;justify-content:flex-end;font-size:.88rem}
 
-/* Aba Geral → 🛍️ vitrine: primeira coisa da aba, sem card; um bloquinho por item (miniatura, grupo, descrição e botão) */
+/* Aba Geral → 🛍️ vitrine: primeira coisa da aba; um bloco por item (miniatura, grupo, descrição e botão), no degradê padrão dos cards, em dourado */
 .vt-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-.vt-l{display:flex;align-items:center;gap:12px;padding:10px 12px 10px 10px;border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:var(--r);background:var(--surface)}
-.vt-foto{flex:none;width:52px;height:52px;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:var(--accent-soft)}
+.vt-lista>li{padding:12px;border:1px solid color-mix(in srgb,var(--gold) 22%,var(--line));border-radius:20px;
+  background:linear-gradient(165deg,color-mix(in srgb,var(--gold) 12%,var(--surface)) 0%,var(--surface) 55%)}
+.vt-l{display:flex;align-items:center;gap:12px}
+.vt-foto{flex:none;width:52px;height:52px;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--gold) 14%,var(--bg))}
 .vt-foto img{width:100%;height:100%;object-fit:cover;display:block}
 .vt-sem{font-size:1.6rem}
 .vt-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .vt-grupo{font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--gold)}
 .vt-nome{font-size:1rem;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
 .vt-bt{flex:none;min-height:40px;min-width:6.5rem}
-.vt-doa-c{--cor:var(--gold);gap:10px;padding:10px 2px 2px;border-top:0}
+.vt-doa-c{--cor:var(--gold);gap:10px;margin-top:12px;padding:12px 0 0}
 
 /* Aba Geral → evento marcado "Mostrar na aba Geral" (ex.: a confraternização): ícone, data, nome, descrição, Vou / Não vou e + infos */
 .cvg{gap:12px;border-top:4px solid var(--accent);background:linear-gradient(180deg,var(--accent-soft),var(--surface) 70%)}
@@ -2524,9 +2527,12 @@ button.am-vou-tg{text-decoration:underline dotted;text-underline-offset:3px}
 /* ---------- Aba Geral: alvos de toque e barra de abas ----------
    Botões pequenos e links da Geral com pelo menos 40 px de altura (bom de tocar no celular, sem mudar o desenho). */
 .geral .btn.small,.geral .btn.link,.geral .btn.or-bt,.geral .di-cur,.geral .or-dobra{min-height:40px}
-.geral .btn.link{display:inline-flex;align-items:center}
-/* Barra de abas: degradê na direita enquanto há mais abas para rolar (classe .mais posta pelo main.js). */
-nav.tabs.mais{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent)}
+.geral .btn.link,.geral a.btn.small,.geral label.btn.small{display:inline-flex;align-items:center}
+.geral a.btn.small,.geral label.btn.small{justify-content:center}
+/* Barra de abas: degradê na direita enquanto há mais abas para rolar (classe .mais posta pelo main.js).
+   Pintado por cima, e não com máscara: a máscara apagava também o fundo da barra e os blocos apareciam atrás. O -44px
+   (largura + gap) faz o degradê não contar na rolagem. */
+nav.tabs.mais::after{content:"";position:sticky;right:0;flex:none;width:40px;margin-left:-44px;pointer-events:none;background:linear-gradient(to right,transparent,var(--bg))}
 
 /* ---------- Aba Reformas ---------- */
 .rf-tela{display:grid;gap:14px;min-width:0}

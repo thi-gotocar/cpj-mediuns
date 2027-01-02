@@ -11,7 +11,7 @@ Parte de [regras.md](../regras.md) (índice).
 - **🗓️ Aulas - curimba**: cadastrar aula (data e nome opcional, **uma aula por dia**) e aulas cadastradas por mês, do mais recente ao mais antigo (editar/excluir). Excluir aula ou aluno leva as presenças junto.
 - **📋 Presença da aula**: escolhe a data da aula (abre na mais recente até hoje) e marca cada aluno como **Presente** ou **Falta** (ou "—", sem marcação). Toda mudança pede confirmação numa janela.
 - **📊 Gráficos**: % de presença de cada aluno sobre as aulas **marcadas** (sem marcação não conta), com barra verde/amarela/vermelha (90% / 50%); tocar no nome abre as aulas (dia, Presente/Ausente) e **Recolher** fecha.
-- Único ponto em comum com o app: quem está logado e é aluno de curimba (pessoa da corrente ou aluno) vê em **Geral** o bloco **🥁 Aula de curimba** no mesmo padrão de "Seus compromissos" (faixa à esquerda, na cor da % de presença), com a % e as aulas até hoje (Presente/Falta). Sempre começa **recolhido** (título com a % ao lado); tocar no título expande e recolhe.
+- Único ponto em comum com o app: quem está logado e é aluno de curimba (pessoa da corrente ou aluno) vê em **Geral** o bloco **🥁 Aula de curimba** no mesmo padrão de "Seus compromissos" (degradê na cor da % de presença), com a % e as aulas até hoje (Presente/Falta). Sempre começa **recolhido** (título com a % ao lado); tocar no título expande e recolhe.
 
 ## Fotos (aba própria)
 
