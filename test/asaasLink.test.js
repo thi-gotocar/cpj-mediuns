@@ -1,7 +1,7 @@
 // Convite para o grupo: busca por link de pagamento (ASAAS falso, sem banco).
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { cobrancasDoLink, inicioDaLeitura, linksAsaas } from '../api/_lib/asaas.js';
+import { cobrancasDoLink, inicioDaLeitura } from '../api/_lib/asaas.js';
 import { PREFIXO, varAsaas } from '../api/_lib/asaasEnv.js';
 
 const fetchReal = globalThis.fetch;
@@ -66,53 +66,4 @@ test('variáveis do ASAAS: o nome novo vale; sem ele, o antigo; sem espaço nem 
   } finally {
     for (const k of nomes) { if (antes[k] === undefined) delete process.env[k]; else process.env[k] = antes[k]; }
   }
-});
-
-test('Links do ASAAS: todas as páginas das duas contas, sem os excluídos; conta que falha não derruba a outra', async () => {
-  const ver = { permissoes: ['asaas:ver'] };
-  let bCai = false;
-  const pedidos = [];
-  process.env.ASAAS_COMPRAS_API_KEY = 'a'; process.env.ASAAS_MENSALIDADE_API_KEY = 'b';
-  globalThis.fetch = async (url, op) => {
-    const u = new URL(url);
-    const conta = op.headers.access_token;
-    assert.ok(u.pathname.endsWith('/paymentLinks'));
-    pedidos.push(conta + u.searchParams.get('offset'));
-    const json = (status, x) => new Response(JSON.stringify(x), { status });
-    if (conta === 'b') return bCai ? json(500, {}) : json(200, { data: [{ id: '9', name: 'Doação', value: null, chargeType: 'DETACHED', active: false, url: 'javascript:x' }], hasMore: false });
-    return u.searchParams.get('offset') === '0'
-      ? json(200, { data: [{ id: '1', name: 'Festa', value: 97.5, chargeType: 'INSTALLMENT', active: true, url: 'https://www.asaas.com/c/1' }, { id: '2', name: 'Velho', deleted: true }], hasMore: true, totalCount: 101 })
-      : json(200, { data: [{ id: '3', name: 'Rifa', value: 10, active: true, url: 'https://www.asaas.com/c/3' }], hasMore: false });
-  };
-  const [a, b] = (await linksAsaas(ver)).contas;
-  assert.deepEqual(a.links.map((l) => l.id), ['1', '3']);
-  assert.deepEqual(a.links[0], { id: '1', nome: 'Festa', valor: 97.5, tipo: 'INSTALLMENT', ativo: true, link: 'https://www.asaas.com/c/1' });
-  assert.equal(a.cortado, false);
-  assert.deepEqual(b.links, [{ id: '9', nome: 'Doação', valor: null, tipo: 'DETACHED', ativo: false, link: '' }]);
-  assert.deepEqual(pedidos.sort(), ['a0', 'a100', 'b0']);
-
-  bCai = true;
-  const r = (await linksAsaas(ver)).contas;
-  assert.equal(r[0].links.length, 2);
-  assert.ok(r[1].erro);
-  await assert.rejects(linksAsaas({ permissoes: [] }), { status: 403 });
-});
-
-test('Links do ASAAS: cobranças dos últimos 30 dias, só as de link, com a situação', async () => {
-  const ver = { permissoes: ['asaas:ver'] };
-  process.env.ASAAS_COMPRAS_API_KEY = 'a';
-  globalThis.fetch = async (url) => {
-    const u = new URL(url);
-    assert.ok(u.pathname.endsWith('/payments'));
-    const dias = (Date.now() - Date.parse(u.searchParams.get('dateCreated[ge]') + 'T12:00:00Z')) / 86400000;
-    assert.ok(dias > 28 && dias < 32, `${dias} dias`);
-    const status = ['RECEIVED', 'CONFIRMED', 'PENDING', 'OVERDUE', 'REFUNDED', 'CHARGEBACK_REQUESTED'];
-    return new Response(JSON.stringify({ data: [...status.map((s, i) => ({ ...pg('pay_' + i, '77'), status: s })), pg('pay_x', null)], hasMore: false }));
-  };
-  const [a, b] = (await linksAsaas(ver, { ver: 'cobrancas' })).contas;
-  assert.deepEqual(a.cobrancas.map((c) => c.situacao), ['paga', 'paga', 'pendente', 'vencida', 'estornada', 'estornada']);
-  assert.ok(a.cobrancas.every((c) => c.linkId === '77' && c.cliente === 'cus_1'));
-  assert.ok(b.erro, 'conta sem chave avisa');
-  await assert.rejects(linksAsaas(ver, { ver: 'nomes', conta: 'C', ids: 'cus_1' }), { status: 400 });
-  await assert.rejects(linksAsaas(ver, { ver: 'nomes', conta: 'A', ids: '../x' }), { status: 400 });
 });

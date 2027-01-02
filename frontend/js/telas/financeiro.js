@@ -3,8 +3,7 @@
 // sub-aba ASAAS, Buscar por valor ou nome e Cartão de crédito (o código e o estado deles ficam em asaas.js;
 // os formulários vão para lá pelo main.js, pelo data-form).
 // Sem chamada nova: os atrasos vêm na abertura do app e o resto na mesma leitura da aba ASAAS (estado.asaas), que traz as
-// Cobranças do mês atual; trocar o mês lê só as daquele mês. Só os Links do ASAAS (financeiroLinks.js),
-// o Webhooks recebidos (financeiroWebhooks.js) e o Convite para o grupo leem à parte, quando abrem.
+// Cobranças do mês atual; trocar o mês lê só as daquele mês. Só o Webhooks recebidos (financeiroWebhooks.js) e o Convite para o grupo leem à parte, quando abrem.
 
 import { estado, pode, carregarAsaas, carregarCobrancasMes, acaoAsaas, avisar } from '../estado.js';
 import { esc, toast } from '../util.js';
@@ -12,7 +11,6 @@ import { centavos, reais } from '/shared/ervas.js';
 import { cardAtrasos, cardAVencer, cliquesAtrasos } from './giraAtrasos.js';
 import { cardBusca, cardCredito, cliques as cliquesAsaas, mudancas as mudancasAsaas, limpar as limparAsaas } from './asaas.js';
 import { cardWebhooks, cliques as cliquesWebhooks, limpar as limparWebhooks } from './financeiroWebhooks.js';
-import { cardLinksAsaas, cliques as cliquesLinks, limpar as limparLinks } from './financeiroLinks.js';
 import { cardGrupo, cliques as cliquesGrupo, mudancas as mudancasGrupo, limpar as limparGrupo } from './grupoWhats.js';
 export { enviar as enviarGrupo, avisoLigado, abrirConvite, pagamentoNovo } from './grupoWhats.js';
 
@@ -25,7 +23,7 @@ const editar = () => pode('asaas:editar');
 const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 
 const ui = { links: false, sel: {} };   // links: bloco aberto (todos os blocos começam minimizados); sel: grupo → quadradinho aberto
-export function limpar() { ui.links = false; ui.sel = {}; limparAsaas(); limparGrupo(); limparWebhooks(); limparLinks(); }
+export function limpar() { ui.links = false; ui.sel = {}; limparAsaas(); limparGrupo(); limparWebhooks(); }
 
 // Junta em grupos mantendo a ordem em que aparecem (a lista já vem da mais nova para a mais antiga).
 function juntar(lista, chave) {
@@ -101,7 +99,7 @@ function cardLinks() {
 export function render() {
   const A = estado.asaas;
   const asaas = A && !A.erro ? cardBusca() + cardGrupo() + cardCredito(A) + cardWebhooks() : '';
-  return `<section class="panel">${cardAtrasos({ financeiro: true })}${cardAVencer({ financeiro: true })}${cardLinks()}${cardLinksAsaas()}${asaas}</section>`;
+  return `<section class="panel">${cardAtrasos({ financeiro: true })}${cardAVencer({ financeiro: true })}${cardLinks()}${asaas}</section>`;
 }
 
 export const cliques = {
@@ -109,7 +107,6 @@ export const cliques = {
   ...cliquesAsaas,
   ...cliquesGrupo,
   ...cliquesWebhooks,
-  ...cliquesLinks,
   findobrar() { ui.links = !ui.links; avisar(); },
   finquadro(el) { const g = el.dataset.g; ui.sel[g] = ui.sel[g] === el.dataset.k ? null : el.dataset.k; avisar(); },
   finmesir(el) {

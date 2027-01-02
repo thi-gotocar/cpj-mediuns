@@ -171,10 +171,6 @@ export async function pessoasAsaas() {
 // Webhooks recebidos (Financeiro): { dias, eventos: [{ conta, dia, evento… }] }, do mais novo para o mais antigo. A tela guarda o resultado.
 export const webhooksAsaas = () => api('GET', '/oferendas?lista=asaaswebhooks');
 
-// Links do ASAAS (Financeiro): os links; ver 'cobrancas', as dos últimos 30 dias; ver 'nomes' (conta e ids), quem é cada cliente
-// (api/_lib/asaas.js, linksAsaas). A tela guarda o resultado.
-export const linksAsaas = ({ ver = '', conta = '', ids = [] } = {}) => api('GET', `/oferendas?lista=asaaslinks${ver ? '&ver=' + ver : ''}${conta ? `&conta=${conta}&ids=${ids.map(encodeURIComponent).join(',')}` : ''}`);
-
 // Assinaturas (sub-aba do Financeiro): as turmas; com turma, os alunos dela. acaoAssinaturas: conferir e gerar, poucos alunos
 // por pedido (api/_lib/assinaturas.js). A tela guarda o resultado.
 export const lerAssinaturas = (turma = '') => api('GET', `/oferendas?lista=assinaturas${turma ? '&turma=' + turma : ''}`);
