@@ -28,8 +28,9 @@ Processo, ambiente e convenções. O que o projeto **é** está em [visao.md](vi
 
 Os docs guardam só o que o código não mostra (o porquê, as regras da casa, as decisões). Contagens, listas de arquivos, colunas e números de versão ficam no código e no `git log`. No mesmo commit da mudança:
 
-- o arquivo da área em [regras/](regras/) (índice em [regras.md](regras.md)) se mudou regra de negócio;
-- [arquitetura.md](arquitetura.md) se mudou uma decisão de arquitetura ou a relação entre tabelas;
+- o arquivo da aba em [regras/](regras/) (mapa em [regras.md](regras.md)) se mudou regra de negócio ou decisão técnica só daquela aba (seção "Por dentro");
+- [regras.md](regras.md) se nasceu, mudou de nome ou saiu aba, sub-aba ou arquivo do mapa;
+- [arquitetura.md](arquitetura.md) se mudou uma decisão que vale para o app todo ou a relação entre tabelas;
 - [visao.md](visao.md) se fechou ou abriu uma pendência do roadmap.
 
 **Guias em PDF** (`manuais/`): o Guia da Corrente e o Guia do Administrador, para distribuir às pessoas. O texto fica nos scripts `manual_corrente.py` e `manual_admin.py` (visual em `manual_base.py`). Quando uma tela mudar de um jeito que a pessoa percebe, ajuste o script e gere de novo (precisa de Python com `reportlab` e das fontes Segoe UI do Windows; não entram no deploy):

@@ -26,3 +26,9 @@ Parte de [regras.md](../regras.md) (índice).
 - **Quem administra** vê, em cada dia, os inscritos (avulso, plano, reposição), as vagas ocupadas e marca **Presente**; no fim, os planos anuais.
 - **Configuração → 🎟️ Ex-alunos** (só root): **Ex-alunos veem a aba Amaci** (a aba inteira, para todos os ex-alunos; é o Ver do Amaci no perfil Ex-alunos, então os dois lugares mostram o mesmo; o Visível para todos da aba continua mandando), **Sub-aba Ex-alunos (comprar e repor)** (começa ligado, grava ao tocar), valor da aula avulsa, vagas por amaci (padrão; dá para mudar em cada amaci), plano anual (valor e interruptor), **Botão Repor amaci ativo** e **Me avisar quando alguém pagar** (neste aparelho). Começa tudo zerado: sem valor não há compra, sem vagas ninguém entra.
 - A notificação no celular tem **um texto só** para Oráculo e amaci ("Chegou um pagamento"), porque o aviso vai sem conteúdo; tocar abre o app.
+
+## Por dentro (servidor e banco)
+
+A aba Amaci guarda no banco só o que o admin muda: `amaci_turmas` (orixás liberados por turma de alunos) e `amaci_orientacoes` (texto por orixá). O conteúdo da apostila fica em `api/_lib/amaciDados.js`, **no servidor e não em `shared/`**, para a API mandar ao aluno só os orixás da turma dele; os desenhos dos pontos riscados ficam em `frontend/img/amaci/`. A API fica em `api/pessoas` (`?lista=amaci` e `acao: 'amaci'`, lógica em `api/_lib/amaci.js`).
+
+O **amaci extra** (sub-aba Ex-alunos) guarda cada lugar em `amaci_extra_compras` (avulso, plano, dia do plano ou reposição) e usa a mesma `asaas_cobrancas` (conta A, `pedido` 0, com `amaci_id`), o mesmo webhook e um gatilho na cobrança paga. Vaga e valor são conferidos no banco, com trava, para duas pessoas não pegarem a última. Quem pode comprar ou repor é decidido no servidor (`shared/amaciExtra.js` + `api/_lib/amaciExtra.js`). Rotas em `api/pessoas` (`?lista=amaciExtra`, `acao: 'amaciExtra'`), sem função nova.
