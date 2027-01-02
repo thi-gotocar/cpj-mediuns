@@ -30,7 +30,9 @@ function lembrete(a) {
   const tel = String(a.telefone || '').replace(/\D/g, '');
   if (tel.length < 10) return '';
   const nome = String(a.nome || '').split(/\s+/)[0];
-  const txt = `Olá${nome ? ', ' + nome : ''}! Passando para lembrar do pagamento em aberto: ${a.descricao || 'cobrança'} — ${R(a.valor)}`
+  // Das Compras, o que foi pedido: o número do pedido sozinho não diz nada a quem recebe.
+  const itens = a.itens?.length ? ` (${a.itens.map((i) => `${i.quantidade}x ${i.descricao}`).join(', ')})` : '';
+  const txt = `Olá${nome ? ', ' + nome : ''}! Passando para lembrar do pagamento em aberto: ${a.descricao || 'cobrança'}${itens} — ${R(a.valor)}`
     + `${a.vencimento ? `, ${a.vencimento < hoje() ? 'vencido em' : 'com vencimento em'} ${dShort(a.vencimento)}` : ''}.${a.link ? ` Para pagar: ${a.link}` : ''}`;
   return `<a class="btn small wa-bt" href="https://wa.me/55${tel}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener noreferrer" aria-label="Lembrete no WhatsApp para ${esc(a.nome)}"><span class="wa-ico" aria-hidden="true">${ICONE_WHATS}</span></a>`;
 }
